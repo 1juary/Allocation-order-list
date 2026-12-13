@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+*.log
+.local/
+# 本地原始业务台账与内部参考文档（含真实客户信息、本地路径与数据库链接，不推送到线上仓库）
+物料追踪.xlsx
+项目提示词.txt
+reference_list.txt
