@@ -3,34 +3,86 @@ import { createMockData } from './mock.js';
 import { findDuplicateActiveItemName, parseNum } from './model.js';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
+const SNAPSHOT_KEY = 'allocation_workbench_live_snapshot_v2';
+const UI_STATE_KEY = 'allocation_workbench_ui_state_v2';
 
-function loadQueue() {
+const EMPTY_DATA = {
+  Item_Master: [],
+  Partner_Master: [],
+  Contact_Master: [],
+  BOM_Recipe: [],
+  Order_Master: [],
+  Order_Line: [],
+  Shipment_Header: [],
+  Inventory_Ledger: [],
+  Viewer_Access: []
+};
+
+function readStorageJson(storage, key, fallback) {
   try {
-    const raw = localStorage.getItem(QUEUE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const raw = storage?.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
   } catch (_) {
-    return [];
+    return fallback;
   }
 }
 
-function persistQueue(queue) {
+function writeStorageJson(storage, key, val) {
   try {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+    if (!storage) return;
+    if (val === null || val === undefined) storage.removeItem(key);
+    else storage.setItem(key, JSON.stringify(val));
   } catch (_) {}
 }
 
-export function createStore(onChange) {
+function loadCachedSnapshot(cfg, storage = globalThis.localStorage) {
+  if (!cfg || !cfg.gasUrl) return null;
+  const cached = readStorageJson(storage, SNAPSHOT_KEY, null);
+  if (!cached || !cached.data) return null;
+  // 若更换了不同表格 ID 或 GAS 地址，不复用旧表缓存
+  if (cfg.spreadsheetId && cached.spreadsheetId && cached.spreadsheetId !== cfg.spreadsheetId) {
+    return null;
+  }
+  if (cached.gasUrl && cached.gasUrl !== cfg.gasUrl) {
+    return null;
+  }
+  return cached;
+}
+
+function saveCachedSnapshot(cfg, data, lastSyncAt, storage = globalThis.localStorage) {
+  if (!cfg || !data) return;
+  writeStorageJson(storage, SNAPSHOT_KEY, {
+    spreadsheetId: cfg.spreadsheetId || '',
+    gasUrl: cfg.gasUrl || '',
+    lastSyncAt,
+    data
+  });
+}
+
+export function createStore(onChange, options = {}) {
+  const localStore = options.localStorage ?? globalThis.localStorage;
+  const sessionStore = options.sessionStorage ?? globalThis.sessionStorage;
+  const gasCaller = options.callGas ?? callGas;
+
+  const initialCfg = options.initialConfig !== undefined ? options.initialConfig : loadConfig();
+  const cachedSnap = loadCachedSnapshot(initialCfg, localStore);
+  const savedUi = readStorageJson(sessionStore, UI_STATE_KEY, {});
+
+  // 当已配置 GAS 连接时：优先立即渲染上次真实业务快照（Stale-While-Revalidate），绝不闪现本地抽象样例数据
+  const hasGasConfig = Boolean(initialCfg && initialCfg.gasUrl && initialCfg.token);
+
   const state = {
-    route: 'dashboard',
-    scope: 'ALL',
-    mode: 'demo',
+    route: savedUi.route || 'dashboard',
+    scope: savedUi.scope || 'ALL',
+    mode: hasGasConfig ? 'live' : 'demo',
+    initialLoading: hasGasConfig && !cachedSnap,
     syncing: false,
-    lastSyncAt: '',
+    lastSyncAt: cachedSnap?.lastSyncAt || '',
     lastError: '',
     inspected: null,
-    config: loadConfig(),
-    queue: loadQueue(),
-    data: createMockData(),
+    config: initialCfg,
+    queue: readStorageJson(localStore, QUEUE_KEY, []),
+    data: hasGasConfig ? (cachedSnap?.data || structuredClone(EMPTY_DATA)) : createMockData(),
     filters: {
       stockView: 'cards',
       location: 'ALL',
@@ -42,36 +94,52 @@ export function createStore(onChange) {
       partnerQuery: '',
       ledgerGroup: 'all',
       ledgerQuery: '',
-      masterQuery: ''
+      masterQuery: '',
+      ...(savedUi.filters || {})
     }
   };
 
+  function persistUiState() {
+    writeStorageJson(sessionStore, UI_STATE_KEY, {
+      route: state.route,
+      scope: state.scope,
+      filters: state.filters
+    });
+  }
+
   function notify() {
+    persistUiState();
     if (typeof onChange === 'function') onChange(state);
   }
 
   async function refresh() {
     if (state.config && state.config.gasUrl && state.config.token) {
       state.syncing = true;
+      state.mode = 'live';
       notify();
       try {
-        const res = await callGas(state.config, 'getBootstrapData');
+        const res = await gasCaller(state.config, 'getBootstrapData');
         state.data = res.data;
         state.mode = 'live';
+        state.initialLoading = false;
         state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
         state.lastError = '';
         state.syncing = false;
+        saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
         notify();
         return { ok: true, mode: 'live' };
       } catch (err) {
         state.syncing = false;
+        state.initialLoading = false;
         state.lastError = err.message || '连接失败';
-        state.mode = 'demo';
+        // 已配置 GAS 时，刷新失败保留当前真实快照（绝不退回假样例页面覆盖用户视图）
+        state.mode = 'live';
         notify();
-        return { ok: false, error: state.lastError };
+        return { ok: false, mode: 'live', error: state.lastError };
       }
     }
     state.mode = 'demo';
+    state.initialLoading = false;
     notify();
     return { ok: true, mode: 'demo' };
   }
@@ -187,7 +255,6 @@ export function createStore(onChange) {
   }
 
   async function mutate(action, payload, label = action) {
-    // 启用态物料重名校验在两种模式下均先拦截
     if (action === 'saveItem') {
       const dup = findDuplicateActiveItemName(state.data.Item_Master, payload.Item_Name, payload.Item_ID);
       if (dup) throw new Error(`启用态已存在同名物料「${dup.Item_Name} (${dup.Item_ID})」`);
@@ -197,16 +264,16 @@ export function createStore(onChange) {
       try {
         state.syncing = true;
         notify();
-        await callGas(state.config, action, payload);
+        await gasCaller(state.config, action, payload);
         await refresh();
         return { ok: true, live: true };
       } catch (err) {
         state.syncing = false;
-        // 放入离线待同步队列并乐观应用到本地视图
         const item = { id: 'Q-' + Date.now(), action, payload, label, error: err.message, createdAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }) };
         state.queue.push(item);
-        persistQueue(state.queue);
+        writeStorageJson(localStore, QUEUE_KEY, state.queue);
         applyLocalMutation(action, payload);
+        saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
         notify();
         return { ok: false, queued: true, error: err.message };
       }
@@ -223,14 +290,14 @@ export function createStore(onChange) {
     const remaining = [];
     for (const item of state.queue) {
       try {
-        await callGas(state.config, item.action, item.payload);
+        await gasCaller(state.config, item.action, item.payload);
         flushed++;
       } catch (err) {
         remaining.push({ ...item, error: err.message });
       }
     }
     state.queue = remaining;
-    persistQueue(state.queue);
+    writeStorageJson(localStore, QUEUE_KEY, state.queue);
     if (flushed > 0) await refresh();
     else notify();
     return { flushed, remaining: remaining.length };
@@ -238,7 +305,7 @@ export function createStore(onChange) {
 
   function clearQueueItem(id) {
     state.queue = state.queue.filter(q => q.id !== id);
-    persistQueue(state.queue);
+    writeStorageJson(localStore, QUEUE_KEY, state.queue);
     notify();
   }
 
@@ -246,14 +313,22 @@ export function createStore(onChange) {
     saveConfig(cfg);
     state.config = loadConfig();
     if (!state.config) {
+      writeStorageJson(localStore, SNAPSHOT_KEY, null);
       state.mode = 'demo';
+      state.initialLoading = false;
       state.data = createMockData();
+      state.scope = 'ALL';
       state.lastError = '';
+    } else {
+      const snap = loadCachedSnapshot(state.config, localStore);
+      state.mode = 'live';
+      state.initialLoading = !snap;
+      state.data = snap?.data || structuredClone(EMPTY_DATA);
     }
     notify();
   }
 
-  return { state, refresh, mutate, flushQueue, clearQueueItem, updateConfig, notify };
+  return { state, refresh, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
 }
 
 function bumpLocalOrderLine(data, lineId, delta) {

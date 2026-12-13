@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { createMockData } from '../src/mock.js';
+import { createStore } from '../src/store.js';
 import { renderActionDrawer } from '../src/components/actionDrawer.js';
 import { buildCommandEntries, renderCommandResults } from '../src/components/commandPalette.js';
 import { renderInspectorContent } from '../src/components/inspectorDrawer.js';
@@ -290,4 +291,79 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.ok(baseCss.includes('prefers-reduced-motion: reduce'));
   assert.ok(layoutCss.includes('data-animate-in="true"'));
   assert.ok(!viewsCss.includes('transition: width'));
+});
+
+test('browser F5 reload preserves live GAS snapshot, route, scope, and filters without flashing demo data', async () => {
+  function memStorage() {
+    const m = new Map();
+    return {
+      getItem: k => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => m.set(k, String(v)),
+      removeItem: k => m.delete(k)
+    };
+  }
+  const localStore = memStorage();
+  const sessionStore = memStorage();
+  const cfg = { spreadsheetId: 'sheet-test-1', gasUrl: 'https://example.com/exec', token: 'tok' };
+  const livePayload = {
+    data: {
+      ...createMockData(),
+      Item_Master: [{
+        Item_ID: 'ITM-900', Part_Number: 'PN-900', Item_Name: '真实线上测试物料',
+        Item_Type: 'FG', Unit: '套', Project_Code: 'Live-Proj', Is_Key_Focus: true, Safety_Stock: 2, Status: 'Active'
+      }]
+    }
+  };
+
+  // Session 1: connected to GAS, user switches to orders + Live-Proj + table view
+  const s1 = createStore(null, {
+    initialConfig: cfg,
+    localStorage: localStore,
+    sessionStorage: sessionStore,
+    callGas: async () => livePayload
+  });
+  // Before first ever fetch completes, when config exists, it must NOT show Project-Alpha demo items
+  assert.equal(s1.state.mode, 'live');
+  assert.equal(s1.state.data.Item_Master.length, 0);
+
+  await s1.refresh();
+  s1.state.route = 'orders';
+  s1.state.scope = 'Live-Proj';
+  s1.state.filters.stockView = 'table';
+  s1.persistUiState();
+
+  // Session 2 (Simulating F5 browser refresh): before async refresh resolves, cached live data & UI state are already rendered!
+  let resolveNetwork;
+  const slowGas = () => new Promise(res => { resolveNetwork = res; });
+  const s2 = createStore(null, {
+    initialConfig: cfg,
+    localStorage: localStore,
+    sessionStorage: sessionStore,
+    callGas: slowGas
+  });
+
+  const refreshPromise = s2.refresh();
+  // While syncing === true (the exact moment in user's screenshot 2):
+  assert.equal(s2.state.syncing, true);
+  assert.equal(s2.state.mode, 'live');
+  assert.equal(s2.state.route, 'orders');
+  assert.equal(s2.state.scope, 'Live-Proj');
+  assert.equal(s2.state.filters.stockView, 'table');
+  assert.equal(s2.state.data.Item_Master[0].Item_Name, '真实线上测试物料');
+
+  resolveNetwork(livePayload);
+  await refreshPromise;
+  assert.equal(s2.state.syncing, false);
+
+  // Even on transient network failure during refresh, keep live cached view instead of falling back to demo
+  const s3 = createStore(null, {
+    initialConfig: cfg,
+    localStorage: localStore,
+    sessionStorage: sessionStore,
+    callGas: async () => { throw new Error('Network timeout'); }
+  });
+  const failRes = await s3.refresh();
+  assert.equal(failRes.ok, false);
+  assert.equal(s3.state.mode, 'live');
+  assert.equal(s3.state.data.Item_Master[0].Item_Name, '真实线上测试物料');
 });

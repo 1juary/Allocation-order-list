@@ -53,9 +53,9 @@ function renderShell() {
     else a.removeAttribute('aria-current');
   });
 
-  // 动态生成顶部项目范围胶囊
+  // 动态生成顶部项目范围胶囊（首次连接同步中暂未拿到数据时不重置已保存的 scope）
   const scopes = extractProjectScopes(state.data);
-  if (state.scope !== 'ALL' && !scopes.some(s => s.toLowerCase() === state.scope.toLowerCase())) {
+  if (!state.initialLoading && state.scope !== 'ALL' && !scopes.some(s => s.toLowerCase() === state.scope.toLowerCase())) {
     state.scope = 'ALL';
   }
   const pillsEl = document.getElementById('scope-pills');
@@ -77,14 +77,17 @@ function renderShell() {
   const modeBtn = document.getElementById('mode-btn');
   const modeLabel = document.getElementById('mode-label');
   const qBadge = document.getElementById('queue-badge');
-  modeBtn.dataset.kind = state.mode === 'live' ? 'live' : 'mock';
+  modeBtn.dataset.kind = state.mode === 'live' && !state.lastError ? 'live' : 'mock';
   modeLabel.textContent = state.syncing
     ? '正在同步...'
-    : (state.mode === 'live' ? '已连接 GAS' : '本地演示模式');
+    : (state.mode === 'live'
+        ? (state.lastError ? '同步异常 (显示缓存)' : '已连接 GAS')
+        : '本地演示模式');
   qBadge.textContent = String(state.queue.length);
   qBadge.hidden = state.queue.length === 0;
 
   renderSyncPopover();
+  store.persistUiState();
 
   // UI-03: 锁定页面纵向滚动、表格横向滚动及搜索框焦点选区，杜绝闪烁与跳位
   const prevWinY = window.scrollY;
@@ -93,7 +96,9 @@ function renderShell() {
   const selStart = document.activeElement?.selectionStart;
   const selEnd = document.activeElement?.selectionEnd;
 
-  document.getElementById('app-main').innerHTML = renderFn(state.data, state);
+  document.getElementById('app-main').innerHTML = state.initialLoading
+    ? `<section class="panel"><div class="panel-body"><p class="muted">正在从 Google Sheets 读取最新业务数据，请稍候...</p></div></section>`
+    : renderFn(state.data, state);
 
   document.querySelectorAll('.table-scroll').forEach((el, idx) => {
     if (prevTableScrolls[idx]) el.scrollLeft = prevTableScrolls[idx];
@@ -780,7 +785,12 @@ function init() {
   });
 
   const initHash = location.hash.replace('#', '');
-  if (ROUTES[initHash]) store.state.route = initHash;
+  if (ROUTES[initHash]) {
+    store.state.route = initHash;
+  } else if (ROUTES[store.state.route] && store.state.route !== 'dashboard') {
+    location.hash = '#' + store.state.route;
+  }
+  renderShell();
   store.refresh();
 }
 
