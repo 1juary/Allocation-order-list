@@ -128,7 +128,7 @@
 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
 | :--- | :--- | :---: | :--- |
 | `Order_ID` | String (`ORD-xxx`) | 是 | 系统主键 |
-| `Order_Category` | Enum | 是 | `SO_FORMAL`（正式客户订单）/ `RD_SAMPLE`（研发寄送需求）/ `PO_SUPPLIER`（供应商采购单）/ `INTERNAL`（内部领用） |
+| `Order_Category` | Enum | 是 | `SO_FORMAL`（正式客户订单）/ `RD_SAMPLE`（研发寄送需求）/ `PO_SUPPLIER`（正式供应商采购单）/ `PO_ADHOC`（零星/电商自由采购）/ `INTERNAL`（内部领用） |
 | `Project_ID` | String | 否 | 关联项目（如 `P002 (Bolt)`、`P001 (Cascade)`） |
 | `Partner_ID` | String | 否 | 关联客户/供应商 |
 | `Contact_ID` | String | 否 | 默认收件联系人 |
@@ -144,6 +144,16 @@
 | `Actual_Payment_Date` | Date (`YYYY-MM-DD`) | 否 | 实际回款/付款日期（为空且有金额时计入待回款 KPI） |
 | `Payment_Amount` | Number | 否 | 单据金额（人民币元） |
 | 审计字段 | — | 系统 | `Created_At` ~ `Is_Archived` |
+
+**`Order_Category` 业务边界与前端条件必填规则（按「方向 + 性质」划分）**：
+
+| 业务场景（已脱敏） | `Order_Category` | 方向 | 适用说明 | 前端表单条件必填与显隐规则 |
+| :--- | :--- | :---: | :--- | :--- |
+| **客户下正式商业订单**（如项目 A / B 正式采购） | `SO_FORMAL` | 发出 | 需严肃追踪合同号、交付进度、开票与回款 | **必填**：项目、客户、联系人、DRI、外部订单号；**展开**开票与回款区块 |
+| **研发非正式寄送需求**（寄给客户联调或寄给供应商测试） | `RD_SAMPLE` | 发出 | 只要是往外寄且不开票，无论对方是客户还是供应商均用此项 | **必填**：收件方、联系人、研发背景；**隐藏**合同号、开票与回款区块 |
+| **向供应商下正式采购单**（如核心模组/板卡/芯片采购） | `PO_SUPPLIER` | 收入 | 需追踪供应商 PO 号、分批到货进度与收票对账 | **必填**：供应商、DRI、采购单号；**隐藏**收件地址，保留金额与收票状态 |
+| **零星 / 电商自由采购**（如淘宝买外壳/线材、打样件） | `PO_ADHOC` | 收入 | 与正式 PO 隔离；若需提前登记采购需求用 `PO_ADHOC`，若随买随到也可不建单，到货直接走 `102_FREE_IN` 入库 | **必填**：采购渠道/供应商、用途说明；**隐藏**合同号与开票回款区块 |
+| **内部实验室 / 同事领用** | `INTERNAL` | 内部 | 内部库位与保管人流转，不涉及外部快递与商务 | **必填**：领用人/位置、用途说明；**隐藏**外部收件与商务字段 |
 
 **默认样例数据**：
 | Order_ID | Order_Category | Project_ID | Partner_ID | Contact_ID | Our_DRI | Stage | External_Order_No | Purpose_Background | Status | Invoice_Status | Payment_Amount |
