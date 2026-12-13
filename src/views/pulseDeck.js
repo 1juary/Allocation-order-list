@@ -74,6 +74,8 @@ export function renderPulseDeck(data, state) {
     });
   }
 
+  events.sort((a, b) => a.ms - b.ms);
+
   const winButtons = [
     ['14d', '近14天'],
     ['30d', '近30天'],
@@ -116,10 +118,16 @@ export function renderPulseDeck(data, state) {
           <div class="panel-title-wrap">
             <span class="section-chip">PULSE-DECK</span>
             <h2>物料流转脉搏轨道图</h2>
-            <div class="pill-bar" role="group" aria-label="时间范围">${winButtons}</div>
+            <div class="filter-group" role="group" aria-label="时间范围">
+              <span class="filter-group-label">时间</span>
+              <div class="pill-bar">${winButtons}</div>
+            </div>
           </div>
           <div class="panel-controls">
-            <div class="pill-bar">${filterButtons}</div>
+            <div class="filter-group" data-accent="secondary" role="group" aria-label="脉搏类型筛选">
+              <span class="filter-group-label">事件</span>
+              <div class="pill-bar">${filterButtons}</div>
+            </div>
             <button type="button" class="ghost-btn sm" id="btn-toggle-pulse" aria-expanded="true">收起 ▴</button>
           </div>
         </header>
@@ -199,10 +207,16 @@ export function renderPulseDeck(data, state) {
         <div class="panel-title-wrap">
           <span class="section-chip">PULSE-DECK</span>
           <h2>物料流转脉搏轨道图</h2>
-          <div class="pill-bar" role="group" aria-label="时间窗筛选">${winButtons}</div>
+          <div class="filter-group" role="group" aria-label="时间窗筛选">
+            <span class="filter-group-label">时间</span>
+            <div class="pill-bar">${winButtons}</div>
+          </div>
         </div>
         <div class="panel-controls">
-          <div class="pill-bar" role="group" aria-label="脉搏类型筛选">${filterButtons}</div>
+          <div class="filter-group" data-accent="secondary" role="group" aria-label="脉搏类型筛选">
+            <span class="filter-group-label">事件</span>
+            <div class="pill-bar">${filterButtons}</div>
+          </div>
           <button type="button" class="ghost-btn sm" id="btn-toggle-pulse" aria-expanded="true" title="折叠脉搏图以扩大库存视野">收起 ▴</button>
         </div>
       </header>

@@ -28,7 +28,8 @@ import {
   computeInventoryModel,
   extractProjectScopes,
   findDuplicateActiveItemName,
-  parseNum
+  parseNum,
+  sortLedgerDesc
 } from '../src/model.js';
 
 test('parseNum handles comma-formatted numbers and edge inputs', () => {
@@ -559,4 +560,66 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   assert.equal(newLedgers[0].Shipment_ID, newShp.Shipment_ID);
   assert.equal(newLedgers[1].Shipment_ID, newShp.Shipment_ID);
   assert.equal(data.Order_Master.find(o => o.Order_ID === 'ORD-TEST-MULTI').Status, 'Done');
+});
+
+test('UI Polish 1-5: grouped filter trays, aligned stock card bands, hero stock inspector, and strict chronological ledger sorting across backfilled dates', () => {
+  const data = createMockData();
+
+  // Simulate backfilled historical rows appended at the bottom of Inventory_Ledger (e.g. 11-25 appended after 12-11)
+  data.Inventory_Ledger.push(
+    {
+      Ledger_ID: 'LED-BACKFILL-OUT',
+      Txn_Date: '2026-11-25',
+      Movement_Type: '201_DIRECT_OUT',
+      Item_ID: 'ITM-005',
+      Lot_Spec_Tag: '标准端子',
+      Qty_Delta: -4,
+      Location_Holder: '主仓库',
+      Notes: '补录11月发货'
+    },
+    {
+      Ledger_ID: 'LED-BACKFILL-IN',
+      Txn_Date: '2026-11-25',
+      Movement_Type: '101_PO_IN',
+      Item_ID: 'ITM-005',
+      Lot_Spec_Tag: '标准端子',
+      Qty_Delta: 10,
+      Location_Holder: '主仓库',
+      Notes: '补录11月同日先入库'
+    }
+  );
+
+  // ⑤ Verify buildProvenance(item) sorts strictly by Txn_Date DESC, and same-day causal order puts 201_DIRECT_OUT above 101_PO_IN even when 101 was appended later!
+  const prov = buildProvenance(data, 'item', 'ITM-005');
+  const dates = prov.itemLedger.map(r => r.Txn_Date);
+  assert.deepEqual(dates, ['2026-12-09', '2026-12-05', '2026-11-25', '2026-11-25']);
+  assert.equal(prov.itemLedger[2].Ledger_ID, 'LED-BACKFILL-OUT');
+  assert.equal(prov.itemLedger[3].Ledger_ID, 'LED-BACKFILL-IN');
+
+  // ⑤ Verify sortLedgerDesc also handles slash/single-digit dates accurately
+  const mixed = sortLedgerDesc([
+    { Ledger_ID: 'A', Txn_Date: '2026/9/5', Movement_Type: '101_PO_IN' },
+    { Ledger_ID: 'B', Txn_Date: '2026-11-25', Movement_Type: '101_PO_IN' },
+    { Ledger_ID: 'C', Txn_Date: '2026-12-11', Movement_Type: '201_DIRECT_OUT' }
+  ]);
+  assert.deepEqual(mixed.map(r => r.Ledger_ID), ['C', 'B', 'A']);
+
+  // ① & ② Verify grouped filter trays and 4-band aligned stock-tile structure in Dashboard
+  const dashHtml = renderDashboardView(data, {
+    scope: 'ALL',
+    filters: { stockScope: 'focus', stockView: 'cards', location: 'ALL', pulseGroup: 'all', pulseWindow: '30d', pulseCollapsed: false }
+  });
+  assert.ok(dashHtml.includes('class="filter-group"'));
+  assert.ok(dashHtml.includes('<span class="filter-group-label">目录</span>'));
+  assert.ok(dashHtml.includes('<span class="filter-group-label">库位</span>'));
+  assert.ok(dashHtml.includes('<span class="filter-group-label">视图</span>'));
+  assert.ok(dashHtml.includes('class="stock-meta-row"'));
+  assert.ok(dashHtml.includes('class="stock-tile-body"'));
+
+  // ④ Verify Item Inspector Drawer renders enlarged hero stock panel & 3-column metrics
+  const itemInspHtml = renderInspectorContent(data, 'item', 'ITM-001').html;
+  assert.ok(itemInspHtml.includes('class="insp-stock-hero"'));
+  assert.ok(itemInspHtml.includes('class="insp-stock-big mono"'));
+  assert.ok(itemInspHtml.includes('齐套可组装'));
+  assert.ok(itemInspHtml.includes('可自由分配'));
 });

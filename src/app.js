@@ -636,6 +636,36 @@ function init() {
     syncSelectedRowHighlight();
   });
 
+  // ③ 点击侧边抽屉或弹窗外侧空白遮罩区即可关闭（校验 pointerdown 起点防止表单内拖拽选字误关）
+  let backdropDownDialog = null;
+  document.addEventListener('pointerdown', e => {
+    const dlg = e.target.tagName === 'DIALOG' ? e.target : null;
+    if (!dlg || !dlg.open) {
+      backdropDownDialog = null;
+      return;
+    }
+    const r = dlg.getBoundingClientRect();
+    const isOutside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    backdropDownDialog = isOutside ? dlg : null;
+  });
+
+  document.addEventListener('click', e => {
+    const dlg = e.target.tagName === 'DIALOG' ? e.target : null;
+    if (dlg && dlg.open && backdropDownDialog === dlg) {
+      const r = dlg.getBoundingClientRect();
+      const isOutside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      backdropDownDialog = null;
+      if (isOutside) {
+        dlg.close();
+        return;
+      }
+    }
+    const sb = document.getElementById('sidebar');
+    if (sb?.dataset.open === 'true' && !e.target.closest('#sidebar') && !e.target.closest('#toggle-nav')) {
+      sb.dataset.open = 'false';
+    }
+  });
+
   // Ctrl+K / Meta+K shortcut
   window.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {

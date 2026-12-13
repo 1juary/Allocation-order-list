@@ -277,7 +277,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
       Last_Txn_Date: ''
     };
     entry.Qty += delta;
-    if (row.Txn_Date && String(row.Txn_Date) > entry.Last_Txn_Date) {
+    if (row.Txn_Date && (!entry.Last_Txn_Date || parseTxnDateKey(row.Txn_Date) >= parseTxnDateKey(entry.Last_Txn_Date))) {
       entry.Last_Txn_Date = String(row.Txn_Date);
     }
     sliceMap.set(key, entry);
@@ -500,6 +500,49 @@ export function findDuplicateActiveItemName(items, candidateName, excludeItemId 
   ) || null;
 }
 
+const SAME_DAY_CAUSAL_STAGE = {
+  '401_ADJUST': 1,
+  '101_PO_IN': 1,
+  '102_FREE_IN': 1,
+  '301_ASSY_CONSUME': 2,
+  '302_ASSY_PRODUCE': 3,
+  '202_INTERNAL_MOVE': 4,
+  '201_DIRECT_OUT': 4,
+  '103_RETURN_IN': 4
+};
+
+export function parseTxnDateKey(raw) {
+  if (!raw) return -Infinity;
+  const s = String(raw).trim();
+  const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) {
+    return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? t : -Infinity;
+}
+
+/**
+ * ⑤ 按业务发生日期倒序排列流水（最新日期在上，最早日期在下）；
+ * 同一业务日期内按「入库/期初 → 组装耗料 → 组装产出 → 出库/调拨」因果阶段及写入顺序倒序排列，
+ * 彻底解决跨期补录历史流水（如 12 月补录 11 月流水追加在表尾）导致的时间乱序。
+ */
+export function sortLedgerDesc(rows = []) {
+  return rows
+    .map((row, idx) => ({
+      row,
+      idx,
+      ts: parseTxnDateKey(row.Txn_Date),
+      stage: SAME_DAY_CAUSAL_STAGE[row.Movement_Type] ?? 2
+    }))
+    .sort((a, b) => {
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      if (b.stage !== a.stage) return b.stage - a.stage;
+      return b.idx - a.idx;
+    })
+    .map(x => x.row);
+}
+
 /**
  * 二级检视抽屉正反向溯源图构建
  */
@@ -510,7 +553,7 @@ export function buildProvenance(data, kind, id) {
   if (kind === 'item') {
     const item = idx.itemsById[id];
     if (!item) return null;
-    const itemLedger = ledger.filter(r => r.Item_ID === id).slice().reverse();
+    const itemLedger = sortLedgerDesc(ledger.filter(r => r.Item_ID === id));
     const bomChildren = idx.bomByParent[id] || [];
     const usedInParents = (data?.BOM_Recipe || []).filter(b => b.Child_Item_ID === id);
     const relatedLines = (data?.Order_Line || []).filter(l => l.Item_ID === id);
@@ -521,7 +564,9 @@ export function buildProvenance(data, kind, id) {
     const order = idx.ordersById[id];
     if (!order) return null;
     const lines = idx.linesByOrder[id] || [];
-    const orderLedger = ledger.filter(r => r.Ref_Order_ID === id || lines.some(l => l.Order_Line_ID === r.Ref_Order_Line_ID));
+    const orderLedger = sortLedgerDesc(
+      ledger.filter(r => r.Ref_Order_ID === id || lines.some(l => l.Order_Line_ID === r.Ref_Order_Line_ID))
+    );
     const shipmentIds = Array.from(new Set(orderLedger.map(r => r.Shipment_ID).filter(Boolean)));
     const shipments = shipmentIds.map(sid => idx.shipmentsById[sid]).filter(Boolean);
     return { kind, order, lines, orderLedger, shipments, idx };
@@ -547,7 +592,10 @@ export function buildProvenance(data, kind, id) {
     if (!partner) return null;
     const contacts = (data?.Contact_Master || []).filter(c => c.Partner_ID === id);
     const orders = (data?.Order_Master || []).filter(o => o.Partner_ID === id);
-    const shipments = (data?.Shipment_Header || []).filter(s => s.Partner_ID === id);
+    const shipments = (data?.Shipment_Header || [])
+      .filter(s => s.Partner_ID === id)
+      .slice()
+      .sort((a, b) => parseTxnDateKey(b.Ship_Date) - parseTxnDateKey(a.Ship_Date));
     return { kind, partner, contacts, orders, shipments, idx };
   }
 

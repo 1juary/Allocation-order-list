@@ -20,26 +20,95 @@ export function renderInspectorContent(data, kind, id) {
     const { item, itemLedger, bomChildren, usedInParents } = prov;
     const inv = computeInventoryModel(data, 'ALL').byItemMap.get(item.Item_ID);
     const tm = ITEM_TYPE_META[item.Item_Type] || { label: item.Item_Type, tone: 'carbon' };
+    const unit = item.Unit || 'pcs';
+    const totalQty = inv ? inv.totalQty : 0;
+    const safetyStock = parseNum(item.Safety_Stock ?? 0);
+    const atpQty = inv ? inv.atpQty : totalQty;
+    const reservedQty = inv ? inv.reservedQty : 0;
+    const inboundQty = inv ? inv.inboundQty : 0;
+    const sev = inv?.severity || { level: 'normal', label: '' };
+
+    const qtyColor = (sev.level === 'negative' || sev.level === 'stockout')
+      ? 'var(--terracotta)'
+      : (sev.level === 'low'
+          ? 'var(--amber)'
+          : (sev.level === 'uninitialized' || sev.level === 'inbound_pending' ? 'var(--ink-muted)' : 'var(--ink-primary)'));
+
+    const atpColor = atpQty < 0
+      ? 'var(--terracotta)'
+      : (atpQty === 0 && reservedQty > 0 ? 'var(--amber)' : 'var(--ink-primary)');
+
+    const sevTagHtml = (sev.level === 'negative' || sev.level === 'stockout')
+      ? `<span class="alert-pill">${escapeHtml(sev.label)}</span>`
+      : (sev.level === 'low'
+          ? `<span class="tag" data-tone="amber">${escapeHtml(sev.label)}</span>`
+          : (sev.level === 'normal'
+              ? `<span class="tag" data-tone="sage">水位正常</span>`
+              : `<span class="tag">${escapeHtml(sev.label || '未建仓')}</span>`));
+
+    const allocSubText = (reservedQty > 0 || inboundQty > 0)
+      ? `${reservedQty > 0 ? `待发 -${reservedQty}` : ''}${reservedQty > 0 && inboundQty > 0 ? ' · ' : ''}${inboundQty > 0 ? `在途 +${inboundQty}` : ''}`
+      : '当前无待发占用';
+
+    const hasBom = Boolean(inv?.hasBom || bomChildren.length);
 
     return {
       kicker: `ITEM PROVENANCE · ${item.Item_ID}`,
       title: item.Item_Name,
       html: `
         <div class="insp-section">
-          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
-            <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
-            <span class="mono tag">${escapeHtml(item.Part_Number || '无正式料号')}</span>
-            <span class="mono muted">项目: ${escapeHtml(item.Project_Code || 'Common')}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+            <div style="display:flex;gap:0.38rem;flex-wrap:wrap;align-items:center;">
+              <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
+              <span class="mono tag">${escapeHtml(item.Part_Number || '无正式料号')}</span>
+              <span class="tag">项目 · ${escapeHtml(item.Project_Code || 'Common')}</span>
+            </div>
+            ${sevTagHtml}
           </div>
-          <dl class="kv-grid" style="margin-top:0.35rem;">
-            <dt>当前总库存</dt>
-            <dd class="mono"><strong>${inv ? inv.totalQty : 0} ${escapeHtml(item.Unit || 'pcs')}</strong> (安全阈值 ${escapeHtml(item.Safety_Stock ?? 0)})</dd>
-            <dt>别名搜索词</dt>
-            <dd>${escapeHtml(item.Alias_Names || '—')}</dd>
-            <dt>备注说明</dt>
-            <dd>${escapeHtml(item.Notes || '—')}</dd>
-          </dl>
-          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.35rem;">
+
+          <div class="insp-stock-hero">
+            <div class="insp-stock-primary">
+              <span class="insp-stock-kicker">当前总库存</span>
+              <div class="insp-stock-big mono" style="color:${qtyColor}">
+                <span>${totalQty}</span>
+                <small>${escapeHtml(unit)}</small>
+              </div>
+            </div>
+            <div class="insp-stock-metrics">
+              <div class="insp-stat-cell">
+                <span>安全阈值</span>
+                <strong class="mono">${safetyStock} ${escapeHtml(unit)}</strong>
+                <small>${totalQty > safetyStock ? `高于阈值 +${totalQty - safetyStock}` : (safetyStock > 0 ? `距安全线 ${totalQty - safetyStock}` : '未设下限')}</small>
+              </div>
+              <div class="insp-stat-cell">
+                <span>可自由分配</span>
+                <strong class="mono" style="color:${atpColor}">${atpQty} ${escapeHtml(unit)}</strong>
+                <small title="${escapeHtml(allocSubText)}">${escapeHtml(allocSubText)}</small>
+              </div>
+              <div class="insp-stat-cell">
+                ${hasBom ? `
+                  <span>齐套可组装</span>
+                  <strong class="mono" style="color:${(inv?.assemblableQty || 0) > 0 ? 'var(--sage)' : 'var(--ink-muted)'}">${inv?.assemblableQty ?? 0} ${escapeHtml(unit)}</strong>
+                  <small>按在库子件测算</small>
+                ` : `
+                  <span>批次 / 最近异动</span>
+                  <strong class="mono">${inv?.lots?.length || 0} 个批次</strong>
+                  <small>${escapeHtml(inv?.lastTxnDate || '尚无流水')}</small>
+                `}
+              </div>
+            </div>
+          </div>
+
+          <div class="insp-meta-box">
+            <dl class="kv-grid">
+              <dt>别名搜索词</dt>
+              <dd>${escapeHtml(item.Alias_Names || '—')}</dd>
+              <dt>备注说明</dt>
+              <dd>${escapeHtml(item.Notes || '—')}</dd>
+            </dl>
+          </div>
+
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
             <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">＋ 收此料入库</button>
             <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">↗ 发此料出库</button>
             ${(item.Item_Type === 'FG' || bomChildren.length) ? `<button type="button" class="primary sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">⚙ 组装此成品</button>` : ''}

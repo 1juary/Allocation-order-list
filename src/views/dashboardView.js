@@ -233,14 +233,23 @@ export function renderDashboardView(data, state) {
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">LIVE-STOCK</span>
-          <div class="pill-bar" role="group" aria-label="物料范围筛选">${stockScopePills}</div>
-          <div class="pill-bar" role="group" aria-label="库位筛选">${locPills}</div>
+          <div class="filter-group" role="group" aria-label="物料范围筛选">
+            <span class="filter-group-label">目录</span>
+            <div class="pill-bar">${stockScopePills}</div>
+          </div>
+          <div class="filter-group" data-accent="secondary" role="group" aria-label="库位筛选">
+            <span class="filter-group-label">库位</span>
+            <div class="pill-bar">${locPills}</div>
+          </div>
         </div>
         <div class="panel-controls">
           <input id="dash-stock-q" type="search" placeholder="检索料号 / 别名 / 批次标签 / 保管人..." value="${escapeHtml(state.filters.stockQuery || '')}">
-          <div class="pill-bar" role="group" aria-label="视图模式">
-            <button type="button" data-stock-view="cards" aria-pressed="${viewMode === 'cards'}">卡片</button>
-            <button type="button" data-stock-view="table" aria-pressed="${viewMode === 'table'}">台账表</button>
+          <div class="filter-group" data-accent="secondary" role="group" aria-label="视图模式">
+            <span class="filter-group-label">视图</span>
+            <div class="pill-bar">
+              <button type="button" data-stock-view="cards" aria-pressed="${viewMode === 'cards'}">卡片</button>
+              <button type="button" data-stock-view="table" aria-pressed="${viewMode === 'table'}">台账表</button>
+            </div>
           </div>
         </div>
       </header>
@@ -261,14 +270,15 @@ export function renderDashboardView(data, state) {
                            data-inspect-kind="item"
                            data-inspect-id="${escapeHtml(entry.Item_ID)}"
                            data-selected="${isSelected}">
+                    <div class="stock-meta-row">
+                      <span class="stock-meta-type mono muted" title="${escapeHtml(typeMeta.label)}${entry.item.Project_Code ? ' · ' + escapeHtml(entry.item.Project_Code) : ''}">${escapeHtml(typeMeta.label)}${entry.item.Project_Code ? ' · ' + escapeHtml(entry.item.Project_Code) : ''}</span>
+                      ${renderSeverityBadge(entry.severity)}
+                    </div>
+
                     <div class="stock-tile-head">
-                      <div style="min-width:0;">
-                        <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;margin-bottom:0.16rem;">
-                          <span class="mono muted" style="font-size:11px;">${escapeHtml(typeMeta.label)}${entry.item.Project_Code ? ' · ' + escapeHtml(entry.item.Project_Code) : ''}</span>
-                          ${renderSeverityBadge(entry.severity)}
-                        </div>
-                        <h3>${escapeHtml(entry.item.Item_Name)}</h3>
-                        <div class="mono muted" style="font-size:11.5px;">${escapeHtml(entry.item.Part_Number || entry.Item_ID)}</div>
+                      <div class="stock-title-col">
+                        <h3 title="${escapeHtml(entry.item.Item_Name)}">${escapeHtml(entry.item.Item_Name)}</h3>
+                        <div class="stock-part-no mono muted" title="${escapeHtml(entry.item.Part_Number || entry.Item_ID)}">${escapeHtml(entry.item.Part_Number || entry.Item_ID)}</div>
                       </div>
                       <div class="stock-num" style="color:${stockQtyColor(entry.severity)}">
                         ${entry.totalQty}
@@ -276,13 +286,14 @@ export function renderDashboardView(data, state) {
                       </div>
                     </div>
 
-                    ${renderAllocationStrip(entry)}
-
-                    <div class="lot-breakdown">
-                      ${entry.lots.length ? entry.lots.map(lot => {
-                        const matched = lotMatchesLocation(lot.loc, locFilter);
-                        return `<span class="lot-chip ${matched ? 'is-loc-match' : ''}">${escapeHtml(lot.tag)} · ${escapeHtml(lot.loc)}: <strong>${lot.qty}</strong></span>`;
-                      }).join('') : `<span class="muted" style="font-size:11.5px;">${isUninit ? '尚未发生出入库流水' : `当前无在库现货（安全阈值 ${entry.safetyStock}）`}</span>`}
+                    <div class="stock-tile-body">
+                      ${renderAllocationStrip(entry)}
+                      <div class="lot-breakdown">
+                        ${entry.lots.length ? entry.lots.map(lot => {
+                          const matched = lotMatchesLocation(lot.loc, locFilter);
+                          return `<span class="lot-chip ${matched ? 'is-loc-match' : ''}">${escapeHtml(lot.tag)} · ${escapeHtml(lot.loc)}: <strong>${lot.qty}</strong></span>`;
+                        }).join('') : `<span class="muted" style="font-size:11.5px;">${isUninit ? '尚未发生出入库流水' : `当前无在库现货（安全阈值 ${entry.safetyStock}）`}</span>`}
+                      </div>
                     </div>
 
                     <div class="stock-tile-foot">

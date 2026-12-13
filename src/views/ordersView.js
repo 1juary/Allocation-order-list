@@ -196,10 +196,16 @@ export function renderOrdersView(data, state) {
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">ORDERS &amp; DEMANDS</span>
-          <div class="pill-bar" role="group" aria-label="单据类型筛选">${catPills}</div>
+          <div class="filter-group" role="group" aria-label="单据类型筛选">
+            <span class="filter-group-label">类型</span>
+            <div class="pill-bar">${catPills}</div>
+          </div>
         </div>
         <div class="panel-controls">
-          <div class="pill-bar" role="group" aria-label="执行状态筛选">${statusPills}</div>
+          <div class="filter-group" data-accent="secondary" role="group" aria-label="执行状态筛选">
+            <span class="filter-group-label">状态</span>
+            <div class="pill-bar">${statusPills}</div>
+          </div>
           <input id="orders-q" type="search" placeholder="检索单号 / 外部PO / 伙伴 / 物料..." value="${escapeHtml(state.filters.orderQuery || '')}">
           ${hasActiveFilter ? `<button type="button" class="ghost-btn sm" id="btn-reset-orders-filter">重置筛选</button>` : ''}
         </div>
