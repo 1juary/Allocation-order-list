@@ -299,6 +299,17 @@ dialog.side-drawer {
 }
 dialog.side-drawer:not([open]) { display: none; }
 
+@keyframes drawer-slide-once {
+  from { transform: translateX(18px); opacity: 0.92; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.side-drawer[open][data-animate-in="true"] {
+    animation: drawer-slide-once 140ms var(--motion-ease);
+  }
+}
+
 dialog.center-modal {
   width: min(38rem, calc(100vw - 1.5rem));
   max-height: 90dvh;

@@ -192,6 +192,81 @@ textarea {
 .tag[data-tone="signal"] { background: var(--signal-yellow-soft); border-color: var(--signal-yellow-border); color: #5C4800; }
 .tag[data-tone="carbon"] { background: var(--bg-carbon); border-color: var(--bg-carbon); color: var(--ink-inverse); }
 
+/* UI-01: Visual Denoising — Medium-weight Titles & 7px Status Dots */
+.title-link {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  text-align: left;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink-primary);
+  cursor: pointer;
+  display: inline;
+  white-space: normal;
+}
+.title-link:hover,
+.title-link:focus-visible {
+  background: transparent;
+  border: 0;
+  color: var(--cobalt);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #9A958C;
+}
+.status-inline[data-state="open"] .status-dot { background: #4F73B3; }
+.status-inline[data-state="partial"] .status-dot { background: #C2781A; }
+.status-inline[data-state="done"] .status-dot,
+.status-inline[data-state="active"] .status-dot { background: var(--sage); }
+.status-inline[data-state="done"] { color: var(--ink-secondary); }
+.status-inline[data-state="cancelled"],
+.status-inline[data-state="deprecated"] { color: var(--ink-muted); }
+.status-inline[data-state="cancelled"] .status-dot,
+.status-inline[data-state="deprecated"] .status-dot { background: #B5B0A6; }
+
+/* UI-02: Graded Alert Indicators (Never rely on color alone) */
+.alert-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.alert-text[data-level="today"],
+.alert-text[data-level="low"] {
+  color: var(--amber);
+}
+.alert-text[data-level="overdue"] {
+  color: var(--terracotta);
+}
+.alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: 3px;
+  background: var(--terracotta-soft);
+  color: var(--terracotta);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .callout {
   padding: 0.62rem 0.78rem;
   border: 1px solid var(--border-hairline);
@@ -207,7 +282,17 @@ textarea {
   color: #5E3908;
 }
 
+/* UI-03: Strict Motion Discipline */
 @media (prefers-reduced-motion: no-preference) {
-  button { transition: background-color 120ms, border-color 120ms, transform 100ms var(--motion-ease); }
-  button:active:not(:disabled) { transform: translateY(1px); }
+  button:not(.title-link) { transition: background-color 120ms, border-color 120ms, color 120ms, transform 100ms var(--motion-ease); }
+  button:not(.title-link):active:not(:disabled) { transform: translateY(1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

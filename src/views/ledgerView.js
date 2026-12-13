@@ -6,6 +6,13 @@ import {
   parseNum
 } from '../model.js';
 
+function movementStateKey(group) {
+  if (group === 'in') return 'done';
+  if (group === 'out') return 'open';
+  if (group === 'assy' || group === 'move') return 'partial';
+  return 'cancelled';
+}
+
 export function renderLedgerView(data, state) {
   const scope = state.scope || 'ALL';
   const grp = state.filters.ledgerGroup || 'all';
@@ -70,49 +77,59 @@ export function renderLedgerView(data, state) {
               <th>发生日期 / 凭证号</th>
               <th>移动类型</th>
               <th>物料与批次标签 (Lot_Spec_Tag)</th>
-              <th>数量变动</th>
+              <th style="text-align:right;">数量变动</th>
               <th>库位 / 保管人</th>
-              <th>溯源锚点（单据 / 包裹 / 组装批次）</th>
-              <th>来源渠道与备注</th>
+              <th>溯源锚点</th>
+              <th>来源与备注</th>
             </tr>
           </thead>
           <tbody>
             ${visibleRows.length ? visibleRows.map(r => {
               const it = itemsById[r.Item_ID];
               const shp = r.Shipment_ID ? shipmentsById[r.Shipment_ID] : null;
-              const mv = MOVEMENT_META[r.Movement_Type] || { label: r.Movement_Type, tone: 'carbon' };
+              const mv = MOVEMENT_META[r.Movement_Type] || { label: r.Movement_Type, group: 'adjust' };
               const delta = parseNum(r.Qty_Delta);
+              const isSelected =
+                (state.inspected?.kind === 'item' && state.inspected?.id === r.Item_ID) ||
+                (r.Shipment_ID && state.inspected?.kind === 'shipment' && state.inspected?.id === r.Shipment_ID) ||
+                (r.Assembly_Batch_ID && state.inspected?.kind === 'assembly' && state.inspected?.id === r.Assembly_Batch_ID);
+
               return `
-                <tr>
-                  <td class="mono">
-                    <div><strong>${escapeHtml(r.Txn_Date)}</strong></div>
-                    <div class="muted" style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
+                <tr data-selected="${Boolean(isSelected)}">
+                  <td class="mono muted">
+                    <div style="color:var(--ink-primary)">${escapeHtml(r.Txn_Date)}</div>
+                    <div style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
                   </td>
-                  <td><span class="tag" data-tone="${mv.tone}">${escapeHtml(mv.label)}</span></td>
                   <td>
-                    <button type="button" class="ghost-btn sm" style="padding:0;font-weight:700;color:var(--ink-primary);" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
+                    <span class="status-inline" data-state="${movementStateKey(mv.group)}">
+                      <span class="status-dot" aria-hidden="true"></span>
+                      <span>${escapeHtml(mv.label)}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
                       ${escapeHtml(it?.Item_Name || r.Item_ID)}
                     </button>
-                    <div style="margin-top:0.15rem;display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
+                    <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
                       <span class="mono muted" style="font-size:11px;">${escapeHtml(it?.Part_Number || r.Item_ID)}</span>
                       <span class="lot-chip">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span>
                     </div>
                   </td>
-                  <td class="mono" style="font-size:13.5px;font-weight:700;color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">
+                  <td class="mono" style="text-align:right;font-size:13.2px;font-weight:600;color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">
                     ${delta > 0 ? '+' + delta : delta}
                   </td>
-                  <td><span class="tag">${escapeHtml(r.Location_Holder || '主仓库')}</span></td>
+                  <td class="muted">${escapeHtml(r.Location_Holder || '主仓库')}</td>
                   <td>
-                    <div style="display:flex;flex-direction:column;gap:0.22rem;align-items:flex-start;">
-                      ${r.Ref_Order_ID ? `<button type="button" class="sm mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(r.Ref_Order_ID)}">📄 ${escapeHtml(r.Ref_Order_ID)}</button>` : ''}
-                      ${r.Shipment_ID ? `<button type="button" class="sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">📦 ${escapeHtml(shp?.Tracking_No || r.Shipment_ID)}</button>` : ''}
-                      ${r.Assembly_Batch_ID ? `<button type="button" class="sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">⚙ ${escapeHtml(r.Assembly_Batch_ID)}</button>` : ''}
+                    <div style="display:flex;flex-wrap:wrap;gap:0.25rem;">
+                      ${r.Ref_Order_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(r.Ref_Order_ID)}">${escapeHtml(r.Ref_Order_ID)}</button>` : ''}
+                      ${r.Shipment_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(shp?.Tracking_No || r.Shipment_ID)}</button>` : ''}
+                      ${r.Assembly_Batch_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button>` : ''}
                       ${!r.Ref_Order_ID && !r.Shipment_ID && !r.Assembly_Batch_ID ? '<span class="muted">—</span>' : ''}
                     </div>
                   </td>
                   <td style="max-width:16rem;">
-                    ${r.Source_Channel ? `<div><strong>${escapeHtml(r.Source_Channel)}</strong></div>` : ''}
-                    <div class="muted" style="font-size:12px;">${escapeHtml(r.Notes || '—')}</div>
+                    ${r.Source_Channel ? `<span style="color:var(--ink-primary)">${escapeHtml(r.Source_Channel)}</span> · ` : ''}
+                    <span class="muted" style="font-size:12px;">${escapeHtml(r.Notes || '—')}</span>
                   </td>
                 </tr>
               `;

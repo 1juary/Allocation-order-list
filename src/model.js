@@ -148,6 +148,86 @@ export function buildIndex(data) {
 }
 
 /**
+ * UI-02 库存 4 级异常判定：
+ * - negative: 账面总库存 < 0 或任一批次 < 0（浅红底 + 暗红字「负库存需对账」+ 3px 红左线）
+ * - stockout: 重点物料且总库存 <= 0（浅红底 + 暗红字「缺料」+ 3px 红左线）
+ * - low:      重点物料且 0 < 总库存 <= 安全水位（仅琥珀色数字与「偏低」文字，不套整卡红框）
+ * - normal:   正常在库
+ */
+export function classifyStockSeverity({ isKey, totalQty, safetyStock, lots = [] }) {
+  const hasNegLot = lots.some(l => parseNum(l.qty) < 0);
+  if (totalQty < 0 || hasNegLot) {
+    return { level: 'negative', label: '负库存需对账', rank: 0 };
+  }
+  if (isKey && totalQty <= 0) {
+    return { level: 'stockout', label: '缺料', rank: 1 };
+  }
+  if (isKey && totalQty <= safetyStock) {
+    return { level: 'low', label: `偏低 ≤${safetyStock}`, rank: 2 };
+  }
+  return { level: 'normal', label: '', rank: 3 };
+}
+
+/**
+ * UI-02 单据交付与回款异常分级（已完结/已取消单据弱化日期，不显示催办式逾期警告）
+ */
+export function classifyOrderAlert(order, lines = [], todayStr = new Date().toISOString().slice(0, 10)) {
+  const status = String(order?.Status || 'Open');
+  const isClosed = status === 'Done' || status === 'Cancelled';
+  const todayMs = Date.parse(todayStr);
+
+  // 回款超期判定：仅针对未取消的正式商业单、有待收金额、未填实际到款日、且预计回款日已过
+  const expPay = String(order?.Expected_Payment_Date || '').slice(0, 10);
+  const hasUnpaid = order?.Order_Category === 'SO_FORMAL' &&
+    status !== 'Cancelled' &&
+    !order?.Actual_Payment_Date &&
+    parseNum(order?.Payment_Amount) > 0 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(expPay);
+
+  const paymentDueToday = Boolean(hasUnpaid && expPay === todayStr);
+  const paymentOverdue = Boolean(hasUnpaid && expPay < todayStr);
+
+  if (isClosed) {
+    return {
+      isClosed: true,
+      deliveryLevel: 'closed',
+      earliestPlanned: lines[0]?.Planned_Date || '',
+      overdueDays: 0,
+      paymentDueToday,
+      paymentOverdue
+    };
+  }
+
+  const openDates = lines
+    .filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled' && /^\d{4}-\d{2}-\d{2}$/.test(String(l.Planned_Date || '').slice(0, 10)))
+    .map(l => String(l.Planned_Date).slice(0, 10))
+    .sort();
+
+  const earliest = openDates[0] || '';
+  if (!earliest) {
+    return { isClosed: false, deliveryLevel: 'normal', earliestPlanned: '', overdueDays: 0, paymentDueToday, paymentOverdue };
+  }
+
+  if (earliest === todayStr) {
+    return { isClosed: false, deliveryLevel: 'today', earliestPlanned: earliest, overdueDays: 0, paymentDueToday, paymentOverdue };
+  }
+
+  if (earliest < todayStr && Number.isFinite(todayMs)) {
+    const days = Math.max(1, Math.round((todayMs - Date.parse(earliest)) / 86400000));
+    return {
+      isClosed: false,
+      deliveryLevel: days >= 7 ? 'stale_overdue' : 'overdue',
+      earliestPlanned: earliest,
+      overdueDays: days,
+      paymentDueToday,
+      paymentOverdue
+    };
+  }
+
+  return { isClosed: false, deliveryLevel: 'normal', earliestPlanned: earliest, overdueDays: 0, paymentDueToday, paymentOverdue };
+}
+
+/**
  * 聚合库存：
  * 1) slices: 按 Item_ID + Lot_Spec_Tag + Location_Holder 切片
  * 2) byItem: 按 Item_ID 汇总总库存、批次分布、库位分布与安全库存预警状态
@@ -215,14 +295,16 @@ export function computeInventoryModel(data, scope = 'ALL') {
   }
 
   const items = Array.from(byItemMap.values()).map(g => {
+    const severity = classifyStockSeverity(g);
     const enriched = {
       ...g,
-      isLow: g.isKey && g.totalQty <= g.safetyStock
+      severity,
+      isLow: severity.level !== 'normal'
     };
     byItemMap.set(g.Item_ID, enriched);
     return enriched;
   }).sort((a, b) => {
-    if (a.isLow !== b.isLow) return a.isLow ? -1 : 1;
+    if (a.severity.rank !== b.severity.rank) return a.severity.rank - b.severity.rank;
     if (a.isKey !== b.isKey) return a.isKey ? -1 : 1;
     return (ITEM_TYPE_META[a.item.Item_Type]?.order || 9) - (ITEM_TYPE_META[b.item.Item_Type]?.order || 9);
   });
@@ -253,14 +335,22 @@ export function filterLedgerByScope(data, scope = 'ALL') {
 
 export function computeDashboardMetrics(data, scope = 'ALL') {
   const inv = computeInventoryModel(data, scope);
+  const { linesByOrder } = buildIndex(data);
   const keyItems = inv.items.filter(x => x.isKey);
-  const lowStockItems = keyItems.filter(x => x.isLow);
+  const criticalItems = inv.items.filter(x => x.severity.level === 'negative' || x.severity.level === 'stockout');
+  const lowOnlyItems = inv.items.filter(x => x.severity.level === 'low');
+  const lowStockItems = [...criticalItems, ...lowOnlyItems];
 
   const scopedOrders = filterOrdersByScope(data, scope);
   const openOutbound = scopedOrders.filter(o =>
     (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') &&
     o.Status !== 'Done' && o.Status !== 'Cancelled'
   );
+  const overdueOutboundCount = openOutbound.filter(o => {
+    const al = classifyOrderAlert(o, linesByOrder[o.Order_ID] || []);
+    return al.deliveryLevel === 'overdue' || al.deliveryLevel === 'stale_overdue';
+  }).length;
+
   const openInbound = scopedOrders.filter(o =>
     (o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') &&
     o.Status !== 'Done' && o.Status !== 'Cancelled'
@@ -269,13 +359,16 @@ export function computeDashboardMetrics(data, scope = 'ALL') {
   const orderCompletionPct = scopedOrders.length ? Math.round((doneOrders / scopedOrders.length) * 100) : 100;
 
   const pendingReceivable = scopedOrders
-    .filter(o => o.Order_Category === 'SO_FORMAL' && !o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0)
+    .filter(o => o.Order_Category === 'SO_FORMAL' && o.Status !== 'Cancelled' && !o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0)
     .reduce((sum, o) => sum + parseNum(o.Payment_Amount), 0);
 
   return {
     keyCount: keyItems.length,
     lowCount: lowStockItems.length,
+    criticalCount: criticalItems.length,
+    lowOnlyCount: lowOnlyItems.length,
     openOutboundCount: openOutbound.length,
+    overdueOutboundCount,
     openInboundCount: openInbound.length,
     pendingReceivable,
     orderCompletionPct,

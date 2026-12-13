@@ -172,16 +172,32 @@
   padding: 0.8rem 0.88rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.52rem;
   cursor: pointer;
-  transition: border-color 120ms, background-color 120ms;
 }
 .stock-tile:hover {
-  border-color: var(--ink-primary);
+  border-color: var(--border-strong);
   background: #FFFFFF;
 }
-.stock-tile.is-low {
-  border-left: 3px solid var(--terracotta);
+.stock-tile h3 {
+  font-weight: 500;
+  font-size: 0.96rem;
+}
+.stock-tile:hover h3 {
+  color: var(--cobalt);
+}
+/* UI-02: Only critical stockout / negative stock gets 3px terracotta left rail */
+.stock-tile.is-critical {
+  box-shadow: inset 3px 0 0 var(--terracotta);
+}
+/* Selected in Inspector Drawer: zero layout shift via inset box-shadow */
+.stock-tile[data-selected="true"] {
+  background: var(--cobalt-soft);
+  border-color: rgba(52, 93, 168, 0.35);
+  box-shadow: inset 3px 0 0 var(--cobalt);
+}
+.stock-tile[data-selected="true"] h3 {
+  color: var(--cobalt);
 }
 
 .stock-tile-head {
@@ -253,23 +269,79 @@ th {
 
 tbody tr.clickable-row { cursor: pointer; }
 tbody tr:hover { background: var(--bg-elevated); }
+tbody tr:hover .title-link { color: var(--cobalt); text-decoration: underline; text-underline-offset: 2px; }
 
-/* Inline Fulfillment Bar */
+/* UI-01: Selected row & Closed row hierarchy (zero row-height jump) */
+tbody tr[data-selected="true"] {
+  background: var(--cobalt-soft);
+  box-shadow: inset 3px 0 0 var(--cobalt);
+}
+tbody tr[data-selected="true"] .title-link {
+  color: var(--cobalt);
+  font-weight: 600;
+}
+
+tbody tr.is-closed {
+  color: var(--ink-secondary);
+}
+tbody tr.is-closed .title-link {
+  color: var(--ink-secondary);
+}
+
+.row-action-btn {
+  padding: 0.24rem 0.52rem;
+  font-size: 12px;
+  font-weight: 500;
+  background: transparent;
+  border-color: var(--border-hairline);
+  box-shadow: none;
+  color: var(--ink-secondary);
+}
+tbody tr:hover .row-action-btn,
+tbody tr[data-selected="true"] .row-action-btn,
+.stock-tile:hover .row-action-btn,
+.row-action-btn:focus-visible {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+.row-action-btn:hover:not(:disabled) {
+  border-color: var(--cobalt) !important;
+  color: var(--cobalt) !important;
+  background: #FFFFFF !important;
+}
+
+/* UI-01: 3.5px Denoised Inline Fulfillment Bar (No replay transition) */
 .fulfill-bar {
   display: grid;
-  gap: 0.22rem;
-  min-width: 11rem;
+  gap: 0.3rem;
+  min-width: 11.5rem;
+}
+.fulfill-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 12px;
+}
+.fulfill-nums {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--ink-secondary);
 }
 .fulfill-track {
-  height: 5px;
-  background: rgba(24, 23, 20, 0.10);
+  height: 3.5px;
+  background: rgba(24, 23, 20, 0.09);
   border-radius: 2px;
   overflow: hidden;
 }
 .fulfill-fill {
   height: 100%;
-  background: var(--cobalt);
+  background: #4F73B3;
 }
+.fulfill-fill.is-zero { width: 0 !important; }
 .fulfill-fill.is-done { background: var(--sage); }
 
 /* CRM Partner Directory */

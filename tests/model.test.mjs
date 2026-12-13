@@ -15,6 +15,8 @@ import { renderOrdersView } from '../src/views/ordersView.js';
 import { renderPartnersView } from '../src/views/partnersView.js';
 import {
   buildProvenance,
+  classifyOrderAlert,
+  classifyStockSeverity,
   computeDashboardMetrics,
   computeInventoryModel,
   extractProjectScopes,
@@ -79,6 +81,70 @@ test('findDuplicateActiveItemName blocks active duplicate Item_Name case-insensi
   assert.equal(hit.Item_ID, 'ITM-002');
   // Editing self is allowed
   assert.equal(findDuplicateActiveItemName(data.Item_Master, '物料 B · 核心传感模组', 'ITM-002'), null);
+});
+
+test('UI-02 classifyStockSeverity distinguishes normal, low, stockout, and negative stock', () => {
+  // Normal key item above safety stock
+  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 12, safetyStock: 5, lots: [{ qty: 12 }] }).level, 'normal');
+  // Key item touching or below safety stock (but > 0) -> amber "low" (偏低), not red frame
+  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 3, safetyStock: 5, lots: [{ qty: 3 }] }).level, 'low');
+  // Key item depleted (0) -> terracotta "stockout" (缺料)
+  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 0, safetyStock: 5, lots: [] }).level, 'stockout');
+  // Any item with negative total or negative lot -> "negative" (负库存需对账)
+  assert.equal(classifyStockSeverity({ isKey: false, totalQty: 2, safetyStock: 0, lots: [{ qty: 5 }, { qty: -3 }] }).level, 'negative');
+});
+
+test('UI-02 classifyOrderAlert grades due today, overdue, stale overdue, payment overdue, and suppresses closed orders', () => {
+  const today = '2026-12-13';
+  // Closed/Cancelled order never shows overdue nagging even if planned date was in the past
+  const closedAlert = classifyOrderAlert(
+    { Status: 'Done', Order_Category: 'RD_SAMPLE' },
+    [{ Planned_Date: '2026-12-01', Line_Status: 'Done' }],
+    today
+  );
+  assert.equal(closedAlert.deliveryLevel, 'closed');
+
+  const cancelledAlert = classifyOrderAlert(
+    { Status: 'Cancelled', Order_Category: 'SO_FORMAL', Expected_Payment_Date: '2026-12-01', Payment_Amount: 10000 },
+    [{ Planned_Date: '2026-12-01', Line_Status: 'Open' }],
+    today
+  );
+  assert.equal(cancelledAlert.deliveryLevel, 'closed');
+  assert.equal(cancelledAlert.paymentOverdue, false);
+
+  // Due today -> amber
+  const dueToday = classifyOrderAlert(
+    { Status: 'Open', Order_Category: 'RD_SAMPLE' },
+    [{ Planned_Date: '2026-12-13', Line_Status: 'Open' }],
+    today
+  );
+  assert.equal(dueToday.deliveryLevel, 'today');
+
+  // Overdue < 7 days -> dark red text ("逾期")
+  const recentOverdue = classifyOrderAlert(
+    { Status: 'Partial', Order_Category: 'RD_SAMPLE' },
+    [{ Planned_Date: '2026-12-10', Line_Status: 'Partial' }],
+    today
+  );
+  assert.equal(recentOverdue.deliveryLevel, 'overdue');
+
+  // Overdue >= 7 days -> soft red background ("逾期 9 天")
+  const staleOverdue = classifyOrderAlert(
+    { Status: 'Open', Order_Category: 'SO_FORMAL' },
+    [{ Planned_Date: '2026-12-04', Line_Status: 'Open' }],
+    today
+  );
+  assert.equal(staleOverdue.deliveryLevel, 'stale_overdue');
+  assert.equal(staleOverdue.overdueDays, 9);
+
+  // Formal order delivered (Done) but payment past Expected_Payment_Date -> paymentOverdue = true
+  const payOverdue = classifyOrderAlert(
+    { Status: 'Done', Order_Category: 'SO_FORMAL', Expected_Payment_Date: '2026-12-10', Actual_Payment_Date: '', Payment_Amount: 20000 },
+    [{ Planned_Date: '2026-12-05', Line_Status: 'Done' }],
+    today
+  );
+  assert.equal(payOverdue.deliveryLevel, 'closed');
+  assert.equal(payOverdue.paymentOverdue, true);
 });
 
 test('strict privacy check: tracked files contain zero internal project codenames or real customer identifiers', () => {
@@ -181,4 +247,47 @@ test('all 5 views, SVG pulse deck, drawers, modals, and command palette render c
   const cmds = buildCommandEntries(data);
   assert.ok(cmds.length > 15);
   assert.ok(renderCommandResults(cmds, 'ASSY').includes('ASSY-20261209-01'));
+});
+
+test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars, graded alerts, and zero row entry animations', () => {
+  const data = createMockData();
+  const state = {
+    scope: 'ALL',
+    inspected: { kind: 'order', id: 'ORD-202612-001' },
+    filters: {
+      stockView: 'table',
+      location: 'ALL',
+      stockQuery: '',
+      pulseGroup: 'all',
+      orderCategory: 'ALL',
+      orderQuery: '',
+      partnerType: 'ALL',
+      partnerQuery: '',
+      ledgerGroup: 'all',
+      ledgerQuery: '',
+      masterQuery: ''
+    }
+  };
+
+  // UI-01: Orders view uses status-dot + title-link + is-closed + data-selected
+  const ordersHtml = renderOrdersView(data, state);
+  assert.ok(ordersHtml.includes('class="status-dot"'));
+  assert.ok(ordersHtml.includes('class="title-link"'));
+  assert.ok(ordersHtml.includes('is-closed'));
+  assert.ok(ordersHtml.includes('data-selected="true"'));
+  assert.ok(ordersHtml.includes('fulfill-nums'));
+
+  // UI-02: ITM-001 has qty 3 <= safety 5 -> "low" amber alert-text, NOT red critical frame
+  const cardsState = { ...state, filters: { ...state.filters, stockView: 'cards' } };
+  const dashCardsHtml = renderDashboardView(data, cardsState);
+  assert.ok(dashCardsHtml.includes('data-level="low"'));
+  assert.ok(dashCardsHtml.includes('偏低 ≤5'));
+
+  // UI-03: CSS contains no row/panel fade-in animation and enforces prefers-reduced-motion
+  const baseCss = fs.readFileSync(path.join(process.cwd(), 'styles/base.css'), 'utf8');
+  const layoutCss = fs.readFileSync(path.join(process.cwd(), 'styles/layout.css'), 'utf8');
+  const viewsCss = fs.readFileSync(path.join(process.cwd(), 'styles/views.css'), 'utf8');
+  assert.ok(baseCss.includes('prefers-reduced-motion: reduce'));
+  assert.ok(layoutCss.includes('data-animate-in="true"'));
+  assert.ok(!viewsCss.includes('transition: width'));
 });

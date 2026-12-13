@@ -46,7 +46,7 @@ export function renderMasterView(data, state) {
             <tr>
               <th>主键 / 规范料号</th>
               <th>标准名称与别名映射</th>
-              <th>形态分类</th>
+              <th>形态 / 单位</th>
               <th>归属项目</th>
               <th>实时库存 / 安全阈值</th>
               <th>BOM 结构</th>
@@ -55,32 +55,40 @@ export function renderMasterView(data, state) {
           </thead>
           <tbody>
             ${items.map(it => {
-              const tm = ITEM_TYPE_META[it.Item_Type] || { label: it.Item_Type, tone: 'carbon' };
+              const tm = ITEM_TYPE_META[it.Item_Type] || { label: it.Item_Type };
               const stock = inv.byItemMap.get(it.Item_ID);
               const bomCount = (bomByParent[it.Item_ID] || []).length;
               const isFocus = it.Is_Key_Focus === true || String(it.Is_Key_Focus).toUpperCase() === 'TRUE';
+              const isDeprecated = it.Status === 'Deprecated';
+              const isSelected = state.inspected?.kind === 'item' && state.inspected?.id === it.Item_ID;
               return `
-                <tr class="clickable-row" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">
-                  <td class="mono">
-                    <strong>${escapeHtml(it.Part_Number || '— (无正式号)')}</strong>
-                    <div class="muted" style="font-size:11px;">${escapeHtml(it.Item_ID)}</div>
+                <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''}"
+                    data-inspect-kind="item"
+                    data-inspect-id="${escapeHtml(it.Item_ID)}"
+                    data-selected="${isSelected}">
+                  <td class="mono muted">
+                    <div style="color:var(--ink-primary)">${escapeHtml(it.Part_Number || '—')}</div>
+                    <div style="font-size:11px;">${escapeHtml(it.Item_ID)}</div>
                   </td>
                   <td>
-                    <div><strong>${escapeHtml(it.Item_Name)}</strong></div>
+                    <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
                     ${it.Alias_Names ? `<div class="muted" style="font-size:11.5px;">别名: ${escapeHtml(it.Alias_Names)}</div>` : ''}
                   </td>
-                  <td><span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span> <span class="mono muted">${escapeHtml(it.Unit || 'pcs')}</span></td>
-                  <td class="mono">${escapeHtml(it.Project_Code || 'Common')}</td>
+                  <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
+                  <td class="mono muted">${escapeHtml(it.Project_Code || 'Common')}</td>
                   <td class="mono">
-                    <strong>${stock ? stock.totalQty : 0}</strong> / 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}
-                    ${isFocus ? ` <span class="tag" data-tone="signal">重点</span>` : ''}
+                    <strong>${stock ? stock.totalQty : 0}</strong> <span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>
+                    ${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}
                   </td>
-                  <td>
-                    ${bomCount ? `<span class="tag" data-tone="cobalt">${bomCount} 项子件</span>` : '<span class="muted">—</span>'}
+                  <td class="mono muted">
+                    ${bomCount ? `${bomCount} 项子件` : '—'}
                   </td>
                   <td style="max-width:15rem;">
-                    <span class="tag" data-tone="${it.Status === 'Deprecated' ? 'terracotta' : 'sage'}">${escapeHtml(it.Status || 'Active')}</span>
-                    <span class="muted" style="font-size:11.8px;margin-left:0.3rem;">${escapeHtml(it.Notes || '')}</span>
+                    <span class="status-inline" data-state="${isDeprecated ? 'deprecated' : 'active'}">
+                      <span class="status-dot" aria-hidden="true"></span>
+                      <span>${isDeprecated ? '已停用' : '启用'}</span>
+                    </span>
+                    ${it.Notes ? `<span class="muted" style="font-size:11.8px;margin-left:0.35rem;">${escapeHtml(it.Notes)}</span>` : ''}
                   </td>
                 </tr>
               `;
@@ -117,20 +125,20 @@ export function renderMasterView(data, state) {
               const opt = b.Is_Optional === true || String(b.Is_Optional).toUpperCase() === 'TRUE';
               return `
                 <tr>
-                  <td class="mono">${escapeHtml(b.Recipe_ID)}</td>
+                  <td class="mono muted">${escapeHtml(b.Recipe_ID)}</td>
                   <td>
-                    <button type="button" class="ghost-btn sm" style="padding:0;font-weight:700;color:var(--ink-primary);" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">
+                    <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">
                       ${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}
                     </button>
                   </td>
                   <td>
-                    <button type="button" class="ghost-btn sm" style="padding:0;color:var(--cobalt);" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">
+                    <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">
                       ${escapeHtml(child?.Item_Name || b.Child_Item_ID)}
                     </button>
                     <span class="mono muted" style="font-size:11px;">(${escapeHtml(child?.Part_Number || b.Child_Item_ID)})</span>
                   </td>
-                  <td class="mono"><strong>${escapeHtml(b.Qty_Per_Unit)}</strong> ${escapeHtml(child?.Unit || 'pcs')}</td>
-                  <td>${opt ? '<span class="tag" data-tone="amber">可选配</span>' : '<span class="tag" data-tone="sage">必选件</span>'}</td>
+                  <td class="mono">${escapeHtml(b.Qty_Per_Unit)} ${escapeHtml(child?.Unit || 'pcs')}</td>
+                  <td class="muted">${opt ? '可选配' : '必选件'}</td>
                   <td class="muted">${escapeHtml(b.Notes || '—')}</td>
                 </tr>
               `;

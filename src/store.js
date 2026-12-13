@@ -27,6 +27,7 @@ export function createStore(onChange) {
     syncing: false,
     lastSyncAt: '',
     lastError: '',
+    inspected: null,
     config: loadConfig(),
     queue: loadQueue(),
     data: createMockData(),

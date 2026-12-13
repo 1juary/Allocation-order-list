@@ -86,18 +86,26 @@ function renderShell() {
 
   renderSyncPopover();
 
-  // 保持搜索输入框焦点不丢失
+  // UI-03: 锁定页面纵向滚动、表格横向滚动及搜索框焦点选区，杜绝闪烁与跳位
+  const prevWinY = window.scrollY;
+  const prevTableScrolls = Array.from(document.querySelectorAll('.table-scroll')).map(el => el.scrollLeft);
   const activeId = document.activeElement?.id;
   const selStart = document.activeElement?.selectionStart;
+  const selEnd = document.activeElement?.selectionEnd;
 
   document.getElementById('app-main').innerHTML = renderFn(state.data, state);
+
+  document.querySelectorAll('.table-scroll').forEach((el, idx) => {
+    if (prevTableScrolls[idx]) el.scrollLeft = prevTableScrolls[idx];
+  });
+  if (window.scrollY !== prevWinY) window.scrollTo(0, prevWinY);
 
   if (activeId) {
     const nextEl = document.getElementById(activeId);
     if (nextEl && typeof nextEl.focus === 'function') {
-      nextEl.focus();
+      nextEl.focus({ preventScroll: true });
       if (typeof selStart === 'number' && nextEl.setSelectionRange) {
-        nextEl.setSelectionRange(selStart, selStart);
+        nextEl.setSelectionRange(selStart, typeof selEnd === 'number' ? selEnd : selStart);
       }
     }
   }
@@ -139,27 +147,63 @@ function renderSyncPopover() {
 
 /* ==================== Inspector Drawer (Read / Provenance) ==================== */
 
+function syncSelectedRowHighlight() {
+  const cur = store.state.inspected;
+  document.querySelectorAll('#app-main [data-selected]').forEach(el => {
+    const k = el.dataset.inspectKind;
+    const id = el.dataset.inspectId;
+    const match = Boolean(cur && k && id && cur.kind === k && cur.id === id);
+    el.dataset.selected = String(match);
+  });
+}
+
+function openDrawerWithSingleSlide(dlg, skipSlide = false) {
+  if (dlg.open) {
+    dlg.dataset.animateIn = 'false';
+    return;
+  }
+  dlg.dataset.animateIn = skipSlide ? 'false' : 'true';
+  dlg.showModal();
+  dlg.addEventListener('animationend', () => {
+    dlg.dataset.animateIn = 'false';
+  }, { once: true });
+}
+
 function openInspector(kind, id) {
+  store.state.inspected = { kind, id };
+  syncSelectedRowHighlight();
+
   const res = renderInspectorContent(store.state.data, kind, id);
   document.getElementById('inspector-kicker').textContent = res.kicker;
   document.getElementById('inspector-title').textContent = res.title;
-  document.getElementById('inspector-body').innerHTML = res.html;
+  const body = document.getElementById('inspector-body');
+  body.innerHTML = res.html;
+  body.scrollTop = 0;
+
+  const actionDlg = document.getElementById('action-drawer');
+  const hadActionOpen = Boolean(actionDlg?.open);
+  if (hadActionOpen) actionDlg.close();
+
   const dlg = document.getElementById('inspector-drawer');
-  if (!dlg.open) dlg.showModal();
+  openDrawerWithSingleSlide(dlg, hadActionOpen);
 }
 
 /* ==================== Action Drawer (Write) ==================== */
 
 function openActionDrawer(tab = 'inbound', prefill = {}) {
-  document.getElementById('inspector-drawer')?.close();
+  const inspDlg = document.getElementById('inspector-drawer');
+  const hadInspOpen = Boolean(inspDlg?.open);
+  if (hadInspOpen) inspDlg.close();
+
   const dlg = document.getElementById('action-drawer');
   document.querySelectorAll('#drawer-tabs button').forEach(btn => {
     btn.setAttribute('aria-selected', String(btn.dataset.actionTab === tab));
   });
   const body = document.getElementById('drawer-body');
   body.innerHTML = renderActionDrawer(tab, store.state.data, prefill);
+  body.scrollTop = 0;
   bindActionDrawerForm(tab, body, dlg);
-  if (!dlg.open) dlg.showModal();
+  openDrawerWithSingleSlide(dlg, hadInspOpen);
 }
 
 function bindActionDrawerForm(tab, container, dlg) {
@@ -462,6 +506,12 @@ function init() {
   document.getElementById('drawer-tabs').addEventListener('click', e => {
     const btn = e.target.closest('[data-action-tab]');
     if (btn) openActionDrawer(btn.dataset.actionTab);
+  });
+
+  // 关闭检视抽屉时原地清除选中高亮，不触发整表重建跳动
+  document.getElementById('inspector-drawer').addEventListener('close', () => {
+    store.state.inspected = null;
+    syncSelectedRowHighlight();
   });
 
   // Ctrl+K / Meta+K shortcut
