@@ -1,5 +1,5 @@
 import { callGas } from './api.js';
-import { renderActionDrawer, renderAssyComponentRow } from './components/actionDrawer.js';
+import { renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js';
 import { renderInspectorContent } from './components/inspectorDrawer.js';
 import {
@@ -261,30 +261,44 @@ function bindActionDrawerForm(tab, container, dlg) {
   const form = container.querySelector('#action-drawer-form');
   if (!form) return;
 
-  if (tab === 'inbound') {
-    const sel = form.querySelector('#in-order-line');
-    sel?.addEventListener('change', () => {
-      const opt = sel.selectedOptions[0];
-      if (!opt || !opt.value) return;
-      form.querySelector('#in-order-id').value = opt.dataset.order || '';
-      form.querySelector('#in-item-id').value = opt.dataset.item || '';
-      form.querySelector('#in-spec-tag').value = opt.dataset.spec || '';
-      form.querySelector('#in-qty').value = opt.dataset.rem || 1;
-      if (opt.dataset.partner) form.querySelector('#in-partner-id').value = opt.dataset.partner;
+  // O4: 收料与发货支持一票多料（动态增删包裹明细行 & 选单据整单自动带出未完结行）
+  if (tab === 'inbound' || tab === 'outbound') {
+    const parcelWrap = form.querySelector('#parcel-lines-wrap');
+    form.querySelector('#btn-add-parcel-row')?.addEventListener('click', () => {
+      parcelWrap?.insertAdjacentHTML('beforeend', renderParcelItemRow(store.state.data));
     });
-  }
+    parcelWrap?.addEventListener('click', e => {
+      if (e.target.closest('.btn-del-parcel-row') && parcelWrap.querySelectorAll('.parcel-item-row').length > 1) {
+        e.target.closest('.parcel-item-row').remove();
+      }
+    });
 
-  if (tab === 'outbound') {
-    const sel = form.querySelector('#out-order-line');
-    sel?.addEventListener('change', () => {
-      const opt = sel.selectedOptions[0];
-      if (!opt || !opt.value) return;
-      form.querySelector('#out-order-id').value = opt.dataset.order || '';
-      form.querySelector('#out-item-id').value = opt.dataset.item || '';
-      form.querySelector('#out-spec-tag').value = opt.dataset.spec || '';
-      form.querySelector('#out-qty').value = opt.dataset.rem || 1;
-      if (opt.dataset.partner) form.querySelector('#out-partner-id').value = opt.dataset.partner;
-      form.querySelector('#out-addr').value = opt.dataset.addr || '';
+    const ordSel = form.querySelector(tab === 'inbound' ? '#in-order-select' : '#out-order-select');
+    ordSel?.addEventListener('change', () => {
+      const oid = ordSel.value;
+      if (!oid) return;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      const openLines = (store.state.data.Order_Line || []).filter(l =>
+        l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled'
+      );
+      if (openLines.length && parcelWrap) {
+        parcelWrap.innerHTML = openLines.map(l => renderParcelItemRow(store.state.data, {
+          Item_ID: l.Item_ID,
+          Lot_Spec_Tag: l.Spec_Variant || '',
+          Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
+          Ref_Order_ID: oid,
+          Ref_Order_Line_ID: l.Order_Line_ID
+        })).join('');
+      }
+      if (ord?.Partner_ID) {
+        const ptnField = form.querySelector(tab === 'inbound' ? '#in-partner-id' : '#out-partner-id');
+        if (ptnField) ptnField.value = ord.Partner_ID;
+      }
+      if (tab === 'outbound') {
+        const cnt = ord?.Contact_ID ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID) : null;
+        const addrField = form.querySelector('#out-addr');
+        if (addrField && cnt?.Shipping_Address) addrField.value = cnt.Shipping_Address;
+      }
     });
   }
 
@@ -334,6 +348,25 @@ function bindActionDrawerForm(tab, container, dlg) {
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.Auto_Zero_In = Boolean(form.querySelector('[name="Auto_Zero_In"]')?.checked);
 
+    if (action === 'recordInbound' || action === 'recordOutbound') {
+      const items = Array.from(form.querySelectorAll('#parcel-lines-wrap .parcel-item-row')).map(row => ({
+        Item_ID: row.querySelector('.pi-item').value,
+        Lot_Spec_Tag: row.querySelector('.pi-tag').value.trim() || '标准版',
+        Qty: Math.max(1, parseNum(row.querySelector('.pi-qty').value)),
+        Location_Holder: payload.Location_Holder || '主仓库',
+        Ref_Order_ID: row.dataset.refOrder || '',
+        Ref_Order_Line_ID: row.dataset.refLine || ''
+      }));
+      payload.Items = items;
+      if (items[0]) {
+        payload.Item_ID = items[0].Item_ID;
+        payload.Lot_Spec_Tag = items[0].Lot_Spec_Tag;
+        payload.Qty = items[0].Qty;
+        payload.Ref_Order_ID = items[0].Ref_Order_ID;
+        payload.Ref_Order_Line_ID = items[0].Ref_Order_Line_ID;
+      }
+    }
+
     if (action === 'recordAssembly') {
       payload.Components = Array.from(form.querySelectorAll('#assy-rows-wrap .bom-edit-row')).map(row => ({
         Item_ID: row.querySelector('.comp-item').value,
@@ -374,17 +407,51 @@ function openCenterModal(kicker, title, html, setupFn) {
   if (!dlg.open) dlg.showModal();
 }
 
-function openNewOrderModal(initialCat = 'RD_SAMPLE') {
+function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
+  const modalTitle = options.editOrder
+    ? `编辑单据 ${options.editOrder.order.Order_ID}`
+    : (options.convertFrom
+        ? `研发需求转化为正式订单 (${options.convertFrom.order.Order_ID})`
+        : '新建需求 / 订单（按类型动态防呆）');
+
   openCenterModal(
     'ORDER & DEMAND DISPATCH',
-    '新建需求 / 订单（按类型动态防呆）',
-    renderOrderModalHtml(store.state.data, initialCat),
+    modalTitle,
+    renderOrderModalHtml(store.state.data, initialCat, options),
     (body, dlg) => {
-      bindDynamicOrderModal(body, store.state.data, async ({ order, lines, label }) => {
+      bindDynamicOrderModal(body, store.state.data, async ({ order, lines, inlineContact, convertFromOrderId, label }) => {
         try {
+          // O6: 若在弹窗内填写了新收件人，先创建联系人并自动回绑 Contact_ID
+          if (inlineContact) {
+            const newContactId = `CNT-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`;
+            const cRes = await store.mutate('saveContact', { ...inlineContact, Contact_ID: newContactId }, '建单同步新增收件人');
+            order.Contact_ID = cRes.result?.contact?.Contact_ID || newContactId;
+          }
+
           const res = await store.mutate('saveOrder', { order, lines }, label);
+          const savedOrderId = res.result?.order?.Order_ID || store.state.data.Order_Master[0]?.Order_ID || '';
+
+          // O1: 若由研发寄送需求转化而来，自动关闭原需求并建立双向关联备注
+          if (convertFromOrderId) {
+            const srcOrd = (store.state.data.Order_Master || []).find(o => o.Order_ID === convertFromOrderId);
+            if (srcOrd) {
+              const srcLines = (store.state.data.Order_Line || [])
+                .filter(l => l.Order_ID === convertFromOrderId)
+                .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
+              const noteSuffix = savedOrderId ? `[已转化为正式订单 ${savedOrderId}]` : '[已转化为正式订单]';
+              await store.mutate('saveOrder', {
+                order: {
+                  ...srcOrd,
+                  Status: 'Cancelled',
+                  Purpose_Background: `${srcOrd.Purpose_Background || ''} ${noteSuffix}`.trim()
+                },
+                lines: srcLines
+              }, '关闭已转化原研发需求');
+            }
+          }
+
           dlg.close();
-          toast(res.live ? '单据已同步至 Google Sheets' : `已创建单据（${order.Order_Category}）`, 'success');
+          toast(res.live ? '单据已同步至 Google Sheets' : `${label}已完成`, 'success');
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -718,6 +785,135 @@ function init() {
       return;
     }
 
+    const orderStatusBtn = e.target.closest('[data-order-status]');
+    if (orderStatusBtn) {
+      store.state.filters.orderStatus = orderStatusBtn.dataset.orderStatus;
+      renderShell();
+      return;
+    }
+
+    const orderSortBtn = e.target.closest('[data-order-sort]');
+    if (orderSortBtn) {
+      const f = orderSortBtn.dataset.orderSort;
+      if (store.state.filters.orderSortField === f) {
+        store.state.filters.orderSortDir = store.state.filters.orderSortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        store.state.filters.orderSortField = f;
+        store.state.filters.orderSortDir = f === 'amount' ? 'desc' : 'asc';
+      }
+      renderShell();
+      return;
+    }
+
+    if (e.target.closest('#btn-reset-orders-filter')) {
+      store.state.filters.orderCategory = 'ALL';
+      store.state.filters.orderStatus = 'ALL';
+      store.state.filters.orderSortField = 'smart';
+      store.state.filters.orderSortDir = 'asc';
+      store.state.filters.orderQuery = '';
+      renderShell();
+      return;
+    }
+
+    // O1: 编辑单据 / 研发需求转正式单 / 取消单据 / 一键记今日回款结清
+    const editOrdBtn = e.target.closest('[data-edit-order]');
+    if (editOrdBtn) {
+      e.stopPropagation();
+      const oid = editOrdBtn.dataset.editOrder;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      if (ord) {
+        const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid);
+        openNewOrderModal(ord.Order_Category, { editOrder: { order: ord, lines } });
+      }
+      return;
+    }
+
+    const convOrdBtn = e.target.closest('[data-convert-order]');
+    if (convOrdBtn) {
+      e.stopPropagation();
+      const oid = convOrdBtn.dataset.convertOrder;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      if (ord) {
+        const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid);
+        openNewOrderModal('SO_FORMAL', { convertFrom: { order: ord, lines } });
+      }
+      return;
+    }
+
+    const cancelOrdBtn = e.target.closest('[data-cancel-order]');
+    if (cancelOrdBtn) {
+      e.stopPropagation();
+      const oid = cancelOrdBtn.dataset.cancelOrder;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      if (ord) {
+        const lines = (store.state.data.Order_Line || [])
+          .filter(l => l.Order_ID === oid)
+          .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
+        await store.mutate('saveOrder', { order: { ...ord, Status: 'Cancelled' }, lines }, '取消单据');
+        toast(`单据 ${oid} 已标记为取消`, 'info');
+      }
+      return;
+    }
+
+    const settleBtn = e.target.closest('[data-settle-today]');
+    if (settleBtn) {
+      e.stopPropagation();
+      const oid = settleBtn.dataset.settleToday;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      if (ord) {
+        const today = new Date().toISOString().slice(0, 10);
+        await store.mutate('saveOrder', {
+          order: { ...ord, Invoice_Status: 'Paid', Actual_Payment_Date: today },
+          lines: (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid)
+        }, '登记回款结清');
+        toast(`已登记 ${oid} 于今日结清回款`, 'success');
+      }
+      return;
+    }
+
+    // O4: 整单多物料一键批量发货 / 批量到货（一票多料）
+    const batchOutBtn = e.target.closest('[data-exec-order-out]');
+    if (batchOutBtn) {
+      e.stopPropagation();
+      const oid = batchOutBtn.dataset.execOrderOut;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      const cnt = ord ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID) : null;
+      const openLines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+      openActionDrawer('outbound', {
+        Ref_Order_ID: oid,
+        Partner_ID: ord?.Partner_ID || '',
+        Shipping_Address_Snapshot: cnt?.Shipping_Address || '',
+        Items: openLines.map(l => ({
+          Item_ID: l.Item_ID,
+          Lot_Spec_Tag: l.Spec_Variant || '',
+          Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
+          Ref_Order_ID: oid,
+          Ref_Order_Line_ID: l.Order_Line_ID
+        }))
+      });
+      return;
+    }
+
+    const batchInBtn = e.target.closest('[data-exec-order-in]');
+    if (batchInBtn) {
+      e.stopPropagation();
+      const oid = batchInBtn.dataset.execOrderIn;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      const openLines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+      openActionDrawer('inbound', {
+        Ref_Order_ID: oid,
+        Partner_ID: ord?.Partner_ID || '',
+        Items: openLines.map(l => ({
+          Item_ID: l.Item_ID,
+          Lot_Spec_Tag: l.Spec_Variant || '',
+          Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
+          Ref_Order_ID: oid,
+          Ref_Order_Line_ID: l.Order_Line_ID
+        }))
+      });
+      return;
+    }
+
     const ptnTypeBtn = e.target.closest('[data-partner-type]');
     if (ptnTypeBtn) {
       store.state.filters.partnerType = ptnTypeBtn.dataset.partnerType;
@@ -884,6 +1080,28 @@ function init() {
         openInspector(insp.dataset.inspectKind, insp.dataset.inspectId);
       }
     }
+  });
+
+  // O1: 检视抽屉内快捷保存商务开票与回款表单
+  document.addEventListener('submit', async e => {
+    const commForm = e.target.closest('[data-quick-comm-form]');
+    if (!commForm) return;
+    e.preventDefault();
+    const oid = commForm.dataset.quickCommForm;
+    const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+    if (!ord) return;
+    const d = Object.fromEntries(new FormData(commForm).entries());
+    await store.mutate('saveOrder', {
+      order: {
+        ...ord,
+        Invoice_Status: d.Invoice_Status,
+        Invoice_No: (d.Invoice_No || '').trim(),
+        Payment_Amount: parseNum(d.Payment_Amount),
+        Actual_Payment_Date: d.Actual_Payment_Date || ''
+      },
+      lines: (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid)
+    }, '更新商务回款状态');
+    toast(`已更新 ${oid} 商务开票与回款信息`, 'success');
   });
 
   window.addEventListener('beforeunload', savePaintSnapshot);

@@ -1,11 +1,45 @@
-import { buildIndex, escapeHtml, parseNum } from '../model.js';
+import { buildIndex, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
+export function renderParcelItemRow(data, row = {}, invMap = null) {
+  const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
+  const itemOpts = (data.Item_Master || []).map(i => {
+    const entry = map.get(i.Item_ID);
+    const onHand = entry ? entry.totalQty : 0;
+    return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)}) · 在库${onHand}</option>`;
+  }).join('');
+
+  return `
+    <div class="bom-edit-row parcel-item-row"
+         data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
+         data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
+      <select class="pi-item" required>${itemOpts}</select>
+      <input class="pi-tag" placeholder="批次标签 (如 标准版)" value="${escapeHtml(row.Lot_Spec_Tag || '')}">
+      <input class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量">
+      <button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">✕</button>
+    </div>
+  `;
+}
+
+function resolveInitialParcelRows(data, prefill) {
+  if (Array.isArray(prefill.Items) && prefill.Items.length > 0) {
+    return prefill.Items;
+  }
+  return [{
+    Item_ID: prefill.Item_ID || data.Item_Master?.[0]?.Item_ID || '',
+    Lot_Spec_Tag: prefill.Lot_Spec_Tag || '',
+    Qty: prefill.Qty || 1,
+    Ref_Order_ID: prefill.Ref_Order_ID || '',
+    Ref_Order_Line_ID: prefill.Ref_Order_Line_ID || ''
+  }];
+}
+
 export function renderActionDrawer(tab, data, prefill = {}) {
-  const { itemsById, partnersById, contactsById } = buildIndex(data);
+  const { itemsById, partnersById, contactsById, linesByOrder } = buildIndex(data);
+  const invMap = computeInventoryModel(data, 'ALL').byItemMap;
   const itemOptions = (data.Item_Master || []).map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${prefill.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
   ).join('');
@@ -14,31 +48,25 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   ).join('');
 
   if (tab === 'inbound') {
-    const openPoLines = (data.Order_Line || []).filter(l => {
-      const o = (data.Order_Master || []).find(x => x.Order_ID === l.Order_ID);
-      return o && (o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') && l.Line_Status !== 'Done';
-    });
-    const poOpts = `<option value="">— 无关联采购单（直接零采 / 免费样件 / 客户退回） —</option>` + openPoLines.map(l => {
-      const o = (data.Order_Master || []).find(x => x.Order_ID === l.Order_ID);
-      const it = itemsById[l.Item_ID];
-      const rem = Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
-      return `<option value="${escapeHtml(l.Order_Line_ID)}"
-        data-order="${escapeHtml(l.Order_ID)}"
-        data-item="${escapeHtml(l.Item_ID)}"
-        data-spec="${escapeHtml(l.Spec_Variant || '')}"
-        data-partner="${escapeHtml(o?.Partner_ID || '')}"
-        data-rem="${rem}"
-        ${prefill.Ref_Order_Line_ID === l.Order_Line_ID ? 'selected' : ''}>
-        [${escapeHtml(o?.Order_Category)}] ${escapeHtml(l.Order_ID)} · ${escapeHtml(it?.Item_Name || l.Item_ID)} (待收 ${rem})
-      </option>`;
+    const openPoOrders = (data.Order_Master || []).filter(o =>
+      (o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') &&
+      o.Status !== 'Done' && o.Status !== 'Cancelled' &&
+      (linesByOrder[o.Order_ID] || []).some(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled')
+    );
+    const poOrderOpts = `<option value="">— 无关联采购单（直接零采 / 免费样件 / 客户退回） —</option>` + openPoOrders.map(o => {
+      const openLines = (linesByOrder[o.Order_ID] || []).filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+      const ptn = partnersById[o.Partner_ID];
+      const summary = openLines.map(l => `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty))}`).join(' + ');
+      return `<option value="${escapeHtml(o.Order_ID)}" ${prefill.Ref_Order_ID === o.Order_ID ? 'selected' : ''}>[${escapeHtml(o.Order_Category)}] ${escapeHtml(ptn?.Partner_Name || o.Order_ID)} · ${escapeHtml(summary)}</option>`;
     }).join('');
+
+    const parcelRows = resolveInitialParcelRows(data, prefill);
 
     return `
       <form id="action-drawer-form" data-action="recordInbound" class="form-stack">
         <label class="field">
-          <span>关联在途采购单行（选填，选中自动带出物料与待收数）</span>
-          <select name="Ref_Order_Line_ID" id="in-order-line">${poOpts}</select>
-          <input type="hidden" name="Ref_Order_ID" id="in-order-id" value="${escapeHtml(prefill.Ref_Order_ID || '')}">
+          <span>关联在途采购单（选中自动带出该单全部待收物料行，支持一票多料）</span>
+          <select id="in-order-select">${poOrderOpts}</select>
         </label>
         <div class="form-grid">
           <label class="field">
@@ -54,20 +82,17 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <input type="date" name="Txn_Date" value="${todayStr()}" required>
           </label>
         </div>
-        <label class="field">
-          <span>入库物料</span>
-          <select name="Item_ID" id="in-item-id" required>${itemOptions}</select>
-        </label>
-        <div class="form-grid">
-          <label class="field">
-            <span>批次 / 微变体标签 (Lot_Spec_Tag)</span>
-            <input name="Lot_Spec_Tag" id="in-spec-tag" value="${escapeHtml(prefill.Lot_Spec_Tag || '')}" placeholder="如 标准版 / Addr-A / 已校准">
-          </label>
-          <label class="field">
-            <span>实收数量</span>
-            <input type="number" name="Qty" id="in-qty" min="1" step="1" value="${escapeHtml(prefill.Qty || 1)}" required>
-          </label>
+
+        <div class="field">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span>本包裹入库物料明细（支持同一运单多款物料合并入库） *</span>
+            <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
+          </div>
+          <div id="parcel-lines-wrap" style="margin-top:0.35rem;">
+            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap)).join('')}
+          </div>
         </div>
+
         <div class="form-grid">
           <label class="field">
             <span>存放库位 / 保管人</span>
@@ -85,7 +110,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
           <label class="field">
             <span>来料物流单号（选填）</span>
-            <input name="Tracking_No" placeholder="无单号可留空">
+            <input name="Tracking_No" placeholder="同一包裹只填 1 个运单号">
           </label>
         </div>
         <label class="field">
@@ -101,60 +126,48 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   }
 
   if (tab === 'outbound') {
-    const openOutLines = (data.Order_Line || []).filter(l => {
-      const o = (data.Order_Master || []).find(x => x.Order_ID === l.Order_ID);
-      return o && (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && l.Line_Status !== 'Done';
-    });
-    const demandOpts = `<option value="">— 无关联单据（现场临时直发） —</option>` + openOutLines.map(l => {
-      const o = (data.Order_Master || []).find(x => x.Order_ID === l.Order_ID);
-      const it = itemsById[l.Item_ID];
-      const ptn = partnersById[o?.Partner_ID];
-      const cnt = contactsById[o?.Contact_ID];
-      const rem = Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
-      return `<option value="${escapeHtml(l.Order_Line_ID)}"
-        data-order="${escapeHtml(l.Order_ID)}"
-        data-item="${escapeHtml(l.Item_ID)}"
-        data-spec="${escapeHtml(l.Spec_Variant || '')}"
-        data-rem="${rem}"
-        data-partner="${escapeHtml(o?.Partner_ID || '')}"
-        data-contact="${escapeHtml(o?.Contact_ID || '')}"
+    const openOutOrders = (data.Order_Master || []).filter(o =>
+      (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') &&
+      o.Status !== 'Done' && o.Status !== 'Cancelled' &&
+      (linesByOrder[o.Order_ID] || []).some(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled')
+    );
+    const outOrderOpts = `<option value="">— 无关联单据（现场临时直发） —</option>` + openOutOrders.map(o => {
+      const openLines = (linesByOrder[o.Order_ID] || []).filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+      const ptn = partnersById[o.Partner_ID];
+      const cnt = contactsById[o.Contact_ID];
+      const summary = openLines.map(l => `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty))}`).join(' + ');
+      return `<option value="${escapeHtml(o.Order_ID)}"
+        data-partner="${escapeHtml(o.Partner_ID || '')}"
+        data-contact="${escapeHtml(o.Contact_ID || '')}"
         data-addr="${escapeHtml(cnt?.Shipping_Address || '')}"
-        ${prefill.Ref_Order_Line_ID === l.Order_Line_ID ? 'selected' : ''}>
-        [${escapeHtml(o?.Order_Category === 'SO_FORMAL' ? '正式单' : '研发寄送')}] ${escapeHtml(ptn?.Partner_Name || l.Order_ID)} · ${escapeHtml(it?.Item_Name || l.Item_ID)} (待发 ${rem})
+        ${prefill.Ref_Order_ID === o.Order_ID ? 'selected' : ''}>
+        [${escapeHtml(o.Order_Category === 'SO_FORMAL' ? '正式单' : '研发寄送')}] ${escapeHtml(ptn?.Partner_Name || o.Order_ID)} · ${escapeHtml(summary)}
       </option>`;
     }).join('');
+
+    const parcelRows = resolveInitialParcelRows(data, prefill);
 
     return `
       <form id="action-drawer-form" data-action="recordOutbound" class="form-stack">
         <label class="field">
-          <span>关联待发需求 / 正式订单（自动填充收件方与地址快照）</span>
-          <select name="Ref_Order_Line_ID" id="out-order-line">${demandOpts}</select>
-          <input type="hidden" name="Ref_Order_ID" id="out-order-id" value="${escapeHtml(prefill.Ref_Order_ID || '')}">
+          <span>关联待发单据（选中自动带出收件地址及全部待发物料，可一票顺丰混装寄出）</span>
+          <select id="out-order-select">${outOrderOpts}</select>
         </label>
-        <div class="form-grid">
-          <label class="field">
-            <span>发货物料</span>
-            <select name="Item_ID" id="out-item-id" required>${itemOptions}</select>
-          </label>
-          <label class="field">
-            <span>本次发出数量</span>
-            <input type="number" name="Qty" id="out-qty" min="1" step="1" value="${escapeHtml(prefill.Qty || 1)}" required>
-          </label>
+
+        <div class="field">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span>本包裹发出物料明细（1 个顺丰单号可混装多行物料） *</span>
+            <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
+          </div>
+          <div id="parcel-lines-wrap" style="margin-top:0.35rem;">
+            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap)).join('')}
+          </div>
         </div>
+
         <div class="form-grid">
-          <label class="field">
-            <span>扣减批次标签 (Lot_Spec_Tag)</span>
-            <input name="Lot_Spec_Tag" id="out-spec-tag" value="${escapeHtml(prefill.Lot_Spec_Tag || '')}" placeholder="必须与在库批次标签一致">
-          </label>
           <label class="field">
             <span>发出库位 / 保管人</span>
             <input name="Location_Holder" value="主仓库" list="holder-list" required>
-          </label>
-        </div>
-        <div class="form-grid">
-          <label class="field">
-            <span>接收伙伴</span>
-            <select name="Partner_ID" id="out-partner-id">${partnerOptions}</select>
           </label>
           <label class="field">
             <span>发货日期</span>
@@ -162,6 +175,10 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
         </div>
         <div class="form-grid">
+          <label class="field">
+            <span>接收伙伴</span>
+            <select name="Partner_ID" id="out-partner-id">${partnerOptions}</select>
+          </label>
           <label class="field">
             <span>承运方式</span>
             <select name="Carrier">
@@ -171,18 +188,20 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <option value="其他">其他物流</option>
             </select>
           </label>
+        </div>
+        <div class="form-grid">
           <label class="field">
-            <span>快递单号</span>
-            <input name="Tracking_No" placeholder="填写运单号生成包裹记录">
+            <span>快递运单号</span>
+            <input name="Tracking_No" placeholder="同一包裹生成一个 Shipment_ID">
+          </label>
+          <label class="field">
+            <span>收件地址快照</span>
+            <input name="Shipping_Address_Snapshot" id="out-addr" value="${escapeHtml(prefill.Shipping_Address_Snapshot || '')}" placeholder="保留本次发货地址快照">
           </label>
         </div>
-        <label class="field">
-          <span>收件地址快照</span>
-          <input name="Shipping_Address_Snapshot" id="out-addr" value="${escapeHtml(prefill.Shipping_Address_Snapshot || '')}" placeholder="保留本次发货时的真实地址快照">
-        </label>
         <label class="check-banner">
           <input type="checkbox" name="Auto_Zero_In" value="1">
-          <span><strong>无源直发防呆开关</strong>：若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录一笔 <code>102_FREE_IN</code> 再执行 <code>201_DIRECT_OUT</code>，避免账面出现负库存。</span>
+          <span><strong>无源直发防呆开关</strong>：若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 <code>102_FREE_IN</code> 再执行 <code>201_DIRECT_OUT</code>，避免产生负库存。</span>
         </label>
         <label class="field">
           <span>发货备注</span>
@@ -243,7 +262,6 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     `;
   }
 
-  // transfer / adjust
   return `
     <form id="action-drawer-form" data-action="recordTransferOrAdjust" class="form-stack">
       <div class="form-grid">

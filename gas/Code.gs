@@ -358,11 +358,36 @@ function saveOrder_(ss, p) {
   return { order: savedOrder, lines: savedLines };
 }
 
+function normalizeParcelItems_(p) {
+  if (Array.isArray(p.Items) && p.Items.length > 0) {
+    return p.Items.map(it => ({
+      Item_ID: it.Item_ID,
+      Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+      Qty: Math.abs(Number(it.Qty || 0)),
+      Location_Holder: it.Location_Holder || p.Location_Holder || '主仓库',
+      Ref_Order_ID: it.Ref_Order_ID || p.Ref_Order_ID || '',
+      Ref_Order_Line_ID: it.Ref_Order_Line_ID || p.Ref_Order_Line_ID || '',
+      Unit_Cost: it.Unit_Cost !== undefined ? it.Unit_Cost : (p.Unit_Cost || '')
+    })).filter(it => it.Item_ID && it.Qty > 0);
+  }
+  const singleQty = Math.abs(Number(p.Qty || 0));
+  if (!p.Item_ID || singleQty <= 0) return [];
+  return [{
+    Item_ID: p.Item_ID,
+    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+    Qty: singleQty,
+    Location_Holder: p.Location_Holder || '主仓库',
+    Ref_Order_ID: p.Ref_Order_ID || '',
+    Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
+    Unit_Cost: p.Unit_Cost || ''
+  }];
+}
+
 function recordInbound_(ss, p) {
-  const qty = Math.abs(Number(p.Qty || 0));
-  if (!p.Item_ID || qty <= 0) fail_('INVALID_INPUT', '物料和入库数量必须有效');
+  const items = normalizeParcelItems_(p);
+  if (!items.length) fail_('INVALID_INPUT', '至少需要一项有效的入库物料与数量');
   let shipment = null;
-  if (p.Tracking_No || p.Carrier) {
+  if (p.Tracking_No || p.Carrier || items.length > 1) {
     shipment = upsertRow_(ss, 'Shipment_Header', 'Shipment_ID', {
       Shipment_ID: genId_('SHP'),
       Direction: 'INBOUND',
@@ -371,32 +396,35 @@ function recordInbound_(ss, p) {
       Ship_Date: p.Txn_Date || todayStr_(),
       Partner_ID: p.Partner_ID || '',
       Contact_ID: p.Contact_ID || '',
-      Shipping_Address_Snapshot: p.Shipping_Address_Snapshot || '',
+      Shipping_Address_Snapshot: p.Shipping_Address_Snapshot || (p.Location_Holder || '主仓库'),
       Logistics_Status: 'Delivered',
       Notes: p.Notes || ''
     }, false);
   }
-  const ledger = appendLedgerRows_(ss, [{
+  const ledgerRows = items.map(it => ({
     Txn_Date: p.Txn_Date || todayStr_(),
     Movement_Type: p.Movement_Type || '101_PO_IN',
-    Item_ID: p.Item_ID,
-    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
-    Qty_Delta: qty,
-    Location_Holder: p.Location_Holder || '主仓库',
-    Ref_Order_ID: p.Ref_Order_ID || '',
-    Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
+    Item_ID: it.Item_ID,
+    Lot_Spec_Tag: it.Lot_Spec_Tag,
+    Qty_Delta: it.Qty,
+    Location_Holder: it.Location_Holder,
+    Ref_Order_ID: it.Ref_Order_ID,
+    Ref_Order_Line_ID: it.Ref_Order_Line_ID,
     Shipment_ID: shipment ? shipment.Shipment_ID : '',
-    Unit_Cost: p.Unit_Cost || '',
+    Unit_Cost: it.Unit_Cost,
     Source_Channel: p.Source_Channel || '',
     Notes: p.Notes || ''
-  }]);
-  if (p.Ref_Order_Line_ID) updateOrderLineFulfilled_(ss, p.Ref_Order_Line_ID, qty);
+  }));
+  const ledger = appendLedgerRows_(ss, ledgerRows);
+  items.forEach(it => {
+    if (it.Ref_Order_Line_ID) updateOrderLineFulfilled_(ss, it.Ref_Order_Line_ID, it.Qty);
+  });
   return { shipment, ledger };
 }
 
 function recordOutbound_(ss, p) {
-  const qty = Math.abs(Number(p.Qty || 0));
-  if (!p.Item_ID || qty <= 0) fail_('INVALID_INPUT', '物料和出库数量必须有效');
+  const items = normalizeParcelItems_(p);
+  if (!items.length) fail_('INVALID_INPUT', '至少需要一项有效的出库物料与数量');
   const shipment = upsertRow_(ss, 'Shipment_Header', 'Shipment_ID', {
     Shipment_ID: genId_('SHP'),
     Direction: 'OUTBOUND',
@@ -411,34 +439,38 @@ function recordOutbound_(ss, p) {
   }, false);
 
   const rows = [];
-  if (p.Auto_Zero_In) {
+  items.forEach(it => {
+    if (p.Auto_Zero_In) {
+      rows.push({
+        Txn_Date: p.Txn_Date || todayStr_(),
+        Movement_Type: '102_FREE_IN',
+        Item_ID: it.Item_ID,
+        Lot_Spec_Tag: it.Lot_Spec_Tag,
+        Qty_Delta: it.Qty,
+        Location_Holder: it.Location_Holder,
+        Shipment_ID: shipment.Shipment_ID,
+        Source_Channel: p.Source_Channel || '无源直发自动补录',
+        Notes: '[系统自动补录] ' + (p.Notes || '')
+      });
+    }
     rows.push({
       Txn_Date: p.Txn_Date || todayStr_(),
-      Movement_Type: '102_FREE_IN',
-      Item_ID: p.Item_ID,
-      Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
-      Qty_Delta: qty,
-      Location_Holder: p.Location_Holder || '主仓库',
+      Movement_Type: '201_DIRECT_OUT',
+      Item_ID: it.Item_ID,
+      Lot_Spec_Tag: it.Lot_Spec_Tag,
+      Qty_Delta: -it.Qty,
+      Location_Holder: it.Location_Holder,
+      Ref_Order_ID: it.Ref_Order_ID,
+      Ref_Order_Line_ID: it.Ref_Order_Line_ID,
       Shipment_ID: shipment.Shipment_ID,
-      Source_Channel: p.Source_Channel || '无源直发自动补录',
-      Notes: '[系统自动补录] ' + (p.Notes || '')
+      Notes: p.Notes || ''
     });
-  }
-  rows.push({
-    Txn_Date: p.Txn_Date || todayStr_(),
-    Movement_Type: '201_DIRECT_OUT',
-    Item_ID: p.Item_ID,
-    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
-    Qty_Delta: -qty,
-    Location_Holder: p.Location_Holder || '主仓库',
-    Ref_Order_ID: p.Ref_Order_ID || '',
-    Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
-    Shipment_ID: shipment.Shipment_ID,
-    Notes: p.Notes || ''
   });
 
   const ledger = appendLedgerRows_(ss, rows);
-  if (p.Ref_Order_Line_ID) updateOrderLineFulfilled_(ss, p.Ref_Order_Line_ID, qty);
+  items.forEach(it => {
+    if (it.Ref_Order_Line_ID) updateOrderLineFulfilled_(ss, it.Ref_Order_Line_ID, it.Qty);
+  });
   return { shipment, ledger };
 }
 
@@ -519,17 +551,45 @@ function updateOrderLineFulfilled_(ss, orderLineId, deltaQty) {
   if (!sheet || sheet.getLastRow() < 2) return;
   const headers = TABLES.Order_Line;
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+  const ordIdx = headers.indexOf('Order_ID');
+  const reqIdx = headers.indexOf('Requested_Qty');
+  const fulIdx = headers.indexOf('Fulfilled_Qty');
+  const stIdx = headers.indexOf('Line_Status');
+  let parentOrderId = '';
+
   for (let i = 0; i < rows.length; i++) {
     if (String(rows[i][0]) === String(orderLineId)) {
-      const reqIdx = headers.indexOf('Requested_Qty');
-      const fulIdx = headers.indexOf('Fulfilled_Qty');
-      const stIdx = headers.indexOf('Line_Status');
+      parentOrderId = String(rows[i][ordIdx] || '');
       const nextFul = Number(rows[i][fulIdx] || 0) + Number(deltaQty || 0);
       const reqQty = Number(rows[i][reqIdx] || 0);
       const nextStatus = nextFul >= reqQty ? 'Done' : (nextFul > 0 ? 'Partial' : 'Open');
+      rows[i][fulIdx] = nextFul;
+      rows[i][stIdx] = nextStatus;
       sheet.getRange(i + 2, fulIdx + 1).setValue(nextFul);
       sheet.getRange(i + 2, stIdx + 1).setValue(nextStatus);
       break;
+    }
+  }
+
+  // 自动回写父单据 Order_Master.Status (Open / Partial / Done)
+  if (parentOrderId) {
+    const siblingLines = rows.filter(r => String(r[ordIdx]) === parentOrderId && String(r[stIdx]) !== 'Cancelled');
+    if (siblingLines.length > 0) {
+      const allDone = siblingLines.every(r => String(r[stIdx]) === 'Done');
+      const anyProgress = siblingLines.some(r => Number(r[fulIdx] || 0) > 0 || String(r[stIdx]) === 'Done');
+      const nextOrdStatus = allDone ? 'Done' : (anyProgress ? 'Partial' : 'Open');
+      const ordSheet = ss.getSheetByName('Order_Master');
+      if (ordSheet && ordSheet.getLastRow() >= 2) {
+        const ordHeaders = TABLES.Order_Master;
+        const ordStIdx = ordHeaders.indexOf('Status');
+        const ordIds = ordSheet.getRange(2, 1, ordSheet.getLastRow() - 1, 1).getValues();
+        for (let j = 0; j < ordIds.length; j++) {
+          if (String(ordIds[j][0]) === parentOrderId) {
+            ordSheet.getRange(j + 2, ordStIdx + 1).setValue(nextOrdStatus);
+            break;
+          }
+        }
+      }
     }
   }
 }

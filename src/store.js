@@ -92,6 +92,9 @@ export function createStore(onChange, options = {}) {
       pulseWindow: '30d',
       pulseCollapsed: false,
       orderCategory: 'ALL',
+      orderStatus: 'ALL',
+      orderSortField: 'smart',
+      orderSortDir: 'asc',
       orderQuery: '',
       partnerType: 'ALL',
       partnerQuery: '',
@@ -166,38 +169,76 @@ export function createStore(onChange, options = {}) {
     } else if (action === 'savePartner') {
       state.data.Partner_Master.push({ ...payload, Partner_ID: payload.Partner_ID || uid('PRT'), Record_Version: 1 });
     } else if (action === 'saveContact') {
-      state.data.Contact_Master.push({ ...payload, Contact_ID: payload.Contact_ID || uid('CNT'), Record_Version: 1 });
+      const cid = payload.Contact_ID || uid('CNT');
+      const idx = state.data.Contact_Master.findIndex(c => c.Contact_ID === cid);
+      const rec = { ...payload, Contact_ID: cid, Record_Version: 1 };
+      if (idx >= 0) state.data.Contact_Master[idx] = { ...state.data.Contact_Master[idx], ...rec };
+      else state.data.Contact_Master.push(rec);
     } else if (action === 'saveBomRecipe') {
       state.data.BOM_Recipe.push({ ...payload, Recipe_ID: payload.Recipe_ID || uid('BOM') });
     } else if (action === 'saveOrder') {
-      const oid = payload.order?.Order_ID || uid('ORD');
-      state.data.Order_Master.unshift({ ...payload.order, Order_ID: oid, Record_Version: 1 });
-      for (const line of (payload.lines || [])) {
-        state.data.Order_Line.push({ ...line, Order_Line_ID: uid('OL'), Order_ID: oid });
+      const ordIn = payload.order || payload;
+      const oid = ordIn.Order_ID || uid('ORD');
+      const existingIdx = state.data.Order_Master.findIndex(o => o.Order_ID === oid);
+      if (existingIdx >= 0) {
+        const prev = state.data.Order_Master[existingIdx];
+        state.data.Order_Master[existingIdx] = {
+          ...prev,
+          ...ordIn,
+          Order_ID: oid,
+          Record_Version: parseNum(prev.Record_Version || 1) + 1
+        };
+      } else {
+        state.data.Order_Master.unshift({ ...ordIn, Order_ID: oid, Record_Version: 1 });
+      }
+      if (Array.isArray(payload.lines)) {
+        for (const line of payload.lines) {
+          const lid = line.Order_Line_ID || uid('OL');
+          const lIdx = state.data.Order_Line.findIndex(l => l.Order_Line_ID === lid);
+          const req = Math.max(1, parseNum(line.Requested_Qty || 1));
+          const ful = parseNum(line.Fulfilled_Qty ?? (lIdx >= 0 ? state.data.Order_Line[lIdx].Fulfilled_Qty : 0));
+          const computedStatus = line.Line_Status === 'Cancelled'
+            ? 'Cancelled'
+            : (ful >= req ? 'Done' : (ful > 0 ? 'Partial' : 'Open'));
+          const nextLine = {
+            ...(lIdx >= 0 ? state.data.Order_Line[lIdx] : {}),
+            ...line,
+            Order_Line_ID: lid,
+            Order_ID: oid,
+            Requested_Qty: req,
+            Fulfilled_Qty: ful,
+            Line_Status: computedStatus
+          };
+          if (lIdx >= 0) state.data.Order_Line[lIdx] = nextLine;
+          else state.data.Order_Line.push(nextLine);
+        }
+        rollupLocalOrderStatus(state.data, oid);
       }
     } else if (action === 'recordInbound') {
-      const qty = Math.abs(parseNum(payload.Qty || 1));
+      const items = normalizeLocalParcelItems(payload);
       let shpId = '';
-      if (payload.Tracking_No) {
+      if (payload.Tracking_No || items.length > 1) {
         shpId = uid('SHP');
         state.data.Shipment_Header.push({
           Shipment_ID: shpId, Direction: 'INBOUND', Carrier: payload.Carrier || '顺丰',
-          Tracking_No: payload.Tracking_No, Ship_Date: payload.Txn_Date || today,
+          Tracking_No: payload.Tracking_No || '', Ship_Date: payload.Txn_Date || today,
           Partner_ID: payload.Partner_ID || '', Shipping_Address_Snapshot: payload.Location_Holder || '主仓库',
           Logistics_Status: 'Delivered', Notes: payload.Notes || ''
         });
       }
-      state.data.Inventory_Ledger.push({
-        Ledger_ID: uid('LED'), Txn_Date: payload.Txn_Date || today,
-        Movement_Type: payload.Movement_Type || '101_PO_IN',
-        Item_ID: payload.Item_ID, Lot_Spec_Tag: payload.Lot_Spec_Tag || '标准版',
-        Qty_Delta: qty, Location_Holder: payload.Location_Holder || '主仓库',
-        Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
-        Shipment_ID: shpId, Source_Channel: payload.Source_Channel || '', Notes: payload.Notes || ''
-      });
-      bumpLocalOrderLine(state.data, payload.Ref_Order_Line_ID, qty);
+      for (const it of items) {
+        state.data.Inventory_Ledger.push({
+          Ledger_ID: uid('LED'), Txn_Date: payload.Txn_Date || today,
+          Movement_Type: payload.Movement_Type || '101_PO_IN',
+          Item_ID: it.Item_ID, Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+          Qty_Delta: it.Qty, Location_Holder: it.Location_Holder || payload.Location_Holder || '主仓库',
+          Ref_Order_ID: it.Ref_Order_ID || '', Ref_Order_Line_ID: it.Ref_Order_Line_ID || '',
+          Shipment_ID: shpId, Source_Channel: payload.Source_Channel || '', Notes: payload.Notes || ''
+        });
+        bumpLocalOrderLine(state.data, it.Ref_Order_Line_ID, it.Qty);
+      }
     } else if (action === 'recordOutbound') {
-      const qty = Math.abs(parseNum(payload.Qty || 1));
+      const items = normalizeLocalParcelItems(payload);
       const shpId = uid('SHP');
       state.data.Shipment_Header.push({
         Shipment_ID: shpId, Direction: 'OUTBOUND', Carrier: payload.Carrier || '顺丰',
@@ -206,22 +247,25 @@ export function createStore(onChange, options = {}) {
         Shipping_Address_Snapshot: payload.Shipping_Address_Snapshot || '',
         Logistics_Status: payload.Tracking_No ? 'In_Transit' : 'Pending', Notes: payload.Notes || ''
       });
-      if (payload.Auto_Zero_In) {
+      for (const it of items) {
+        const loc = it.Location_Holder || payload.Location_Holder || '主仓库';
+        if (payload.Auto_Zero_In) {
+          state.data.Inventory_Ledger.push({
+            Ledger_ID: uid('LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '102_FREE_IN',
+            Item_ID: it.Item_ID, Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+            Qty_Delta: it.Qty, Location_Holder: loc,
+            Shipment_ID: shpId, Source_Channel: '无源直发自动补录', Notes: '[系统防呆自动补录] ' + (payload.Notes || '')
+          });
+        }
         state.data.Inventory_Ledger.push({
-          Ledger_ID: uid('LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '102_FREE_IN',
-          Item_ID: payload.Item_ID, Lot_Spec_Tag: payload.Lot_Spec_Tag || '标准版',
-          Qty_Delta: qty, Location_Holder: payload.Location_Holder || '主仓库',
-          Shipment_ID: shpId, Source_Channel: '无源直发自动补录', Notes: '[系统防呆自动补录] ' + (payload.Notes || '')
+          Ledger_ID: uid('LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '201_DIRECT_OUT',
+          Item_ID: it.Item_ID, Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+          Qty_Delta: -it.Qty, Location_Holder: loc,
+          Ref_Order_ID: it.Ref_Order_ID || '', Ref_Order_Line_ID: it.Ref_Order_Line_ID || '',
+          Shipment_ID: shpId, Source_Channel: '发货出库', Notes: payload.Notes || ''
         });
+        bumpLocalOrderLine(state.data, it.Ref_Order_Line_ID, it.Qty);
       }
-      state.data.Inventory_Ledger.push({
-        Ledger_ID: uid('LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '201_DIRECT_OUT',
-        Item_ID: payload.Item_ID, Lot_Spec_Tag: payload.Lot_Spec_Tag || '标准版',
-        Qty_Delta: -qty, Location_Holder: payload.Location_Holder || '主仓库',
-        Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
-        Shipment_ID: shpId, Source_Channel: '发货出库', Notes: payload.Notes || ''
-      });
-      bumpLocalOrderLine(state.data, payload.Ref_Order_Line_ID, qty);
     } else if (action === 'recordAssembly') {
       const batchId = 'ASSY-' + (payload.Txn_Date || today).replace(/-/g, '') + '-' + Math.floor(Math.random() * 89 + 10);
       for (const comp of (payload.Components || [])) {
@@ -274,10 +318,10 @@ export function createStore(onChange, options = {}) {
     if (state.mode === 'live' && state.config) {
       try {
         state.syncing = true;
-        notify();
-        await gasCaller(state.config, action, payload);
+        notify({ syncStatusOnly: true });
+        const gasRes = await gasCaller(state.config, action, payload);
         await refresh();
-        return { ok: true, live: true };
+        return { ok: true, live: true, result: gasRes };
       } catch (err) {
         state.syncing = false;
         const item = { id: 'Q-' + Date.now(), action, payload, label, error: err.message, createdAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }) };
@@ -344,15 +388,42 @@ export function createStore(onChange, options = {}) {
   return { state, refresh, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
 }
 
+function normalizeLocalParcelItems(p) {
+  if (Array.isArray(p.Items) && p.Items.length > 0) {
+    return p.Items.map(it => ({
+      Item_ID: it.Item_ID,
+      Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+      Qty: Math.abs(parseNum(it.Qty || 1)),
+      Location_Holder: it.Location_Holder || p.Location_Holder || '主仓库',
+      Ref_Order_ID: it.Ref_Order_ID || p.Ref_Order_ID || '',
+      Ref_Order_Line_ID: it.Ref_Order_Line_ID || p.Ref_Order_Line_ID || ''
+    })).filter(it => it.Item_ID && it.Qty > 0);
+  }
+  return [{
+    Item_ID: p.Item_ID,
+    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+    Qty: Math.abs(parseNum(p.Qty || 1)),
+    Location_Holder: p.Location_Holder || '主仓库',
+    Ref_Order_ID: p.Ref_Order_ID || '',
+    Ref_Order_Line_ID: p.Ref_Order_Line_ID || ''
+  }];
+}
+
+function rollupLocalOrderStatus(data, orderId) {
+  const order = (data.Order_Master || []).find(o => o.Order_ID === orderId);
+  if (!order || order.Status === 'Cancelled') return;
+  const siblings = (data.Order_Line || []).filter(l => l.Order_ID === orderId && l.Line_Status !== 'Cancelled');
+  if (!siblings.length) return;
+  const allDone = siblings.every(l => l.Line_Status === 'Done');
+  const anyProg = siblings.some(l => parseNum(l.Fulfilled_Qty) > 0 || l.Line_Status === 'Done');
+  order.Status = allDone ? 'Done' : (anyProg ? 'Partial' : 'Open');
+}
+
 function bumpLocalOrderLine(data, lineId, delta) {
   if (!lineId) return;
   const line = (data.Order_Line || []).find(l => l.Order_Line_ID === lineId);
   if (!line) return;
   line.Fulfilled_Qty = parseNum(line.Fulfilled_Qty) + parseNum(delta);
   line.Line_Status = line.Fulfilled_Qty >= parseNum(line.Requested_Qty) ? 'Done' : 'Partial';
-  const order = (data.Order_Master || []).find(o => o.Order_ID === line.Order_ID);
-  if (order) {
-    const siblings = (data.Order_Line || []).filter(l => l.Order_ID === order.Order_ID);
-    order.Status = siblings.every(l => l.Line_Status === 'Done') ? 'Done' : 'Partial';
-  }
+  rollupLocalOrderStatus(data, line.Order_ID);
 }

@@ -8,7 +8,12 @@ import { createStore } from '../src/store.js';
 import { renderActionDrawer } from '../src/components/actionDrawer.js';
 import { buildCommandEntries, renderCommandResults } from '../src/components/commandPalette.js';
 import { renderInspectorContent } from '../src/components/inspectorDrawer.js';
-import { renderNewItemFormHtml, renderOrderModalHtml } from '../src/components/orderModal.js';
+import {
+  buildPartnerContactOptions,
+  defaultPlannedDateFor,
+  renderNewItemFormHtml,
+  renderOrderModalHtml
+} from '../src/components/orderModal.js';
 import { renderDashboardView } from '../src/views/dashboardView.js';
 import { renderLedgerView } from '../src/views/ledgerView.js';
 import { renderMasterView } from '../src/views/masterView.js';
@@ -438,4 +443,120 @@ test('S0 + D1-D5: refresh fingerprint freeze, ATP/inbound/reserved calculation, 
   const rSame = await sReloaded.refresh();
   assert.equal(rSame.unchanged, true);
   assert.ok(events.every(e => e.syncStatusOnly === true));
+});
+
+test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock modal, status/sort filters, readiness hints, and multi-item parcel batching', async () => {
+  const mem = (() => {
+    const m = new Map();
+    return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) };
+  })();
+  const store = createStore(null, { initialConfig: null, localStorage: mem, sessionStorage: mem });
+  const { data } = store.state;
+
+  // O2 & O6: Partner -> default contact linkage, smart future planned date, live stock/ATP in item options, inline contact creator
+  const contactHtml = buildPartnerContactOptions(data.Contact_Master, 'PRT-003');
+  assert.ok(contactHtml.includes('当前所选伙伴联系人 (1)'));
+  assert.ok(contactHtml.includes('value="CNT-003" selected'));
+  assert.ok(defaultPlannedDateFor('SO_FORMAL') > defaultPlannedDateFor('RD_SAMPLE'));
+
+  const newModalHtml = renderOrderModalHtml(data, 'RD_SAMPLE');
+  assert.ok(newModalHtml.includes('在库 7 / 可分 4 pcs')); // ITM-004 live stock + ATP
+  assert.ok(newModalHtml.includes('id="inline-contact-box"'));
+
+  // O1: Edit mode & RD_SAMPLE -> SO_FORMAL conversion mode in modal and inspector
+  const ord2 = data.Order_Master.find(o => o.Order_ID === 'ORD-202612-002');
+  const ord2Lines = data.Order_Line.filter(l => l.Order_ID === 'ORD-202612-002');
+  const editModalHtml = renderOrderModalHtml(data, 'RD_SAMPLE', { editOrder: { order: ord2, lines: ord2Lines } });
+  assert.ok(editModalHtml.includes('data-edit-order-id="ORD-202612-002"'));
+  assert.ok(editModalHtml.includes('disabled title="已有收发流水，不可移除"'));
+
+  const convModalHtml = renderOrderModalHtml(data, 'SO_FORMAL', { convertFrom: { order: ord2, lines: ord2Lines } });
+  assert.ok(convModalHtml.includes('data-convert-from="ORD-202612-002"'));
+  assert.ok(convModalHtml.includes('由研发需求 ORD-202612-002 转化'));
+
+  const inspFormal = renderInspectorContent(data, 'order', 'ORD-202612-001').html;
+  assert.ok(inspFormal.includes('data-quick-comm-form="ORD-202612-001"'));
+  assert.ok(inspFormal.includes('data-settle-today="ORD-202612-001"'));
+  const inspRd = renderInspectorContent(data, 'order', 'ORD-202612-002').html;
+  assert.ok(inspRd.includes('data-convert-order="ORD-202612-002"'));
+  assert.ok(inspRd.includes('data-cancel-order="ORD-202612-002"'));
+
+  // O1: Mutating saveOrder on an existing order increments Record_Version and settles payment
+  const ord1 = data.Order_Master.find(o => o.Order_ID === 'ORD-202612-001');
+  await store.mutate('saveOrder', {
+    order: { ...ord1, Invoice_Status: 'Paid', Actual_Payment_Date: '2026-12-13' },
+    lines: data.Order_Line.filter(l => l.Order_ID === 'ORD-202612-001')
+  });
+  const updatedOrd1 = data.Order_Master.find(o => o.Order_ID === 'ORD-202612-001');
+  assert.equal(updatedOrd1.Record_Version, 2);
+  assert.equal(updatedOrd1.Invoice_Status, 'Paid');
+  assert.equal(updatedOrd1.Actual_Payment_Date, '2026-12-13');
+
+  // O4 & O5: Create a 2-line outbound order covering assemblable FG (ITM-001 req 5: 3 on-hand + 6 assemblable) and shortage item (ITM-003 req 10: 6 on-hand -> short 4)
+  await store.mutate('saveOrder', {
+    order: {
+      Order_ID: 'ORD-TEST-MULTI',
+      Order_Category: 'SO_FORMAL',
+      Project_ID: 'Project-Alpha',
+      Partner_ID: 'PRT-001',
+      Contact_ID: 'CNT-001',
+      Our_DRI: '张经理',
+      Stage: 'DVT',
+      External_Order_No: 'SO-MULTI-01',
+      Purpose_Background: '一单两料齐套提示与一票多料并发出库验证',
+      Status: 'Open',
+      Invoice_Status: 'Pending',
+      Payment_Amount: 15000
+    },
+    lines: [
+      { Order_Line_ID: 'OL-TM-1', Item_ID: 'ITM-001', Spec_Variant: '标准版', Requested_Qty: 5, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' },
+      { Order_Line_ID: 'OL-TM-2', Item_ID: 'ITM-003', Spec_Variant: '标准固件', Requested_Qty: 10, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' }
+    ]
+  });
+
+  // O3, O4, O5: Verify secondary status filtering (ACTIVE hides closed ORD-202612-001), sortable headers, readiness hints, and multi-line batch actions
+  const activeOrdersHtml = renderOrdersView(data, {
+    scope: 'ALL',
+    filters: { orderCategory: 'ALL', orderStatus: 'ACTIVE', orderSortField: 'amount', orderSortDir: 'desc', orderQuery: '' }
+  });
+  assert.ok(activeOrdersHtml.includes('data-order-status="ACTIVE" aria-pressed="true"'));
+  assert.ok(activeOrdersHtml.includes('data-order-sort="amount"'));
+  assert.ok(!activeOrdersHtml.includes('data-inspect-id="ORD-202612-001"')); // Done order hidden in ACTIVE filter
+  assert.ok(activeOrdersHtml.includes('现货充足(7)')); // ORD-202612-002 ITM-004 (7 on hand >= 3 remaining)
+  assert.ok(activeOrdersHtml.includes('现存3·可组6套')); // ORD-TEST-MULTI line 1 (ITM-001)
+  assert.ok(activeOrdersHtml.includes('现存6·缺4')); // ORD-TEST-MULTI line 2 (ITM-003)
+  assert.ok(activeOrdersHtml.includes('批量发货(2)'));
+  assert.ok(activeOrdersHtml.includes('data-exec-out="OL-TM-1"'));
+  assert.ok(activeOrdersHtml.includes('data-exec-out="OL-TM-2"'));
+
+  // O4: Action drawer renders multi-item parcel rows and single recordOutbound mutation writes 1 Shipment_Header + 2 Inventory_Ledger rows + rolls up Order_Master to Done
+  const drawerHtml = renderActionDrawer('outbound', data, {
+    Ref_Order_ID: 'ORD-TEST-MULTI',
+    Items: [
+      { Item_ID: 'ITM-001', Lot_Spec_Tag: '标准版', Qty: 5, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-1' },
+      { Item_ID: 'ITM-003', Lot_Spec_Tag: '标准固件', Qty: 10, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-2' }
+    ]
+  });
+  assert.equal((drawerHtml.match(/class="bom-edit-row parcel-item-row"/g) || []).length, 2);
+
+  const prevShipCount = data.Shipment_Header.length;
+  const prevLedgerCount = data.Inventory_Ledger.length;
+  await store.mutate('recordOutbound', {
+    Partner_ID: 'PRT-001',
+    Carrier: '顺丰',
+    Tracking_No: 'TRK-MULTI-888',
+    Location_Holder: '主仓库',
+    Items: [
+      { Item_ID: 'ITM-001', Lot_Spec_Tag: '标准版', Qty: 5, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-1' },
+      { Item_ID: 'ITM-003', Lot_Spec_Tag: '标准固件', Qty: 10, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-2' }
+    ]
+  });
+
+  assert.equal(data.Shipment_Header.length, prevShipCount + 1);
+  assert.equal(data.Inventory_Ledger.length, prevLedgerCount + 2);
+  const newShp = data.Shipment_Header[data.Shipment_Header.length - 1];
+  const newLedgers = data.Inventory_Ledger.slice(-2);
+  assert.equal(newLedgers[0].Shipment_ID, newShp.Shipment_ID);
+  assert.equal(newLedgers[1].Shipment_ID, newShp.Shipment_ID);
+  assert.equal(data.Order_Master.find(o => o.Order_ID === 'ORD-TEST-MULTI').Status, 'Done');
 });

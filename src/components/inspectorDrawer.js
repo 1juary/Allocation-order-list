@@ -104,47 +104,113 @@ export function renderInspectorContent(data, kind, id) {
   }
 
   if (kind === 'order') {
-    const { order, lines, orderLedger, shipments } = prov;
+    const { order, lines, orderLedger } = prov;
     const cm = ORDER_CATEGORY_META[order.Order_Category] || { label: order.Order_Category, tone: 'carbon', dir: 'OUTBOUND' };
     const ptn = idx.partnersById[order.Partner_ID];
     const cnt = idx.contactsById[order.Contact_ID];
     const isInbound = cm.dir === 'INBOUND';
+    const isOutbound = cm.dir === 'OUTBOUND';
+    const invMap = computeInventoryModel(data, 'ALL').byItemMap;
+    const openLines = lines.filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+    const showCommercial = order.Order_Category === 'SO_FORMAL' || order.Order_Category === 'PO_SUPPLIER';
 
     return {
       kicker: `ORDER TRACE · ${order.Order_ID}`,
       title: `${cm.label} · ${ptn?.Partner_Name || order.Project_ID || order.Order_ID}`,
       html: `
         <div class="insp-section">
-          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-            <span class="tag" data-tone="${cm.tone}">${escapeHtml(cm.label)}</span>
-            <span class="tag">${escapeHtml(order.Status || 'Open')}</span>
-            ${order.Project_ID ? `<span class="mono tag">${escapeHtml(order.Project_ID)}</span>` : ''}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+              <span class="tag" data-tone="${cm.tone}">${escapeHtml(cm.label)}</span>
+              <span class="tag">${escapeHtml(order.Status || 'Open')}</span>
+              ${order.Project_ID ? `<span class="mono tag">${escapeHtml(order.Project_ID)}</span>` : ''}
+            </div>
+            <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
+              <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">✎ 编辑单据</button>
+              ${order.Order_Category === 'RD_SAMPLE' && order.Status !== 'Cancelled'
+                ? `<button type="button" class="sm primary" data-convert-order="${escapeHtml(order.Order_ID)}">↗ 转为正式订单</button>`
+                : ''}
+              ${openLines.length > 1
+                ? (isInbound
+                    ? `<button type="button" class="sage sm" data-exec-order-in="${escapeHtml(order.Order_ID)}">＋ 整单批量收货 (${openLines.length})</button>`
+                    : `<button type="button" class="cobalt sm" data-exec-order-out="${escapeHtml(order.Order_ID)}">↗ 整单批量发货 (${openLines.length})</button>`)
+                : ''}
+              ${order.Status !== 'Done' && order.Status !== 'Cancelled'
+                ? `<button type="button" class="ghost-btn sm" data-cancel-order="${escapeHtml(order.Order_ID)}">取消单据</button>`
+                : ''}
+            </div>
           </div>
-          <dl class="kv-grid" style="margin-top:0.4rem;">
+          <dl class="kv-grid" style="margin-top:0.45rem;">
             <dt>往来对象</dt><dd>${escapeHtml(ptn?.Partner_Name || '—')} ${cnt ? `(${escapeHtml(cnt.Contact_Name)} ${escapeHtml(cnt.Phone || '')})` : ''}</dd>
             <dt>我司 DRI</dt><dd>${escapeHtml(order.Our_DRI || '—')} ${order.Stage ? `· 阶段 ${escapeHtml(order.Stage)}` : ''}</dd>
             <dt>外部单号</dt><dd class="mono">${escapeHtml(order.External_Order_No || '—')}</dd>
             <dt>背景与用途</dt><dd>${escapeHtml(order.Purpose_Background || '—')}</dd>
-            <dt>商务与回款</dt><dd class="mono">¥${parseNum(order.Payment_Amount).toLocaleString('zh-CN')} · ${escapeHtml(order.Invoice_Status || 'Not_Required')}</dd>
           </dl>
         </div>
+
+        ${showCommercial ? `
+          <div class="insp-section">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="micro-label muted">COMMERCIAL &amp; SETTLEMENT · 快捷登记开票与回款</span>
+              ${!order.Actual_Payment_Date && order.Status !== 'Cancelled'
+                ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">✓ 记今日回款结清</button>`
+                : `<span class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(order.Actual_Payment_Date || '')}</span>`}
+            </div>
+            <form class="form-grid" data-quick-comm-form="${escapeHtml(order.Order_ID)}" style="margin-top:0.25rem;">
+              <label class="field">
+                <span>开票/收票状态</span>
+                <select name="Invoice_Status">
+                  ${['Pending', 'Invoiced', 'Paid', 'Not_Required'].map(st =>
+                    `<option value="${st}" ${(order.Invoice_Status || 'Pending') === st ? 'selected' : ''}>${st}</option>`
+                  ).join('')}
+                </select>
+              </label>
+              <label class="field">
+                <span>发票号</span>
+                <input name="Invoice_No" value="${escapeHtml(order.Invoice_No || '')}" placeholder="INV-...">
+              </label>
+              <label class="field">
+                <span>单据金额 (元)</span>
+                <input type="number" name="Payment_Amount" min="0" step="0.01" value="${escapeHtml(order.Payment_Amount ?? 0)}">
+              </label>
+              <label class="field">
+                <span>实际回款/付款日</span>
+                <input type="date" name="Actual_Payment_Date" value="${escapeHtml(order.Actual_Payment_Date || '')}">
+              </label>
+              <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+                <button type="submit" class="sm">保存商务与回款信息</button>
+              </div>
+            </form>
+          </div>
+        ` : ''}
 
         <div class="insp-section">
           <span class="micro-label muted">ORDER LINES (${lines.length})</span>
           <ul class="trace-list">
             ${lines.map(l => {
               const it = idx.itemsById[l.Item_ID];
-              const done = l.Line_Status === 'Done';
+              const done = l.Line_Status === 'Done' || l.Line_Status === 'Cancelled';
+              const rem = Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
+              const invEntry = invMap.get(l.Item_ID);
+              const onHand = invEntry ? invEntry.totalQty : 0;
+              const readiness = (!done && isOutbound)
+                ? (onHand >= rem
+                    ? `<span style="color:var(--sage)">· 现货充足(${onHand})</span>`
+                    : (invEntry?.hasBom && onHand + invEntry.assemblableQty >= rem
+                        ? `<button type="button" class="title-link" style="font-size:11.5px;color:var(--amber);" data-quick-assy-item="${escapeHtml(l.Item_ID)}">· 现存${onHand} 可组${invEntry.assemblableQty}套</button>`
+                        : `<span style="color:var(--terracotta)">· 现存${onHand} 缺${Math.max(0, rem - onHand)}</span>`))
+                : '';
+
               return `
                 <li class="trace-node" data-dir="${done ? 'in' : 'assy'}">
                   <div>
                     <div><strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="lot-chip">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
-                    <div class="mono muted" style="font-size:11.5px;">已执行 ${parseNum(l.Fulfilled_Qty)} / 需求 ${parseNum(l.Requested_Qty)} · 计划 ${escapeHtml(l.Planned_Date || '—')}</div>
+                    <div class="mono muted" style="font-size:11.5px;">已执行 ${parseNum(l.Fulfilled_Qty)} / 需求 ${parseNum(l.Requested_Qty)} · 计划 ${escapeHtml(l.Planned_Date || '—')} ${readiness}</div>
                   </div>
                   ${!done ? (isInbound
                     ? `<button type="button" class="sage sm" data-exec-in="${escapeHtml(l.Order_Line_ID)}">登记到货</button>`
                     : `<button type="button" class="cobalt sm" data-exec-out="${escapeHtml(l.Order_Line_ID)}">继续发货</button>`
-                  ) : `<span class="tag" data-tone="sage">已完结</span>`}
+                  ) : `<span class="tag" data-tone="sage">${l.Line_Status === 'Cancelled' ? '已取消' : '已完结'}</span>`}
                 </li>
               `;
             }).join('')}
