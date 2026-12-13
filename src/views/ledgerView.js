@@ -1,0 +1,125 @@
+import {
+  buildIndex,
+  escapeHtml,
+  filterLedgerByScope,
+  MOVEMENT_META,
+  parseNum
+} from '../model.js';
+
+export function renderLedgerView(data, state) {
+  const scope = state.scope || 'ALL';
+  const grp = state.filters.ledgerGroup || 'all';
+  const q = (state.filters.ledgerQuery || '').trim().toLowerCase();
+  const { itemsById, shipmentsById } = buildIndex(data);
+
+  const scopedRows = filterLedgerByScope(data, scope).slice().reverse();
+  const visibleRows = scopedRows.filter(r => {
+    const meta = MOVEMENT_META[r.Movement_Type];
+    if (grp !== 'all' && meta?.group !== grp) return false;
+    if (q) {
+      const it = itemsById[r.Item_ID];
+      const shp = shipmentsById[r.Shipment_ID];
+      const hay = `${r.Ledger_ID} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  let sumIn = 0;
+  let sumOut = 0;
+  for (const r of visibleRows) {
+    const d = parseNum(r.Qty_Delta);
+    if (d > 0) sumIn += d;
+    else sumOut += d;
+  }
+
+  const groupPills = [
+    ['all', '全部流水'],
+    ['in', '101-103 入库/退回'],
+    ['out', '201 发货出库'],
+    ['assy', '301-302 组装耗产'],
+    ['move', '202 内部调拨'],
+    ['adjust', '401 盘点修正']
+  ].map(([k, label]) =>
+    `<button type="button" data-ledger-group="${k}" aria-pressed="${grp === k}">${label}</button>`
+  ).join('');
+
+  return `
+    <section class="panel">
+      <header class="panel-head">
+        <div class="panel-title-wrap">
+          <span class="section-chip">IMMUTABLE-LEDGER</span>
+          <div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div>
+        </div>
+        <div class="panel-controls">
+          <input id="ledger-q" type="search" style="width:19rem;" placeholder="秒搜快递单号 / 料号 / 批次标签 / ASSY组装号..." value="${escapeHtml(state.filters.ledgerQuery || '')}">
+        </div>
+      </header>
+
+      <div class="summary-strip mono">
+        <span>当前命中: <strong>${visibleRows.length}</strong> 笔凭证</span>
+        <span style="color:var(--sage)">累计正向变动: <strong>+${sumIn}</strong></span>
+        <span style="color:var(--terracotta)">累计负向变动: <strong>${sumOut}</strong></span>
+        <span>净变动: <strong>${sumIn + sumOut > 0 ? '+' + (sumIn + sumOut) : (sumIn + sumOut)}</strong></span>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>发生日期 / 凭证号</th>
+              <th>移动类型</th>
+              <th>物料与批次标签 (Lot_Spec_Tag)</th>
+              <th>数量变动</th>
+              <th>库位 / 保管人</th>
+              <th>溯源锚点（单据 / 包裹 / 组装批次）</th>
+              <th>来源渠道与备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${visibleRows.length ? visibleRows.map(r => {
+              const it = itemsById[r.Item_ID];
+              const shp = r.Shipment_ID ? shipmentsById[r.Shipment_ID] : null;
+              const mv = MOVEMENT_META[r.Movement_Type] || { label: r.Movement_Type, tone: 'carbon' };
+              const delta = parseNum(r.Qty_Delta);
+              return `
+                <tr>
+                  <td class="mono">
+                    <div><strong>${escapeHtml(r.Txn_Date)}</strong></div>
+                    <div class="muted" style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
+                  </td>
+                  <td><span class="tag" data-tone="${mv.tone}">${escapeHtml(mv.label)}</span></td>
+                  <td>
+                    <button type="button" class="ghost-btn sm" style="padding:0;font-weight:700;color:var(--ink-primary);" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
+                      ${escapeHtml(it?.Item_Name || r.Item_ID)}
+                    </button>
+                    <div style="margin-top:0.15rem;display:flex;gap:0.3rem;align-items:center;flex-wrap:wrap;">
+                      <span class="mono muted" style="font-size:11px;">${escapeHtml(it?.Part_Number || r.Item_ID)}</span>
+                      <span class="lot-chip">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span>
+                    </div>
+                  </td>
+                  <td class="mono" style="font-size:13.5px;font-weight:700;color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">
+                    ${delta > 0 ? '+' + delta : delta}
+                  </td>
+                  <td><span class="tag">${escapeHtml(r.Location_Holder || '主仓库')}</span></td>
+                  <td>
+                    <div style="display:flex;flex-direction:column;gap:0.22rem;align-items:flex-start;">
+                      ${r.Ref_Order_ID ? `<button type="button" class="sm mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(r.Ref_Order_ID)}">📄 ${escapeHtml(r.Ref_Order_ID)}</button>` : ''}
+                      ${r.Shipment_ID ? `<button type="button" class="sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">📦 ${escapeHtml(shp?.Tracking_No || r.Shipment_ID)}</button>` : ''}
+                      ${r.Assembly_Batch_ID ? `<button type="button" class="sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">⚙ ${escapeHtml(r.Assembly_Batch_ID)}</button>` : ''}
+                      ${!r.Ref_Order_ID && !r.Shipment_ID && !r.Assembly_Batch_ID ? '<span class="muted">—</span>' : ''}
+                    </div>
+                  </td>
+                  <td style="max-width:16rem;">
+                    ${r.Source_Channel ? `<div><strong>${escapeHtml(r.Source_Channel)}</strong></div>` : ''}
+                    <div class="muted" style="font-size:12px;">${escapeHtml(r.Notes || '—')}</div>
+                  </td>
+                </tr>
+              `;
+            }).join('') : `<tr><td colspan="7" class="muted">无匹配的库存流水记录。</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}

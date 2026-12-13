@@ -5,128 +5,183 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Allocation Workbench｜物料追踪与客户关系工作台</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap">
   <link rel="stylesheet" href="./styles/base.css">
-  <link rel="stylesheet" href="./styles/workbench.css">
+  <link rel="stylesheet" href="./styles/layout.css">
+  <link rel="stylesheet" href="./styles/views.css">
   <script type="module" src="./src/app.js"></script>
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">AL</span>
-      <div>
+      <div class="brand-copy">
         <strong>Allocation</strong>
         <small>物料与客户关系工作台</small>
       </div>
     </div>
-    <nav aria-label="主导航">
-      <span class="nav-group">工作台核心</span>
+
+    <nav aria-label="工作台导航">
+      <span class="nav-group micro-label">Executive &amp; Ops</span>
       <a href="#dashboard" data-route="dashboard" aria-current="page">
-        <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
-        总览驾驶舱
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+        <span>总览驾驶舱</span>
       </a>
       <a href="#orders" data-route="orders">
-        <svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>
-        需求与订单中心
-        <span class="nav-badge" id="nav-open-orders" hidden>0</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>
+        <span>需求与订单中心</span>
+        <span class="nav-count mono" id="nav-open-orders" hidden>0</span>
       </a>
       <a href="#partners" data-route="partners">
-        <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2"/><circle cx="17" cy="8" r="2.5"/><path d="M16 20v-1.5a4.5 4.5 0 0 1 5-4.4"/></svg>
-        客户与伙伴 CRM
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2"/><circle cx="17" cy="8" r="2.5"/><path d="M16 20v-1.5a4.5 4.5 0 0 1 5-4.4"/></svg>
+        <span>客户与伙伴 CRM</span>
       </a>
-      <span class="nav-group">台账与主数据</span>
+
+      <span class="nav-group micro-label">Trace &amp; Master</span>
       <a href="#ledger" data-route="ledger">
-        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3"/></svg>
-        全链路追溯流水
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3"/></svg>
+        <span>全链路追溯流水</span>
       </a>
       <a href="#master" data-route="master">
-        <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-        料号与 BOM 主数据
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        <span>料号与 BOM 主数据</span>
       </a>
     </nav>
-    <div class="sidebar-footer">
-      <button id="btn-quick-in" class="quick-btn in" type="button">＋ 收料入库</button>
-      <button id="btn-quick-out" class="quick-btn out" type="button">↗ 发货出库</button>
-      <button id="btn-quick-assy" class="quick-btn assy" type="button">⚙ 一键组装</button>
+
+    <div class="sidebar-ops">
+      <span class="nav-group micro-label">Quick Dispatch</span>
+      <button id="btn-quick-in" class="op-trigger" data-tone="sage" type="button">
+        <span>＋ 收料入库</span><kbd class="mono">101/102</kbd>
+      </button>
+      <button id="btn-quick-out" class="op-trigger" data-tone="cobalt" type="button">
+        <span>↗ 发货出库</span><kbd class="mono">201</kbd>
+      </button>
+      <button id="btn-quick-assy" class="op-trigger" data-tone="signal" type="button">
+        <span>⚙ 一键组装</span><kbd class="mono">301/302</kbd>
+      </button>
+      <button id="btn-command" class="cmd-trigger" type="button" aria-keyshortcuts="Control+k Meta+k">
+        <span>快捷命令与全局检索</span><kbd class="mono">Ctrl K</kbd>
+      </button>
     </div>
   </aside>
 
   <div class="workspace">
     <header class="toolbar">
       <div class="toolbar-start">
-        <button id="toggle-nav" class="icon-btn mobile-only" type="button" aria-label="切换菜单">☰</button>
-        <div>
-          <h1 id="route-title">总览驾驶舱</h1>
-          <p id="route-subtitle" class="muted">实时库存、待发需求与客户回款一览</p>
+        <button id="toggle-nav" class="ghost-btn mobile-only" type="button" aria-controls="sidebar" aria-expanded="false">菜单</button>
+        <div class="title-block">
+          <span id="route-kicker" class="micro-label muted">EXECUTIVE &amp; OPS</span>
+          <strong id="route-title" class="route-heading">总览驾驶舱</strong>
         </div>
       </div>
-      <div class="toolbar-actions">
-        <span id="mode-pill" class="mode-pill demo" title="当前数据源模式">本地演示模式</span>
-        <button id="btn-refresh" class="btn secondary" type="button">刷新</button>
-        <button id="btn-settings" class="btn secondary" type="button">连接配置</button>
-        <button id="btn-new-order" class="btn primary" type="button">＋ 新建需求/订单</button>
+
+      <div class="scope-bar" aria-label="项目范围筛选">
+        <span class="micro-label muted">SCOPE</span>
+        <div id="scope-pills" class="scope-pills" role="group"></div>
+      </div>
+
+      <div class="toolbar-end">
+        <div class="sync-wrap">
+          <button id="mode-btn" class="badge-btn" type="button" popovertarget="sync-popover" data-kind="mock">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="mode-label">本地演示模式</span>
+            <span id="queue-badge" class="queue-pill mono" hidden>0</span>
+          </button>
+          <div id="sync-popover" class="sync-popover" popover></div>
+        </div>
+        <button id="btn-refresh" type="button">刷新</button>
+        <button id="btn-settings" type="button">连接配置</button>
+        <button id="btn-new-order" class="primary" type="button">＋ 新建需求 / 订单</button>
       </div>
     </header>
 
-    <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-    <main id="app-main" class="main-content"></main>
+    <main id="app-main" class="main-canvas"></main>
   </div>
 
-  <!-- 快捷出入库与组装抽屉 (Quick Action Drawer) -->
-  <dialog id="action-drawer" class="drawer" aria-labelledby="drawer-title">
-    <div class="drawer-header">
+  <!-- 右侧二级溯源检视抽屉 (Inspector Drawer - Read / Provenance) -->
+  <dialog id="inspector-drawer" class="side-drawer inspector" aria-labelledby="inspector-title">
+    <header class="drawer-head">
       <div>
-        <h2 id="drawer-title">快捷操作</h2>
-        <p id="drawer-subtitle" class="muted"></p>
+        <span id="inspector-kicker" class="micro-label muted">INSPECTOR</span>
+        <h2 id="inspector-title">详情检视</h2>
       </div>
-      <button type="button" class="icon-btn" data-close="action-drawer" aria-label="关闭">✕</button>
-    </div>
-    <div class="drawer-tabs" id="drawer-tabs">
-      <button type="button" data-action-tab="inbound" class="active">收料入库</button>
-      <button type="button" data-action-tab="outbound">发货出库</button>
-      <button type="button" data-action-tab="assembly">一键组装</button>
-      <button type="button" data-action-tab="transfer">调拨/盘点</button>
-    </div>
-    <div id="drawer-body" class="drawer-body"></div>
+      <button type="button" class="ghost-btn" data-close="inspector-drawer" aria-label="关闭检视抽屉">关闭 ✕</button>
+    </header>
+    <div id="inspector-body" class="drawer-scroll"></div>
   </dialog>
 
-  <!-- 通用弹窗（新建订单/料号/伙伴/联系人） -->
-  <dialog id="modal-dialog" class="modal" aria-labelledby="modal-title">
-    <div class="modal-header">
-      <h2 id="modal-title">新建</h2>
-      <button type="button" class="icon-btn" data-close="modal-dialog" aria-label="关闭">✕</button>
+  <!-- 右侧快捷出入库与组装操作抽屉 (Action Drawer - Write) -->
+  <dialog id="action-drawer" class="side-drawer" aria-labelledby="drawer-title">
+    <header class="drawer-head">
+      <div>
+        <span class="micro-label muted">WAREHOUSE &amp; ASSEMBLY</span>
+        <h2 id="drawer-title">快捷出入库与组装台</h2>
+      </div>
+      <button type="button" class="ghost-btn" data-close="action-drawer" aria-label="关闭操作抽屉">关闭 ✕</button>
+    </header>
+    <div class="seg-tabs" id="drawer-tabs" role="tablist">
+      <button type="button" data-action-tab="inbound" aria-selected="true">收料入库</button>
+      <button type="button" data-action-tab="outbound" aria-selected="false">发货出库</button>
+      <button type="button" data-action-tab="assembly" aria-selected="false">一键组装</button>
+      <button type="button" data-action-tab="transfer" aria-selected="false">调拨 / 盘点</button>
     </div>
-    <div id="modal-body" class="modal-body"></div>
+    <div id="drawer-body" class="drawer-scroll"></div>
   </dialog>
 
-  <!-- 连接配置弹窗 -->
-  <dialog id="settings-dialog" class="modal" aria-labelledby="settings-title">
-    <div class="modal-header">
-      <h2 id="settings-title">Google Sheets / GAS 连接配置</h2>
-      <button type="button" class="icon-btn" data-close="settings-dialog" aria-label="关闭">✕</button>
+  <!-- 新建单据 / 主数据弹窗 (Modal Dialog) -->
+  <dialog id="modal-dialog" class="center-modal" aria-labelledby="modal-title">
+    <header class="drawer-head">
+      <div>
+        <span id="modal-kicker" class="micro-label muted">RECORD ENTRY</span>
+        <h2 id="modal-title">新建记录</h2>
+      </div>
+      <button type="button" class="ghost-btn" data-close="modal-dialog" aria-label="关闭弹窗">关闭 ✕</button>
+    </header>
+    <div id="modal-body" class="modal-scroll"></div>
+  </dialog>
+
+  <!-- Ctrl+K 快捷命令与全局检索面板 -->
+  <dialog id="command-dialog" class="command-modal" aria-label="快捷命令与全局检索">
+    <div class="cmd-search-bar">
+      <span class="mono muted">⌘K</span>
+      <input id="cmd-input" type="search" placeholder="输入快递单号、料号、别名、组装批次 ASSY-、伙伴联系人或操作命令..." autocomplete="off">
+      <button type="button" class="ghost-btn sm" data-close="command-dialog">ESC</button>
     </div>
-    <form id="settings-form" class="modal-body form-stack">
-      <p class="muted">配置保存于当前浏览器 localStorage。留空或点击「切换本地演示」可随时使用内置真实样本数据。</p>
-      <label>
-        <span>Google Sheets 链接或 ID</span>
-        <input name="spreadsheetId" id="cfg-sheet-id" placeholder="粘贴 Google Sheets 链接或表格 ID" autocomplete="off">
+    <div id="cmd-results" class="cmd-results"></div>
+  </dialog>
+
+  <!-- Google Sheets / GAS 连接配置弹窗 -->
+  <dialog id="settings-dialog" class="center-modal" aria-labelledby="settings-title">
+    <header class="drawer-head">
+      <div>
+        <span class="micro-label muted">DATASOURCE &amp; SYNC</span>
+        <h2 id="settings-title">Google Sheets / GAS 连接配置</h2>
+      </div>
+      <button type="button" class="ghost-btn" data-close="settings-dialog" aria-label="关闭配置">关闭 ✕</button>
+    </header>
+    <form id="settings-form" class="modal-scroll form-stack">
+      <p class="callout">凭证仅保存在当前浏览器的 <code>localStorage</code> 中，不会写入公开代码库。未配置时默认运行纯抽象本地演示数据。</p>
+      <label class="field">
+        <span>Google Sheets 链接或 Spreadsheet ID</span>
+        <input name="spreadsheetId" id="cfg-sheet-id" placeholder="粘贴 Google Sheets 网址或 /d/ 与 /edit 之间的 ID" autocomplete="off">
       </label>
-      <label>
+      <label class="field">
         <span>GAS Web App 部署地址（以 /exec 结尾）</span>
         <input name="gasUrl" id="cfg-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
       </label>
-      <label>
-        <span>API Token（与脚本属性 API_TOKEN 一致）</span>
-        <input name="token" id="cfg-token" type="password" placeholder="输入随机密钥" autocomplete="off">
+      <label class="field">
+        <span>API Token（与 GAS 脚本属性 API_TOKEN 一致）</span>
+        <input name="token" id="cfg-token" type="password" placeholder="输入接口校验密钥" autocomplete="off" maxlength="512">
       </label>
-      <div class="form-actions">
-        <button type="button" id="btn-init-schema" class="btn secondary">一键初始化 9 表 + 2 视图</button>
-        <div class="spacer"></div>
-        <button type="button" id="btn-use-demo" class="btn secondary">切换本地演示</button>
-        <button type="submit" class="btn primary">保存并连接</button>
+      <div class="dialog-actions">
+        <button type="button" id="btn-init-schema">初始化 9 表 + 2 视图</button>
+        <span class="spacer"></span>
+        <button type="button" id="btn-use-demo">切换本地演示</button>
+        <button type="submit" class="primary">保存并连接</button>
       </div>
     </form>
   </dialog>
+
+  <div id="toast-container" class="toast-stack" aria-live="polite"></div>
 </body>
 </html>

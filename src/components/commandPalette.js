@@ -1,0 +1,87 @@
+import { escapeHtml } from '../model.js';
+
+export function buildCommandEntries(data) {
+  const entries = [
+    { kind: 'cmd', id: 'new-order', title: '＋ 新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 5 类动态防呆建单弹窗' },
+    { kind: 'cmd', id: 'act-inbound', title: '＋ 快捷收料入库 (101/102/103)', sub: 'ACTION · 采购到货、自由零采或客户退回' },
+    { kind: 'cmd', id: 'act-outbound', title: '↗ 快捷发货出库 (201)', sub: 'ACTION · 订单发货与无源直发防呆补录' },
+    { kind: 'cmd', id: 'act-assembly', title: '⚙ 一键组装加工 (301+302)', sub: 'ACTION · 按 BOM 成对扣减子料并产出成品' },
+    { kind: 'route', id: 'dashboard', title: '跳转：总览驾驶舱 & 脉搏图', sub: 'NAVIGATION · #dashboard' },
+    { kind: 'route', id: 'orders', title: '跳转：需求与订单中心', sub: 'NAVIGATION · #orders' },
+    { kind: 'route', id: 'partners', title: '跳转：客户与伙伴 CRM', sub: 'NAVIGATION · #partners' },
+    { kind: 'route', id: 'ledger', title: '跳转：全链路追溯流水', sub: 'NAVIGATION · #ledger' }
+  ];
+
+  for (const it of (data.Item_Master || [])) {
+    entries.push({
+      kind: 'inspect',
+      inspectKind: 'item',
+      id: it.Item_ID,
+      title: `物料：${it.Item_Name}`,
+      sub: `${it.Part_Number || it.Item_ID} · ${it.Project_Code || ''} ${it.Alias_Names ? '· ' + it.Alias_Names : ''}`
+    });
+  }
+
+  for (const shp of (data.Shipment_Header || [])) {
+    entries.push({
+      kind: 'inspect',
+      inspectKind: 'shipment',
+      id: shp.Shipment_ID,
+      title: `包裹：${shp.Tracking_No || shp.Shipment_ID} (${shp.Carrier || '物流'})`,
+      sub: `${shp.Ship_Date} · ${shp.Direction} · ${shp.Notes || ''}`
+    });
+  }
+
+  const seenBatches = new Set();
+  for (const r of (data.Inventory_Ledger || [])) {
+    if (r.Assembly_Batch_ID && !seenBatches.has(r.Assembly_Batch_ID)) {
+      seenBatches.add(r.Assembly_Batch_ID);
+      entries.push({
+        kind: 'inspect',
+        inspectKind: 'assembly',
+        id: r.Assembly_Batch_ID,
+        title: `组装批次：${r.Assembly_Batch_ID}`,
+        sub: `${r.Txn_Date} · ${r.Notes || '组装耗料与成品树'}`
+      });
+    }
+  }
+
+  for (const ord of (data.Order_Master || [])) {
+    entries.push({
+      kind: 'inspect',
+      inspectKind: 'order',
+      id: ord.Order_ID,
+      title: `单据：${ord.Order_ID} [${ord.Order_Category}]`,
+      sub: `${ord.External_Order_No || ''} · ${ord.Purpose_Background || ''}`
+    });
+  }
+
+  for (const p of (data.Partner_Master || [])) {
+    entries.push({
+      kind: 'inspect',
+      inspectKind: 'partner',
+      id: p.Partner_ID,
+      title: `伙伴：${p.Partner_Name}`,
+      sub: `${p.Partner_Type} · ${p.Category || ''} · DRI: ${p.Our_Account_DRI || ''}`
+    });
+  }
+
+  return entries;
+}
+
+export function renderCommandResults(entries, query = '') {
+  const q = query.trim().toLowerCase();
+  const matched = entries.filter(e => !q || `${e.title} ${e.sub}`.toLowerCase().includes(q)).slice(0, 18);
+  if (!matched.length) {
+    return `<p class="muted" style="padding:0.75rem;">未找到与「${escapeHtml(query)}」匹配的物料、单号或命令。</p>`;
+  }
+  return matched.map(e => `
+    <button type="button" class="cmd-item"
+      data-cmd-kind="${escapeHtml(e.kind)}"
+      data-cmd-id="${escapeHtml(e.id)}"
+      data-cmd-inspect="${escapeHtml(e.inspectKind || '')}">
+      <span><strong>${escapeHtml(e.title)}</strong></span>
+      <span class="mono muted" style="font-size:11px;max-width:15rem;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(e.sub)}</span>
+    </button>
+  `).join('');
+}

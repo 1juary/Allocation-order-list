@@ -304,7 +304,18 @@ function appendLedgerRows_(ss, rows) {
 
 function saveItem_(ss, p) {
   const rec = { ...p, Item_ID: p.Item_ID || genId_('ITM') };
-  if (!rec.Item_Name) fail_('INVALID_INPUT', '物料名称不能为空');
+  const name = String(rec.Item_Name || '').trim();
+  if (!name) fail_('INVALID_INPUT', '物料名称不能为空');
+  rec.Item_Name = name;
+  const existingItems = readTable_(ss, 'Item_Master', TABLES.Item_Master);
+  const dup = existingItems.find(it =>
+    String(it.Item_ID) !== String(rec.Item_ID) &&
+    String(it.Status || 'Active') === 'Active' &&
+    String(it.Item_Name || '').trim().toLowerCase() === name.toLowerCase()
+  );
+  if (dup) {
+    fail_('DUPLICATE_NAME', '启用态物料中已存在同名记录: ' + dup.Item_Name + ' (' + dup.Item_ID + ')，请使用微变体标签或区分世代命名');
+  }
   return { item: upsertRow_(ss, 'Item_Master', 'Item_ID', rec, true) };
 }
 

@@ -1,0 +1,113 @@
+import { escapeHtml } from '../model.js';
+
+const TYPE_META = {
+  Customer: { label: '客户 Customer', tone: 'cobalt' },
+  Supplier: { label: '供应商 Supplier', tone: 'amber' },
+  Both: { label: '双向伙伴 Both', tone: 'signal' },
+  Internal_Loc: { label: '内部库位 Loc', tone: 'carbon' }
+};
+
+export function renderPartnersView(data, state) {
+  const typeFilter = state.filters.partnerType || 'ALL';
+  const q = (state.filters.partnerQuery || '').trim().toLowerCase();
+
+  const contactsByPartner = {};
+  for (const c of (data.Contact_Master || [])) {
+    (contactsByPartner[c.Partner_ID] ||= []).push(c);
+  }
+  const ordersByPartner = {};
+  for (const o of (data.Order_Master || [])) {
+    (ordersByPartner[o.Partner_ID] ||= []).push(o);
+  }
+  const shipmentsByPartner = {};
+  for (const s of (data.Shipment_Header || [])) {
+    (shipmentsByPartner[s.Partner_ID] ||= []).push(s);
+  }
+
+  const partners = (data.Partner_Master || []).filter(p => {
+    if (typeFilter !== 'ALL' && p.Partner_Type !== typeFilter) return false;
+    if (q) {
+      const cText = (contactsByPartner[p.Partner_ID] || []).map(c => `${c.Contact_Name} ${c.Phone} ${c.Shipping_Address}`).join(' ');
+      const hay = `${p.Partner_ID} ${p.Partner_Name} ${p.Category || ''} ${p.Our_Account_DRI || ''} ${p.Notes || ''} ${cText}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const typePills = [
+    ['ALL', '全部伙伴'],
+    ['Customer', '客户'],
+    ['Supplier', '供应商'],
+    ['Both', '双向伙伴'],
+    ['Internal_Loc', '内部库位']
+  ].map(([k, label]) =>
+    `<button type="button" data-partner-type="${k}" aria-pressed="${typeFilter === k}">${label}</button>`
+  ).join('');
+
+  return `
+    <section class="panel">
+      <header class="panel-head">
+        <div class="panel-title-wrap">
+          <span class="section-chip">CRM &amp; DIRECTORY</span>
+          <div class="pill-bar" role="group" aria-label="伙伴角色筛选">${typePills}</div>
+        </div>
+        <div class="panel-controls">
+          <input id="partners-q" type="search" placeholder="检索公司 / 联系人 / 电话 / 地址..." value="${escapeHtml(state.filters.partnerQuery || '')}">
+          <button type="button" id="btn-add-contact">＋ 添加联系人</button>
+          <button type="button" id="btn-add-partner" class="primary">＋ 新建伙伴</button>
+        </div>
+      </header>
+      <div class="panel-body">
+        <p class="muted" style="margin-bottom:0.85rem;font-size:12px;">提示：商业定位（Customer / Supplier / Both）仅作关系归类，不限制实际物理收发方向（供应商亦可作为研发寄送接收方）。</p>
+        <div class="crm-grid">
+          ${partners.length ? partners.map(p => {
+            const tm = TYPE_META[p.Partner_Type] || { label: p.Partner_Type, tone: 'carbon' };
+            const contacts = contactsByPartner[p.Partner_ID] || [];
+            const orders = ordersByPartner[p.Partner_ID] || [];
+            const openOrders = orders.filter(o => o.Status !== 'Done' && o.Status !== 'Cancelled').length;
+            const shipments = shipmentsByPartner[p.Partner_ID] || [];
+
+            return `
+              <article class="partner-card">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.6rem;">
+                  <div>
+                    <div class="mono muted" style="font-size:11px;">${escapeHtml(p.Partner_ID)} · ${escapeHtml(p.Category || '未分类')}</div>
+                    <h3 style="font-size:1.02rem;margin-top:0.1rem;">${escapeHtml(p.Partner_Name)}</h3>
+                    <div class="muted" style="font-size:12px;">我司负责人: <strong>${escapeHtml(p.Our_Account_DRI || '—')}</strong></div>
+                  </div>
+                  <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
+                </div>
+
+                ${p.Notes ? `<p class="muted" style="font-size:12px;">${escapeHtml(p.Notes)}</p>` : ''}
+
+                <div class="contact-box">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span class="micro-label muted">ADDRESS BOOK (${contacts.length})</span>
+                    <button type="button" class="ghost-btn sm" data-add-contact-for="${escapeHtml(p.Partner_ID)}">＋ 联系人</button>
+                  </div>
+                  ${contacts.length ? contacts.map(c => {
+                    const copyStr = `${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`.trim();
+                    return `
+                      <div class="contact-entry">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+                          <span><strong>${escapeHtml(c.Contact_Name)}</strong> <span class="muted">${escapeHtml(c.Role_Title || '')}</span> <span class="mono muted">${escapeHtml(c.Phone || '')}</span></span>
+                          <button type="button" class="ghost-btn sm" data-copy-text="${escapeHtml(copyStr)}" title="复制收件信息">复制</button>
+                        </div>
+                        <div class="muted" style="font-size:11.8px;">${escapeHtml(c.Shipping_Address || '未登记地址')}</div>
+                      </div>
+                    `;
+                  }).join('') : `<span class="muted" style="font-size:12px;">暂无联系人档案</span>`}
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:0.45rem;border-top:1px solid var(--border-hairline);font-size:12px;">
+                  <span class="mono muted">单据 <strong>${orders.length}</strong>${openOrders ? ` (待办 ${openOrders})` : ''} · 包裹 <strong>${shipments.length}</strong></span>
+                  <button type="button" class="sm" data-inspect-kind="partner" data-inspect-id="${escapeHtml(p.Partner_ID)}">检视往来档案 →</button>
+                </div>
+              </article>
+            `;
+          }).join('') : `<p class="muted">暂无匹配的伙伴档案。</p>`}
+        </div>
+      </div>
+    </section>
+  `;
+}
