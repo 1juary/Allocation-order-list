@@ -44,8 +44,22 @@ export function renderOrdersView(data, state) {
     counts[key] = scopedOrders.filter(o => o.Order_Category === key).length;
   }
 
+  const DRILLDOWN_LABELS = {
+    OUTBOUND_OPEN: '驾驶舱下钻：待发货单据（正式单 + 研发寄送）',
+    INBOUND_OPEN: '驾驶舱下钻：在途采购待收（供应商 PO + 自由零采）',
+    RECEIVABLE_OPEN: '驾驶舱下钻：正式订单待回款'
+  };
+
   const visibleOrders = scopedOrders.filter(o => {
-    if (catFilter !== 'ALL' && o.Order_Category !== catFilter) return false;
+    if (catFilter === 'OUTBOUND_OPEN') {
+      if (!((o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && o.Status !== 'Done' && o.Status !== 'Cancelled')) return false;
+    } else if (catFilter === 'INBOUND_OPEN') {
+      if (!((o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') && o.Status !== 'Done' && o.Status !== 'Cancelled')) return false;
+    } else if (catFilter === 'RECEIVABLE_OPEN') {
+      if (!(o.Order_Category === 'SO_FORMAL' && o.Status !== 'Cancelled' && !o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0)) return false;
+    } else if (catFilter !== 'ALL' && o.Order_Category !== catFilter) {
+      return false;
+    }
     if (q) {
       const ptn = partnersById[o.Partner_ID];
       const cnt = contactsById[o.Contact_ID];
@@ -68,6 +82,13 @@ export function renderOrdersView(data, state) {
     `<button type="button" data-order-cat="${k}" aria-pressed="${catFilter === k}">${label}</button>`
   ).join('');
 
+  const drillBanner = DRILLDOWN_LABELS[catFilter] ? `
+    <div class="summary-strip" style="justify-content:space-between;">
+      <span><strong>${escapeHtml(DRILLDOWN_LABELS[catFilter])}</strong> · 共 ${visibleOrders.length} 笔</span>
+      <button type="button" class="ghost-btn sm" data-order-cat="ALL">重置筛选 ✕</button>
+    </div>
+  ` : '';
+
   return `
     <section class="panel">
       <header class="panel-head">
@@ -79,6 +100,7 @@ export function renderOrdersView(data, state) {
           <input id="orders-q" type="search" placeholder="检索单号 / 外部PO / 伙伴 / 物料..." value="${escapeHtml(state.filters.orderQuery || '')}">
         </div>
       </header>
+      ${drillBanner}
 
       <div class="table-scroll">
         <table>

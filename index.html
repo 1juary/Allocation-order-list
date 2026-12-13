@@ -95,7 +95,16 @@
       </div>
     </header>
 
-    <main id="app-main" class="main-canvas"></main>
+    <main id="app-main" class="main-canvas">
+      <section class="metrics-row" aria-hidden="true">
+        <div class="metric-tile"><span class="m-label"><span>在册重点物料</span><span class="micro-label muted">FOCUS</span></span><strong class="m-value">—</strong><span class="m-sub">正在载入工作台快照</span></div>
+        <div class="metric-tile"><span class="m-label"><span>库存水位关注</span><span class="micro-label muted">WATCH</span></span><strong class="m-value">—</strong><span class="m-sub">安全水位实时核对</span></div>
+        <div class="metric-tile"><span class="m-label"><span>待发货单据</span><span class="micro-label muted">OUTBOUND</span></span><strong class="m-value">—</strong><span class="m-sub">正式订单与研发寄送</span></div>
+        <div class="metric-tile"><span class="m-label"><span>在途采购待收</span><span class="micro-label muted">INBOUND</span></span><strong class="m-value">—</strong><span class="m-sub">采购与零采入库</span></div>
+        <div class="metric-tile"><span class="m-label"><span>正式单待回款</span><span class="micro-label muted">DONE</span></span><strong class="m-value">—</strong><span class="m-sub">商务开票与回款</span></div>
+      </section>
+      <section class="panel"><header class="panel-head"><div class="panel-title-wrap"><span class="section-chip">LIVE-STOCK</span><h2>实时库存与库位矩阵</h2></div></header><div class="panel-body"><p class="muted">正在准备本地缓存视图...</p></div></section>
+    </main>
   </div>
 
   <!-- 右侧二级溯源检视抽屉 (Inspector Drawer - Read / Provenance) -->
@@ -183,5 +192,33 @@
   </dialog>
 
   <div id="toast-container" class="toast-stack" aria-live="polite"></div>
+  <script>
+    /* S0: 浏览器首帧 0ms 同步恢复刷新前排版与滚动位置，杜绝 ES 模块下载期间空屏与模式闪跳 */
+    (function () {
+      try {
+        var raw = sessionStorage.getItem('allocation_workbench_dom_paint_v2');
+        if (!raw) return;
+        var p = JSON.parse(raw);
+        if (p.mainHtml) document.getElementById('app-main').innerHTML = p.mainHtml;
+        if (p.scopeHtml) document.getElementById('scope-pills').innerHTML = p.scopeHtml;
+        if (p.kicker) document.getElementById('route-kicker').textContent = p.kicker;
+        if (p.title) document.getElementById('route-title').textContent = p.title;
+        if (p.modeKind) document.getElementById('mode-btn').dataset.kind = p.modeKind;
+        if (p.modeLabel) document.getElementById('mode-label').textContent = p.modeLabel;
+        if (typeof p.openCount === 'number') {
+          var badge = document.getElementById('nav-open-orders');
+          badge.textContent = String(p.openCount);
+          badge.hidden = p.openCount === 0;
+        }
+        if (p.route) {
+          document.querySelectorAll('.sidebar nav a').forEach(function (a) {
+            if (a.getAttribute('data-route') === p.route) a.setAttribute('aria-current', 'page');
+            else a.removeAttribute('aria-current');
+          });
+        }
+        if (p.scrollY > 0) window.scrollTo(0, p.scrollY);
+      } catch (_) {}
+    })();
+  </script>
 </body>
 </html>

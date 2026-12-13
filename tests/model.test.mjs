@@ -15,6 +15,7 @@ import { renderMasterView } from '../src/views/masterView.js';
 import { renderOrdersView } from '../src/views/ordersView.js';
 import { renderPartnersView } from '../src/views/partnersView.js';
 import {
+  buildPendingActionQueue,
   buildProvenance,
   classifyOrderAlert,
   classifyStockSeverity,
@@ -86,13 +87,21 @@ test('findDuplicateActiveItemName blocks active duplicate Item_Name case-insensi
 
 test('UI-02 classifyStockSeverity distinguishes normal, low, stockout, and negative stock', () => {
   // Normal key item above safety stock
-  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 12, safetyStock: 5, lots: [{ qty: 12 }] }).level, 'normal');
+  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 12, safetyStock: 5, lots: [{ qty: 12 }], ledgerCount: 2 }).level, 'normal');
   // Key item touching or below safety stock (but > 0) -> amber "low" (偏低), not red frame
-  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 3, safetyStock: 5, lots: [{ qty: 3 }] }).level, 'low');
-  // Key item depleted (0) -> terracotta "stockout" (缺料)
-  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 0, safetyStock: 5, lots: [] }).level, 'stockout');
+  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 3, safetyStock: 5, lots: [{ qty: 3 }], ledgerCount: 2 }).level, 'low');
+  // Key item depleted after activity (ledgerCount > 0) -> terracotta "stockout" (缺料)
+  assert.equal(classifyStockSeverity({ isKey: true, totalQty: 0, safetyStock: 5, lots: [], ledgerCount: 3 }).level, 'stockout');
+  // D3: Brand-new key item with 0 ledger history and 0 demand -> "uninitialized" (未建仓), not false-alarm red stockout
+  const uninit = classifyStockSeverity({ isKey: true, totalQty: 0, safetyStock: 5, lots: [], ledgerCount: 0, reservedQty: 0, inboundQty: 0 });
+  assert.equal(uninit.level, 'uninitialized');
+  assert.equal(uninit.isAlert, false);
+  // D3: Brand-new item with open inbound PO -> "inbound_pending" (待首到货)
+  const pendingIn = classifyStockSeverity({ isKey: true, totalQty: 0, safetyStock: 5, lots: [], ledgerCount: 0, reservedQty: 0, inboundQty: 10 });
+  assert.equal(pendingIn.level, 'inbound_pending');
+  assert.equal(pendingIn.isAlert, false);
   // Any item with negative total or negative lot -> "negative" (负库存需对账)
-  assert.equal(classifyStockSeverity({ isKey: false, totalQty: 2, safetyStock: 0, lots: [{ qty: 5 }, { qty: -3 }] }).level, 'negative');
+  assert.equal(classifyStockSeverity({ isKey: false, totalQty: 2, safetyStock: 0, lots: [{ qty: 5 }, { qty: -3 }], ledgerCount: 2 }).level, 'negative');
 });
 
 test('UI-02 classifyOrderAlert grades due today, overdue, stale overdue, payment overdue, and suppresses closed orders', () => {
@@ -366,4 +375,67 @@ test('browser F5 reload preserves live GAS snapshot, route, scope, and filters w
   assert.equal(failRes.ok, false);
   assert.equal(s3.state.mode, 'live');
   assert.equal(s3.state.data.Item_Master[0].Item_Name, '真实线上测试物料');
+});
+
+test('S0 + D1-D5: refresh fingerprint freeze, ATP/inbound/reserved calculation, BOM assemblable sets, holder subbar, and KPI drilldowns', async () => {
+  const data = createMockData();
+  const inv = computeInventoryModel(data, 'ALL');
+
+  // D2: ITM-002 has +5 inbound from OL-003; ITM-004 has 7 on-hand and 3 reserved from OL-002 -> ATP = 4
+  assert.equal(inv.byItemMap.get('ITM-002').inboundQty, 5);
+  assert.equal(inv.byItemMap.get('ITM-004').reservedQty, 3);
+  assert.equal(inv.byItemMap.get('ITM-004').atpQty, 4);
+
+  // D5: ITM-001 BOM requires ITM-002(6), ITM-003(6), ITM-005(21) -> assemblableQty = 6 sets
+  const fg = inv.byItemMap.get('ITM-001');
+  assert.equal(fg.hasBom, true);
+  assert.equal(fg.assemblableQty, 6);
+
+  // D4: Pending action queue picks up open outbound (OL-002) and open inbound (OL-003)
+  const pq = buildPendingActionQueue(data, 'ALL');
+  assert.equal(pq.length, 2);
+  assert.equal(pq[0].direction, 'OUTBOUND');
+  assert.equal(pq[1].direction, 'INBOUND');
+
+  // D1, D4, D5 Dashboard markup checks (including PERSONAL holder subbar & collapsed pulse deck)
+  const dashHtml = renderDashboardView(data, {
+    scope: 'ALL',
+    filters: { stockScope: 'focus', stockView: 'cards', location: 'PERSONAL', pulseGroup: 'all', pulseWindow: '14d', pulseCollapsed: false }
+  });
+  assert.ok(dashHtml.includes('data-kpi-action="alert"'));
+  assert.ok(dashHtml.includes('TODAY-QUEUE'));
+  assert.ok(dashHtml.includes('holder-subbar'));
+  assert.ok(dashHtml.includes('⚙组装'));
+  assert.ok(dashHtml.includes('data-pulse-win="14d"'));
+
+  const collapsedHtml = renderDashboardView(data, {
+    scope: 'ALL',
+    filters: { stockScope: 'in_stock', stockView: 'cards', location: 'ALL', pulseCollapsed: true }
+  });
+  assert.ok(collapsedHtml.includes('展开脉搏图'));
+
+  // D1 Orders drilldown filter check
+  const drillOrdersHtml = renderOrdersView(data, {
+    scope: 'ALL',
+    filters: { orderCategory: 'OUTBOUND_OPEN', orderQuery: '' }
+  });
+  assert.ok(drillOrdersHtml.includes('驾驶舱下钻：待发货单据'));
+
+  // S0: Unchanged refresh emits syncStatusOnly: true so main layout never rebuilds
+  const events = [];
+  const cfg = { spreadsheetId: 's1', gasUrl: 'https://example.com/exec', token: 't1' };
+  const mem = (() => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
+  // Seed initial cached snapshot
+  const sInit = createStore(null, { initialConfig: cfg, localStorage: mem, sessionStorage: mem, callGas: async () => ({ data }) });
+  await sInit.refresh();
+
+  const sReloaded = createStore((_, meta) => events.push(meta), {
+    initialConfig: cfg,
+    localStorage: mem,
+    sessionStorage: mem,
+    callGas: async () => ({ data: structuredClone(data) })
+  });
+  const rSame = await sReloaded.refresh();
+  assert.equal(rSame.unchanged, true);
+  assert.ok(events.every(e => e.syncStatusOnly === true));
 });

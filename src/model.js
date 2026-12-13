@@ -148,24 +148,43 @@ export function buildIndex(data) {
 }
 
 /**
- * UI-02 库存 4 级异常判定：
- * - negative: 账面总库存 < 0 或任一批次 < 0（浅红底 + 暗红字「负库存需对账」+ 3px 红左线）
- * - stockout: 重点物料且总库存 <= 0（浅红底 + 暗红字「缺料」+ 3px 红左线）
- * - low:      重点物料且 0 < 总库存 <= 安全水位（仅琥珀色数字与「偏低」文字，不套整卡红框）
- * - normal:   正常在库
+ * UI-02 + D3 库存多级异常与建仓状态判定：
+ * - negative:        账面总库存 < 0 或任一批次 < 0（浅红底 + 暗红字「负库存需对账」+ 3px 红左线）
+ * - stockout:        真实断货缺料：有待发需求(reservedQty > 0)或曾有流水消耗至0(ledgerCount > 0)，且总库存 <= 0
+ * - low:             重点物料 0 < 总库存 <= 安全水位，或现货不足以覆盖待发占用(atpQty < 0)
+ * - inbound_pending: 尚未入库但已有在途采购单(ledgerCount === 0 && totalQty === 0 && inboundQty > 0)
+ * - uninitialized:   仅在主数据建档但从未入库也无在途/待发(isKey && totalQty === 0 && ledgerCount === 0)，后置降噪
+ * - normal:          正常在库
  */
-export function classifyStockSeverity({ isKey, totalQty, safetyStock, lots = [] }) {
+export function classifyStockSeverity({
+  isKey,
+  totalQty,
+  safetyStock,
+  lots = [],
+  ledgerCount = 1,
+  reservedQty = 0,
+  inboundQty = 0
+}) {
   const hasNegLot = lots.some(l => parseNum(l.qty) < 0);
   if (totalQty < 0 || hasNegLot) {
-    return { level: 'negative', label: '负库存需对账', rank: 0 };
+    return { level: 'negative', label: '负库存需对账', rank: 0, isAlert: true, isCritical: true };
   }
-  if (isKey && totalQty <= 0) {
-    return { level: 'stockout', label: '缺料', rank: 1 };
+  if ((isKey || reservedQty > 0) && totalQty <= 0) {
+    if (ledgerCount === 0 && reservedQty === 0) {
+      if (inboundQty > 0) {
+        return { level: 'inbound_pending', label: `待首到货`, rank: 3, isAlert: false, isCritical: false };
+      }
+      return { level: 'uninitialized', label: '未建仓', rank: 5, isAlert: false, isCritical: false };
+    }
+    return { level: 'stockout', label: '缺料', rank: 1, isAlert: true, isCritical: true };
+  }
+  if (totalQty > 0 && totalQty - reservedQty < 0) {
+    return { level: 'low', label: `待发缺口 ${Math.abs(totalQty - reservedQty)}`, rank: 2, isAlert: true, isCritical: false };
   }
   if (isKey && totalQty <= safetyStock) {
-    return { level: 'low', label: `偏低 ≤${safetyStock}`, rank: 2 };
+    return { level: 'low', label: `偏低 ≤${safetyStock}`, rank: 2, isAlert: true, isCritical: false };
   }
-  return { level: 'normal', label: '', rank: 3 };
+  return { level: 'normal', label: '', rank: 4, isAlert: false, isCritical: false };
 }
 
 /**
@@ -233,10 +252,17 @@ export function classifyOrderAlert(order, lines = [], todayStr = new Date().toIS
  * 2) byItem: 按 Item_ID 汇总总库存、批次分布、库位分布与安全库存预警状态
  */
 export function computeInventoryModel(data, scope = 'ALL') {
-  const { itemsById } = buildIndex(data);
+  const { itemsById, ordersById, bomByParent } = buildIndex(data);
   const sliceMap = new Map();
+  const ledgerCounts = new Map();
+  const globalTotals = new Map();
 
+  // 先统计全量库存（供跨项目 BOM 子件齐套计算使用）与流水条数
   for (const row of (data?.Inventory_Ledger || [])) {
+    const delta = parseNum(row.Qty_Delta);
+    ledgerCounts.set(row.Item_ID, (ledgerCounts.get(row.Item_ID) || 0) + 1);
+    globalTotals.set(row.Item_ID, (globalTotals.get(row.Item_ID) || 0) + delta);
+
     const item = itemsById[row.Item_ID];
     if (scope !== 'ALL' && item && !matchesScope(item.Project_Code, scope)) continue;
     const tag = String(row.Lot_Spec_Tag || '标准版').trim() || '标准版';
@@ -250,11 +276,27 @@ export function computeInventoryModel(data, scope = 'ALL') {
       Qty: 0,
       Last_Txn_Date: ''
     };
-    entry.Qty += parseNum(row.Qty_Delta);
+    entry.Qty += delta;
     if (row.Txn_Date && String(row.Txn_Date) > entry.Last_Txn_Date) {
       entry.Last_Txn_Date = String(row.Txn_Date);
     }
     sliceMap.set(key, entry);
+  }
+
+  // D2: 统计未完结单据的在途待收(inboundQty)与待发占用(reservedQty)
+  const inboundByItem = new Map();
+  const reservedByItem = new Map();
+  for (const line of (data?.Order_Line || [])) {
+    if (line.Line_Status === 'Done' || line.Line_Status === 'Cancelled') continue;
+    const ord = ordersById[line.Order_ID];
+    if (!ord || ord.Status === 'Done' || ord.Status === 'Cancelled') continue;
+    const rem = Math.max(0, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty));
+    if (rem <= 0) continue;
+    if (ord.Order_Category === 'PO_SUPPLIER' || ord.Order_Category === 'PO_ADHOC') {
+      inboundByItem.set(line.Item_ID, (inboundByItem.get(line.Item_ID) || 0) + rem);
+    } else if (ord.Order_Category === 'SO_FORMAL' || ord.Order_Category === 'RD_SAMPLE') {
+      reservedByItem.set(line.Item_ID, (reservedByItem.get(line.Item_ID) || 0) + rem);
+    }
   }
 
   const slices = Array.from(sliceMap.values());
@@ -295,11 +337,39 @@ export function computeInventoryModel(data, scope = 'ALL') {
   }
 
   const items = Array.from(byItemMap.values()).map(g => {
-    const severity = classifyStockSeverity(g);
+    const ledgerCount = ledgerCounts.get(g.Item_ID) || 0;
+    const inboundQty = inboundByItem.get(g.Item_ID) || 0;
+    const reservedQty = reservedByItem.get(g.Item_ID) || 0;
+    const atpQty = g.totalQty - reservedQty;
+
+    // D5: 计算带 BOM 成品/半成品按当前子件库存最多可齐套组装的套数
+    const recipes = bomByParent[g.Item_ID] || [];
+    const reqRecipes = recipes.filter(r => !(r.Is_Optional === true || String(r.Is_Optional).toUpperCase() === 'TRUE'));
+    let assemblableQty = 0;
+    if (reqRecipes.length > 0) {
+      assemblableQty = Math.min(...reqRecipes.map(r => {
+        const childStock = Math.max(0, globalTotals.get(r.Child_Item_ID) || 0);
+        const perUnit = Math.max(1, parseNum(r.Qty_Per_Unit));
+        return Math.floor(childStock / perUnit);
+      }));
+    }
+
+    const severity = classifyStockSeverity({
+      ...g,
+      ledgerCount,
+      reservedQty,
+      inboundQty
+    });
     const enriched = {
       ...g,
+      ledgerCount,
+      inboundQty,
+      reservedQty,
+      atpQty,
+      hasBom: recipes.length > 0,
+      assemblableQty,
       severity,
-      isLow: severity.level !== 'normal'
+      isLow: severity.isAlert
     };
     byItemMap.set(g.Item_ID, enriched);
     return enriched;
@@ -379,8 +449,47 @@ export function computeDashboardMetrics(data, scope = 'ALL') {
 }
 
 /**
- * 检查启用态物料重名（防呆）
+ * D4: 提取当前项目范围内待执行的收发行动队列（未完结的发出需求与在途采购行）
  */
+export function buildPendingActionQueue(data, scope = 'ALL') {
+  const { itemsById, partnersById, linesByOrder } = buildIndex(data);
+  const scopedOrders = filterOrdersByScope(data, scope);
+  const queue = [];
+
+  for (const ord of scopedOrders) {
+    if (ord.Status === 'Done' || ord.Status === 'Cancelled') continue;
+    const isInbound = ord.Order_Category === 'PO_SUPPLIER' || ord.Order_Category === 'PO_ADHOC';
+    const isOutbound = ord.Order_Category === 'SO_FORMAL' || ord.Order_Category === 'RD_SAMPLE';
+    if (!isInbound && !isOutbound) continue;
+
+    const ptn = partnersById[ord.Partner_ID];
+    for (const line of (linesByOrder[ord.Order_ID] || [])) {
+      if (line.Line_Status === 'Done' || line.Line_Status === 'Cancelled') continue;
+      const rem = Math.max(0, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty));
+      if (rem <= 0) continue;
+      const it = itemsById[line.Item_ID];
+      queue.push({
+        direction: isInbound ? 'INBOUND' : 'OUTBOUND',
+        orderId: ord.Order_ID,
+        orderCategory: ord.Order_Category,
+        orderLineId: line.Order_Line_ID,
+        partnerName: ptn?.Partner_Name || ord.Partner_ID || '—',
+        itemId: line.Item_ID,
+        itemName: it?.Item_Name || line.Item_ID,
+        unit: it?.Unit || 'pcs',
+        specVariant: line.Spec_Variant || '',
+        remainingQty: rem,
+        plannedDate: line.Planned_Date || ''
+      });
+    }
+  }
+
+  return queue.sort((a, b) => {
+    // 优先展示待发需求，其次按计划日期升序
+    if (a.direction !== b.direction) return a.direction === 'OUTBOUND' ? -1 : 1;
+    return String(a.plannedDate || '9999').localeCompare(String(b.plannedDate || '9999'));
+  });
+}
 export function findDuplicateActiveItemName(items, candidateName, excludeItemId = '') {
   const norm = String(candidateName || '').trim().toLowerCase();
   if (!norm) return null;

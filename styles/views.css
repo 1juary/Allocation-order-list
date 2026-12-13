@@ -12,8 +12,23 @@
   padding: 0.85rem 0.95rem;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  font-weight: 400;
+  box-shadow: none;
   gap: 0.25rem;
   min-width: 0;
+}
+
+.metric-tile.is-interactive:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.metric-tile.is-interactive[aria-pressed="true"] {
+  border-color: var(--cobalt);
+  box-shadow: inset 0 2px 0 var(--cobalt);
+  background: var(--bg-elevated);
 }
 
 .metric-tile.is-alert {
@@ -190,7 +205,79 @@
 .stock-tile.is-critical {
   box-shadow: inset 3px 0 0 var(--terracotta);
 }
-/* Selected in Inspector Drawer: zero layout shift via inset box-shadow */
+.stock-tile.is-uninit {
+  opacity: 0.76;
+  background: var(--bg-paper);
+}
+
+/* D2: Allocation ATP / Reserved / Inbound Micro-strip */
+.alloc-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+  padding: 0.24rem 0.48rem;
+  border-radius: 3px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  font-size: 11.2px;
+  color: var(--ink-secondary);
+}
+
+/* D4: Compact Today's Pending Action Queue */
+.pending-queue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr));
+  gap: 0.55rem;
+  padding: 0.72rem 1rem;
+  background: var(--bg-elevated);
+}
+
+.pending-queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.55rem 0.72rem;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.pending-queue-item:hover {
+  border-color: var(--border-strong);
+  background: #FFFFFF;
+}
+.pq-main { min-width: 0; }
+
+/* D5: Individual Holder Secondary Bar & Matched Lot Chip */
+.holder-subbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.48rem 1rem;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.holder-subbar button {
+  padding: 0.18rem 0.54rem;
+  font-size: 11.5px;
+  border-radius: 999px;
+  background: var(--bg-paper);
+  color: var(--ink-secondary);
+}
+.holder-subbar button[aria-pressed="true"] {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.lot-chip.is-loc-match {
+  background: var(--amber-soft);
+  border-color: rgba(136, 84, 16, 0.38);
+  color: var(--amber);
+}
 .stock-tile[data-selected="true"] {
   background: var(--cobalt-soft);
   border-color: rgba(52, 93, 168, 0.35);

@@ -84,10 +84,13 @@ export function createStore(onChange, options = {}) {
     queue: readStorageJson(localStore, QUEUE_KEY, []),
     data: hasGasConfig ? (cachedSnap?.data || structuredClone(EMPTY_DATA)) : createMockData(),
     filters: {
+      stockScope: 'focus',
       stockView: 'cards',
       location: 'ALL',
       stockQuery: '',
       pulseGroup: 'all',
+      pulseWindow: '30d',
+      pulseCollapsed: false,
       orderCategory: 'ALL',
       orderQuery: '',
       partnerType: 'ALL',
@@ -99,6 +102,8 @@ export function createStore(onChange, options = {}) {
     }
   };
 
+  let lastDataSig = JSON.stringify(state.data);
+
   function persistUiState() {
     writeStorageJson(sessionStore, UI_STATE_KEY, {
       route: state.route,
@@ -107,39 +112,45 @@ export function createStore(onChange, options = {}) {
     });
   }
 
-  function notify() {
+  function notify(meta = {}) {
     persistUiState();
-    if (typeof onChange === 'function') onChange(state);
+    if (typeof onChange === 'function') onChange(state, meta);
   }
 
   async function refresh() {
     if (state.config && state.config.gasUrl && state.config.token) {
+      const wasInitial = state.initialLoading;
       state.syncing = true;
       state.mode = 'live';
-      notify();
+      // S0: 请求进行中仅更新顶栏同步状态，绝不触碰或清空主界面排版
+      notify({ syncStatusOnly: !wasInitial });
       try {
         const res = await gasCaller(state.config, 'getBootstrapData');
+        const nextSig = JSON.stringify(res.data);
+        const unchanged = !wasInitial && nextSig === lastDataSig;
         state.data = res.data;
+        lastDataSig = nextSig;
         state.mode = 'live';
         state.initialLoading = false;
         state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
         state.lastError = '';
         state.syncing = false;
         saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
-        notify();
-        return { ok: true, mode: 'live' };
+        // S0: 若快照内容完全未变，仅更新顶栏同步状态与时间戳，0 主区 DOM 重绘
+        notify({ syncStatusOnly: unchanged, unchanged });
+        return { ok: true, mode: 'live', unchanged };
       } catch (err) {
         state.syncing = false;
         state.initialLoading = false;
         state.lastError = err.message || '连接失败';
-        // 已配置 GAS 时，刷新失败保留当前真实快照（绝不退回假样例页面覆盖用户视图）
         state.mode = 'live';
-        notify();
+        notify({ syncStatusOnly: !wasInitial });
         return { ok: false, mode: 'live', error: state.lastError };
       }
     }
     state.mode = 'demo';
     state.initialLoading = false;
+    lastDataSig = JSON.stringify(state.data);
     notify();
     return { ok: true, mode: 'demo' };
   }
@@ -317,6 +328,7 @@ export function createStore(onChange, options = {}) {
       state.mode = 'demo';
       state.initialLoading = false;
       state.data = createMockData();
+      lastDataSig = JSON.stringify(state.data);
       state.scope = 'ALL';
       state.lastError = '';
     } else {
@@ -324,6 +336,7 @@ export function createStore(onChange, options = {}) {
       state.mode = 'live';
       state.initialLoading = !snap;
       state.data = snap?.data || structuredClone(EMPTY_DATA);
+      lastDataSig = JSON.stringify(state.data);
     }
     notify();
   }

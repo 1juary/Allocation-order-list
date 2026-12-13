@@ -14,6 +14,7 @@ import {
   extractProjectScopes,
   parseNum
 } from './model.js';
+import { morphInnerHTML } from './morph.js';
 import { createStore } from './store.js';
 import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
@@ -29,7 +30,15 @@ const ROUTES = {
   master: ['TRACE & MASTER', '料号与 BOM 主数据', renderMasterView]
 };
 
-const store = createStore(() => renderShell());
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v2';
+
+const store = createStore((_, meta = {}) => {
+  if (meta.syncStatusOnly) {
+    renderSyncStatusBar();
+    return;
+  }
+  renderShell();
+});
 
 function toast(msg, kind = 'info') {
   const el = document.createElement('div');
@@ -40,6 +49,41 @@ function toast(msg, kind = 'info') {
 }
 
 /* ==================== Shell & View Rendering ==================== */
+
+function renderSyncStatusBar() {
+  const { state } = store;
+  const modeBtn = document.getElementById('mode-btn');
+  const modeLabel = document.getElementById('mode-label');
+  const qBadge = document.getElementById('queue-badge');
+  modeBtn.dataset.kind = state.mode === 'live' && !state.lastError ? 'live' : 'mock';
+  modeLabel.textContent = state.syncing
+    ? '正在同步...'
+    : (state.mode === 'live'
+        ? (state.lastError ? '同步异常 (显示缓存)' : '已连接 GAS')
+        : '本地演示模式');
+  qBadge.textContent = String(state.queue.length);
+  qBadge.hidden = state.queue.length === 0;
+  renderSyncPopover();
+  savePaintSnapshot();
+}
+
+function savePaintSnapshot() {
+  const { state } = store;
+  if (state.initialLoading) return;
+  try {
+    sessionStorage.setItem(PAINT_CACHE_KEY, JSON.stringify({
+      route: state.route,
+      kicker: document.getElementById('route-kicker')?.textContent || '',
+      title: document.getElementById('route-title')?.textContent || '',
+      modeKind: state.mode === 'live' && !state.lastError ? 'live' : 'mock',
+      modeLabel: state.mode === 'live' ? (state.lastError ? '同步异常 (显示缓存)' : '已连接 GAS') : '本地演示模式',
+      openCount: Number(document.getElementById('nav-open-orders')?.textContent || 0),
+      scopeHtml: document.getElementById('scope-pills')?.innerHTML || '',
+      mainHtml: document.getElementById('app-main')?.innerHTML || '',
+      scrollY: window.scrollY
+    }));
+  } catch (_) {}
+}
 
 function renderShell() {
   const { state } = store;
@@ -53,52 +97,43 @@ function renderShell() {
     else a.removeAttribute('aria-current');
   });
 
-  // 动态生成顶部项目范围胶囊（首次连接同步中暂未拿到数据时不重置已保存的 scope）
   const scopes = extractProjectScopes(state.data);
   if (!state.initialLoading && state.scope !== 'ALL' && !scopes.some(s => s.toLowerCase() === state.scope.toLowerCase())) {
     state.scope = 'ALL';
   }
   const pillsEl = document.getElementById('scope-pills');
-  pillsEl.innerHTML = [
+  const nextScopeHtml = [
     `<button type="button" data-scope="ALL" aria-pressed="${state.scope === 'ALL'}">全部项目</button>`,
     ...scopes.map(s =>
       `<button type="button" data-scope="${escapeHtml(s)}" aria-pressed="${state.scope === s}">${escapeHtml(s)}</button>`
     )
   ].join('');
+  morphInnerHTML(pillsEl, nextScopeHtml);
 
-  // 侧栏待办单据徽标
   const metrics = computeDashboardMetrics(state.data, state.scope);
   const openTotal = metrics.openOutboundCount + metrics.openInboundCount;
   const navCount = document.getElementById('nav-open-orders');
   navCount.textContent = String(openTotal);
   navCount.hidden = openTotal === 0;
 
-  // 连接模式与离线队列状态按钮 + Popover
-  const modeBtn = document.getElementById('mode-btn');
-  const modeLabel = document.getElementById('mode-label');
-  const qBadge = document.getElementById('queue-badge');
-  modeBtn.dataset.kind = state.mode === 'live' && !state.lastError ? 'live' : 'mock';
-  modeLabel.textContent = state.syncing
-    ? '正在同步...'
-    : (state.mode === 'live'
-        ? (state.lastError ? '同步异常 (显示缓存)' : '已连接 GAS')
-        : '本地演示模式');
-  qBadge.textContent = String(state.queue.length);
-  qBadge.hidden = state.queue.length === 0;
-
-  renderSyncPopover();
+  renderSyncStatusBar();
   store.persistUiState();
 
-  // UI-03: 锁定页面纵向滚动、表格横向滚动及搜索框焦点选区，杜绝闪烁与跳位
   const prevWinY = window.scrollY;
   const prevTableScrolls = Array.from(document.querySelectorAll('.table-scroll')).map(el => el.scrollLeft);
   const activeId = document.activeElement?.id;
   const selStart = document.activeElement?.selectionStart;
   const selEnd = document.activeElement?.selectionEnd;
 
-  document.getElementById('app-main').innerHTML = state.initialLoading
-    ? `<section class="panel"><div class="panel-body"><p class="muted">正在从 Google Sheets 读取最新业务数据，请稍候...</p></div></section>`
+  const appMain = document.getElementById('app-main');
+  const nextMainHtml = state.initialLoading
+    ? appMain.innerHTML
     : renderFn(state.data, state);
+
+  // S0: 使用原地 DOM 比对（morphInnerHTML）替代整页 innerHTML 重置，更新数字不销毁节点与布局
+  if (!state.initialLoading) {
+    morphInnerHTML(appMain, nextMainHtml);
+  }
 
   document.querySelectorAll('.table-scroll').forEach((el, idx) => {
     if (prevTableScrolls[idx]) el.scrollLeft = prevTableScrolls[idx];
@@ -107,13 +142,24 @@ function renderShell() {
 
   if (activeId) {
     const nextEl = document.getElementById(activeId);
-    if (nextEl && typeof nextEl.focus === 'function') {
+    if (nextEl && typeof nextEl.focus === 'function' && document.activeElement !== nextEl) {
       nextEl.focus({ preventScroll: true });
       if (typeof selStart === 'number' && nextEl.setSelectionRange) {
         nextEl.setSelectionRange(selStart, typeof selEnd === 'number' ? selEnd : selStart);
       }
     }
   }
+
+  // 若右侧检视抽屉处于打开状态，同步原地更新抽屉数据
+  const inspDlg = document.getElementById('inspector-drawer');
+  if (inspDlg?.open && state.inspected && !state.initialLoading) {
+    const res = renderInspectorContent(state.data, state.inspected.kind, state.inspected.id);
+    document.getElementById('inspector-kicker').textContent = res.kicker;
+    document.getElementById('inspector-title').textContent = res.title;
+    morphInnerHTML(document.getElementById('inspector-body'), res.html);
+  }
+
+  savePaintSnapshot();
 }
 
 function renderSyncPopover() {
@@ -504,7 +550,11 @@ function init() {
   document.getElementById('btn-new-order').addEventListener('click', () => openNewOrderModal('RD_SAMPLE'));
   document.getElementById('btn-refresh').addEventListener('click', async () => {
     const r = await store.refresh();
-    toast(r.mode === 'live' ? '已从 Google Sheets 同步最新数据' : (r.error ? '连接失败: ' + r.error : '已刷新本地演示视图'), r.ok ? 'success' : 'error');
+    if (r.mode === 'live') {
+      toast(r.unchanged ? '数据已是最新（无变动）' : '已从 Google Sheets 同步最新变动', r.ok ? 'success' : 'error');
+    } else {
+      toast(r.error ? '连接失败: ' + r.error : '已刷新本地演示视图', r.ok ? 'success' : 'error');
+    }
   });
 
   // Action drawer tabs
@@ -584,6 +634,58 @@ function init() {
     const scopeBtn = e.target.closest('[data-scope]');
     if (scopeBtn) {
       store.state.scope = scopeBtn.dataset.scope;
+      renderShell();
+      return;
+    }
+
+    // D1: 顶部 5 张 KPI 指标卡点击下钻与联动过滤
+    const kpiBtn = e.target.closest('[data-kpi-action]');
+    if (kpiBtn) {
+      const act = kpiBtn.dataset.kpiAction;
+      if (act === 'focus') {
+        store.state.filters.stockScope = 'focus';
+        store.state.filters.location = 'ALL';
+        store.state.filters.stockQuery = '';
+        renderShell();
+      } else if (act === 'alert') {
+        store.state.filters.stockScope = store.state.filters.stockScope === 'alert' ? 'focus' : 'alert';
+        renderShell();
+      } else if (act === 'outbound') {
+        store.state.filters.orderCategory = 'OUTBOUND_OPEN';
+        store.state.route = 'orders';
+        location.hash = '#orders';
+        renderShell();
+      } else if (act === 'inbound') {
+        store.state.filters.orderCategory = 'INBOUND_OPEN';
+        store.state.route = 'orders';
+        location.hash = '#orders';
+        renderShell();
+      } else if (act === 'receivable') {
+        store.state.filters.orderCategory = 'RECEIVABLE_OPEN';
+        store.state.route = 'orders';
+        location.hash = '#orders';
+        renderShell();
+      }
+      return;
+    }
+
+    // D3: 库存矩阵范围胶囊（重点关注 / 仅看预警 / 全部有货 / 全量目录）
+    const stockScopeBtn = e.target.closest('[data-stock-scope]');
+    if (stockScopeBtn) {
+      store.state.filters.stockScope = stockScopeBtn.dataset.stockScope;
+      renderShell();
+      return;
+    }
+
+    // D4: 脉搏图时间窗切换与一键折叠
+    const pulseWinBtn = e.target.closest('[data-pulse-win]');
+    if (pulseWinBtn) {
+      store.state.filters.pulseWindow = pulseWinBtn.dataset.pulseWin;
+      renderShell();
+      return;
+    }
+    if (e.target.closest('#btn-toggle-pulse')) {
+      store.state.filters.pulseCollapsed = !store.state.filters.pulseCollapsed;
       renderShell();
       return;
     }
@@ -783,6 +885,8 @@ function init() {
       }
     }
   });
+
+  window.addEventListener('beforeunload', savePaintSnapshot);
 
   const initHash = location.hash.replace('#', '');
   if (ROUTES[initHash]) {
