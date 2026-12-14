@@ -123,11 +123,30 @@ function dispatch_(req) {
   const handler = writeActions[req.action];
   if (!handler) fail_('UNKNOWN_ACTION', '未知操作: ' + req.action);
 
+  const reqId = typeof req.requestId === 'string' ? req.requestId.trim().slice(0, 120) : '';
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) fail_('BUSY', '另一笔写入正在处理，请稍后重试');
   try {
+    const cache = reqId ? CacheService.getScriptCache() : null;
+    const cacheKey = reqId ? ('IDEMP_' + req.action + '_' + reqId) : '';
+    if (cache && cacheKey) {
+      const hit = cache.get(cacheKey);
+      if (hit) {
+        try {
+          return { ...JSON.parse(hit), deduplicated: true, serverTime: nowIso_() };
+        } catch (_) {}
+      }
+    }
+
     const ss = SpreadsheetApp.openById(sheetId);
     const result = handler(ss, p);
+
+    if (cache && cacheKey) {
+      try {
+        const serialized = JSON.stringify(result);
+        if (serialized.length < 95000) cache.put(cacheKey, serialized, 21600);
+      } catch (_) {}
+    }
     return { ...result, serverTime: nowIso_() };
   } finally {
     lock.releaseLock();

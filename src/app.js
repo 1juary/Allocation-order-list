@@ -17,6 +17,7 @@ import {
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
 import { createStore } from './store.js';
+import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
 import { renderMasterView } from './views/masterView.js';
@@ -372,8 +373,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
   }
 
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
+  lockFormOnce(form, async (_e, sessionReqId) => {
     const action = form.dataset.action;
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.Auto_Zero_In = Boolean(form.querySelector('[name="Auto_Zero_In"]')?.checked);
@@ -406,14 +406,16 @@ function bindActionDrawerForm(tab, container, dlg) {
     }
 
     try {
-      const res = await store.mutate(action, payload, dlgTitleFor(action));
+      const res = await store.mutate(action, payload, dlgTitleFor(action), { requestId: sessionReqId });
       dlg.close();
       if (res.queued) toast('网络异常，已加入待同步队列并在本地生效', 'error');
       else toast(res.live ? '已写入 Google Sheets 并刷新' : '演示模式：台账流水已更新', 'success');
+      return true;
     } catch (err) {
       toast(err.message, 'error');
+      return false;
     }
-  });
+  }, { busyText: '正在写入台账...' });
 }
 
 function dlgTitleFor(action) {
@@ -452,11 +454,16 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
       bindDynamicOrderModal(
         body,
         store.state.data,
-        async ({ order, lines, inlinePartner, inlineContact, convertFromOrderId, label }) => {
+        async ({ order, lines, inlinePartner, inlineContact, convertFromOrderId, requestId, label }) => {
           try {
-            // 若在弹窗内填写了新客户/新供应商，先创建伙伴并回绑 Partner_ID
+            // 若在弹窗内填写了新客户/新供应商，先创建伙伴并回绑 Partner_ID（衍生子幂等键，重试也不重复建档）
             if (inlinePartner) {
-              const pRes = await store.mutate('savePartner', inlinePartner, '建单同步新增伙伴');
+              const pRes = await store.mutate(
+                'savePartner',
+                inlinePartner,
+                '建单同步新增伙伴',
+                { requestId: `${requestId}:partner` }
+              );
               const newPid = pRes.result?.partner?.Partner_ID ||
                 store.state.data.Partner_Master[store.state.data.Partner_Master.length - 1]?.Partner_ID || '';
               order.Partner_ID = newPid;
@@ -465,13 +472,23 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
 
             // O6: 若在弹窗内填写了新收件人，先创建联系人并自动回绑 Contact_ID
             if (inlineContact) {
-              const cRes = await store.mutate('saveContact', inlineContact, '建单同步新增收件人');
+              const cRes = await store.mutate(
+                'saveContact',
+                inlineContact,
+                '建单同步新增收件人',
+                { requestId: `${requestId}:contact` }
+              );
               const newCid = cRes.result?.contact?.Contact_ID ||
                 store.state.data.Contact_Master[store.state.data.Contact_Master.length - 1]?.Contact_ID || '';
               order.Contact_ID = newCid;
             }
 
-            const res = await store.mutate('saveOrder', { order, lines }, label);
+            const res = await store.mutate(
+              'saveOrder',
+              { order, lines },
+              label,
+              { requestId: `${requestId}:order` }
+            );
             const savedOrderId = res.result?.order?.Order_ID || store.state.data.Order_Master[0]?.Order_ID || '';
 
             // O1: 若由研发寄送需求转化而来，自动关闭原需求并建立双向关联备注
@@ -482,26 +499,33 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
                   .filter(l => l.Order_ID === convertFromOrderId)
                   .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
                 const noteSuffix = savedOrderId ? `[已转化为正式订单 ${savedOrderId}]` : '[已转化为正式订单]';
-                await store.mutate('saveOrder', {
-                  order: {
-                    ...srcOrd,
-                    Status: 'Cancelled',
-                    Purpose_Background: `${srcOrd.Purpose_Background || ''} ${noteSuffix}`.trim()
+                await store.mutate(
+                  'saveOrder',
+                  {
+                    order: {
+                      ...srcOrd,
+                      Status: 'Cancelled',
+                      Purpose_Background: `${srcOrd.Purpose_Background || ''} ${noteSuffix}`.trim()
+                    },
+                    lines: srcLines
                   },
-                  lines: srcLines
-                }, '关闭已转化原研发需求');
+                  '关闭已转化原研发需求',
+                  { requestId: `${requestId}:closeSrc` }
+                );
               }
             }
 
             dlg.close();
             toast(res.live ? '单据已同步至 Google Sheets' : `${label}已完成`, 'success');
+            return true;
           } catch (err) {
             toast(err.message, 'error');
+            return false;
           }
         },
         {
-          onQuickCreateItem: async itemDraft => {
-            const iRes = await store.mutate('saveItem', itemDraft, '建单快捷新增料号');
+          onQuickCreateItem: async (itemDraft, reqId) => {
+            const iRes = await store.mutate('saveItem', itemDraft, '建单快捷新增料号', { requestId: reqId });
             const created = iRes.result?.item ||
               store.state.data.Item_Master[store.state.data.Item_Master.length - 1];
             toast(`已新建料号 ${created?.Item_Name || ''} (${created?.Item_ID || ''})`, 'success');
@@ -524,12 +548,13 @@ function openItemModal(options = {}) {
     title,
     renderNewItemFormHtml(store.state.data, options),
     (body, dlg) => {
-      bindItemModalForm(body, store.state.data, options, async ({ item, syncBom, bomLines, isEdit, isArchive }) => {
+      bindItemModalForm(body, store.state.data, options, async ({ item, syncBom, bomLines, isEdit, isArchive, requestId }) => {
         try {
           const res = await store.mutate(
             'saveItem',
             { item, syncBom, bomLines },
-            isArchive ? '归档料号' : (isEdit ? '更新料号与BOM' : '新增料号与BOM')
+            isArchive ? '归档料号' : (isEdit ? '更新料号与BOM' : '新增料号与BOM'),
+            { requestId }
           );
           dlg.close();
           if (isArchive) {
@@ -537,7 +562,7 @@ function openItemModal(options = {}) {
               document.getElementById('inspector-drawer')?.close();
             }
             toast(`已归档移除物料 ${item.Item_ID}`, 'info');
-            return;
+            return true;
           }
           const saved = res.result?.item ||
             store.state.data.Item_Master[store.state.data.Item_Master.length - 1];
@@ -555,8 +580,10 @@ function openItemModal(options = {}) {
             if (lastParcelSel) lastParcelSel.value = saved.Item_ID;
           }
           toast(isEdit ? '物料主数据与 BOM 配方已更新' : `已保存物料 ${saved?.Item_ID || ''}`, 'success');
+          return true;
         } catch (err) {
           toast(err.message, 'error');
+          return false;
         }
       });
     }
@@ -593,18 +620,23 @@ function openBomModal(editRecipe = null) {
     </form>
   `,
     (body, dlg) => {
-      body.querySelector('#btn-modal-del-bom')?.addEventListener('click', async () => {
-        try {
-          await store.mutate('deleteBomRecipe', { Recipe_ID: editRecipe.Recipe_ID }, '移除BOM配方');
-          dlg.close();
-          toast(`已移除配方 ${editRecipe.Recipe_ID}`, 'info');
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+      const form = body.querySelector('form');
+      const delBtn = body.querySelector('#btn-modal-del-bom');
+      delBtn?.addEventListener('click', () => {
+        if (form.dataset.submitting === 'true' || form.dataset.committed === 'true') return;
+        withButtonLock(delBtn, async reqId => {
+          try {
+            await store.mutate('deleteBomRecipe', { Recipe_ID: editRecipe.Recipe_ID }, '移除BOM配方', { requestId: reqId });
+            form.dataset.committed = 'true';
+            dlg.close();
+            toast(`已移除配方 ${editRecipe.Recipe_ID}`, 'info');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }, '正在移除...');
       });
-      body.querySelector('form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const d = Object.fromEntries(new FormData(e.target).entries());
+      lockFormOnce(form, async (_e, reqId) => {
+        const d = Object.fromEntries(new FormData(form).entries());
         try {
           await store.mutate('saveBomRecipe', {
             ...(editRecipe ? { Recipe_ID: editRecipe.Recipe_ID } : {}),
@@ -613,13 +645,15 @@ function openBomModal(editRecipe = null) {
             Qty_Per_Unit: Math.max(1, parseNum(d.Qty_Per_Unit)),
             Is_Optional: d.Is_Optional === 'true',
             Notes: d.Notes
-          }, editRecipe ? '修改BOM配方' : '新增BOM配方');
+          }, editRecipe ? '修改BOM配方' : '新增BOM配方', { requestId: reqId });
           dlg.close();
           toast('BOM 配方已更新', 'success');
+          return true;
         } catch (err) {
           toast(err.message, 'error');
+          return false;
         }
-      });
+      }, { busyText: '正在保存...' });
     }
   );
 }
@@ -663,31 +697,38 @@ function openPartnerModal(editPartner = null) {
     </form>
   `,
     (body, dlg) => {
-      body.querySelector('#btn-archive-partner')?.addEventListener('click', async () => {
-        try {
-          await store.mutate('savePartner', { Partner_ID: editPartner.Partner_ID, Is_Archived: true }, '归档伙伴');
-          dlg.close();
-          if (store.state.inspected?.kind === 'partner' && store.state.inspected?.id === editPartner.Partner_ID) {
-            document.getElementById('inspector-drawer')?.close();
+      const form = body.querySelector('form');
+      const archBtn = body.querySelector('#btn-archive-partner');
+      archBtn?.addEventListener('click', () => {
+        if (form.dataset.submitting === 'true' || form.dataset.committed === 'true') return;
+        withButtonLock(archBtn, async reqId => {
+          try {
+            await store.mutate('savePartner', { Partner_ID: editPartner.Partner_ID, Is_Archived: true }, '归档伙伴', { requestId: reqId });
+            form.dataset.committed = 'true';
+            dlg.close();
+            if (store.state.inspected?.kind === 'partner' && store.state.inspected?.id === editPartner.Partner_ID) {
+              document.getElementById('inspector-drawer')?.close();
+            }
+            toast(`伙伴 ${editPartner.Partner_Name} 已归档`, 'info');
+          } catch (err) {
+            toast(err.message, 'error');
           }
-          toast(`伙伴 ${editPartner.Partner_Name} 已归档`, 'info');
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        }, '正在归档...');
       });
-      body.querySelector('form').addEventListener('submit', async e => {
-        e.preventDefault();
+      lockFormOnce(form, async (_e, reqId) => {
         try {
           await store.mutate('savePartner', {
             ...(editPartner ? { Partner_ID: editPartner.Partner_ID, Record_Version: parseNum(editPartner.Record_Version || 1) } : {}),
-            ...Object.fromEntries(new FormData(e.target).entries())
-          }, editPartner ? '更新伙伴档案' : '新建伙伴');
+            ...Object.fromEntries(new FormData(form).entries())
+          }, editPartner ? '更新伙伴档案' : '新建伙伴', { requestId: reqId });
           dlg.close();
           toast('伙伴档案已保存', 'success');
+          return true;
         } catch (err) {
           toast(err.message, 'error');
+          return false;
         }
-      });
+      }, { busyText: '正在保存...' });
     }
   );
 }
@@ -724,30 +765,37 @@ function openContactModal(defaultPartnerId = '', editContact = null) {
     </form>
   `,
     (body, dlg) => {
-      body.querySelector('#btn-archive-contact')?.addEventListener('click', async () => {
-        try {
-          await store.mutate('saveContact', { Contact_ID: editContact.Contact_ID, Is_Archived: true }, '归档联系人');
-          dlg.close();
-          toast(`已归档联系人 ${editContact.Contact_Name}`, 'info');
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+      const form = body.querySelector('form');
+      const archBtn = body.querySelector('#btn-archive-contact');
+      archBtn?.addEventListener('click', () => {
+        if (form.dataset.submitting === 'true' || form.dataset.committed === 'true') return;
+        withButtonLock(archBtn, async reqId => {
+          try {
+            await store.mutate('saveContact', { Contact_ID: editContact.Contact_ID, Is_Archived: true }, '归档联系人', { requestId: reqId });
+            form.dataset.committed = 'true';
+            dlg.close();
+            toast(`已归档联系人 ${editContact.Contact_Name}`, 'info');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }, '正在归档...');
       });
-      body.querySelector('form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const d = Object.fromEntries(new FormData(e.target).entries());
+      lockFormOnce(form, async (_e, reqId) => {
+        const d = Object.fromEntries(new FormData(form).entries());
         try {
           await store.mutate('saveContact', {
             ...(editContact ? { Contact_ID: editContact.Contact_ID, Record_Version: parseNum(editContact.Record_Version || 1) } : {}),
             ...d,
             Is_Default: Boolean(d.Is_Default)
-          }, editContact ? '更新联系人' : '新增联系人');
+          }, editContact ? '更新联系人' : '新增联系人', { requestId: reqId });
           dlg.close();
           toast('联系人地址已保存', 'success');
+          return true;
         } catch (err) {
           toast(err.message, 'error');
+          return false;
         }
-      });
+      }, { busyText: '正在保存...' });
     }
   );
 }
@@ -770,22 +818,24 @@ function openEditLedgerMetaModal(row) {
     </form>
   `,
     (body, dlg) => {
-      body.querySelector('form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const d = Object.fromEntries(new FormData(e.target).entries());
+      const form = body.querySelector('form');
+      lockFormOnce(form, async (_e, reqId) => {
+        const d = Object.fromEntries(new FormData(form).entries());
         try {
           await store.mutate('updateLedgerMeta', {
             Ledger_ID: row.Ledger_ID,
             Lot_Spec_Tag: d.Lot_Spec_Tag,
             Source_Channel: d.Source_Channel,
             Notes: d.Notes
-          }, '修正流水备注');
+          }, '修正流水备注', { requestId: reqId });
           dlg.close();
           toast(`已更新凭证 ${row.Ledger_ID} 备注与批次信息`, 'success');
+          return true;
         } catch (err) {
           toast(err.message, 'error');
+          return false;
         }
-      });
+      }, { busyText: '正在保存...' });
     }
   );
 }
@@ -815,20 +865,22 @@ function openReverseLedgerModal(row) {
     </form>
   `,
     (body, dlg) => {
-      body.querySelector('form').addEventListener('submit', async e => {
-        e.preventDefault();
-        const reason = new FormData(e.target).get('Reason');
+      const form = body.querySelector('form');
+      lockFormOnce(form, async (_e, reqId) => {
+        const reason = new FormData(form).get('Reason');
         try {
           const res = await store.mutate('reverseLedgerEntry', {
             Ledger_ID: row.Ledger_ID,
             Reason: String(reason || '').trim()
-          }, '红字冲销流水');
+          }, '红字冲销流水', { requestId: reqId });
           dlg.close();
           toast(`已完成红字冲销（生成 ${res.result?.reversedCount || 1} 笔对冲流水）`, 'success');
+          return true;
         } catch (err) {
           toast(err.message, 'error');
+          return false;
         }
-      });
+      }, { busyText: '正在冲销...' });
     }
   );
 }
@@ -1133,67 +1185,77 @@ function init() {
     const cancelOrdBtn = e.target.closest('[data-cancel-order]');
     if (cancelOrdBtn) {
       e.stopPropagation();
-      const oid = cancelOrdBtn.dataset.cancelOrder;
-      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
-      if (ord) {
-        const lines = (store.state.data.Order_Line || [])
-          .filter(l => l.Order_ID === oid)
-          .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
-        await store.mutate('saveOrder', { order: { ...ord, Status: 'Cancelled' }, lines }, '取消单据');
-        toast(`单据 ${oid} 已标记为取消`, 'info');
-      }
+      await withButtonLock(cancelOrdBtn, async reqId => {
+        const oid = cancelOrdBtn.dataset.cancelOrder;
+        const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+        if (ord) {
+          const lines = (store.state.data.Order_Line || [])
+            .filter(l => l.Order_ID === oid)
+            .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
+          await store.mutate('saveOrder', { order: { ...ord, Status: 'Cancelled' }, lines }, '取消单据', { requestId: reqId });
+          toast(`单据 ${oid} 已标记为取消`, 'info');
+        }
+      }, '取消中...');
       return;
     }
 
     const archiveOrdBtn = e.target.closest('[data-archive-order]');
     if (archiveOrdBtn) {
       e.stopPropagation();
-      const oid = archiveOrdBtn.dataset.archiveOrder;
-      await store.mutate('saveOrder', { order: { Order_ID: oid, Is_Archived: true } }, '归档已取消单据');
-      if (store.state.inspected?.kind === 'order' && store.state.inspected?.id === oid) {
-        document.getElementById('inspector-drawer')?.close();
-      }
-      toast(`已归档隐藏单据 ${oid}`, 'info');
+      await withButtonLock(archiveOrdBtn, async reqId => {
+        const oid = archiveOrdBtn.dataset.archiveOrder;
+        await store.mutate('saveOrder', { order: { Order_ID: oid, Is_Archived: true } }, '归档已取消单据', { requestId: reqId });
+        if (store.state.inspected?.kind === 'order' && store.state.inspected?.id === oid) {
+          document.getElementById('inspector-drawer')?.close();
+        }
+        toast(`已归档隐藏单据 ${oid}`, 'info');
+      }, '归档中...');
       return;
     }
 
     const deliverShpBtn = e.target.closest('[data-deliver-shipment]');
     if (deliverShpBtn) {
       e.stopPropagation();
-      const sid = deliverShpBtn.dataset.deliverShipment;
-      const shp = (store.state.data.Shipment_Header || []).find(s => s.Shipment_ID === sid);
-      if (shp) {
-        await store.mutate('saveShipment', { ...shp, Logistics_Status: 'Delivered' }, '标记包裹已签收');
-        toast(`包裹 ${shp.Tracking_No || sid} 已标记为签收完结`, 'success');
-      }
+      await withButtonLock(deliverShpBtn, async reqId => {
+        const sid = deliverShpBtn.dataset.deliverShipment;
+        const shp = (store.state.data.Shipment_Header || []).find(s => s.Shipment_ID === sid);
+        if (shp) {
+          await store.mutate('saveShipment', { ...shp, Logistics_Status: 'Delivered' }, '标记包裹已签收', { requestId: reqId });
+          toast(`包裹 ${shp.Tracking_No || sid} 已标记为签收完结`, 'success');
+        }
+      }, '签收中...');
       return;
     }
 
     const archiveShpBtn = e.target.closest('[data-archive-shipment]');
     if (archiveShpBtn) {
       e.stopPropagation();
-      const sid = archiveShpBtn.dataset.archiveShipment;
-      await store.mutate('saveShipment', { Shipment_ID: sid, Is_Archived: true }, '归档空包裹');
-      if (store.state.inspected?.kind === 'shipment' && store.state.inspected?.id === sid) {
-        document.getElementById('inspector-drawer')?.close();
-      }
-      toast(`已归档空包裹 ${sid}`, 'info');
+      await withButtonLock(archiveShpBtn, async reqId => {
+        const sid = archiveShpBtn.dataset.archiveShipment;
+        await store.mutate('saveShipment', { Shipment_ID: sid, Is_Archived: true }, '归档空包裹', { requestId: reqId });
+        if (store.state.inspected?.kind === 'shipment' && store.state.inspected?.id === sid) {
+          document.getElementById('inspector-drawer')?.close();
+        }
+        toast(`已归档空包裹 ${sid}`, 'info');
+      }, '归档中...');
       return;
     }
 
     const settleBtn = e.target.closest('[data-settle-today]');
     if (settleBtn) {
       e.stopPropagation();
-      const oid = settleBtn.dataset.settleToday;
-      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
-      if (ord) {
-        const today = new Date().toISOString().slice(0, 10);
-        await store.mutate('saveOrder', {
-          order: { ...ord, Invoice_Status: 'Paid', Actual_Payment_Date: today },
-          lines: (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid)
-        }, '登记回款结清');
-        toast(`已登记 ${oid} 于今日结清回款`, 'success');
-      }
+      await withButtonLock(settleBtn, async reqId => {
+        const oid = settleBtn.dataset.settleToday;
+        const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+        if (ord) {
+          const today = new Date().toISOString().slice(0, 10);
+          await store.mutate('saveOrder', {
+            order: { ...ord, Invoice_Status: 'Paid', Actual_Payment_Date: today },
+            lines: (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid)
+          }, '登记回款结清', { requestId: reqId });
+          toast(`已登记 ${oid} 于今日结清回款`, 'success');
+        }
+      }, '登记中...');
       return;
     }
 
@@ -1368,9 +1430,11 @@ function init() {
     const delBomBtn = e.target.closest('[data-del-bom]');
     if (delBomBtn) {
       e.stopPropagation();
-      const rid = delBomBtn.dataset.delBom;
-      await store.mutate('deleteBomRecipe', { Recipe_ID: rid }, '移除BOM配方');
-      toast(`已移除 BOM 配方 ${rid}`, 'info');
+      await withButtonLock(delBomBtn, async reqId => {
+        const rid = delBomBtn.dataset.delBom;
+        await store.mutate('deleteBomRecipe', { Recipe_ID: rid }, '移除BOM配方', { requestId: reqId });
+        toast(`已移除 BOM 配方 ${rid}`, 'info');
+      }, '移除中...');
       return;
     }
     if (e.target.closest('#btn-add-partner')) { openPartnerModal(); return; }
@@ -1411,9 +1475,12 @@ function init() {
     }
 
     // Offline queue controls
-    if (e.target.closest('#btn-flush-queue')) {
-      const res = await store.flushQueue();
-      toast(`已同步 ${res.flushed} 条，剩余 ${res.remaining} 条`, res.remaining ? 'error' : 'success');
+    const flushBtn = e.target.closest('#btn-flush-queue');
+    if (flushBtn) {
+      await withButtonLock(flushBtn, async () => {
+        const res = await store.flushQueue();
+        toast(`已同步 ${res.flushed} 条，剩余 ${res.remaining} 条`, res.remaining ? 'error' : 'success');
+      }, '同步中...');
       return;
     }
     const dropQ = e.target.closest('[data-drop-queue]');
@@ -1474,50 +1541,66 @@ function init() {
     }
   });
 
-  // O1 & 包裹检视抽屉内快捷保存表单（商务回款 / 物流运单与签收状态）
+  // O1 & 包裹检视抽屉内快捷保存表单（商务回款 / 物流运单与签收状态，带提交防连点锁）
   document.addEventListener('submit', async e => {
     const shipForm = e.target.closest('[data-quick-ship-form]');
     if (shipForm) {
       e.preventDefault();
-      const sid = shipForm.dataset.quickShipForm;
-      const shp = (store.state.data.Shipment_Header || []).find(s => s.Shipment_ID === sid);
-      if (!shp) return;
-      const d = Object.fromEntries(new FormData(shipForm).entries());
-      try {
-        await store.mutate('saveShipment', {
-          ...shp,
-          Carrier: d.Carrier,
-          Tracking_No: (d.Tracking_No || '').trim(),
-          Logistics_Status: d.Logistics_Status,
-          Ship_Date: d.Ship_Date || shp.Ship_Date,
-          Shipping_Address_Snapshot: (d.Shipping_Address_Snapshot || '').trim(),
-          Notes: (d.Notes || '').trim()
-        }, '更新包裹运单与状态');
-        toast(`已更新包裹 ${d.Tracking_No || sid} 信息`, 'success');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+      if (shipForm.dataset.submitting === 'true') return;
+      shipForm.dataset.submitting = 'true';
+      const submitBtn = shipForm.querySelector('button[type="submit"]');
+      await withButtonLock(submitBtn || shipForm, async reqId => {
+        const sid = shipForm.dataset.quickShipForm;
+        const shp = (store.state.data.Shipment_Header || []).find(s => s.Shipment_ID === sid);
+        if (!shp) return;
+        const d = Object.fromEntries(new FormData(shipForm).entries());
+        try {
+          await store.mutate('saveShipment', {
+            ...shp,
+            Carrier: d.Carrier,
+            Tracking_No: (d.Tracking_No || '').trim(),
+            Logistics_Status: d.Logistics_Status,
+            Ship_Date: d.Ship_Date || shp.Ship_Date,
+            Shipping_Address_Snapshot: (d.Shipping_Address_Snapshot || '').trim(),
+            Notes: (d.Notes || '').trim()
+          }, '更新包裹运单与状态', { requestId: reqId });
+          toast(`已更新包裹 ${d.Tracking_No || sid} 信息`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }, '正在保存...');
+      delete shipForm.dataset.submitting;
       return;
     }
 
     const commForm = e.target.closest('[data-quick-comm-form]');
     if (!commForm) return;
     e.preventDefault();
-    const oid = commForm.dataset.quickCommForm;
-    const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
-    if (!ord) return;
-    const d = Object.fromEntries(new FormData(commForm).entries());
-    await store.mutate('saveOrder', {
-      order: {
-        ...ord,
-        Invoice_Status: d.Invoice_Status,
-        Invoice_No: (d.Invoice_No || '').trim(),
-        Payment_Amount: parseNum(d.Payment_Amount),
-        Actual_Payment_Date: d.Actual_Payment_Date || ''
-      },
-      lines: (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid)
-    }, '更新商务回款状态');
-    toast(`已更新 ${oid} 商务开票与回款信息`, 'success');
+    if (commForm.dataset.submitting === 'true') return;
+    commForm.dataset.submitting = 'true';
+    const submitBtn = commForm.querySelector('button[type="submit"]');
+    await withButtonLock(submitBtn || commForm, async reqId => {
+      const oid = commForm.dataset.quickCommForm;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      if (!ord) return;
+      const d = Object.fromEntries(new FormData(commForm).entries());
+      try {
+        await store.mutate('saveOrder', {
+          order: {
+            ...ord,
+            Invoice_Status: d.Invoice_Status,
+            Invoice_No: (d.Invoice_No || '').trim(),
+            Payment_Amount: parseNum(d.Payment_Amount),
+            Actual_Payment_Date: d.Actual_Payment_Date || ''
+          },
+          lines: (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid)
+        }, '更新商务回款状态', { requestId: reqId });
+        toast(`已更新 ${oid} 商务开票与回款信息`, 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }, '正在保存...');
+    delete commForm.dataset.submitting;
   });
 
   window.addEventListener('beforeunload', savePaintSnapshot);

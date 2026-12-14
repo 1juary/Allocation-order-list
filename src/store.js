@@ -1,6 +1,7 @@
 import { callGas, loadConfig, saveConfig } from './api.js';
 import { createMockData } from './mock.js';
 import { findDuplicateActiveItemName, parseNum } from './model.js';
+import { createRequestId } from './submitLock.js';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
 const SNAPSHOT_KEY = 'allocation_workbench_live_snapshot_v2';
@@ -582,57 +583,119 @@ export function createStore(onChange, options = {}) {
     return {};
   }
 
-  async function mutate(action, payload, label = action) {
-    if (action === 'saveItem') {
-      const raw = payload.item ? payload.item : payload;
-      const isArchiving = raw.Is_Archived === true || String(raw.Is_Archived).toUpperCase() === 'TRUE';
-      if (!isArchiving && String(raw.Status || 'Active') === 'Active') {
-        const dup = findDuplicateActiveItemName(state.data.Item_Master, raw.Item_Name, raw.Item_ID);
-        if (dup) throw new Error(`启用态已存在同名物料「${dup.Item_Name} (${dup.Item_ID})」`);
-      }
-    }
+  const inFlightMutations = new Map();
+  const completedRequestMap = new Map();
 
-    if (state.mode === 'live' && state.config) {
-      try {
-        state.syncing = true;
-        notify({ syncStatusOnly: true });
-        const gasRes = await gasCaller(state.config, action, payload);
-        await refresh();
-        return { ok: true, live: true, result: gasRes };
-      } catch (err) {
-        state.syncing = false;
-        const item = { id: 'Q-' + Date.now(), action, payload, label, error: err.message, createdAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }) };
-        state.queue.push(item);
-        writeStorageJson(localStore, QUEUE_KEY, state.queue);
-        const localRes = applyLocalMutation(action, payload);
-        saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
-        notify();
-        return { ok: false, queued: true, error: err.message, result: localRes };
-      }
+  function rememberCompletedRequest(key, res) {
+    if (!key) return;
+    completedRequestMap.set(key, res);
+    if (completedRequestMap.size > 200) {
+      const oldest = completedRequestMap.keys().next().value;
+      completedRequestMap.delete(oldest);
     }
-
-    const localRes = applyLocalMutation(action, payload);
-    notify();
-    return { ok: true, live: false, result: localRes };
   }
 
+  async function mutate(action, payload, label = action, mutOpts = {}) {
+    const reqId = String(mutOpts.requestId || '').trim() || createRequestId('MUT');
+    const dedupKey = `${action}:${reqId}`;
+    const payloadLockKey = `${action}::${JSON.stringify(payload || {})}`;
+
+    if (completedRequestMap.has(dedupKey)) {
+      return { ...completedRequestMap.get(dedupKey), deduplicated: true };
+    }
+    if (inFlightMutations.has(dedupKey)) {
+      return inFlightMutations.get(dedupKey);
+    }
+    if (inFlightMutations.has(payloadLockKey)) {
+      return inFlightMutations.get(payloadLockKey);
+    }
+
+    const runner = (async () => {
+      if (action === 'saveItem') {
+        const raw = payload.item ? payload.item : payload;
+        const isArchiving = raw.Is_Archived === true || String(raw.Is_Archived).toUpperCase() === 'TRUE';
+        if (!isArchiving && String(raw.Status || 'Active') === 'Active') {
+          const dup = findDuplicateActiveItemName(state.data.Item_Master, raw.Item_Name, raw.Item_ID);
+          if (dup) throw new Error(`启用态已存在同名物料「${dup.Item_Name} (${dup.Item_ID})」`);
+        }
+      }
+
+      if (state.mode === 'live' && state.config) {
+        try {
+          state.syncing = true;
+          notify({ syncStatusOnly: true });
+          const gasRes = await gasCaller(state.config, action, payload, reqId);
+          await refresh();
+          const out = { ok: true, live: true, requestId: reqId, deduplicated: Boolean(gasRes?.deduplicated), result: gasRes };
+          rememberCompletedRequest(dedupKey, out);
+          return out;
+        } catch (err) {
+          state.syncing = false;
+          const alreadyQueued = state.queue.some(q => q.requestId && q.requestId === reqId && q.action === action);
+          let localRes = {};
+          if (!alreadyQueued) {
+            const item = {
+              id: 'Q-' + Date.now(),
+              requestId: reqId,
+              action,
+              payload,
+              label,
+              error: err.message,
+              createdAt: new Date().toLocaleTimeString('zh-CN', { hour12: false })
+            };
+            state.queue.push(item);
+            writeStorageJson(localStore, QUEUE_KEY, state.queue);
+            localRes = applyLocalMutation(action, payload);
+            saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
+          }
+          notify();
+          const queuedOut = { ok: false, queued: true, requestId: reqId, error: err.message, result: localRes };
+          rememberCompletedRequest(dedupKey, queuedOut);
+          return queuedOut;
+        }
+      }
+
+      const localRes = applyLocalMutation(action, payload);
+      notify();
+      const out = { ok: true, live: false, requestId: reqId, result: localRes };
+      rememberCompletedRequest(dedupKey, out);
+      return out;
+    })();
+
+    inFlightMutations.set(dedupKey, runner);
+    inFlightMutations.set(payloadLockKey, runner);
+    try {
+      return await runner;
+    } finally {
+      inFlightMutations.delete(dedupKey);
+      inFlightMutations.delete(payloadLockKey);
+    }
+  }
+
+  let flushingQueue = false;
+
   async function flushQueue() {
-    if (!state.config || !state.queue.length) return { flushed: 0 };
+    if (!state.config || !state.queue.length || flushingQueue) return { flushed: 0, remaining: state.queue.length };
+    flushingQueue = true;
     let flushed = 0;
     const remaining = [];
-    for (const item of state.queue) {
-      try {
-        await gasCaller(state.config, item.action, item.payload);
-        flushed++;
-      } catch (err) {
-        remaining.push({ ...item, error: err.message });
+    try {
+      for (const item of state.queue) {
+        try {
+          await gasCaller(state.config, item.action, item.payload, item.requestId || item.id);
+          flushed++;
+        } catch (err) {
+          remaining.push({ ...item, error: err.message });
+        }
       }
+      state.queue = remaining;
+      writeStorageJson(localStore, QUEUE_KEY, state.queue);
+      if (flushed > 0) await refresh();
+      else notify();
+      return { flushed, remaining: remaining.length };
+    } finally {
+      flushingQueue = false;
     }
-    state.queue = remaining;
-    writeStorageJson(localStore, QUEUE_KEY, state.queue);
-    if (flushed > 0) await refresh();
-    else notify();
-    return { flushed, remaining: remaining.length };
   }
 
   function clearQueueItem(id) {

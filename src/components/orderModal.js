@@ -6,6 +6,7 @@ import {
   ORDER_CATEGORY_META,
   parseNum
 } from '../model.js';
+import { lockFormOnce, withButtonLock } from '../submitLock.js';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -396,52 +397,55 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     inlineItemBox.hidden = true;
     if (iiErr) iiErr.hidden = true;
   });
-  form.querySelector('#btn-save-inline-item')?.addEventListener('click', async () => {
-    const name = (iiName?.value || '').trim();
-    if (!name) {
-      iiErr.textContent = '请填写新物料标准名称';
-      iiErr.hidden = false;
-      iiName?.focus();
-      return;
-    }
-    const dup = findDuplicateActiveItemName(data.Item_Master, name);
-    if (dup) {
-      iiErr.textContent = `已存在同名启用物料：${dup.Item_Name} (${dup.Item_ID})`;
-      iiErr.hidden = false;
-      return;
-    }
-    iiErr.hidden = true;
-    if (typeof extraHandlers.onQuickCreateItem === 'function') {
-      try {
-        const projVal = (form.querySelector('[name="Project_ID"]')?.value || 'Common').trim();
-        const created = await extraHandlers.onQuickCreateItem({
-          Item_Name: name,
-          Part_Number: (iiPart?.value || '').trim(),
-          Item_Type: iiType?.value || 'SEMI',
-          Unit: (iiUnit?.value || 'pcs').trim() || 'pcs',
-          Project_Code: projVal || 'Common',
-          Is_Key_Focus: true,
-          Safety_Stock: 5,
-          Status: 'Active'
-        });
-        if (created?.Item_ID) {
-          const optLabel = `${created.Item_Name} (${created.Part_Number || created.Item_ID}) · 在库 0 ${created.Unit || 'pcs'}`;
-          linesWrap.querySelectorAll('select.ol-item').forEach(sel => {
-            if (!Array.from(sel.options).some(o => o.value === created.Item_ID)) {
-              sel.add(new Option(optLabel, created.Item_ID));
-            }
-          });
-          const lastSel = linesWrap.lastElementChild?.querySelector('select.ol-item');
-          if (lastSel) lastSel.value = created.Item_ID;
-          iiName.value = '';
-          iiPart.value = '';
-          inlineItemBox.hidden = true;
-        }
-      } catch (err) {
-        iiErr.textContent = err.message || '新建物料失败';
+  const saveInlineItemBtn = form.querySelector('#btn-save-inline-item');
+  saveInlineItemBtn?.addEventListener('click', () => {
+    withButtonLock(saveInlineItemBtn, async reqId => {
+      const name = (iiName?.value || '').trim();
+      if (!name) {
+        iiErr.textContent = '请填写新物料标准名称';
         iiErr.hidden = false;
+        iiName?.focus();
+        return;
       }
-    }
+      const dup = findDuplicateActiveItemName(data.Item_Master, name);
+      if (dup) {
+        iiErr.textContent = `已存在同名启用物料：${dup.Item_Name} (${dup.Item_ID})`;
+        iiErr.hidden = false;
+        return;
+      }
+      iiErr.hidden = true;
+      if (typeof extraHandlers.onQuickCreateItem === 'function') {
+        try {
+          const projVal = (form.querySelector('[name="Project_ID"]')?.value || 'Common').trim();
+          const created = await extraHandlers.onQuickCreateItem({
+            Item_Name: name,
+            Part_Number: (iiPart?.value || '').trim(),
+            Item_Type: iiType?.value || 'SEMI',
+            Unit: (iiUnit?.value || 'pcs').trim() || 'pcs',
+            Project_Code: projVal || 'Common',
+            Is_Key_Focus: true,
+            Safety_Stock: 5,
+            Status: 'Active'
+          }, reqId);
+          if (created?.Item_ID) {
+            const optLabel = `${created.Item_Name} (${created.Part_Number || created.Item_ID}) · 在库 0 ${created.Unit || 'pcs'}`;
+            linesWrap.querySelectorAll('select.ol-item').forEach(sel => {
+              if (!Array.from(sel.options).some(o => o.value === created.Item_ID)) {
+                sel.add(new Option(optLabel, created.Item_ID));
+              }
+            });
+            const lastSel = linesWrap.lastElementChild?.querySelector('select.ol-item');
+            if (lastSel) lastSel.value = created.Item_ID;
+            iiName.value = '';
+            iiPart.value = '';
+            inlineItemBox.hidden = true;
+          }
+        } catch (err) {
+          iiErr.textContent = err.message || '新建物料失败';
+          iiErr.hidden = false;
+        }
+      }
+    }, '建料中...');
   });
 
   // O6: 弹窗内展开/收起「＋新收件人」
@@ -514,8 +518,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     }
   });
 
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
+  lockFormOnce(form, async (_e, sessionReqId) => {
     const fd = new FormData(form);
     const d = Object.fromEntries(fd.entries());
     const catMeta = ORDER_CATEGORY_META[d.Order_Category] || ORDER_CATEGORY_META.RD_SAMPLE;
@@ -573,15 +576,16 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Payment_Amount: commWrap.hidden ? 0 : parseNum(d.Payment_Amount)
     };
 
-    await onSave({
+    return await onSave({
       order: orderPayload,
       lines,
       inlinePartner,
       inlineContact,
       convertFromOrderId: form.dataset.convertFrom || '',
+      requestId: sessionReqId,
       label: isEdit ? `更新${catMeta.label}` : `创建${catMeta.label}`
     });
-  });
+  }, { busyText: '正在写入台账...' });
 }
 
 export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
@@ -786,18 +790,22 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
     }
   });
 
-  form.querySelector('#btn-archive-item')?.addEventListener('click', async () => {
-    if (!editId) return;
-    await onSave({
-      item: { Item_ID: editId, Is_Archived: true },
-      syncBom: true,
-      bomLines: [],
-      isArchive: true
-    });
+  const archiveBtn = form.querySelector('#btn-archive-item');
+  archiveBtn?.addEventListener('click', () => {
+    if (!editId || form.dataset.submitting === 'true' || form.dataset.committed === 'true') return;
+    withButtonLock(archiveBtn, async reqId => {
+      const ok = await onSave({
+        item: { Item_ID: editId, Is_Archived: true },
+        syncBom: true,
+        bomLines: [],
+        isArchive: true,
+        requestId: reqId
+      });
+      if (ok !== false) form.dataset.committed = 'true';
+    }, '正在归档...');
   });
 
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
+  lockFormOnce(form, async (_e, sessionReqId) => {
     const d = Object.fromEntries(new FormData(form).entries());
     const bomRows = Array.from(bomWrap.querySelectorAll('.item-bom-row')).map(row => ({
       ...(row.dataset.recipeId ? { Recipe_ID: row.dataset.recipeId } : {}),
@@ -812,12 +820,12 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
       if (editId && b.Child_Item_ID === editId) {
         bomWarn.textContent = '⚠️ BOM 子料不能选择当前父项物料自身';
         bomWarn.hidden = false;
-        return;
+        return false;
       }
       if (seen.has(b.Child_Item_ID)) {
         bomWarn.textContent = '⚠️ 同一物料的 BOM 中存在重复子料，请合并数量或移除重复行';
         bomWarn.hidden = false;
-        return;
+        return false;
       }
       seen.add(b.Child_Item_ID);
     }
@@ -836,11 +844,12 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
       Notes: (d.Notes || '').trim()
     };
 
-    await onSave({
+    return await onSave({
       item: itemPayload,
       syncBom: true,
       bomLines: bomRows,
-      isEdit: Boolean(editId)
+      isEdit: Boolean(editId),
+      requestId: sessionReqId
     });
-  });
+  }, { busyText: '正在保存...' });
 }

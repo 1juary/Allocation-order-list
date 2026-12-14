@@ -28,13 +28,14 @@ export function extractSheetId(input) {
   return m ? m[1] : s;
 }
 
-export async function callGas(cfg, action, payload = {}) {
+export async function callGas(cfg, action, payload = {}, requestId = '') {
   const res = await fetch(cfg.gasUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
       action,
       payload,
+      ...(requestId ? { requestId } : {}),
       token: cfg.token,
       spreadsheetId: cfg.spreadsheetId || ''
     }),

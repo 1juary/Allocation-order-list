@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { createMockData } from '../src/mock.js';
 import { createStore } from '../src/store.js';
+import { lockFormOnce, withButtonLock } from '../src/submitLock.js';
 import { renderActionDrawer } from '../src/components/actionDrawer.js';
 import { buildCommandEntries, renderCommandResults } from '../src/components/commandPalette.js';
 import { renderInspectorContent } from '../src/components/inspectorDrawer.js';
@@ -762,4 +763,107 @@ test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment trac
   assert.ok(renderInspectorContent(data, 'shipment', 'SHP-001').html.includes('data-quick-ship-form="SHP-001"'));
   const cmdIds = buildCommandEntries(data).map(c => c.id);
   assert.ok(cmdIds.includes('new-item') && cmdIds.includes('master'));
+});
+
+test('Anti-double-submit & Idempotency: lockFormOnce, withButtonLock, store in-flight dedup, and requestId forwarding prevent double stock/order writes', async () => {
+  // 1) UI lockFormOnce: 3 rapid submits during flight + 1 post-commit submit -> handler runs ONLY ONCE; failure unlocks while preserving sessionReqId
+  function makeMockForm() {
+    const listeners = {};
+    const btn = { disabled: false, textContent: '确认发货并扣库', dataset: {}, isConnected: true };
+    const form = {
+      dataset: {},
+      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+      querySelector: () => btn,
+      querySelectorAll: () => [btn],
+      async triggerSubmit() {
+        for (const fn of (listeners.submit || [])) {
+          await fn({ preventDefault() {}, submitter: btn });
+        }
+      }
+    };
+    return { form, btn };
+  }
+
+  const { form: okForm, btn: okBtn } = makeMockForm();
+  let calls = 0;
+  let releaseFlight;
+  lockFormOnce(okForm, async () => {
+    calls += 1;
+    await new Promise(r => { releaseFlight = r; });
+    return true;
+  }, { busyText: '正在写入台账...' });
+
+  const p1 = okForm.triggerSubmit();
+  assert.equal(okBtn.disabled, true);
+  assert.equal(okBtn.textContent, '正在写入台账...');
+  // Rapid accidental 2nd and 3rd clicks while request 1 is still in flight:
+  const p2 = okForm.triggerSubmit();
+  const p3 = okForm.triggerSubmit();
+  releaseFlight();
+  await Promise.all([p1, p2, p3]);
+  // 4th click before modal close finishes:
+  await okForm.triggerSubmit();
+  assert.equal(calls, 1);
+  assert.equal(okForm.dataset.committed, 'true');
+
+  // Failure path: unlocks button for retry and reuses exact same session requestId
+  const { form: retryForm, btn: retryBtn } = makeMockForm();
+  const seenReqIds = [];
+  let shouldSucceed = false;
+  lockFormOnce(retryForm, async (_e, reqId) => {
+    seenReqIds.push(reqId);
+    return shouldSucceed;
+  });
+  await retryForm.triggerSubmit();
+  assert.equal(retryBtn.disabled, false);
+  assert.equal(retryBtn.textContent, '确认发货并扣库');
+  shouldSucceed = true;
+  await retryForm.triggerSubmit();
+  assert.equal(seenReqIds.length, 2);
+  assert.equal(seenReqIds[0], seenReqIds[1]);
+  assert.equal(retryForm.dataset.committed, 'true');
+
+  // 2) Direct button lock: concurrent clicks execute callback once
+  const actionBtn = { disabled: false, textContent: '✓ 记今日回款结清', dataset: {}, isConnected: true };
+  let btnRuns = 0;
+  await Promise.all([
+    withButtonLock(actionBtn, async () => { btnRuns += 1; await new Promise(r => setTimeout(r, 10)); }),
+    withButtonLock(actionBtn, async () => { btnRuns += 1; })
+  ]);
+  assert.equal(btnRuns, 1);
+  assert.equal(actionBtn.disabled, false);
+  assert.equal(actionBtn.textContent, '✓ 记今日回款结清');
+
+  // 3) Store layer: concurrent identical outbound mutations & repeated requestId hit network ONLY ONCE
+  const mem = (() => {
+    const m = new Map();
+    return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) };
+  })();
+  const gasCalls = [];
+  const liveStore = createStore(null, {
+    initialConfig: { spreadsheetId: 's1', gasUrl: 'https://example.com/exec', token: 'tok' },
+    localStorage: mem,
+    sessionStorage: mem,
+    callGas: async (_cfg, action, payload, requestId) => {
+      gasCalls.push({ action, payload, requestId });
+      await new Promise(r => setTimeout(r, 15));
+      if (action === 'getBootstrapData') return { data: createMockData() };
+      return { ok: true };
+    }
+  });
+
+  const outboundPayload = { Item_ID: 'ITM-005', Lot_Spec_Tag: '标准端子', Qty: 5, Partner_ID: 'PRT-001' };
+  await Promise.all([
+    liveStore.mutate('recordOutbound', outboundPayload, '发货出库', { requestId: 'FRM-OUT-1' }),
+    liveStore.mutate('recordOutbound', outboundPayload, '发货出库', { requestId: 'FRM-OUT-1' }),
+    liveStore.mutate('recordOutbound', outboundPayload, '发货出库') // identical payload concurrent click
+  ]);
+  const writeCalls = gasCalls.filter(c => c.action === 'recordOutbound');
+  assert.equal(writeCalls.length, 1);
+  assert.equal(writeCalls[0].requestId, 'FRM-OUT-1');
+
+  // Repeating an already-completed requestId is short-circuited in store without calling GAS again
+  const dupRes = await liveStore.mutate('recordOutbound', outboundPayload, '发货出库', { requestId: 'FRM-OUT-1' });
+  assert.equal(dupRes.deduplicated, true);
+  assert.equal(gasCalls.filter(c => c.action === 'recordOutbound').length, 1);
 });
