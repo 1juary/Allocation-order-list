@@ -15,6 +15,13 @@ const STATUS_CN = {
   Cancelled: '已取消'
 };
 
+const INVOICE_CN = {
+  Pending: '待开票 / 待结算',
+  Invoiced: '已开票待回款',
+  Paid: '已结清',
+  Not_Required: '免结算'
+};
+
 const STATUS_SORT_RANK = {
   Open: 0,
   Partial: 1,
@@ -213,27 +220,27 @@ export function renderOrdersView(data, state) {
       ${drillBanner}
 
       <div class="table-scroll">
-        <table>
+        <table class="orders-table">
           <thead>
             <tr>
-              <th>
+              <th class="orders-col-id">
                 <button type="button" class="th-sort-btn" data-order-sort="status">
                   <span>单据编号 / 状态</span>${sortArrow(sortField, sortDir, 'status')}
                 </button>
               </th>
-              <th>往来对象与项目</th>
-              <th>
+              <th class="orders-col-partner">往来对象与项目</th>
+              <th class="orders-col-lines">
                 <button type="button" class="th-sort-btn" data-order-sort="planned">
                   <span>物料明细、齐套与交付进度</span>${sortArrow(sortField, sortDir, 'planned')}
                 </button>
               </th>
-              <th>背景用途 / 外部单号</th>
-              <th>
+              <th class="orders-col-purpose">背景用途 / 外部单号</th>
+              <th class="orders-col-comm">
                 <button type="button" class="th-sort-btn" data-order-sort="amount">
                   <span>商务与回款周期</span>${sortArrow(sortField, sortDir, 'amount')}
                 </button>
               </th>
-              <th>操作</th>
+              <th class="orders-col-actions">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -251,30 +258,43 @@ export function renderOrdersView(data, state) {
                 ? lines
                 : lines.filter(l => l.Line_Status !== 'Cancelled');
               const openLines = displayLines.filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+              const amt = parseNum(o.Payment_Amount);
+              const invRaw = o.Invoice_Status || 'Not_Required';
+              const invLabel = INVOICE_CN[invRaw] || invRaw;
+              const isNonCommercial = amt <= 0 && invRaw === 'Not_Required' && !o.Invoice_No && !o.Actual_Payment_Date && !o.Expected_Payment_Date;
 
               return `
                 <tr class="clickable-row ${alert.isClosed ? 'is-closed' : ''}"
                     data-inspect-kind="order"
                     data-inspect-id="${escapeHtml(o.Order_ID)}"
                     data-selected="${isSelected}">
-                  <td>
+                  <td class="orders-col-id">
                     <div class="mono muted" style="font-size:11.8px;">${escapeHtml(o.Order_ID)}</div>
-                    <div style="display:flex;align-items:center;gap:0.5rem;margin-top:0.2rem;flex-wrap:wrap;">
+                    <div style="margin-top:0.26rem;">
                       <span class="status-inline" data-state="${escapeHtml(stateKey)}">
                         <span class="status-dot" aria-hidden="true"></span>
                         <span>${escapeHtml(STATUS_CN[statusRaw] || statusRaw)}</span>
                       </span>
-                      <span class="muted" style="font-size:11.5px;">· ${escapeHtml(meta.label)}</span>
                     </div>
+                    <div class="muted" style="font-size:11.2px;margin-top:0.16rem;">${escapeHtml(meta.label)}</div>
                   </td>
-                  <td>
+                  <td class="orders-col-partner">
                     <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
                       ${escapeHtml(ptn?.Partner_Name || o.Partner_ID || '内部流转')}
                     </button>
-                    <div class="mono muted" style="font-size:11.5px;">${escapeHtml(o.Project_ID || '—')}${o.Stage ? ' · ' + escapeHtml(o.Stage) : ''} · ${escapeHtml(o.Our_DRI || '—')}</div>
-                    ${cnt ? `<div class="muted" style="font-size:11.5px;">${escapeHtml(cnt.Contact_Name)} ${cnt.Phone ? `<span class="mono">${escapeHtml(cnt.Phone)}</span>` : ''}</div>` : ''}
+                    <div class="orders-meta-line mono muted">
+                      <span class="nowrap-seg">${escapeHtml(o.Project_ID || '—')}</span>
+                      ${o.Stage ? `<span>·</span><span class="nowrap-seg">${escapeHtml(o.Stage)}</span>` : ''}
+                      ${o.Our_DRI ? `<span>·</span><span class="nowrap-seg">${escapeHtml(o.Our_DRI)}</span>` : ''}
+                    </div>
+                    ${cnt ? `
+                      <div class="muted" style="font-size:11.5px;margin-top:0.18rem;">
+                        <span class="nowrap-seg">${escapeHtml(cnt.Contact_Name)}</span>
+                        ${cnt.Phone ? ` <span class="mono nowrap-seg">${escapeHtml(cnt.Phone)}</span>` : ''}
+                      </div>
+                    ` : ''}
                   </td>
-                  <td>
+                  <td class="orders-col-lines">
                     <div class="fulfill-bar">
                       ${displayLines.length ? displayLines.map(l => {
                         const it = itemsById[l.Item_ID];
@@ -284,48 +304,55 @@ export function renderOrdersView(data, state) {
                         const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
                         const readinessHtml = renderLineReadinessHint(l, isOutbound, invMap);
                         return `
-                          <div>
-                            <div class="fulfill-head">
-                              <span>
-                                ${escapeHtml(it?.Item_Name || l.Item_ID)}
-                                ${l.Spec_Variant ? `<span class="mono muted">[${escapeHtml(l.Spec_Variant)}]</span>` : ''}
-                                ${readinessHtml ? ` ${readinessHtml}` : ''}
-                              </span>
+                          <div class="fulfill-item">
+                            <div class="fulfill-info">
+                              <div class="fulfill-name">${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
+                              ${(l.Spec_Variant || readinessHtml) ? `
+                                <div class="fulfill-sub">
+                                  ${l.Spec_Variant ? `<span class="spec-chip mono">${escapeHtml(l.Spec_Variant)}</span>` : ''}
+                                  ${readinessHtml || ''}
+                                </div>
+                              ` : ''}
+                            </div>
+                            <div class="fulfill-meter">
                               <span class="fulfill-nums">
-                                ${ful}/${req} (${pct}%)
+                                <span>${ful}/${req}</span>
+                                <span class="fulfill-pct">${pct}%</span>
                                 ${displayLines.length > 1 && lineOpen
                                   ? (isInbound
-                                      ? `<button type="button" class="title-link mono" style="font-size:11px;margin-left:0.25rem;" data-exec-in="${escapeHtml(l.Order_Line_ID)}">收</button>`
-                                      : (!isInternal ? `<button type="button" class="title-link mono" style="font-size:11px;margin-left:0.25rem;" data-exec-out="${escapeHtml(l.Order_Line_ID)}">发</button>` : ''))
+                                      ? `<button type="button" class="line-mini-act mono" data-exec-in="${escapeHtml(l.Order_Line_ID)}">收</button>`
+                                      : (!isInternal ? `<button type="button" class="line-mini-act mono" data-exec-out="${escapeHtml(l.Order_Line_ID)}">发</button>` : ''))
                                   : ''}
                               </span>
+                              <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
                             </div>
-                            <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
                           </div>
                         `;
                       }).join('') : `<span class="muted">无明细行</span>`}
-                      ${renderDeliveryDateAlert(alert)}
+                      ${alert.earliestPlanned ? `<div class="fulfill-plan-foot">${renderDeliveryDateAlert(alert)}</div>` : ''}
                     </div>
                   </td>
-                  <td style="max-width:16rem;">
+                  <td class="orders-col-purpose">
                     <div>${escapeHtml(o.Purpose_Background || '—')}</div>
-                    ${o.External_Order_No ? `<div class="mono muted" style="font-size:11.5px;margin-top:0.18rem;">PO: ${escapeHtml(o.External_Order_No)}</div>` : ''}
+                    ${o.External_Order_No ? `<div><span class="po-badge mono">PO · ${escapeHtml(o.External_Order_No)}</span></div>` : ''}
                   </td>
-                  <td>
-                    ${parseNum(o.Payment_Amount) > 0 ? `<div class="mono">¥${parseNum(o.Payment_Amount).toLocaleString('zh-CN')}</div>` : '<span class="muted">—</span>'}
-                    <div class="muted" style="font-size:11.5px;">${escapeHtml(o.Invoice_Status || 'Not_Required')}${o.Invoice_No ? ` · ${escapeHtml(o.Invoice_No)}` : ''}</div>
-                    ${o.Actual_Payment_Date
-                      ? `<div class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(o.Actual_Payment_Date)}</div>`
-                      : (alert.paymentOverdue
-                          ? `<div class="mono alert-text" data-level="overdue">回款逾期 · ${escapeHtml(o.Expected_Payment_Date)}</div>`
-                          : (alert.paymentDueToday
-                              ? `<div class="mono alert-text" data-level="today">今日回款 · ${escapeHtml(o.Expected_Payment_Date)}</div>`
-                              : (o.Expected_Payment_Date && o.Status !== 'Cancelled'
-                                  ? `<div class="mono muted" style="font-size:11px;">预计 ${escapeHtml(o.Expected_Payment_Date)}</div>`
-                                  : '')))}
+                  <td class="orders-col-comm">
+                    ${isNonCommercial ? `<span class="muted" style="font-size:11.8px;">免结算</span>` : `
+                      ${amt > 0 ? `<div class="mono" style="font-weight:600;">¥${amt.toLocaleString('zh-CN')}</div>` : ''}
+                      <div class="muted" style="font-size:11.5px;margin-top:${amt > 0 ? '0.16rem' : '0'};">${escapeHtml(invLabel)}${o.Invoice_No ? ` · <span class="mono">${escapeHtml(o.Invoice_No)}</span>` : ''}</div>
+                      ${o.Actual_Payment_Date
+                        ? `<div class="mono muted" style="font-size:11px;margin-top:0.14rem;">已结清 ${escapeHtml(o.Actual_Payment_Date)}</div>`
+                        : (alert.paymentOverdue
+                            ? `<div class="mono alert-text" data-level="overdue" style="margin-top:0.14rem;">回款逾期 · ${escapeHtml(o.Expected_Payment_Date)}</div>`
+                            : (alert.paymentDueToday
+                                ? `<div class="mono alert-text" data-level="today" style="margin-top:0.14rem;">今日回款 · ${escapeHtml(o.Expected_Payment_Date)}</div>`
+                                : (o.Expected_Payment_Date && o.Status !== 'Cancelled'
+                                    ? `<div class="mono muted" style="font-size:11px;margin-top:0.14rem;">预计 ${escapeHtml(o.Expected_Payment_Date)}</div>`
+                                    : '')))}
+                    `}
                   </td>
-                  <td>
-                    <div style="display:flex;gap:0.28rem;flex-wrap:wrap;align-items:center;">
+                  <td class="orders-col-actions">
+                    <div class="orders-actions-wrap">
                       ${!alert.isClosed && openLines.length > 0
                         ? (openLines.length > 1
                             ? (isInbound

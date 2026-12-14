@@ -514,38 +514,195 @@ tbody tr[data-selected="true"] .row-action-btn,
   background: #FFFFFF !important;
 }
 
-/* UI-01: 3.5px Denoised Inline Fulfillment Bar (No replay transition) */
-.fulfill-bar {
-  display: grid;
-  gap: 0.3rem;
-  min-width: 11.5rem;
+/* UI-01 + Orders Layout Refinement: Airy Table Columns & Left-Text / Right-Meter Fulfillment List */
+.orders-table th,
+.orders-table td {
+  padding: 0.88rem 1rem;
 }
-.fulfill-head {
+
+.orders-col-id {
+  width: 10.5rem;
+  white-space: nowrap;
+}
+
+.orders-col-partner {
+  min-width: 12.8rem;
+  width: 16%;
+}
+
+.orders-col-lines {
+  min-width: 23.5rem;
+  width: 35%;
+}
+
+.orders-col-purpose {
+  min-width: 15.5rem;
+  width: 23%;
+  line-height: 1.55;
+}
+
+.orders-col-comm {
+  width: 10.5rem;
+  white-space: nowrap;
+}
+
+.orders-col-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.nowrap-seg {
+  white-space: nowrap;
+}
+
+.orders-meta-line {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
-  font-size: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.32rem;
+  row-gap: 0.12rem;
+  margin-top: 0.24rem;
+  font-size: 11.5px;
 }
+
+.po-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.35rem;
+  padding: 0.1rem 0.42rem;
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.orders-actions-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  flex-wrap: nowrap;
+}
+
+.fulfill-bar {
+  display: flex;
+  flex-direction: column;
+  min-width: 20rem;
+}
+
+.fulfill-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.44rem 0;
+}
+.fulfill-item:first-child {
+  padding-top: 0;
+}
+.fulfill-item + .fulfill-item {
+  border-top: 1px dashed rgba(24, 23, 20, 0.10);
+}
+
+.fulfill-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.fulfill-name {
+  font-size: 12.8px;
+  font-weight: 500;
+  line-height: 1.38;
+  color: var(--ink-primary);
+}
+tbody tr.is-closed .fulfill-name {
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+
+.fulfill-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.spec-chip {
+  display: inline-block;
+  padding: 0.06rem 0.38rem;
+  border-radius: 3px;
+  background: rgba(24, 23, 20, 0.045);
+  border: 1px solid rgba(24, 23, 20, 0.08);
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-secondary);
+}
+
+.fulfill-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.24rem;
+  min-width: 6.4rem;
+  flex-shrink: 0;
+}
+
 .fulfill-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
   font-family: var(--font-mono);
   font-size: 11.5px;
   text-align: right;
   white-space: nowrap;
+  color: var(--ink-primary);
+}
+tbody tr.is-closed .fulfill-nums {
   color: var(--ink-secondary);
 }
+.fulfill-pct {
+  color: var(--ink-muted);
+  font-size: 10.8px;
+}
+
+.line-mini-act {
+  padding: 0.06rem 0.36rem;
+  font-size: 11px;
+  border-radius: 3px;
+  background: var(--cobalt-soft);
+  border: 1px solid rgba(52, 93, 168, 0.28);
+  box-shadow: none;
+  color: var(--cobalt);
+  font-weight: 600;
+}
+.line-mini-act:hover:not(:disabled) {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: #FFFFFF;
+}
+
 .fulfill-track {
-  height: 3.5px;
+  width: 5.6rem;
+  height: 4px;
   background: rgba(24, 23, 20, 0.09);
-  border-radius: 2px;
+  border-radius: 999px;
   overflow: hidden;
 }
 .fulfill-fill {
   height: 100%;
   background: #4F73B3;
+  border-radius: 999px;
 }
 .fulfill-fill.is-zero { width: 0 !important; }
 .fulfill-fill.is-done { background: var(--sage); }
+
+.fulfill-plan-foot {
+  margin-top: 0.32rem;
+  padding-top: 0.28rem;
+  border-top: 1px solid rgba(24, 23, 20, 0.05);
+}
 
 /* CRM Partner Directory */
 .crm-grid {

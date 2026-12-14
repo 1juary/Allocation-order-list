@@ -292,6 +292,11 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.ok(ordersHtml.includes('is-closed'));
   assert.ok(ordersHtml.includes('data-selected="true"'));
   assert.ok(ordersHtml.includes('fulfill-nums'));
+  assert.ok(ordersHtml.includes('class="orders-table"'));
+  assert.ok(ordersHtml.includes('class="fulfill-item"'));
+  assert.ok(ordersHtml.includes('class="fulfill-meter"'));
+  assert.ok(ordersHtml.includes('已开票待回款'));
+  assert.ok(ordersHtml.includes('免结算'));
 
   // UI-02: ITM-001 has qty 3 <= safety 5 -> "low" amber alert-text, NOT red critical frame
   const cardsState = { ...state, filters: { ...state.filters, stockView: 'cards' } };
