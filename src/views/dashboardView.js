@@ -299,7 +299,7 @@ export function renderDashboardView(data, state) {
                                 <span class="loc-ledger-left">
                                   <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                                   <span class="loc-holder">${escapeHtml(lot.loc)}</span>
-                                  <span class="loc-tag-inline mono">◈ ${escapeHtml(lot.tag)}</span>
+                                  <span class="loc-tag-inline mono">备注：${escapeHtml(lot.tag)}</span>
                                 </span>
                                 <span class="loc-qty mono">${lot.qty}</span>
                               </div>
@@ -369,7 +369,7 @@ export function renderDashboardView(data, state) {
                                 <span class="loc-ledger-left">
                                   <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                                   <span class="loc-holder">${escapeHtml(l.loc)}</span>
-                                  <span class="loc-tag-inline mono">◈ ${escapeHtml(l.tag)}</span>
+                                  <span class="loc-tag-inline mono">备注：${escapeHtml(l.tag)}</span>
                                 </span>
                                 <span class="loc-qty mono">${l.qty}</span>
                               </div>
