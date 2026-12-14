@@ -115,13 +115,18 @@ export function renderLedgerView(data, state) {
                     </button>
                     <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
                       <span class="mono muted" style="font-size:11px;">${escapeHtml(it?.Part_Number || r.Item_ID)}</span>
-                      <span class="lot-chip">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span>
+                      <span class="spec-inline mono">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span>
                     </div>
                   </td>
                   <td class="mono" style="text-align:right;font-size:13.2px;font-weight:600;color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">
                     ${delta > 0 ? '+' + delta : delta}
                   </td>
-                  <td class="muted">${escapeHtml(r.Location_Holder || '主仓库')}</td>
+                  <td class="muted">
+                    <span style="display:inline-flex;align-items:center;gap:0.35rem;">
+                      <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
+                      <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
+                    </span>
+                  </td>
                   <td>
                     <div style="display:flex;flex-wrap:wrap;gap:0.25rem;">
                       ${r.Ref_Order_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(r.Ref_Order_ID)}">${escapeHtml(r.Ref_Order_ID)}</button>` : ''}

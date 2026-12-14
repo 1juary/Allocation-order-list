@@ -360,9 +360,23 @@ export function renderDashboardView(data, state) {
                     </td>
                     <td class="mono muted" style="font-size:11.8px;">${escapeHtml(typeMeta.label)}<br>${escapeHtml(entry.item.Project_Code || 'Common')}</td>
                     <td>
-                      <div class="lot-breakdown">
-                        ${entry.lots.map(l => `<span class="lot-chip ${lotMatchesLocation(l.loc, locFilter) ? 'is-loc-match' : ''}">${escapeHtml(l.tag)}@${escapeHtml(l.loc)}:${l.qty}</span>`).join('') || '<span class="muted">—</span>'}
-                      </div>
+                      ${entry.lots.length ? `
+                        <div class="loc-ledger-list">
+                          ${entry.lots.map(l => {
+                            const isMain = String(l.loc || '').includes('主仓库');
+                            return `
+                              <div class="loc-ledger-row ${lotMatchesLocation(l.loc, locFilter) ? 'is-loc-match' : ''}">
+                                <span class="loc-ledger-left">
+                                  <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
+                                  <span class="loc-holder">${escapeHtml(l.loc)}</span>
+                                  <span class="loc-tag-inline mono">◈ ${escapeHtml(l.tag)}</span>
+                                </span>
+                                <span class="loc-qty mono">${l.qty}</span>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : '<span class="muted">—</span>'}
                     </td>
                     <td class="mono">
                       <strong style="color:${stockQtyColor(entry.severity)}">${entry.totalQty}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}

@@ -118,11 +118,23 @@ export function renderInspectorContent(data, kind, id) {
 
         <div class="insp-section">
           <span class="micro-label muted">LOT &amp; LOCATION BREAKDOWN</span>
-          <div class="lot-breakdown">
-            ${inv?.lots?.length ? inv.lots.map(l =>
-              `<span class="lot-chip">${escapeHtml(l.tag)} · 📍${escapeHtml(l.loc)}: <strong>${l.qty}</strong></span>`
-            ).join('') : `<span class="muted">当前各库位均无结余</span>`}
-          </div>
+          ${inv?.lots?.length ? `
+            <div class="loc-ledger-list">
+              ${inv.lots.map(l => {
+                const isMain = String(l.loc || '').includes('主仓库');
+                return `
+                  <div class="loc-ledger-row">
+                    <span class="loc-ledger-left">
+                      <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
+                      <span class="loc-holder">${escapeHtml(l.loc)}</span>
+                      <span class="loc-tag-inline mono">◈ ${escapeHtml(l.tag)}</span>
+                    </span>
+                    <span class="loc-qty mono">${l.qty}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<span class="muted">当前各库位均无结余</span>`}
         </div>
 
         ${(bomChildren.length || usedInParents.length || item.Item_Type === 'FG' || item.Item_Type === 'SEMI') ? `
@@ -162,8 +174,12 @@ export function renderInspectorContent(data, kind, id) {
               return `
                 <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}" style="${isRev ? 'opacity:0.65;' : ''}">
                   <div>
-                    <div class="mono"><strong>${escapeHtml(r.Txn_Date)}</strong> · ${escapeHtml(mv.short)} · <span class="lot-chip">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span></div>
-                    <div class="muted" style="font-size:11.5px;">📍${escapeHtml(r.Location_Holder || '主仓库')} · ${escapeHtml(r.Notes || r.Source_Channel || '')}</div>
+                    <div class="mono"><strong>${escapeHtml(r.Txn_Date)}</strong> · ${escapeHtml(mv.short)} <span class="spec-inline mono">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span></div>
+                    <div class="muted" style="font-size:11.5px;display:flex;align-items:center;gap:0.32rem;flex-wrap:wrap;margin-top:0.12rem;">
+                      <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
+                      <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
+                      ${(r.Notes || r.Source_Channel) ? `<span>· ${escapeHtml(r.Notes || r.Source_Channel)}</span>` : ''}
+                    </div>
                   </div>
                   <div style="text-align:right;">
                     <strong class="mono" style="color:${d >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${d > 0 ? '+' + d : d}</strong>
@@ -287,7 +303,7 @@ export function renderInspectorContent(data, kind, id) {
               return `
                 <li class="trace-node" data-dir="${done ? 'in' : 'assy'}">
                   <div>
-                    <div><strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="lot-chip">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
+                    <div><strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
                     <div class="mono muted" style="font-size:11.5px;">已执行 ${parseNum(l.Fulfilled_Qty)} / 需求 ${parseNum(l.Requested_Qty)} · 计划 ${escapeHtml(l.Planned_Date || '—')} ${readiness}</div>
                   </div>
                   ${!done ? (isInbound
