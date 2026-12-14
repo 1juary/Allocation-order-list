@@ -307,10 +307,9 @@ export function renderOrdersView(data, state) {
                           <div class="fulfill-item">
                             <div class="fulfill-info">
                               <div class="fulfill-name">${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
-                              ${(l.Spec_Variant || readinessHtml) ? `
+                              ${l.Spec_Variant ? `
                                 <div class="fulfill-sub">
-                                  ${l.Spec_Variant ? `<span class="spec-inline mono">${escapeHtml(l.Spec_Variant)}</span>` : ''}
-                                  ${readinessHtml || ''}
+                                  <span class="spec-inline mono">${escapeHtml(l.Spec_Variant)}</span>
                                 </div>
                               ` : ''}
                             </div>
@@ -325,6 +324,7 @@ export function renderOrdersView(data, state) {
                                   : ''}
                               </span>
                               <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
+                              ${readinessHtml ? `<div class="fulfill-readiness">${readinessHtml}</div>` : ''}
                             </div>
                           </div>
                         `;

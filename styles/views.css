@@ -1025,3 +1025,12 @@ tbody tr.is-closed .fulfill-nums {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* 订单中心：右侧进度条正下方的齐套库存状态 */
+.fulfill-readiness {
+  margin-top: 0.24rem;
+  display: flex;
+  justify-content: flex-end;
+  font-size: 11.4px;
+  line-height: 1.3;
+}
