@@ -534,6 +534,8 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   assert.ok(activeOrdersHtml.includes('批量发货(2)'));
   assert.ok(activeOrdersHtml.includes('data-exec-out="OL-TM-1"'));
   assert.ok(activeOrdersHtml.includes('data-exec-out="OL-TM-2"'));
+  // ORD-202612-003 has 2 total lines (OL-003 Partial, OL-004 Done) -> only 1 open line remains, so no duplicate inline 'line-mini-act' button on OL-003
+  assert.equal((activeOrdersHtml.match(/data-exec-in="OL-003"/g) || []).length, 1);
 
   // O4: Action drawer renders multi-item parcel rows and single recordOutbound mutation writes 1 Shipment_Header + 2 Inventory_Ledger rows + rolls up Order_Master to Done
   const drawerHtml = renderActionDrawer('outbound', data, {

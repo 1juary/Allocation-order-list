@@ -318,10 +318,10 @@ export function renderOrdersView(data, state) {
                               <span class="fulfill-nums">
                                 <span>${ful}/${req}</span>
                                 <span class="fulfill-pct">${pct}%</span>
-                                ${displayLines.length > 1 && lineOpen
+                                ${openLines.length > 1 && lineOpen
                                   ? (isInbound
-                                      ? `<button type="button" class="line-mini-act mono" data-exec-in="${escapeHtml(l.Order_Line_ID)}">收</button>`
-                                      : (!isInternal ? `<button type="button" class="line-mini-act mono" data-exec-out="${escapeHtml(l.Order_Line_ID)}">发</button>` : ''))
+                                      ? `<button type="button" class="line-mini-act mono" title="仅登记此单行物料到货" data-exec-in="${escapeHtml(l.Order_Line_ID)}">收</button>`
+                                      : (!isInternal ? `<button type="button" class="line-mini-act mono" title="仅发起此单行物料发货" data-exec-out="${escapeHtml(l.Order_Line_ID)}">发</button>` : ''))
                                   : ''}
                               </span>
                               <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
