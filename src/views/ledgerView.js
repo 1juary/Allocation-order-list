@@ -82,6 +82,7 @@ export function renderLedgerView(data, state) {
               <th>库位 / 保管人</th>
               <th>溯源锚点</th>
               <th>来源与备注</th>
+              <th>纠错 / 冲销</th>
             </tr>
           </thead>
           <tbody>
@@ -90,13 +91,14 @@ export function renderLedgerView(data, state) {
               const shp = r.Shipment_ID ? shipmentsById[r.Shipment_ID] : null;
               const mv = MOVEMENT_META[r.Movement_Type] || { label: r.Movement_Type, group: 'adjust' };
               const delta = parseNum(r.Qty_Delta);
+              const isReversed = String(r.Notes || '').includes('[已冲销]') || String(r.Source_Channel || '').includes('红字冲销');
               const isSelected =
                 (state.inspected?.kind === 'item' && state.inspected?.id === r.Item_ID) ||
                 (r.Shipment_ID && state.inspected?.kind === 'shipment' && state.inspected?.id === r.Shipment_ID) ||
                 (r.Assembly_Batch_ID && state.inspected?.kind === 'assembly' && state.inspected?.id === r.Assembly_Batch_ID);
 
               return `
-                <tr data-selected="${Boolean(isSelected)}">
+                <tr class="${isReversed ? 'is-closed' : ''}" data-selected="${Boolean(isSelected)}">
                   <td class="mono muted">
                     <div style="color:var(--ink-primary)">${escapeHtml(r.Txn_Date)}</div>
                     <div style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
@@ -128,13 +130,21 @@ export function renderLedgerView(data, state) {
                       ${!r.Ref_Order_ID && !r.Shipment_ID && !r.Assembly_Batch_ID ? '<span class="muted">—</span>' : ''}
                     </div>
                   </td>
-                  <td style="max-width:16rem;">
+                  <td style="max-width:15rem;">
                     ${r.Source_Channel ? `<span style="color:var(--ink-primary)">${escapeHtml(r.Source_Channel)}</span> · ` : ''}
                     <span class="muted" style="font-size:12px;">${escapeHtml(r.Notes || '—')}</span>
                   </td>
+                  <td>
+                    <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
+                      <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="修正备注、来源或批次标签">改备注</button>
+                      ${!isReversed
+                        ? `<button type="button" class="row-action-btn" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}" title="生成反向红字冲销凭证并回退单据进度">冲销</button>`
+                        : `<span class="mono muted" style="font-size:11px;align-self:center;">已冲销</span>`}
+                    </div>
+                  </td>
                 </tr>
               `;
-            }).join('') : `<tr><td colspan="7" class="muted">无匹配的库存流水记录。</td></tr>`}
+            }).join('') : `<tr><td colspan="8" class="muted">无匹配的库存流水记录。</td></tr>`}
           </tbody>
         </table>
       </div>

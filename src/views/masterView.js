@@ -36,8 +36,8 @@ export function renderMasterView(data, state) {
         </div>
         <div class="panel-controls">
           <input id="master-q" type="search" placeholder="检索料号 / 标准名 / 别名 / 项目..." value="${escapeHtml(state.filters.masterQuery || '')}">
-          <button type="button" id="btn-add-bom">＋ 新增 BOM 关系</button>
-          <button type="button" id="btn-add-item" class="primary">＋ 新增料号</button>
+          <button type="button" id="btn-add-bom">＋ 单条 BOM 关系</button>
+          <button type="button" id="btn-add-item" class="primary">＋ 新增料号 / 组装成品</button>
         </div>
       </header>
       <div class="table-scroll">
@@ -51,6 +51,7 @@ export function renderMasterView(data, state) {
               <th>实时库存 / 安全阈值</th>
               <th>BOM 结构</th>
               <th>状态 / 备注</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -83,12 +84,15 @@ export function renderMasterView(data, state) {
                   <td class="mono muted">
                     ${bomCount ? `${bomCount} 项子件` : '—'}
                   </td>
-                  <td style="max-width:15rem;">
+                  <td style="max-width:14rem;">
                     <span class="status-inline" data-state="${isDeprecated ? 'deprecated' : 'active'}">
                       <span class="status-dot" aria-hidden="true"></span>
                       <span>${isDeprecated ? '已停用' : '启用'}</span>
                     </span>
                     ${it.Notes ? `<span class="muted" style="font-size:11.8px;margin-left:0.35rem;">${escapeHtml(it.Notes)}</span>` : ''}
+                  </td>
+                  <td>
+                    <button type="button" class="row-action-btn" data-edit-item="${escapeHtml(it.Item_ID)}">编辑 / BOM</button>
                   </td>
                 </tr>
               `;
@@ -104,7 +108,7 @@ export function renderMasterView(data, state) {
           <span class="section-chip">BOM-RECIPE</span>
           <h2>轻量组装配方表 (${recipes.length})</h2>
         </div>
-        <span class="muted" style="font-size:12px;">一键组装时自动拉出子件清单，研发试产阶段可在操作抽屉中现场微调数量或批次</span>
+        <span class="muted" style="font-size:12px;">可在物料编辑弹窗中批量维护整套子件，也可在此对单条配方修改定额或移除</span>
       </header>
       <div class="table-scroll">
         <table>
@@ -116,6 +120,7 @@ export function renderMasterView(data, state) {
               <th>单套定额</th>
               <th>选配属性</th>
               <th>推荐配置 / 备注</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -140,9 +145,15 @@ export function renderMasterView(data, state) {
                   <td class="mono">${escapeHtml(b.Qty_Per_Unit)} ${escapeHtml(child?.Unit || 'pcs')}</td>
                   <td class="muted">${opt ? '可选配' : '必选件'}</td>
                   <td class="muted">${escapeHtml(b.Notes || '—')}</td>
+                  <td>
+                    <div style="display:flex;gap:0.28rem;">
+                      <button type="button" class="row-action-btn" data-edit-bom="${escapeHtml(b.Recipe_ID)}">编辑</button>
+                      <button type="button" class="row-action-btn" data-del-bom="${escapeHtml(b.Recipe_ID)}">移除</button>
+                    </div>
+                  </td>
                 </tr>
               `;
-            }).join('') : `<tr><td colspan="6" class="muted">当前项目范围下暂无组装配方。</td></tr>`}
+            }).join('') : `<tr><td colspan="7" class="muted">当前项目范围下暂无组装配方。</td></tr>`}
           </tbody>
         </table>
       </div>

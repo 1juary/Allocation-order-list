@@ -102,10 +102,13 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       <p id="ord-cat-hint" class="callout">${escapeHtml(meta.hint)}</p>
 
       <div class="form-grid">
-        <label class="field">
-          <span id="ord-partner-label">${escapeHtml(meta.partnerLabel)} *</span>
+        <div class="field">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span id="ord-partner-label" style="font-weight:600;font-size:12.5px;">${escapeHtml(meta.partnerLabel)} *</span>
+            <button type="button" class="ghost-btn sm" id="btn-toggle-inline-partner" style="padding:0.1rem 0.4rem;">＋ 新伙伴</button>
+          </div>
           <select name="Partner_ID" id="ord-partner-select" required>${partnerOpts}</select>
-        </label>
+        </div>
         <div class="field" id="ord-contact-wrap" ${hideContact ? 'hidden' : ''}>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span id="ord-contact-label" style="font-weight:600;font-size:12.5px;">收件 / 对接联系人 ${meta.requireContact ? '*' : ''}</span>
@@ -113,6 +116,25 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           </div>
           <select name="Contact_ID" id="ord-contact-select" ${!hideContact && meta.requireContact ? 'required' : ''}>${contactOpts}</select>
         </div>
+      </div>
+
+      <!-- 建单弹窗内快捷新建客户/供应商档案 -->
+      <div id="inline-partner-box" class="contact-box" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="micro-label">NEW PARTNER · 自动建档并绑定本单</span>
+          <button type="button" class="ghost-btn sm" id="btn-cancel-inline-partner">使用已有伙伴 ✕</button>
+        </div>
+        <div class="form-grid">
+          <label class="field"><span>新公司 / 机构名称 *</span><input id="ip-name" placeholder="如 某智能科技 / 新加工厂"></label>
+          <label class="field"><span>角色定位</span>
+            <select id="ip-type">
+              <option value="Customer">Customer 客户</option>
+              <option value="Supplier" ${meta.dir === 'INBOUND' ? 'selected' : ''}>Supplier 供应商</option>
+              <option value="Both">Both 双向商业伙伴</option>
+            </select>
+          </label>
+        </div>
+        <label class="field"><span>业务分类 / 备注</span><input id="ip-cat" placeholder="如 整机客户 / 电商打样 / 方案合作方"></label>
       </div>
 
       <!-- O6: 弹窗内快捷新建联系人面板（无需跳去 CRM 页重填） -->
@@ -199,11 +221,39 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       </div>
 
       <div class="field">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
           <span>物料需求明细行（下拉框实时显示当前在库与可分配余量） *</span>
-          <button type="button" id="btn-add-order-line" class="sm">＋ 添加一行物料</button>
+          <div style="display:flex;gap:0.35rem;">
+            <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">＋ 快速建新料号</button>
+            <button type="button" id="btn-add-order-line" class="sm">＋ 添加一行物料</button>
+          </div>
         </div>
-        <small>⚠️ <strong>硬件可互换性红线</strong>：仅同一物理硬件的配置/校准状态填「规格微变体」；若 PCB 改版不兼容或采购料号不同，请先在主数据新建料号。</small>
+        <div id="inline-item-box" class="contact-box" hidden style="margin-top:0.3rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="micro-label">QUICK NEW ITEM · 立即写入物料主数据并加入明细行</span>
+            <button type="button" class="ghost-btn sm" id="btn-cancel-inline-item">收起 ✕</button>
+          </div>
+          <div class="form-grid">
+            <label class="field"><span>新物料标准名称 *</span><input id="ii-name" placeholder="如 新型测试转接板 V1"></label>
+            <label class="field"><span>规范料号（临时料可留空）</span><input id="ii-partno" placeholder="如 PCBA-..."></label>
+          </div>
+          <div class="form-grid">
+            <label class="field"><span>形态分类</span>
+              <select id="ii-type">
+                <option value="RAW">散料 / 原材 (RAW)</option>
+                <option value="SEMI" selected>半成品 / 模组 (SEMI)</option>
+                <option value="FG">组装成品 (FG)</option>
+                <option value="DEV_KIT">开发套件 (DEV_KIT)</option>
+              </select>
+            </label>
+            <div style="display:flex;gap:0.45rem;align-items:flex-end;">
+              <label class="field" style="flex:1;"><span>单位</span><input id="ii-unit" value="pcs"></label>
+              <button type="button" class="primary sm" id="btn-save-inline-item" style="height:2.2rem;">确认建料并填入</button>
+            </div>
+          </div>
+          <small id="ii-err" style="color:var(--terracotta)" hidden></small>
+        </div>
+        <small>⚠️ <strong>硬件可互换性红线</strong>：仅同一物理硬件的配置/校准状态填「规格微变体」；若 PCB 改版不兼容或采购料号不同，请直接点右上角「＋快速建新料号」。</small>
         <div id="ord-lines-wrap" style="display:grid;gap:0.45rem;margin-top:0.35rem;">
           ${(srcLines && srcLines.length ? srcLines : [{}]).map(line =>
             renderOrderLineInputRow(data, editOrder ? line : { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap)
@@ -255,7 +305,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null) {
   `;
 }
 
-export function bindDynamicOrderModal(modalBody, data, onSave) {
+export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {}) {
   const form = modalBody.querySelector('#new-order-form');
   if (!form) return;
 
@@ -273,10 +323,22 @@ export function bindDynamicOrderModal(modalBody, data, onSave) {
   const commWrap = form.querySelector('#ord-commercial-wrap');
   const linesWrap = form.querySelector('#ord-lines-wrap');
 
+  const inlinePartnerBox = form.querySelector('#inline-partner-box');
+  const ipName = form.querySelector('#ip-name');
+  const ipType = form.querySelector('#ip-type');
+  const ipCat = form.querySelector('#ip-cat');
+
   const inlineBox = form.querySelector('#inline-contact-box');
   const icName = form.querySelector('#ic-name');
   const icPhone = form.querySelector('#ic-phone');
   const icAddr = form.querySelector('#ic-addr');
+
+  const inlineItemBox = form.querySelector('#inline-item-box');
+  const iiName = form.querySelector('#ii-name');
+  const iiPart = form.querySelector('#ii-partno');
+  const iiType = form.querySelector('#ii-type');
+  const iiUnit = form.querySelector('#ii-unit');
+  const iiErr = form.querySelector('#ii-err');
 
   let lastFocusedSpec = linesWrap.querySelector('.ol-spec');
 
@@ -297,6 +359,89 @@ export function bindDynamicOrderModal(modalBody, data, onSave) {
   // O2: 切换客户/供应商自动联动过滤联系人并选中该公司默认收件人
   ptnSel.addEventListener('change', () => {
     cntSel.innerHTML = buildPartnerContactOptions(data.Contact_Master || [], ptnSel.value, '');
+  });
+
+  // 行内新建伙伴联动
+  const syncPartnerRequired = () => {
+    const usingNewPartner = Boolean(inlinePartnerBox && !inlinePartnerBox.hidden);
+    ptnSel.disabled = usingNewPartner;
+    ptnSel.required = !usingNewPartner;
+    if (ipName) ipName.required = usingNewPartner;
+  };
+
+  form.querySelector('#btn-toggle-inline-partner')?.addEventListener('click', () => {
+    inlinePartnerBox.hidden = false;
+    syncPartnerRequired();
+    // 新伙伴尚无历史联系人，若需收件人自动同步展开新收件人输入框
+    const m = ORDER_CATEGORY_META[catSel.value] || ORDER_CATEGORY_META.RD_SAMPLE;
+    const hideContact = catSel.value === 'PO_ADHOC' || catSel.value === 'INTERNAL';
+    if (!hideContact && m.requireContact && inlineBox.hidden) {
+      inlineBox.hidden = false;
+      syncContactRequired();
+    }
+    ipName?.focus();
+  });
+
+  form.querySelector('#btn-cancel-inline-partner')?.addEventListener('click', () => {
+    inlinePartnerBox.hidden = true;
+    syncPartnerRequired();
+  });
+
+  // 行内快捷新建料号并自动注入当前单据明细下拉框
+  form.querySelector('#btn-toggle-inline-item')?.addEventListener('click', () => {
+    inlineItemBox.hidden = !inlineItemBox.hidden;
+    if (!inlineItemBox.hidden) iiName?.focus();
+  });
+  form.querySelector('#btn-cancel-inline-item')?.addEventListener('click', () => {
+    inlineItemBox.hidden = true;
+    if (iiErr) iiErr.hidden = true;
+  });
+  form.querySelector('#btn-save-inline-item')?.addEventListener('click', async () => {
+    const name = (iiName?.value || '').trim();
+    if (!name) {
+      iiErr.textContent = '请填写新物料标准名称';
+      iiErr.hidden = false;
+      iiName?.focus();
+      return;
+    }
+    const dup = findDuplicateActiveItemName(data.Item_Master, name);
+    if (dup) {
+      iiErr.textContent = `已存在同名启用物料：${dup.Item_Name} (${dup.Item_ID})`;
+      iiErr.hidden = false;
+      return;
+    }
+    iiErr.hidden = true;
+    if (typeof extraHandlers.onQuickCreateItem === 'function') {
+      try {
+        const projVal = (form.querySelector('[name="Project_ID"]')?.value || 'Common').trim();
+        const created = await extraHandlers.onQuickCreateItem({
+          Item_Name: name,
+          Part_Number: (iiPart?.value || '').trim(),
+          Item_Type: iiType?.value || 'SEMI',
+          Unit: (iiUnit?.value || 'pcs').trim() || 'pcs',
+          Project_Code: projVal || 'Common',
+          Is_Key_Focus: true,
+          Safety_Stock: 5,
+          Status: 'Active'
+        });
+        if (created?.Item_ID) {
+          const optLabel = `${created.Item_Name} (${created.Part_Number || created.Item_ID}) · 在库 0 ${created.Unit || 'pcs'}`;
+          linesWrap.querySelectorAll('select.ol-item').forEach(sel => {
+            if (!Array.from(sel.options).some(o => o.value === created.Item_ID)) {
+              sel.add(new Option(optLabel, created.Item_ID));
+            }
+          });
+          const lastSel = linesWrap.lastElementChild?.querySelector('select.ol-item');
+          if (lastSel) lastSel.value = created.Item_ID;
+          iiName.value = '';
+          iiPart.value = '';
+          inlineItemBox.hidden = true;
+        }
+      } catch (err) {
+        iiErr.textContent = err.message || '新建物料失败';
+        iiErr.hidden = false;
+      }
+    }
   });
 
   // O6: 弹窗内展开/收起「＋新收件人」
@@ -391,12 +536,19 @@ export function bindDynamicOrderModal(modalBody, data, onSave) {
     });
     const lines = [...activeLines, ...removedPersistedLines];
 
+    const inlinePartner = (inlinePartnerBox && !inlinePartnerBox.hidden && ipName?.value.trim()) ? {
+      Partner_Name: ipName.value.trim(),
+      Partner_Type: ipType?.value || 'Customer',
+      Category: (ipCat?.value || '').trim(),
+      Our_Account_DRI: (d.Our_DRI || '').trim()
+    } : null;
+
     const inlineContact = (!cntWrap.hidden && !inlineBox.hidden && icName.value.trim()) ? {
-      Partner_ID: d.Partner_ID,
+      Partner_ID: d.Partner_ID || '',
       Contact_Name: icName.value.trim(),
       Phone: icPhone.value.trim(),
       Shipping_Address: icAddr.value.trim(),
-      Is_Default: !(data.Contact_Master || []).some(c => c.Partner_ID === d.Partner_ID)
+      Is_Default: inlinePartner ? true : !(data.Contact_Master || []).some(c => c.Partner_ID === d.Partner_ID)
     } : null;
 
     const orderPayload = {
@@ -406,7 +558,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave) {
       } : {}),
       Order_Category: d.Order_Category,
       Project_ID: d.Project_ID.trim(),
-      Partner_ID: d.Partner_ID,
+      Partner_ID: d.Partner_ID || '',
       Contact_ID: cntWrap.hidden ? '' : (d.Contact_ID || ''),
       Our_DRI: d.Our_DRI.trim(),
       Stage: d.Stage,
@@ -424,6 +576,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave) {
     await onSave({
       order: orderPayload,
       lines,
+      inlinePartner,
       inlineContact,
       convertFromOrderId: form.dataset.convertFrom || '',
       label: isEdit ? `更新${catMeta.label}` : `创建${catMeta.label}`
@@ -431,73 +584,152 @@ export function bindDynamicOrderModal(modalBody, data, onSave) {
   });
 }
 
-export function renderNewItemFormHtml(data) {
-  const scopes = extractProjectScopes(data);
+export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
+  const candidates = (data.Item_Master || []).filter(i => i.Item_ID !== excludeParentId);
+  const opts = candidates.map(i =>
+    `<option value="${escapeHtml(i.Item_ID)}" ${bomRow.Child_Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
+  ).join('');
+  const isOpt = bomRow.Is_Optional === true || String(bomRow.Is_Optional).toUpperCase() === 'TRUE';
   return `
-    <form id="master-item-form" class="form-stack">
+    <div class="item-bom-row" data-recipe-id="${escapeHtml(bomRow.Recipe_ID || '')}">
+      <select class="ib-child" required>${opts}</select>
+      <input class="ib-qty" type="number" min="1" step="1" value="${escapeHtml(bomRow.Qty_Per_Unit || 1)}" title="单套消耗定额" required>
+      <select class="ib-opt" title="必选或选配">
+        <option value="false" ${!isOpt ? 'selected' : ''}>必选件</option>
+        <option value="true" ${isOpt ? 'selected' : ''}>可选配</option>
+      </select>
+      <input class="ib-notes" placeholder="配置备注 (选填)" value="${escapeHtml(bomRow.Notes || '')}">
+      <button type="button" class="ghost-btn sm btn-del-item-bom-row" title="移除此子料">✕</button>
+    </div>
+  `;
+}
+
+export function renderNewItemFormHtml(data, options = {}) {
+  const editItem = options.editItem || null;
+  const existingBom = editItem
+    ? (data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === editItem.Item_ID)
+    : (options.initialBomLines || []);
+  const scopes = extractProjectScopes(data);
+  const activeType = editItem?.Item_Type || options.defaultType || 'SEMI';
+  const isFocus = editItem
+    ? (editItem.Is_Key_Focus === true || String(editItem.Is_Key_Focus).toUpperCase() === 'TRUE')
+    : true;
+  const activeStatus = editItem?.Status || 'Active';
+
+  let canArchive = false;
+  if (editItem) {
+    const invEntry = computeInventoryModel(data, 'ALL').byItemMap.get(editItem.Item_ID);
+    const netQty = invEntry ? invEntry.totalQty : 0;
+    const reserved = invEntry ? (invEntry.reservedQty + invEntry.inboundQty) : 0;
+    canArchive = netQty === 0 && reserved === 0;
+  }
+
+  return `
+    <form id="master-item-form" class="form-stack"
+          data-edit-item-id="${escapeHtml(editItem?.Item_ID || '')}"
+          data-record-version="${escapeHtml(editItem?.Record_Version || 1)}">
       <div class="form-grid">
         <label class="field">
           <span>标准物料名称 (启用态唯一) *</span>
-          <input name="Item_Name" id="new-item-name" placeholder="建议：系列 + 形态 + 世代" required>
+          <input name="Item_Name" id="new-item-name" value="${escapeHtml(editItem?.Item_Name || '')}" placeholder="建议：系列 + 形态 + 世代" required>
           <small id="dup-name-warn" style="color:var(--terracotta)" hidden></small>
         </label>
         <label class="field">
           <span>规范料号 (临时物料可留空)</span>
-          <input name="Part_Number" placeholder="共用采购主号可填同一料号">
+          <input name="Part_Number" value="${escapeHtml(editItem?.Part_Number || '')}" placeholder="如 PCBA-...（共用采购主号可重复）">
         </label>
       </div>
       <label class="field">
         <span>别名搜索词 / 跨项目共用料号（斜杠分隔）</span>
-        <input name="Alias_Names" placeholder="用于支持多名称与跨项目旧料号秒搜">
+        <input name="Alias_Names" value="${escapeHtml(editItem?.Alias_Names || '')}" placeholder="用于支持多名称与跨项目旧料号秒搜">
       </label>
       <div class="form-grid">
         <label class="field">
           <span>形态分类 *</span>
-          <select name="Item_Type">
-            <option value="FG">成品 (FG)</option>
-            <option value="SEMI" selected>半成品 / 核心模组 (SEMI)</option>
-            <option value="RAW">原材料 / 散料辅料 (RAW)</option>
-            <option value="DEV_KIT">开发板 / 测试套件 (DEV_KIT)</option>
+          <select name="Item_Type" id="item-type-select">
+            <option value="FG" ${activeType === 'FG' ? 'selected' : ''}>成品整机 / 组装成品 (FG)</option>
+            <option value="SEMI" ${activeType === 'SEMI' ? 'selected' : ''}>半成品 / 核心模组 (SEMI)</option>
+            <option value="RAW" ${activeType === 'RAW' ? 'selected' : ''}>原材料 / 散料辅料 (RAW)</option>
+            <option value="DEV_KIT" ${activeType === 'DEV_KIT' ? 'selected' : ''}>开发板 / 测试套件 (DEV_KIT)</option>
           </select>
         </label>
         <label class="field">
           <span>计量单位 *</span>
-          <input name="Unit" value="pcs" required>
+          <input name="Unit" id="item-unit-input" value="${escapeHtml(editItem?.Unit || (activeType === 'FG' ? '套' : 'pcs'))}" required>
         </label>
       </div>
       <div class="form-grid">
         <label class="field">
           <span>归属项目代号</span>
-          <input name="Project_Code" list="item-proj-list" value="${escapeHtml(scopes[0] || 'Common')}">
+          <input name="Project_Code" list="item-proj-list" value="${escapeHtml(editItem?.Project_Code || scopes[0] || 'Common')}">
           <datalist id="item-proj-list">${scopes.map(s => `<option value="${escapeHtml(s)}">`).join('')}</datalist>
         </label>
         <label class="field">
           <span>安全库存预警阈值</span>
-          <input type="number" name="Safety_Stock" min="0" step="1" value="5">
+          <input type="number" name="Safety_Stock" min="0" step="1" value="${escapeHtml(editItem?.Safety_Stock ?? 5)}">
         </label>
       </div>
+      ${editItem ? `
+        <div class="form-grid">
+          <label class="field">
+            <span>生命周期状态 (Status)</span>
+            <select name="Status">
+              <option value="Active" ${activeStatus === 'Active' ? 'selected' : ''}>Active · 正常启用</option>
+              <option value="Deprecated" ${activeStatus === 'Deprecated' ? 'selected' : ''}>Deprecated · 已停用（保留历史流水，退出重点预警）</option>
+            </select>
+          </label>
+          <div class="field" style="justify-content:flex-end;">
+            <small>提示：旧版板卡若有历史流水请设为「已停用」；仅误建且库存为 0 的物料可归档移除。</small>
+          </div>
+        </div>
+      ` : ''}
       <label class="check-banner">
-        <input type="checkbox" name="Is_Key_Focus" value="1" checked>
+        <input type="checkbox" name="Is_Key_Focus" value="1" ${isFocus ? 'checked' : ''}>
         <span><strong>纳入重点物料实时看板</strong>：在首页驾驶舱高亮监控库存水位与缺料预警。</span>
       </label>
+
+      <!-- 一站式多物料组成配方 (BOM Builder) -->
+      <div class="contact-box" id="item-bom-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+          <div>
+            <span class="micro-label">BOM RECIPE · 组成该物料的子件配方（支持多物料组装）</span>
+            <div class="muted" style="font-size:11.5px;">当本物料由多个散料/板卡组装而成时，在此一键配置全部子件及单套定额（无需分多次建 BOM）</div>
+          </div>
+          <button type="button" class="sm" id="btn-add-item-bom-row">＋ 添加组成子料</button>
+        </div>
+        <div id="item-bom-rows-wrap" style="display:grid;gap:0.42rem;margin-top:0.25rem;">
+          ${existingBom.map(b => renderItemBomInputRow(data, b, editItem?.Item_ID || '')).join('')}
+        </div>
+        <small id="item-bom-empty-hint" class="muted" ${existingBom.length ? 'hidden' : ''}>当前未配置组装子料（独立采购件保持为空即可；组装成品请点击右上角「＋ 添加组成子料」）。</small>
+        <small id="item-bom-warn" style="color:var(--terracotta)" hidden></small>
+      </div>
+
       <label class="field">
         <span>备注说明</span>
-        <textarea name="Notes" placeholder="记录适用项目、推荐配置批次等"></textarea>
+        <textarea name="Notes" placeholder="记录适用项目、芯片方案、推荐配置批次等">${escapeHtml(editItem?.Notes || '')}</textarea>
       </label>
       <div class="dialog-actions">
-        <button type="submit" class="primary" id="btn-submit-item">保存料号主数据</button>
+        ${editItem ? `
+          <button type="button" class="ghost-btn sm" id="btn-archive-item"
+            ${canArchive ? '' : 'disabled title="当前在库不为 0 或有未完结单据，请先清库或设为 Deprecated"'}
+            style="color:${canArchive ? 'var(--terracotta)' : 'var(--ink-muted)'}">
+            归档移除此料号
+          </button>
+          <span class="spacer"></span>
+        ` : ''}
+        <button type="submit" class="primary" id="btn-submit-item">${editItem ? '保存物料与 BOM 修改' : '保存物料主数据（含 BOM）'}</button>
       </div>
     </form>
   `;
 }
 
-export function bindItemDupGuard(modalBody, data) {
+export function bindItemDupGuard(modalBody, data, excludeItemId = '') {
   const input = modalBody.querySelector('#new-item-name');
   const warn = modalBody.querySelector('#dup-name-warn');
   const btn = modalBody.querySelector('#btn-submit-item');
   if (!input || !warn) return;
   input.addEventListener('input', () => {
-    const dup = findDuplicateActiveItemName(data.Item_Master, input.value);
+    const dup = findDuplicateActiveItemName(data.Item_Master, input.value, excludeItemId);
     if (dup) {
       warn.textContent = `⚠️ 已存在同名启用物料：${dup.Item_Name} (${dup.Item_ID})，请区分世代或直接用批次标签`;
       warn.hidden = false;
@@ -506,5 +738,109 @@ export function bindItemDupGuard(modalBody, data) {
       warn.hidden = true;
       if (btn) btn.disabled = false;
     }
+  });
+}
+
+export function bindItemModalForm(modalBody, data, options = {}, onSave) {
+  const form = modalBody.querySelector('#master-item-form');
+  if (!form) return;
+  const editId = form.dataset.editItemId || '';
+  bindItemDupGuard(modalBody, data, editId);
+
+  const typeSel = form.querySelector('#item-type-select');
+  const unitInput = form.querySelector('#item-unit-input');
+  const bomWrap = form.querySelector('#item-bom-rows-wrap');
+  const emptyHint = form.querySelector('#item-bom-empty-hint');
+  const bomWarn = form.querySelector('#item-bom-warn');
+
+  const syncEmptyHint = () => {
+    const count = bomWrap.querySelectorAll('.item-bom-row').length;
+    if (emptyHint) emptyHint.hidden = count > 0;
+    if (bomWarn) bomWarn.hidden = true;
+  };
+
+  if (!editId && typeSel && unitInput) {
+    typeSel.addEventListener('change', () => {
+      if (typeSel.value === 'FG' && unitInput.value === 'pcs') unitInput.value = '套';
+      else if (typeSel.value !== 'FG' && unitInput.value === '套') unitInput.value = 'pcs';
+    });
+  }
+
+  form.querySelector('#btn-add-item-bom-row')?.addEventListener('click', () => {
+    if (!(data.Item_Master || []).filter(i => i.Item_ID !== editId).length) {
+      if (bomWarn) {
+        bomWarn.textContent = '当前尚无可选子料，请先保存第一个基础散料';
+        bomWarn.hidden = false;
+      }
+      return;
+    }
+    bomWrap.insertAdjacentHTML('beforeend', renderItemBomInputRow(data, {}, editId));
+    syncEmptyHint();
+  });
+
+  bomWrap.addEventListener('click', e => {
+    const del = e.target.closest('.btn-del-item-bom-row');
+    if (del) {
+      del.closest('.item-bom-row')?.remove();
+      syncEmptyHint();
+    }
+  });
+
+  form.querySelector('#btn-archive-item')?.addEventListener('click', async () => {
+    if (!editId) return;
+    await onSave({
+      item: { Item_ID: editId, Is_Archived: true },
+      syncBom: true,
+      bomLines: [],
+      isArchive: true
+    });
+  });
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(form).entries());
+    const bomRows = Array.from(bomWrap.querySelectorAll('.item-bom-row')).map(row => ({
+      ...(row.dataset.recipeId ? { Recipe_ID: row.dataset.recipeId } : {}),
+      Child_Item_ID: row.querySelector('.ib-child').value,
+      Qty_Per_Unit: Math.max(1, parseNum(row.querySelector('.ib-qty').value)),
+      Is_Optional: row.querySelector('.ib-opt').value === 'true',
+      Notes: row.querySelector('.ib-notes').value.trim()
+    }));
+
+    const seen = new Set();
+    for (const b of bomRows) {
+      if (editId && b.Child_Item_ID === editId) {
+        bomWarn.textContent = '⚠️ BOM 子料不能选择当前父项物料自身';
+        bomWarn.hidden = false;
+        return;
+      }
+      if (seen.has(b.Child_Item_ID)) {
+        bomWarn.textContent = '⚠️ 同一物料的 BOM 中存在重复子料，请合并数量或移除重复行';
+        bomWarn.hidden = false;
+        return;
+      }
+      seen.add(b.Child_Item_ID);
+    }
+
+    const itemPayload = {
+      ...(editId ? { Item_ID: editId, Record_Version: parseNum(form.dataset.recordVersion || 1) } : {}),
+      Item_Name: (d.Item_Name || '').trim(),
+      Part_Number: (d.Part_Number || '').trim(),
+      Alias_Names: (d.Alias_Names || '').trim(),
+      Item_Type: d.Item_Type || 'SEMI',
+      Unit: (d.Unit || 'pcs').trim() || 'pcs',
+      Project_Code: (d.Project_Code || 'Common').trim() || 'Common',
+      Safety_Stock: parseNum(d.Safety_Stock),
+      Is_Key_Focus: Boolean(d.Is_Key_Focus),
+      Status: d.Status || 'Active',
+      Notes: (d.Notes || '').trim()
+    };
+
+    await onSave({
+      item: itemPayload,
+      syncBom: true,
+      bomLines: bomRows,
+      isEdit: Boolean(editId)
+    });
   });
 }

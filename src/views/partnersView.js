@@ -87,11 +87,20 @@ export function renderPartnersView(data, state) {
                   </div>
                   ${contacts.length ? contacts.map(c => {
                     const copyStr = `${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`.trim();
+                    const isDef = c.Is_Default === true || String(c.Is_Default).toUpperCase() === 'TRUE';
                     return `
                       <div class="contact-entry">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
-                          <span><strong>${escapeHtml(c.Contact_Name)}</strong> <span class="muted">${escapeHtml(c.Role_Title || '')}</span> <span class="mono muted">${escapeHtml(c.Phone || '')}</span></span>
-                          <button type="button" class="ghost-btn sm" data-copy-text="${escapeHtml(copyStr)}" title="复制收件信息">复制</button>
+                          <span>
+                            <strong>${escapeHtml(c.Contact_Name)}</strong>
+                            ${isDef ? `<span class="tag" data-tone="sage" style="font-size:10px;padding:0.04rem 0.32rem;">默认</span>` : ''}
+                            <span class="muted">${escapeHtml(c.Role_Title || '')}</span>
+                            <span class="mono muted">${escapeHtml(c.Phone || '')}</span>
+                          </span>
+                          <div style="display:flex;gap:0.2rem;">
+                            <button type="button" class="ghost-btn sm" data-edit-contact="${escapeHtml(c.Contact_ID)}" title="编辑或设为默认收件人">编辑</button>
+                            <button type="button" class="ghost-btn sm" data-copy-text="${escapeHtml(copyStr)}" title="复制收件信息">复制</button>
+                          </div>
                         </div>
                         <div class="muted" style="font-size:11.8px;">${escapeHtml(c.Shipping_Address || '未登记地址')}</div>
                       </div>
@@ -101,7 +110,10 @@ export function renderPartnersView(data, state) {
 
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:0.45rem;border-top:1px solid var(--border-hairline);font-size:12px;">
                   <span class="mono muted">单据 <strong>${orders.length}</strong>${openOrders ? ` (待办 ${openOrders})` : ''} · 包裹 <strong>${shipments.length}</strong></span>
-                  <button type="button" class="sm" data-inspect-kind="partner" data-inspect-id="${escapeHtml(p.Partner_ID)}">检视往来档案 →</button>
+                  <div style="display:flex;gap:0.32rem;">
+                    <button type="button" class="sm" data-edit-partner="${escapeHtml(p.Partner_ID)}">✎ 编辑</button>
+                    <button type="button" class="sm" data-inspect-kind="partner" data-inspect-id="${escapeHtml(p.Partner_ID)}">检视档案 →</button>
+                  </div>
                 </div>
               </article>
             `;

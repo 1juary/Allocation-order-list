@@ -623,3 +623,136 @@ test('UI Polish 1-5: grouped filter trays, aligned stock card bands, hero stock 
   assert.ok(itemInspHtml.includes('齐套可组装'));
   assert.ok(itemInspHtml.includes('可自由分配'));
 });
+
+test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment tracking backfill, contact default exclusivity, internal move fulfillment, and ledger red-ink reversal', async () => {
+  const mem = (() => {
+    const m = new Map();
+    return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) };
+  })();
+  const store = createStore(null, { initialConfig: null, localStorage: mem, sessionStorage: mem });
+  const { data } = store.state;
+
+  // 1) Create composite item + 2 BOM child rows in one atomic saveItem call -> sequential IDs ITM-007, BOM-005, BOM-006
+  const createRes = await store.mutate('saveItem', {
+    item: {
+      Item_Name: '物料 G · 新一代组合模组',
+      Part_Number: 'PN-COMBO-700',
+      Item_Type: 'SEMI',
+      Unit: '套',
+      Project_Code: 'Project-Beta',
+      Is_Key_Focus: true,
+      Safety_Stock: 4,
+      Status: 'Active'
+    },
+    syncBom: true,
+    bomLines: [
+      { Child_Item_ID: 'ITM-002', Qty_Per_Unit: 1, Is_Optional: false, Notes: '传感核心' },
+      { Child_Item_ID: 'ITM-005', Qty_Per_Unit: 2, Is_Optional: false, Notes: '双端子' }
+    ]
+  });
+  assert.equal(createRes.result.item.Item_ID, 'ITM-007');
+  assert.equal(createRes.result.bomLines.length, 2);
+  assert.equal(createRes.result.bomLines[0].Recipe_ID, 'BOM-005');
+  assert.equal(createRes.result.bomLines[1].Recipe_ID, 'BOM-006');
+
+  // Assemblable sets immediately computed (ITM-002 has 6, ITM-005 has 21 -> min(6/1, floor(21/2)) = 6 sets)
+  const invAfterCreate = computeInventoryModel(data, 'ALL');
+  assert.equal(invAfterCreate.byItemMap.get('ITM-007').assemblableQty, 6);
+
+  // Self-reference & duplicate child guards
+  await assert.rejects(() => store.mutate('saveItem', {
+    item: { Item_ID: 'ITM-007', Item_Name: '物料 G · 新一代组合模组', Status: 'Active' },
+    syncBom: true,
+    bomLines: [{ Child_Item_ID: 'ITM-007', Qty_Per_Unit: 1 }]
+  }), /自身/);
+
+  await assert.rejects(() => store.mutate('saveItem', {
+    item: { Item_ID: 'ITM-007', Item_Name: '物料 G · 新一代组合模组', Status: 'Active' },
+    syncBom: true,
+    bomLines: [{ Child_Item_ID: 'ITM-002', Qty_Per_Unit: 1 }, { Child_Item_ID: 'ITM-002', Qty_Per_Unit: 2 }]
+  }), /重复/);
+
+  // Non-zero stock item cannot be archived; zero-stock ITM-007 can be archived and cleans up its BOM
+  await assert.rejects(() => store.mutate('saveItem', { item: { Item_ID: 'ITM-001', Is_Archived: true } }), /不为 0/);
+  await store.mutate('saveItem', { item: { Item_ID: 'ITM-007', Is_Archived: true } });
+  assert.equal(data.Item_Master.some(i => i.Item_ID === 'ITM-007'), false);
+  assert.equal(data.BOM_Recipe.some(b => b.Parent_Item_ID === 'ITM-007'), false);
+
+  // 2) Partner & Contact CRUD + Is_Default mutual exclusion
+  const cRes = await store.mutate('saveContact', {
+    Partner_ID: 'PRT-001',
+    Contact_Name: '钱工',
+    Phone: '13800001999',
+    Shipping_Address: '示例市新园区 200 号',
+    Is_Default: true
+  });
+  assert.equal(cRes.result.contact.Contact_ID, 'CNT-004');
+  assert.equal(data.Contact_Master.find(c => c.Contact_ID === 'CNT-001').Is_Default, false);
+  assert.equal(data.Contact_Master.find(c => c.Contact_ID === 'CNT-004').Is_Default, true);
+
+  // Partner with open order (PRT-002 has ORD-202612-003 Partial) blocks archive
+  await assert.rejects(() => store.mutate('savePartner', { Partner_ID: 'PRT-002', Is_Archived: true }), /未完结单据/);
+
+  // 3) Shipment without tracking starts Pending -> backfilling Tracking_No promotes to In_Transit -> Delivered
+  const outRes = await store.mutate('recordOutbound', {
+    Item_ID: 'ITM-005',
+    Lot_Spec_Tag: '标准端子',
+    Qty: 2,
+    Partner_ID: 'PRT-001',
+    Carrier: '顺丰',
+    Tracking_No: ''
+  });
+  const shpId = outRes.result.shipment.Shipment_ID;
+  assert.equal(shpId, 'SHP-004');
+  assert.equal(outRes.result.shipment.Logistics_Status, 'Pending');
+
+  await store.mutate('saveShipment', { Shipment_ID: shpId, Tracking_No: 'TRK-BACKFILL-09' });
+  assert.equal(data.Shipment_Header.find(s => s.Shipment_ID === shpId).Logistics_Status, 'In_Transit');
+  await store.mutate('saveShipment', { Shipment_ID: shpId, Logistics_Status: 'Delivered' });
+  assert.equal(data.Shipment_Header.find(s => s.Shipment_ID === shpId).Logistics_Status, 'Delivered');
+
+  // 4) INTERNAL order + 202_INTERNAL_MOVE automatically fulfills Order_Line and closes Order_Master
+  const intOrdRes = await store.mutate('saveOrder', {
+    order: { Order_Category: 'INTERNAL', Project_ID: 'Project-Alpha', Partner_ID: 'PRT-005', Our_DRI: '孙工', Purpose_Background: '领用测试', Status: 'Open' },
+    lines: [{ Item_ID: 'ITM-005', Spec_Variant: '标准端子', Requested_Qty: 2, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' }]
+  });
+  const newIntOrderId = intOrdRes.result.order.Order_ID;
+  const newIntLine = data.Order_Line.find(l => l.Order_ID === newIntOrderId);
+  await store.mutate('recordTransferOrAdjust', {
+    Movement_Type: '202_INTERNAL_MOVE',
+    Item_ID: 'ITM-005',
+    Lot_Spec_Tag: '标准端子',
+    Qty: 2,
+    From_Location: '主仓库',
+    To_Location: '实验室(孙工)',
+    Ref_Order_ID: newIntOrderId,
+    Ref_Order_Line_ID: newIntLine.Order_Line_ID
+  });
+  assert.equal(data.Order_Master.find(o => o.Order_ID === newIntOrderId).Status, 'Done');
+
+  // 5) Ledger meta fix & 1-click red-ink reversal (reverses stock + rolls back Order_Line + blocks double reversal)
+  await store.mutate('updateLedgerMeta', { Ledger_ID: 'LED-015', Notes: '修正送样备注说明' });
+  assert.equal(data.Inventory_Ledger.find(r => r.Ledger_ID === 'LED-015').Notes, '修正送样备注说明');
+
+  await store.mutate('reverseLedgerEntry', { Ledger_ID: 'LED-015', Reason: '客户改期暂缓寄出' });
+  assert.ok(data.Inventory_Ledger.find(r => r.Ledger_ID === 'LED-015').Notes.includes('[已冲销]'));
+  assert.equal(computeInventoryModel(data, 'ALL').byItemMap.get('ITM-004').totalQty, 10); // 7 + 3 restored
+  assert.equal(data.Order_Line.find(l => l.Order_Line_ID === 'OL-002').Fulfilled_Qty, 0);
+  assert.equal(data.Order_Master.find(o => o.Order_ID === 'ORD-202612-002').Status, 'Open');
+  await assert.rejects(() => store.mutate('reverseLedgerEntry', { Ledger_ID: 'LED-015' }), /请勿重复操作/);
+
+  // Assembly batch reversal reverses all 5 rows of ASSY-20261209-01 atomically
+  const assyRev = await store.mutate('reverseLedgerEntry', { Ledger_ID: 'LED-010', Reason: '拆机退回散料' });
+  assert.equal(assyRev.result.reversedCount, 5);
+
+  // 6) Verify UI entry points across dashboard, order modal, item modal, action drawer, shipment inspector, and command palette
+  const dashHtml = renderDashboardView(data, { scope: 'ALL', filters: { stockScope: 'focus', stockView: 'cards', location: 'ALL' } });
+  assert.ok(dashHtml.includes('data-open-new-item="dashboard"'));
+  assert.ok(renderOrderModalHtml(data, 'RD_SAMPLE').includes('id="inline-partner-box"'));
+  assert.ok(renderOrderModalHtml(data, 'RD_SAMPLE').includes('id="inline-item-box"'));
+  assert.ok(renderNewItemFormHtml(data, { editItem: data.Item_Master[0] }).includes('id="item-bom-section"'));
+  assert.ok(renderActionDrawer('inbound', data).includes('data-open-new-item="for-drawer"'));
+  assert.ok(renderInspectorContent(data, 'shipment', 'SHP-001').html.includes('data-quick-ship-form="SHP-001"'));
+  const cmdIds = buildCommandEntries(data).map(c => c.id);
+  assert.ok(cmdIds.includes('new-item') && cmdIds.includes('master'));
+});

@@ -5,6 +5,7 @@ import { renderInspectorContent } from './components/inspectorDrawer.js';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
+  bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
 } from './components/orderModal.js';
@@ -335,10 +336,39 @@ function bindActionDrawerForm(tab, container, dlg) {
 
   if (tab === 'transfer') {
     const typeSel = form.querySelector('#tr-type');
+    const ordWrap = form.querySelector('#tr-internal-order-wrap');
+    const ordLineSel = form.querySelector('#tr-order-line-select');
+    const refOrdInput = form.querySelector('#tr-ref-order');
+    const refLineInput = form.querySelector('#tr-ref-line');
+
     typeSel?.addEventListener('change', () => {
       const isMove = typeSel.value === '202_INTERNAL_MOVE';
       form.querySelector('#tr-move-fields').hidden = !isMove;
       form.querySelector('#tr-adj-field').hidden = isMove;
+      if (ordWrap) ordWrap.hidden = !isMove;
+      if (!isMove) {
+        if (refOrdInput) refOrdInput.value = '';
+        if (refLineInput) refLineInput.value = '';
+      }
+    });
+
+    ordLineSel?.addEventListener('change', () => {
+      const opt = ordLineSel.selectedOptions?.[0];
+      if (!opt || !opt.value) {
+        if (refOrdInput) refOrdInput.value = '';
+        if (refLineInput) refLineInput.value = '';
+        return;
+      }
+      if (refOrdInput) refOrdInput.value = opt.dataset.orderId || '';
+      if (refLineInput) refLineInput.value = opt.value;
+      const itemSel = form.querySelector('#tr-item-id');
+      const tagIn = form.querySelector('#tr-tag');
+      const qtyIn = form.querySelector('#tr-qty');
+      const toIn = form.querySelector('#tr-to-loc');
+      if (itemSel && opt.dataset.itemId) itemSel.value = opt.dataset.itemId;
+      if (tagIn && opt.dataset.tag) tagIn.value = opt.dataset.tag;
+      if (qtyIn && opt.dataset.qty) qtyIn.value = opt.dataset.qty;
+      if (toIn && opt.dataset.to) toIn.value = opt.dataset.to;
     });
   }
 
@@ -419,39 +449,112 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
     modalTitle,
     renderOrderModalHtml(store.state.data, initialCat, options),
     (body, dlg) => {
-      bindDynamicOrderModal(body, store.state.data, async ({ order, lines, inlineContact, convertFromOrderId, label }) => {
-        try {
-          // O6: 若在弹窗内填写了新收件人，先创建联系人并自动回绑 Contact_ID
-          if (inlineContact) {
-            const newContactId = `CNT-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`;
-            const cRes = await store.mutate('saveContact', { ...inlineContact, Contact_ID: newContactId }, '建单同步新增收件人');
-            order.Contact_ID = cRes.result?.contact?.Contact_ID || newContactId;
-          }
-
-          const res = await store.mutate('saveOrder', { order, lines }, label);
-          const savedOrderId = res.result?.order?.Order_ID || store.state.data.Order_Master[0]?.Order_ID || '';
-
-          // O1: 若由研发寄送需求转化而来，自动关闭原需求并建立双向关联备注
-          if (convertFromOrderId) {
-            const srcOrd = (store.state.data.Order_Master || []).find(o => o.Order_ID === convertFromOrderId);
-            if (srcOrd) {
-              const srcLines = (store.state.data.Order_Line || [])
-                .filter(l => l.Order_ID === convertFromOrderId)
-                .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
-              const noteSuffix = savedOrderId ? `[已转化为正式订单 ${savedOrderId}]` : '[已转化为正式订单]';
-              await store.mutate('saveOrder', {
-                order: {
-                  ...srcOrd,
-                  Status: 'Cancelled',
-                  Purpose_Background: `${srcOrd.Purpose_Background || ''} ${noteSuffix}`.trim()
-                },
-                lines: srcLines
-              }, '关闭已转化原研发需求');
+      bindDynamicOrderModal(
+        body,
+        store.state.data,
+        async ({ order, lines, inlinePartner, inlineContact, convertFromOrderId, label }) => {
+          try {
+            // 若在弹窗内填写了新客户/新供应商，先创建伙伴并回绑 Partner_ID
+            if (inlinePartner) {
+              const pRes = await store.mutate('savePartner', inlinePartner, '建单同步新增伙伴');
+              const newPid = pRes.result?.partner?.Partner_ID ||
+                store.state.data.Partner_Master[store.state.data.Partner_Master.length - 1]?.Partner_ID || '';
+              order.Partner_ID = newPid;
+              if (inlineContact) inlineContact.Partner_ID = newPid;
             }
-          }
 
+            // O6: 若在弹窗内填写了新收件人，先创建联系人并自动回绑 Contact_ID
+            if (inlineContact) {
+              const cRes = await store.mutate('saveContact', inlineContact, '建单同步新增收件人');
+              const newCid = cRes.result?.contact?.Contact_ID ||
+                store.state.data.Contact_Master[store.state.data.Contact_Master.length - 1]?.Contact_ID || '';
+              order.Contact_ID = newCid;
+            }
+
+            const res = await store.mutate('saveOrder', { order, lines }, label);
+            const savedOrderId = res.result?.order?.Order_ID || store.state.data.Order_Master[0]?.Order_ID || '';
+
+            // O1: 若由研发寄送需求转化而来，自动关闭原需求并建立双向关联备注
+            if (convertFromOrderId) {
+              const srcOrd = (store.state.data.Order_Master || []).find(o => o.Order_ID === convertFromOrderId);
+              if (srcOrd) {
+                const srcLines = (store.state.data.Order_Line || [])
+                  .filter(l => l.Order_ID === convertFromOrderId)
+                  .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
+                const noteSuffix = savedOrderId ? `[已转化为正式订单 ${savedOrderId}]` : '[已转化为正式订单]';
+                await store.mutate('saveOrder', {
+                  order: {
+                    ...srcOrd,
+                    Status: 'Cancelled',
+                    Purpose_Background: `${srcOrd.Purpose_Background || ''} ${noteSuffix}`.trim()
+                  },
+                  lines: srcLines
+                }, '关闭已转化原研发需求');
+              }
+            }
+
+            dlg.close();
+            toast(res.live ? '单据已同步至 Google Sheets' : `${label}已完成`, 'success');
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        },
+        {
+          onQuickCreateItem: async itemDraft => {
+            const iRes = await store.mutate('saveItem', itemDraft, '建单快捷新增料号');
+            const created = iRes.result?.item ||
+              store.state.data.Item_Master[store.state.data.Item_Master.length - 1];
+            toast(`已新建料号 ${created?.Item_Name || ''} (${created?.Item_ID || ''})`, 'success');
+            return created;
+          }
+        }
+      );
+    }
+  );
+}
+
+function openItemModal(options = {}) {
+  const editItem = options.editItem || null;
+  const title = editItem
+    ? `编辑物料与 BOM 配方 · ${editItem.Item_ID}`
+    : '新增物料主数据（支持同弹窗配置多行组装 BOM）';
+
+  openCenterModal(
+    'MASTER DATA · ITEM & BOM',
+    title,
+    renderNewItemFormHtml(store.state.data, options),
+    (body, dlg) => {
+      bindItemModalForm(body, store.state.data, options, async ({ item, syncBom, bomLines, isEdit, isArchive }) => {
+        try {
+          const res = await store.mutate(
+            'saveItem',
+            { item, syncBom, bomLines },
+            isArchive ? '归档料号' : (isEdit ? '更新料号与BOM' : '新增料号与BOM')
+          );
           dlg.close();
-          toast(res.live ? '单据已同步至 Google Sheets' : `${label}已完成`, 'success');
+          if (isArchive) {
+            if (store.state.inspected?.kind === 'item' && store.state.inspected?.id === item.Item_ID) {
+              document.getElementById('inspector-drawer')?.close();
+            }
+            toast(`已归档移除物料 ${item.Item_ID}`, 'info');
+            return;
+          }
+          const saved = res.result?.item ||
+            store.state.data.Item_Master[store.state.data.Item_Master.length - 1];
+
+          // 若从出入库抽屉唤起新建物料，保存后自动注入并选中当前抽屉最后一行
+          const actionDlg = document.getElementById('action-drawer');
+          if (actionDlg?.open && saved?.Item_ID) {
+            const label = `${saved.Item_Name} (${saved.Part_Number || saved.Item_ID}) · 在库0`;
+            actionDlg.querySelectorAll('select.pi-item, #tr-item-id, #assy-parent-id').forEach(sel => {
+              if (!Array.from(sel.options).some(o => o.value === saved.Item_ID)) {
+                sel.add(new Option(label, saved.Item_ID));
+              }
+            });
+            const lastParcelSel = actionDlg.querySelector('#parcel-lines-wrap .parcel-item-row:last-child select.pi-item');
+            if (lastParcelSel) lastParcelSel.value = saved.Item_ID;
+          }
+          toast(isEdit ? '物料主数据与 BOM 配方已更新' : `已保存物料 ${saved?.Item_ID || ''}`, 'success');
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -460,25 +563,59 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
   );
 }
 
-function openNewItemModal() {
+function openBomModal(editRecipe = null) {
+  const optsFor = selectedId => (store.state.data.Item_Master || []).map(i =>
+    `<option value="${escapeHtml(i.Item_ID)}" ${i.Item_ID === selectedId ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
+  ).join('');
+  const isOpt = editRecipe && (editRecipe.Is_Optional === true || String(editRecipe.Is_Optional).toUpperCase() === 'TRUE');
+
   openCenterModal(
-    'MASTER DATA · ITEM',
-    '新增物料主数据（含启用态重名校验）',
-    renderNewItemFormHtml(store.state.data),
+    'MASTER DATA · BOM',
+    editRecipe ? `编辑 BOM 配方行 (${editRecipe.Recipe_ID})` : '新增单条 BOM 组装配方行',
+    `
+    <form class="form-stack">
+      <label class="field"><span>父项成品 / 模组 *</span><select name="Parent_Item_ID" required>${optsFor(editRecipe?.Parent_Item_ID || '')}</select></label>
+      <label class="field"><span>消耗子料 *</span><select name="Child_Item_ID" required>${optsFor(editRecipe?.Child_Item_ID || '')}</select></label>
+      <div class="form-grid">
+        <label class="field"><span>单套定额数量 *</span><input type="number" name="Qty_Per_Unit" min="1" value="${escapeHtml(editRecipe?.Qty_Per_Unit || 1)}" required></label>
+        <label class="field"><span>是否可选配</span>
+          <select name="Is_Optional">
+            <option value="false" ${!isOpt ? 'selected' : ''}>FALSE 必选件</option>
+            <option value="true" ${isOpt ? 'selected' : ''}>TRUE 可选配</option>
+          </select>
+        </label>
+      </div>
+      <label class="field"><span>推荐配置 / 备注</span><input name="Notes" value="${escapeHtml(editRecipe?.Notes || '')}" placeholder="如 默认选用标准批次"></label>
+      <div class="dialog-actions">
+        ${editRecipe ? `<button type="button" class="ghost-btn sm" id="btn-modal-del-bom" style="color:var(--terracotta)">移除此配方行</button><span class="spacer"></span>` : ''}
+        <button type="submit" class="primary">${editRecipe ? '保存配方修改' : '保存 BOM 关系'}</button>
+      </div>
+    </form>
+  `,
     (body, dlg) => {
-      bindItemDupGuard(body, store.state.data);
+      body.querySelector('#btn-modal-del-bom')?.addEventListener('click', async () => {
+        try {
+          await store.mutate('deleteBomRecipe', { Recipe_ID: editRecipe.Recipe_ID }, '移除BOM配方');
+          dlg.close();
+          toast(`已移除配方 ${editRecipe.Recipe_ID}`, 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
       body.querySelector('form').addEventListener('submit', async e => {
         e.preventDefault();
         const d = Object.fromEntries(new FormData(e.target).entries());
         try {
-          await store.mutate('saveItem', {
-            ...d,
-            Is_Key_Focus: Boolean(d.Is_Key_Focus),
-            Safety_Stock: parseNum(d.Safety_Stock),
-            Status: 'Active'
-          }, '新增料号');
+          await store.mutate('saveBomRecipe', {
+            ...(editRecipe ? { Recipe_ID: editRecipe.Recipe_ID } : {}),
+            Parent_Item_ID: d.Parent_Item_ID,
+            Child_Item_ID: d.Child_Item_ID,
+            Qty_Per_Unit: Math.max(1, parseNum(d.Qty_Per_Unit)),
+            Is_Optional: d.Is_Optional === 'true',
+            Notes: d.Notes
+          }, editRecipe ? '修改BOM配方' : '新增BOM配方');
           dlg.close();
-          toast('物料主数据已保存', 'success');
+          toast('BOM 配方已更新', 'success');
         } catch (err) {
           toast(err.message, 'error');
         }
@@ -487,90 +624,213 @@ function openNewItemModal() {
   );
 }
 
-function openNewBomModal() {
-  const opts = (store.state.data.Item_Master || []).map(i =>
-    `<option value="${escapeHtml(i.Item_ID)}">${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
-  ).join('');
-  openCenterModal('MASTER DATA · BOM', '新增 BOM 组装配方行', `
+function openPartnerModal(editPartner = null) {
+  const hasOpenOrd = editPartner && (store.state.data.Order_Master || []).some(o =>
+    o.Partner_ID === editPartner.Partner_ID && o.Status !== 'Done' && o.Status !== 'Cancelled'
+  );
+  openCenterModal(
+    'CRM · PARTNER',
+    editPartner ? `编辑伙伴档案 · ${editPartner.Partner_ID}` : '新建客户 / 供应商档案',
+    `
     <form class="form-stack">
-      <label class="field"><span>父项成品 / 模组 *</span><select name="Parent_Item_ID" required>${opts}</select></label>
-      <label class="field"><span>消耗子料 *</span><select name="Child_Item_ID" required>${opts}</select></label>
-      <div class="form-grid">
-        <label class="field"><span>单套定额数量 *</span><input type="number" name="Qty_Per_Unit" min="1" value="1" required></label>
-        <label class="field"><span>是否可选配</span><select name="Is_Optional"><option value="false">FALSE 必选件</option><option value="true">TRUE 可选配</option></select></label>
-      </div>
-      <label class="field"><span>推荐配置 / 备注</span><input name="Notes" placeholder="如 默认选用标准批次"></label>
-      <div class="dialog-actions"><button type="submit" class="primary">保存 BOM 关系</button></div>
-    </form>
-  `, (body, dlg) => {
-    body.querySelector('form').addEventListener('submit', async e => {
-      e.preventDefault();
-      const d = Object.fromEntries(new FormData(e.target).entries());
-      await store.mutate('saveBomRecipe', {
-        Parent_Item_ID: d.Parent_Item_ID,
-        Child_Item_ID: d.Child_Item_ID,
-        Qty_Per_Unit: Math.max(1, parseNum(d.Qty_Per_Unit)),
-        Is_Optional: d.Is_Optional === 'true',
-        Notes: d.Notes
-      }, '新增BOM配方');
-      dlg.close();
-      toast('BOM 配方已更新', 'success');
-    });
-  });
-}
-
-function openNewPartnerModal() {
-  openCenterModal('CRM · PARTNER', '新建客户 / 供应商档案', `
-    <form class="form-stack">
-      <label class="field"><span>公司 / 机构名称 *</span><input name="Partner_Name" required></label>
+      <label class="field"><span>公司 / 机构名称 *</span><input name="Partner_Name" value="${escapeHtml(editPartner?.Partner_Name || '')}" required></label>
       <div class="form-grid">
         <label class="field"><span>商业角色定位 *</span>
           <select name="Partner_Type">
-            <option value="Customer">Customer 客户</option>
-            <option value="Supplier">Supplier 供应商（仍可双向寄送研发料）</option>
-            <option value="Both">Both 双向商业伙伴</option>
-            <option value="Internal_Loc">Internal_Loc 内部库位</option>
+            ${[
+              ['Customer', 'Customer 客户'],
+              ['Supplier', 'Supplier 供应商（仍可双向寄送研发料）'],
+              ['Both', 'Both 双向商业伙伴'],
+              ['Internal_Loc', 'Internal_Loc 内部库位']
+            ].map(([v, lbl]) => `<option value="${v}" ${(editPartner?.Partner_Type || 'Customer') === v ? 'selected' : ''}>${lbl}</option>`).join('')}
           </select>
         </label>
-        <label class="field"><span>业务分类</span><input name="Category" placeholder="如 整机客户 / 模组代工厂 / 研发方案商"></label>
+        <label class="field"><span>业务分类</span><input name="Category" value="${escapeHtml(editPartner?.Category || '')}" placeholder="如 整机客户 / 模组代工厂 / 研发方案商"></label>
       </div>
-      <label class="field"><span>我司对接负责人 (DRI)</span><input name="Our_Account_DRI" placeholder="姓名"></label>
-      <label class="field"><span>合作背景与往来备注</span><textarea name="Notes"></textarea></label>
-      <div class="dialog-actions"><button type="submit" class="primary">保存伙伴档案</button></div>
+      <label class="field"><span>我司对接负责人 (DRI)</span><input name="Our_Account_DRI" value="${escapeHtml(editPartner?.Our_Account_DRI || '')}" placeholder="姓名"></label>
+      <label class="field"><span>合作背景与往来备注</span><textarea name="Notes">${escapeHtml(editPartner?.Notes || '')}</textarea></label>
+      <div class="dialog-actions">
+        ${editPartner ? `
+          <button type="button" class="ghost-btn sm" id="btn-archive-partner"
+            ${hasOpenOrd ? 'disabled title="该伙伴仍有未完结单据，请先完结或取消单据"' : ''}
+            style="color:${hasOpenOrd ? 'var(--ink-muted)' : 'var(--terracotta)'}">
+            归档此伙伴
+          </button>
+          <span class="spacer"></span>
+        ` : ''}
+        <button type="submit" class="primary">${editPartner ? '保存伙伴修改' : '保存伙伴档案'}</button>
+      </div>
     </form>
-  `, (body, dlg) => {
-    body.querySelector('form').addEventListener('submit', async e => {
-      e.preventDefault();
-      await store.mutate('savePartner', Object.fromEntries(new FormData(e.target).entries()), '新建伙伴');
-      dlg.close();
-      toast('伙伴档案已保存', 'success');
-    });
-  });
+  `,
+    (body, dlg) => {
+      body.querySelector('#btn-archive-partner')?.addEventListener('click', async () => {
+        try {
+          await store.mutate('savePartner', { Partner_ID: editPartner.Partner_ID, Is_Archived: true }, '归档伙伴');
+          dlg.close();
+          if (store.state.inspected?.kind === 'partner' && store.state.inspected?.id === editPartner.Partner_ID) {
+            document.getElementById('inspector-drawer')?.close();
+          }
+          toast(`伙伴 ${editPartner.Partner_Name} 已归档`, 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+      body.querySelector('form').addEventListener('submit', async e => {
+        e.preventDefault();
+        try {
+          await store.mutate('savePartner', {
+            ...(editPartner ? { Partner_ID: editPartner.Partner_ID, Record_Version: parseNum(editPartner.Record_Version || 1) } : {}),
+            ...Object.fromEntries(new FormData(e.target).entries())
+          }, editPartner ? '更新伙伴档案' : '新建伙伴');
+          dlg.close();
+          toast('伙伴档案已保存', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
+  );
 }
 
-function openNewContactModal(defaultPartnerId = '') {
+function openContactModal(defaultPartnerId = '', editContact = null) {
+  const activePartnerId = editContact?.Partner_ID || defaultPartnerId || store.state.data.Partner_Master?.[0]?.Partner_ID || '';
   const partnerOpts = (store.state.data.Partner_Master || []).map(p =>
-    `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === defaultPartnerId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`
+    `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === activePartnerId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`
   ).join('');
-  openCenterModal('CRM · CONTACT', '添加联系人与常用收件地址', `
+  const isDef = editContact
+    ? (editContact.Is_Default === true || String(editContact.Is_Default).toUpperCase() === 'TRUE')
+    : !(store.state.data.Contact_Master || []).some(c => c.Partner_ID === activePartnerId);
+
+  openCenterModal(
+    'CRM · CONTACT',
+    editContact ? `编辑联系人地址簿 · ${editContact.Contact_Name}` : '添加联系人与常用收件地址',
+    `
     <form class="form-stack">
       <label class="field"><span>所属伙伴公司 *</span><select name="Partner_ID" required>${partnerOpts}</select></label>
       <div class="form-grid">
-        <label class="field"><span>联系人姓名 *</span><input name="Contact_Name" required></label>
-        <label class="field"><span>部门与岗位</span><input name="Role_Title" placeholder="如 硬件研发组"></label>
+        <label class="field"><span>联系人姓名 *</span><input name="Contact_Name" value="${escapeHtml(editContact?.Contact_Name || '')}" required></label>
+        <label class="field"><span>部门与岗位</span><input name="Role_Title" value="${escapeHtml(editContact?.Role_Title || '')}" placeholder="如 硬件研发组"></label>
       </div>
-      <label class="field"><span>联系电话</span><input name="Phone" placeholder="手机或座机"></label>
-      <label class="field"><span>详细收件地址 *</span><textarea name="Shipping_Address" required></textarea></label>
-      <div class="dialog-actions"><button type="submit" class="primary">保存地址簿</button></div>
+      <label class="field"><span>联系电话</span><input name="Phone" value="${escapeHtml(editContact?.Phone || '')}" placeholder="手机或座机"></label>
+      <label class="field"><span>详细收件地址 *</span><textarea name="Shipping_Address" required>${escapeHtml(editContact?.Shipping_Address || '')}</textarea></label>
+      <label class="check-banner">
+        <input type="checkbox" name="Is_Default" value="1" ${isDef ? 'checked' : ''}>
+        <span><strong>设为该公司默认收件人</strong>：新建该公司的订单或寄送需求时自动优先带出此联系人与地址。</span>
+      </label>
+      <div class="dialog-actions">
+        ${editContact ? `<button type="button" class="ghost-btn sm" id="btn-archive-contact" style="color:var(--terracotta)">归档移除联系人</button><span class="spacer"></span>` : ''}
+        <button type="submit" class="primary">${editContact ? '保存联系人修改' : '保存地址簿'}</button>
+      </div>
     </form>
-  `, (body, dlg) => {
-    body.querySelector('form').addEventListener('submit', async e => {
-      e.preventDefault();
-      await store.mutate('saveContact', Object.fromEntries(new FormData(e.target).entries()), '新增联系人');
-      dlg.close();
-      toast('联系人地址已保存', 'success');
-    });
-  });
+  `,
+    (body, dlg) => {
+      body.querySelector('#btn-archive-contact')?.addEventListener('click', async () => {
+        try {
+          await store.mutate('saveContact', { Contact_ID: editContact.Contact_ID, Is_Archived: true }, '归档联系人');
+          dlg.close();
+          toast(`已归档联系人 ${editContact.Contact_Name}`, 'info');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+      body.querySelector('form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target).entries());
+        try {
+          await store.mutate('saveContact', {
+            ...(editContact ? { Contact_ID: editContact.Contact_ID, Record_Version: parseNum(editContact.Record_Version || 1) } : {}),
+            ...d,
+            Is_Default: Boolean(d.Is_Default)
+          }, editContact ? '更新联系人' : '新增联系人');
+          dlg.close();
+          toast('联系人地址已保存', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
+  );
+}
+
+function openEditLedgerMetaModal(row) {
+  const it = (store.state.data.Item_Master || []).find(i => i.Item_ID === row.Item_ID);
+  openCenterModal(
+    'LEDGER AUDIT · META FIX',
+    `修正流水备注与批次标签 · ${row.Ledger_ID}`,
+    `
+    <form class="form-stack">
+      <p class="callout">为确保库存勾稽可审计，本窗口仅修正<strong>批次标签、来源渠道与备注说明</strong>；若数量或物料录错，请使用「红字冲销」生成对冲流水。</p>
+      <div class="muted mono" style="font-size:12px;">${escapeHtml(row.Txn_Date)} · ${escapeHtml(it?.Item_Name || row.Item_ID)} · 数量变动: <strong>${parseNum(row.Qty_Delta) > 0 ? '+' + parseNum(row.Qty_Delta) : parseNum(row.Qty_Delta)}</strong></div>
+      <div class="form-grid">
+        <label class="field"><span>批次标签 (Lot_Spec_Tag) *</span><input name="Lot_Spec_Tag" value="${escapeHtml(row.Lot_Spec_Tag || '标准版')}" required></label>
+        <label class="field"><span>来源渠道 (Source_Channel)</span><input name="Source_Channel" value="${escapeHtml(row.Source_Channel || '')}"></label>
+      </div>
+      <label class="field"><span>备注说明 (Notes)</span><textarea name="Notes">${escapeHtml(row.Notes || '')}</textarea></label>
+      <div class="dialog-actions"><button type="submit" class="primary">保存凭证备注修正</button></div>
+    </form>
+  `,
+    (body, dlg) => {
+      body.querySelector('form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target).entries());
+        try {
+          await store.mutate('updateLedgerMeta', {
+            Ledger_ID: row.Ledger_ID,
+            Lot_Spec_Tag: d.Lot_Spec_Tag,
+            Source_Channel: d.Source_Channel,
+            Notes: d.Notes
+          }, '修正流水备注');
+          dlg.close();
+          toast(`已更新凭证 ${row.Ledger_ID} 备注与批次信息`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
+  );
+}
+
+function openReverseLedgerModal(row) {
+  const it = (store.state.data.Item_Master || []).find(i => i.Item_ID === row.Item_ID);
+  const delta = parseNum(row.Qty_Delta);
+  const isAssy = Boolean(row.Assembly_Batch_ID);
+  openCenterModal(
+    'LEDGER AUDIT · REVERSAL',
+    `确认红字冲销 · ${isAssy ? row.Assembly_Batch_ID : row.Ledger_ID}`,
+    `
+    <form class="form-stack">
+      <p class="callout warn">
+        ${isAssy
+          ? `该流水属于组装批次 <strong>${escapeHtml(row.Assembly_Batch_ID)}</strong>：确认后系统将<strong>整批成对冲销</strong>该批次的全部散料扣减与成品产出，确保子母件库存严格平衡。`
+          : `系统将按 SAP 红字冲销规范自动追加一笔反向凭证（<strong>${delta > 0 ? -delta : '+' + Math.abs(delta)}</strong>），并在原凭证标注 <code>[已冲销]</code>${row.Ref_Order_Line_ID ? '，同时自动回退关联单据的已交付进度' : ''}。`}
+      </p>
+      <div class="mono muted" style="font-size:12px;">原凭证: ${escapeHtml(row.Ledger_ID)} · ${escapeHtml(row.Txn_Date)} · ${escapeHtml(it?.Item_Name || row.Item_ID)} (${delta > 0 ? '+' + delta : delta})</div>
+      <label class="field">
+        <span>冲销原因说明（写入审计备注） *</span>
+        <input name="Reason" value="手误录错冲销重录" required>
+      </label>
+      <div class="dialog-actions">
+        <button type="submit" class="primary">确认执行红字冲销</button>
+      </div>
+    </form>
+  `,
+    (body, dlg) => {
+      body.querySelector('form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const reason = new FormData(e.target).get('Reason');
+        try {
+          const res = await store.mutate('reverseLedgerEntry', {
+            Ledger_ID: row.Ledger_ID,
+            Reason: String(reason || '').trim()
+          }, '红字冲销流水');
+          dlg.close();
+          toast(`已完成红字冲销（生成 ${res.result?.reversedCount || 1} 笔对冲流水）`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
+  );
 }
 
 /* ==================== Ctrl+K Command Palette ==================== */
@@ -885,6 +1145,42 @@ function init() {
       return;
     }
 
+    const archiveOrdBtn = e.target.closest('[data-archive-order]');
+    if (archiveOrdBtn) {
+      e.stopPropagation();
+      const oid = archiveOrdBtn.dataset.archiveOrder;
+      await store.mutate('saveOrder', { order: { Order_ID: oid, Is_Archived: true } }, '归档已取消单据');
+      if (store.state.inspected?.kind === 'order' && store.state.inspected?.id === oid) {
+        document.getElementById('inspector-drawer')?.close();
+      }
+      toast(`已归档隐藏单据 ${oid}`, 'info');
+      return;
+    }
+
+    const deliverShpBtn = e.target.closest('[data-deliver-shipment]');
+    if (deliverShpBtn) {
+      e.stopPropagation();
+      const sid = deliverShpBtn.dataset.deliverShipment;
+      const shp = (store.state.data.Shipment_Header || []).find(s => s.Shipment_ID === sid);
+      if (shp) {
+        await store.mutate('saveShipment', { ...shp, Logistics_Status: 'Delivered' }, '标记包裹已签收');
+        toast(`包裹 ${shp.Tracking_No || sid} 已标记为签收完结`, 'success');
+      }
+      return;
+    }
+
+    const archiveShpBtn = e.target.closest('[data-archive-shipment]');
+    if (archiveShpBtn) {
+      e.stopPropagation();
+      const sid = archiveShpBtn.dataset.archiveShipment;
+      await store.mutate('saveShipment', { Shipment_ID: sid, Is_Archived: true }, '归档空包裹');
+      if (store.state.inspected?.kind === 'shipment' && store.state.inspected?.id === sid) {
+        document.getElementById('inspector-drawer')?.close();
+      }
+      toast(`已归档空包裹 ${sid}`, 'info');
+      return;
+    }
+
     const settleBtn = e.target.closest('[data-settle-today]');
     if (settleBtn) {
       e.stopPropagation();
@@ -1021,10 +1317,16 @@ function init() {
     if (execMove) {
       e.stopPropagation();
       const line = (store.state.data.Order_Line || []).find(l => l.Order_Line_ID === execMove.dataset.execMove);
+      const ord = line ? (store.state.data.Order_Master || []).find(o => o.Order_ID === line.Order_ID) : null;
+      const ptn = ord ? (store.state.data.Partner_Master || []).find(p => p.Partner_ID === ord.Partner_ID) : null;
+      const toHolder = ptn?.Partner_Name || (ord?.Our_DRI ? `实验室(${ord.Our_DRI})` : '实验室');
       openActionDrawer('transfer', {
+        Ref_Order_ID: line?.Order_ID || '',
+        Ref_Order_Line_ID: line?.Order_Line_ID || '',
         Item_ID: line?.Item_ID || '',
         Lot_Spec_Tag: line?.Spec_Variant || '',
-        Qty: line ? Math.max(1, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) : 1
+        Qty: line ? Math.max(1, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) : 1,
+        To_Location: toHolder
       });
       return;
     }
@@ -1042,13 +1344,71 @@ function init() {
       return;
     }
 
-    // Master / Partner modals
-    if (e.target.closest('#btn-add-item')) { openNewItemModal(); return; }
-    if (e.target.closest('#btn-add-bom')) { openNewBomModal(); return; }
-    if (e.target.closest('#btn-add-partner')) { openNewPartnerModal(); return; }
-    if (e.target.closest('#btn-add-contact')) { openNewContactModal(); return; }
+    // Master / Partner / Ledger CRUD modals
+    if (e.target.closest('#btn-add-item') || e.target.closest('[data-open-new-item]')) {
+      e.stopPropagation();
+      openItemModal();
+      return;
+    }
+    const editItemBtn = e.target.closest('[data-edit-item]');
+    if (editItemBtn) {
+      e.stopPropagation();
+      const it = (store.state.data.Item_Master || []).find(i => i.Item_ID === editItemBtn.dataset.editItem);
+      if (it) openItemModal({ editItem: it });
+      return;
+    }
+    if (e.target.closest('#btn-add-bom')) { openBomModal(); return; }
+    const editBomBtn = e.target.closest('[data-edit-bom]');
+    if (editBomBtn) {
+      e.stopPropagation();
+      const rec = (store.state.data.BOM_Recipe || []).find(b => b.Recipe_ID === editBomBtn.dataset.editBom);
+      if (rec) openBomModal(rec);
+      return;
+    }
+    const delBomBtn = e.target.closest('[data-del-bom]');
+    if (delBomBtn) {
+      e.stopPropagation();
+      const rid = delBomBtn.dataset.delBom;
+      await store.mutate('deleteBomRecipe', { Recipe_ID: rid }, '移除BOM配方');
+      toast(`已移除 BOM 配方 ${rid}`, 'info');
+      return;
+    }
+    if (e.target.closest('#btn-add-partner')) { openPartnerModal(); return; }
+    const editPtnBtn = e.target.closest('[data-edit-partner]');
+    if (editPtnBtn) {
+      e.stopPropagation();
+      const ptn = (store.state.data.Partner_Master || []).find(p => p.Partner_ID === editPtnBtn.dataset.editPartner);
+      if (ptn) openPartnerModal(ptn);
+      return;
+    }
+    if (e.target.closest('#btn-add-contact')) { openContactModal(); return; }
     const addCntFor = e.target.closest('[data-add-contact-for]');
-    if (addCntFor) { openNewContactModal(addCntFor.dataset.addContactFor); return; }
+    if (addCntFor) {
+      e.stopPropagation();
+      openContactModal(addCntFor.dataset.addContactFor);
+      return;
+    }
+    const editCntBtn = e.target.closest('[data-edit-contact]');
+    if (editCntBtn) {
+      e.stopPropagation();
+      const cnt = (store.state.data.Contact_Master || []).find(c => c.Contact_ID === editCntBtn.dataset.editContact);
+      if (cnt) openContactModal(cnt.Partner_ID, cnt);
+      return;
+    }
+    const editLdgBtn = e.target.closest('[data-edit-ledger]');
+    if (editLdgBtn) {
+      e.stopPropagation();
+      const row = (store.state.data.Inventory_Ledger || []).find(r => r.Ledger_ID === editLdgBtn.dataset.editLedger);
+      if (row) openEditLedgerMetaModal(row);
+      return;
+    }
+    const revLdgBtn = e.target.closest('[data-reverse-ledger]');
+    if (revLdgBtn) {
+      e.stopPropagation();
+      const row = (store.state.data.Inventory_Ledger || []).find(r => r.Ledger_ID === revLdgBtn.dataset.reverseLedger);
+      if (row) openReverseLedgerModal(row);
+      return;
+    }
 
     // Offline queue controls
     if (e.target.closest('#btn-flush-queue')) {
@@ -1074,6 +1434,8 @@ function init() {
         openInspector(cmdBtn.dataset.cmdInspect, id);
       } else if (id === 'new-order') {
         openNewOrderModal('RD_SAMPLE');
+      } else if (id === 'new-item') {
+        openItemModal();
       } else if (id === 'act-inbound') {
         openActionDrawer('inbound');
       } else if (id === 'act-outbound') {
@@ -1112,8 +1474,32 @@ function init() {
     }
   });
 
-  // O1: 检视抽屉内快捷保存商务开票与回款表单
+  // O1 & 包裹检视抽屉内快捷保存表单（商务回款 / 物流运单与签收状态）
   document.addEventListener('submit', async e => {
+    const shipForm = e.target.closest('[data-quick-ship-form]');
+    if (shipForm) {
+      e.preventDefault();
+      const sid = shipForm.dataset.quickShipForm;
+      const shp = (store.state.data.Shipment_Header || []).find(s => s.Shipment_ID === sid);
+      if (!shp) return;
+      const d = Object.fromEntries(new FormData(shipForm).entries());
+      try {
+        await store.mutate('saveShipment', {
+          ...shp,
+          Carrier: d.Carrier,
+          Tracking_No: (d.Tracking_No || '').trim(),
+          Logistics_Status: d.Logistics_Status,
+          Ship_Date: d.Ship_Date || shp.Ship_Date,
+          Shipping_Address_Snapshot: (d.Shipping_Address_Snapshot || '').trim(),
+          Notes: (d.Notes || '').trim()
+        }, '更新包裹运单与状态');
+        toast(`已更新包裹 ${d.Tracking_No || sid} 信息`, 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      return;
+    }
+
     const commForm = e.target.closest('[data-quick-comm-form]');
     if (!commForm) return;
     e.preventDefault();

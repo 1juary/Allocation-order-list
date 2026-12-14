@@ -112,6 +112,7 @@ export function renderInspectorContent(data, kind, id) {
             <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">＋ 收此料入库</button>
             <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">↗ 发此料出库</button>
             ${(item.Item_Type === 'FG' || bomChildren.length) ? `<button type="button" class="primary sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">⚙ 组装此成品</button>` : ''}
+            <button type="button" class="sm" data-edit-item="${escapeHtml(item.Item_ID)}">✎ 编辑物料 / BOM</button>
           </div>
         </div>
 
@@ -124,25 +125,30 @@ export function renderInspectorContent(data, kind, id) {
           </div>
         </div>
 
-        ${(bomChildren.length || usedInParents.length) ? `
+        ${(bomChildren.length || usedInParents.length || item.Item_Type === 'FG' || item.Item_Type === 'SEMI') ? `
           <div class="insp-section">
-            <span class="micro-label muted">BOM STRUCTURE</span>
-            <ul class="trace-list">
-              ${bomChildren.map(b => {
-                const child = idx.itemsById[b.Child_Item_ID];
-                return `<li class="trace-node" data-dir="assy">
-                  <span>子件: <strong>${escapeHtml(child?.Item_Name || b.Child_Item_ID)}</strong> <span class="muted">×${escapeHtml(b.Qty_Per_Unit)}</span></span>
-                  <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">查看</button>
-                </li>`;
-              }).join('')}
-              ${usedInParents.map(b => {
-                const parent = idx.itemsById[b.Parent_Item_ID];
-                return `<li class="trace-node">
-                  <span>用于组装父项: <strong>${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}</strong></span>
-                  <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">查看</button>
-                </li>`;
-              }).join('')}
-            </ul>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="micro-label muted">BOM STRUCTURE</span>
+              <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? '✎ 修改 BOM 子料' : '＋ 配置组装子料 (BOM)'}</button>
+            </div>
+            ${(bomChildren.length || usedInParents.length) ? `
+              <ul class="trace-list">
+                ${bomChildren.map(b => {
+                  const child = idx.itemsById[b.Child_Item_ID];
+                  return `<li class="trace-node" data-dir="assy">
+                    <span>子件: <strong>${escapeHtml(child?.Item_Name || b.Child_Item_ID)}</strong> <span class="muted">×${escapeHtml(b.Qty_Per_Unit)}</span></span>
+                    <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">查看</button>
+                  </li>`;
+                }).join('')}
+                ${usedInParents.map(b => {
+                  const parent = idx.itemsById[b.Parent_Item_ID];
+                  return `<li class="trace-node">
+                    <span>用于组装父项: <strong>${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}</strong></span>
+                    <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">查看</button>
+                  </li>`;
+                }).join('')}
+              </ul>
+            ` : `<span class="muted" style="font-size:12px;">尚未关联组成子料（点击右上角可一次性添加多行子料配方）。</span>`}
           </div>
         ` : ''}
 
@@ -152,8 +158,9 @@ export function renderInspectorContent(data, kind, id) {
             ${itemLedger.length ? itemLedger.map(r => {
               const mv = MOVEMENT_META[r.Movement_Type] || { short: r.Movement_Type };
               const d = parseNum(r.Qty_Delta);
+              const isRev = String(r.Notes || '').includes('[已冲销]') || String(r.Source_Channel || '').includes('红字冲销');
               return `
-                <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}">
+                <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}" style="${isRev ? 'opacity:0.65;' : ''}">
                   <div>
                     <div class="mono"><strong>${escapeHtml(r.Txn_Date)}</strong> · ${escapeHtml(mv.short)} · <span class="lot-chip">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span></div>
                     <div class="muted" style="font-size:11.5px;">📍${escapeHtml(r.Location_Holder || '主仓库')} · ${escapeHtml(r.Notes || r.Source_Channel || '')}</div>
@@ -162,6 +169,10 @@ export function renderInspectorContent(data, kind, id) {
                     <strong class="mono" style="color:${d >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${d > 0 ? '+' + d : d}</strong>
                     ${r.Assembly_Batch_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
                     ${r.Shipment_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(r.Shipment_ID)}</button></div>` : ''}
+                    <div style="display:flex;gap:0.2rem;justify-content:flex-end;margin-top:0.15rem;">
+                      <button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
+                      ${!isRev ? `<button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">冲销</button>` : ''}
+                    </div>
                   </div>
                 </li>
               `;
@@ -206,6 +217,9 @@ export function renderInspectorContent(data, kind, id) {
                 : ''}
               ${order.Status !== 'Done' && order.Status !== 'Cancelled'
                 ? `<button type="button" class="ghost-btn sm" data-cancel-order="${escapeHtml(order.Order_ID)}">取消单据</button>`
+                : ''}
+              ${order.Status === 'Cancelled'
+                ? `<button type="button" class="ghost-btn sm" style="color:var(--terracotta)" data-archive-order="${escapeHtml(order.Order_ID)}">归档隐藏</button>`
                 : ''}
             </div>
           </div>
@@ -312,18 +326,68 @@ export function renderInspectorContent(data, kind, id) {
   if (kind === 'shipment') {
     const { shipment, packingRows } = prov;
     const ptn = idx.partnersById[shipment.Partner_ID];
+    const isDelivered = shipment.Logistics_Status === 'Delivered';
     return {
       kicker: `PARCEL PACKING SLIP · ${shipment.Shipment_ID}`,
       title: `${shipment.Carrier || '物流'} · ${shipment.Tracking_No || shipment.Shipment_ID}`,
       html: `
         <div class="insp-section">
-          <dl class="kv-grid">
-            <dt>收发方向</dt><dd><span class="tag" data-tone="${shipment.Direction === 'INBOUND' ? 'sage' : 'cobalt'}">${escapeHtml(shipment.Direction)}</span> · ${escapeHtml(shipment.Logistics_Status || '')}</dd>
-            <dt>寄件/签收日</dt><dd class="mono">${escapeHtml(shipment.Ship_Date || '—')}</dd>
-            <dt>关联伙伴</dt><dd>${escapeHtml(ptn?.Partner_Name || shipment.Partner_ID || '—')}</dd>
-            <dt>地址快照</dt><dd>${escapeHtml(shipment.Shipping_Address_Snapshot || '—')}</dd>
-            <dt>包裹备注</dt><dd>${escapeHtml(shipment.Notes || '—')}</dd>
-          </dl>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+            <div style="display:flex;gap:0.35rem;align-items:center;">
+              <span class="tag" data-tone="${shipment.Direction === 'INBOUND' ? 'sage' : 'cobalt'}">${escapeHtml(shipment.Direction)}</span>
+              <span class="tag" data-tone="${isDelivered ? 'sage' : 'amber'}">${escapeHtml(shipment.Logistics_Status || 'Pending')}</span>
+            </div>
+            <div style="display:flex;gap:0.35rem;">
+              ${!isDelivered
+                ? `<button type="button" class="primary sm" data-deliver-shipment="${escapeHtml(shipment.Shipment_ID)}">✓ 标记已签收</button>`
+                : ''}
+              ${!packingRows.length
+                ? `<button type="button" class="ghost-btn sm" style="color:var(--terracotta)" data-archive-shipment="${escapeHtml(shipment.Shipment_ID)}">归档空包裹</button>`
+                : ''}
+            </div>
+          </div>
+          <form class="form-grid" data-quick-ship-form="${escapeHtml(shipment.Shipment_ID)}" style="margin-top:0.25rem;">
+            <label class="field">
+              <span>承运方式</span>
+              <select name="Carrier">
+                ${['顺丰', '闪送', '自提/面交', '其他'].map(c =>
+                  `<option value="${c}" ${(shipment.Carrier || '顺丰') === c ? 'selected' : ''}>${c}</option>`
+                ).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>快递运单号（可后补填）</span>
+              <input name="Tracking_No" value="${escapeHtml(shipment.Tracking_No || '')}" placeholder="如 SF157...">
+            </label>
+            <label class="field">
+              <span>物流状态</span>
+              <select name="Logistics_Status">
+                ${[
+                  ['Pending', 'Pending · 待揽收/待填单号'],
+                  ['In_Transit', 'In_Transit · 运输在途'],
+                  ['Delivered', 'Delivered · 已签收完结']
+                ].map(([v, lbl]) =>
+                  `<option value="${v}" ${(shipment.Logistics_Status || 'Pending') === v ? 'selected' : ''}>${lbl}</option>`
+                ).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>寄件 / 签收日期</span>
+              <input type="date" name="Ship_Date" value="${escapeHtml(shipment.Ship_Date || '')}">
+            </label>
+            <label class="field" style="grid-column:1 / -1;">
+              <span>收件地址快照</span>
+              <input name="Shipping_Address_Snapshot" value="${escapeHtml(shipment.Shipping_Address_Snapshot || '')}" placeholder="收件人及地址快照">
+            </label>
+            <label class="field" style="grid-column:1 / -1;">
+              <span>包裹备注</span>
+              <input name="Notes" value="${escapeHtml(shipment.Notes || '')}" placeholder="包装说明或签收记录">
+            </label>
+            <div style="grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;">
+              <span class="muted" style="font-size:11.5px;">关联伙伴: ${escapeHtml(ptn?.Partner_Name || shipment.Partner_ID || '—')}</span>
+              <button type="submit" class="sm">保存包裹与运单修改</button>
+            </div>
+          </form>
         </div>
         <div class="insp-section">
           <span class="micro-label muted">一票多料装箱明细 (${packingRows.length} 项流水)</span>
@@ -398,8 +462,14 @@ export function renderInspectorContent(data, kind, id) {
     title: partner.Partner_Name,
     html: `
       <div class="insp-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+          <span class="tag">${escapeHtml(partner.Partner_Type)} · ${escapeHtml(partner.Category || '未分类')}</span>
+          <div style="display:flex;gap:0.35rem;">
+            <button type="button" class="sm" data-edit-partner="${escapeHtml(partner.Partner_ID)}">✎ 编辑伙伴档案</button>
+            <button type="button" class="sm" data-add-contact-for="${escapeHtml(partner.Partner_ID)}">＋ 新增联系人</button>
+          </div>
+        </div>
         <dl class="kv-grid">
-          <dt>角色与分类</dt><dd><span class="tag">${escapeHtml(partner.Partner_Type)}</span> · ${escapeHtml(partner.Category || '—')}</dd>
           <dt>我司对接人</dt><dd>${escapeHtml(partner.Our_Account_DRI || '—')}</dd>
           <dt>备注</dt><dd>${escapeHtml(partner.Notes || '—')}</dd>
         </dl>
@@ -407,15 +477,23 @@ export function renderInspectorContent(data, kind, id) {
       <div class="insp-section">
         <span class="micro-label muted">CONTACTS (${contacts.length})</span>
         <ul class="trace-list">
-          ${contacts.map(c => `
-            <li class="trace-node">
-              <div>
-                <strong>${escapeHtml(c.Contact_Name)}</strong> <span class="muted">${escapeHtml(c.Role_Title || '')} · ${escapeHtml(c.Phone || '')}</span>
-                <div class="muted" style="font-size:11.5px;">${escapeHtml(c.Shipping_Address || '')}</div>
-              </div>
-              <button type="button" class="sm" data-copy-text="${escapeHtml(`${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`)}">复制</button>
-            </li>
-          `).join('') || `<li class="muted">暂无联系人</li>`}
+          ${contacts.map(c => {
+            const isDef = c.Is_Default === true || String(c.Is_Default).toUpperCase() === 'TRUE';
+            return `
+              <li class="trace-node">
+                <div>
+                  <strong>${escapeHtml(c.Contact_Name)}</strong>
+                  ${isDef ? `<span class="tag" data-tone="sage" style="font-size:10px;padding:0.04rem 0.3rem;">默认</span>` : ''}
+                  <span class="muted">${escapeHtml(c.Role_Title || '')} · ${escapeHtml(c.Phone || '')}</span>
+                  <div class="muted" style="font-size:11.5px;">${escapeHtml(c.Shipping_Address || '')}</div>
+                </div>
+                <div style="display:flex;gap:0.25rem;">
+                  <button type="button" class="sm" data-edit-contact="${escapeHtml(c.Contact_ID)}">编辑</button>
+                  <button type="button" class="sm" data-copy-text="${escapeHtml(`${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`)}">复制</button>
+                </div>
+              </li>
+            `;
+          }).join('') || `<li class="muted">暂无联系人</li>`}
         </ul>
       </div>
       <div class="insp-section">

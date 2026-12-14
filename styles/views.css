@@ -709,6 +709,13 @@ tbody tr[data-selected="true"] .row-action-btn,
   margin-bottom: 0.45rem;
 }
 
+.item-bom-row {
+  display: grid;
+  grid-template-columns: 1.9fr 0.65fr 0.78fr 1.1fr auto;
+  gap: 0.42rem;
+  align-items: center;
+}
+
 .quick-chips {
   display: flex;
   flex-wrap: wrap;

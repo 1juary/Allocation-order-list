@@ -3,13 +3,15 @@ import { escapeHtml } from '../model.js';
 export function buildCommandEntries(data) {
   const entries = [
     { kind: 'cmd', id: 'new-order', title: '＋ 新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 5 类动态防呆建单弹窗' },
+    { kind: 'cmd', id: 'new-item', title: '＋ 新建物料主数据 / 组装成品 (含多行 BOM)', sub: 'ACTION · 一站式创建散料、模组及多子料组装配方' },
     { kind: 'cmd', id: 'act-inbound', title: '＋ 快捷收料入库 (101/102/103)', sub: 'ACTION · 采购到货、自由零采或客户退回' },
     { kind: 'cmd', id: 'act-outbound', title: '↗ 快捷发货出库 (201)', sub: 'ACTION · 订单发货与无源直发防呆补录' },
     { kind: 'cmd', id: 'act-assembly', title: '⚙ 一键组装加工 (301+302)', sub: 'ACTION · 按 BOM 成对扣减子料并产出成品' },
     { kind: 'route', id: 'dashboard', title: '跳转：总览驾驶舱 & 脉搏图', sub: 'NAVIGATION · #dashboard' },
     { kind: 'route', id: 'orders', title: '跳转：需求与订单中心', sub: 'NAVIGATION · #orders' },
     { kind: 'route', id: 'partners', title: '跳转：客户与伙伴 CRM', sub: 'NAVIGATION · #partners' },
-    { kind: 'route', id: 'ledger', title: '跳转：全链路追溯流水', sub: 'NAVIGATION · #ledger' }
+    { kind: 'route', id: 'ledger', title: '跳转：全链路追溯流水', sub: 'NAVIGATION · #ledger' },
+    { kind: 'route', id: 'master', title: '跳转：料号与 BOM 主数据', sub: 'NAVIGATION · #master' }
   ];
 
   for (const it of (data.Item_Master || [])) {

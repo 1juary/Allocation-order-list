@@ -251,6 +251,7 @@ export function renderDashboardView(data, state) {
               <button type="button" data-stock-view="table" aria-pressed="${viewMode === 'table'}">台账表</button>
             </div>
           </div>
+          <button type="button" class="sm" data-open-new-item="dashboard">＋ 新建料号 / BOM</button>
         </div>
       </header>
 
