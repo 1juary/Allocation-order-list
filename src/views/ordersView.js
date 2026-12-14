@@ -309,7 +309,7 @@ export function renderOrdersView(data, state) {
                               <div class="fulfill-name">${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
                               ${(l.Spec_Variant || readinessHtml) ? `
                                 <div class="fulfill-sub">
-                                  ${l.Spec_Variant ? `<span class="spec-chip mono">${escapeHtml(l.Spec_Variant)}</span>` : ''}
+                                  ${l.Spec_Variant ? `<span class="spec-inline mono">${escapeHtml(l.Spec_Variant)}</span>` : ''}
                                   ${readinessHtml || ''}
                                 </div>
                               ` : ''}

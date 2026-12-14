@@ -33,18 +33,18 @@ function stockQtyColor(sev) {
 
 function renderAllocationStrip(entry) {
   if (!entry.inboundQty && !entry.reservedQty) return '';
-  const atpColor = entry.atpQty < 0
-    ? 'var(--terracotta)'
-    : (entry.atpQty === 0 && entry.reservedQty > 0 ? 'var(--amber)' : 'var(--ink-primary)');
-  const parts = [];
+  const pills = [];
   if (entry.reservedQty > 0) {
-    parts.push(`<span>可分配 <strong style="color:${atpColor}">${entry.atpQty}</strong></span>`);
-    parts.push(`<span style="color:var(--cobalt)">待发 -${entry.reservedQty}</span>`);
+    if (entry.atpQty < 0) {
+      pills.push(`<span class="supply-pill is-shortage mono">⚠ 缺口 ${entry.atpQty} · 待发占用 ${entry.reservedQty}</span>`);
+    } else {
+      pills.push(`<span class="supply-pill is-reserved mono">可分配 ${entry.atpQty} · 待发 -${entry.reservedQty}</span>`);
+    }
   }
   if (entry.inboundQty > 0) {
-    parts.push(`<span style="color:var(--sage)">在途 +${entry.inboundQty}</span>`);
+    pills.push(`<span class="supply-pill is-inbound mono">↗ 采购在途 +${entry.inboundQty}</span>`);
   }
-  return `<div class="alloc-strip mono">${parts.join('<span>·</span>')}</div>`;
+  return `<div class="supply-strip">${pills.join('')}</div>`;
 }
 
 function renderPendingQueuePanel(queue, byItemMap) {
@@ -289,12 +289,24 @@ export function renderDashboardView(data, state) {
 
                     <div class="stock-tile-body">
                       ${renderAllocationStrip(entry)}
-                      <div class="lot-breakdown">
-                        ${entry.lots.length ? entry.lots.map(lot => {
-                          const matched = lotMatchesLocation(lot.loc, locFilter);
-                          return `<span class="lot-chip ${matched ? 'is-loc-match' : ''}">${escapeHtml(lot.tag)} · ${escapeHtml(lot.loc)}: <strong>${lot.qty}</strong></span>`;
-                        }).join('') : `<span class="muted" style="font-size:11.5px;">${isUninit ? '尚未发生出入库流水' : `当前无在库现货（安全阈值 ${entry.safetyStock}）`}</span>`}
-                      </div>
+                      ${entry.lots.length ? `
+                        <div class="loc-ledger-list">
+                          ${entry.lots.map(lot => {
+                            const matched = lotMatchesLocation(lot.loc, locFilter);
+                            const isMain = String(lot.loc || '').includes('主仓库');
+                            return `
+                              <div class="loc-ledger-row ${matched ? 'is-loc-match' : ''}">
+                                <span class="loc-ledger-left">
+                                  <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
+                                  <span class="loc-holder">${escapeHtml(lot.loc)}</span>
+                                  <span class="loc-tag-inline mono">◈ ${escapeHtml(lot.tag)}</span>
+                                </span>
+                                <span class="loc-qty mono">${lot.qty}</span>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : `<span class="muted" style="font-size:11.5px;">${isUninit ? '尚未发生出入库流水' : `当前无在库现货（安全阈值 ${entry.safetyStock}）`}</span>`}
                     </div>
 
                     <div class="stock-tile-foot">
