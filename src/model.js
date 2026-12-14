@@ -130,7 +130,36 @@ export function matchesScope(rawProjectField, scope, includeCommon = true) {
   return false;
 }
 
+const INDEX_CACHE = new WeakMap();
+const INV_MODEL_CACHE = new WeakMap();
+const METRICS_CACHE = new WeakMap();
+
+function dataCacheStamp(data) {
+  if (!data || typeof data !== 'object') return '';
+  const im = data.Item_Master || [];
+  const om = data.Order_Master || [];
+  const ol = data.Order_Line || [];
+  const lg = data.Inventory_Ledger || [];
+  const bm = data.BOM_Recipe || [];
+  const pm = data.Partner_Master || [];
+  const cm = data.Contact_Master || [];
+  const sh = data.Shipment_Header || [];
+  const lastLg = lg[lg.length - 1];
+  const lastOl = ol[ol.length - 1];
+  return [
+    im.length, om.length, ol.length, lg.length, bm.length, pm.length, cm.length, sh.length,
+    lastLg?.Ledger_ID || '', lastLg?.Qty_Delta ?? '', lastLg?.Notes || '',
+    lastOl?.Order_Line_ID || '', lastOl?.Fulfilled_Qty ?? '', lastOl?.Line_Status || '',
+    om[0]?.Order_ID || '', om[0]?.Status || '', om[0]?.Record_Version ?? ''
+  ].join('|');
+}
+
 export function buildIndex(data) {
+  const stamp = dataCacheStamp(data);
+  if (data && typeof data === 'object') {
+    const cached = INDEX_CACHE.get(data);
+    if (cached && cached.stamp === stamp) return cached.value;
+  }
   const itemsById = Object.fromEntries((data?.Item_Master || []).map(i => [i.Item_ID, i]));
   const partnersById = Object.fromEntries((data?.Partner_Master || []).map(p => [p.Partner_ID, p]));
   const contactsById = Object.fromEntries((data?.Contact_Master || []).map(c => [c.Contact_ID, c]));
@@ -144,7 +173,9 @@ export function buildIndex(data) {
   for (const b of (data?.BOM_Recipe || [])) {
     (bomByParent[b.Parent_Item_ID] ||= []).push(b);
   }
-  return { itemsById, partnersById, contactsById, shipmentsById, ordersById, linesByOrder, bomByParent };
+  const res = { itemsById, partnersById, contactsById, shipmentsById, ordersById, linesByOrder, bomByParent };
+  if (data && typeof data === 'object') INDEX_CACHE.set(data, { stamp, value: res });
+  return res;
 }
 
 /**
@@ -252,6 +283,13 @@ export function classifyOrderAlert(order, lines = [], todayStr = new Date().toIS
  * 2) byItem: 按 Item_ID 汇总总库存、批次分布、库位分布与安全库存预警状态
  */
 export function computeInventoryModel(data, scope = 'ALL') {
+  const stamp = dataCacheStamp(data);
+  if (data && typeof data === 'object') {
+    const cached = INV_MODEL_CACHE.get(data);
+    if (cached && cached.stamp === stamp && cached.byScope.has(scope)) {
+      return cached.byScope.get(scope);
+    }
+  }
   const { itemsById, ordersById, bomByParent } = buildIndex(data);
   const sliceMap = new Map();
   const ledgerCounts = new Map();
@@ -379,7 +417,16 @@ export function computeInventoryModel(data, scope = 'ALL') {
     return (ITEM_TYPE_META[a.item.Item_Type]?.order || 9) - (ITEM_TYPE_META[b.item.Item_Type]?.order || 9);
   });
 
-  return { slices, items, byItemMap };
+  const result = { slices, items, byItemMap };
+  if (data && typeof data === 'object') {
+    let entry = INV_MODEL_CACHE.get(data);
+    if (!entry || entry.stamp !== stamp) {
+      entry = { stamp, byScope: new Map() };
+      INV_MODEL_CACHE.set(data, entry);
+    }
+    entry.byScope.set(scope, result);
+  }
+  return result;
 }
 
 export function filterOrdersByScope(data, scope = 'ALL') {
@@ -404,6 +451,13 @@ export function filterLedgerByScope(data, scope = 'ALL') {
 }
 
 export function computeDashboardMetrics(data, scope = 'ALL') {
+  const stamp = dataCacheStamp(data);
+  if (data && typeof data === 'object') {
+    const cached = METRICS_CACHE.get(data);
+    if (cached && cached.stamp === stamp && cached.byScope.has(scope)) {
+      return cached.byScope.get(scope);
+    }
+  }
   const inv = computeInventoryModel(data, scope);
   const { linesByOrder } = buildIndex(data);
   const keyItems = inv.items.filter(x => x.isKey);
@@ -432,7 +486,7 @@ export function computeDashboardMetrics(data, scope = 'ALL') {
     .filter(o => o.Order_Category === 'SO_FORMAL' && o.Status !== 'Cancelled' && !o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0)
     .reduce((sum, o) => sum + parseNum(o.Payment_Amount), 0);
 
-  return {
+  const metricsResult = {
     keyCount: keyItems.length,
     lowCount: lowStockItems.length,
     criticalCount: criticalItems.length,
@@ -446,6 +500,15 @@ export function computeDashboardMetrics(data, scope = 'ALL') {
     totalOrders: scopedOrders.length,
     inventory: inv
   };
+  if (data && typeof data === 'object') {
+    let entry = METRICS_CACHE.get(data);
+    if (!entry || entry.stamp !== stamp) {
+      entry = { stamp, byScope: new Map() };
+      METRICS_CACHE.set(data, entry);
+    }
+    entry.byScope.set(scope, metricsResult);
+  }
+  return metricsResult;
 }
 
 /**

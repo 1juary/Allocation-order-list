@@ -40,6 +40,14 @@ const store = createStore((_, meta = {}) => {
     return;
   }
   renderShell();
+}, {
+  onSyncError: (err, label, rolledBack) => {
+    if (rolledBack) {
+      toast(`${label || '操作'}未通过云端校验，已自动回滚：${err?.message || '未知错误'}`, 'error');
+    } else {
+      toast(`${label || '操作'}已本地生效，但云端同步暂未完成（已加入待补传队列）`, 'info');
+    }
+  }
 });
 
 function toast(msg, kind = 'info') {
@@ -66,7 +74,20 @@ function renderSyncStatusBar() {
   qBadge.textContent = String(state.queue.length);
   qBadge.hidden = state.queue.length === 0;
   renderSyncPopover();
-  savePaintSnapshot();
+}
+
+let paintSnapshotTimer = null;
+function schedulePaintSnapshot() {
+  if (paintSnapshotTimer) return;
+  const run = () => {
+    paintSnapshotTimer = null;
+    savePaintSnapshot();
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    paintSnapshotTimer = window.requestIdleCallback(run, { timeout: 400 });
+  } else {
+    paintSnapshotTimer = setTimeout(run, 200);
+  }
 }
 
 function savePaintSnapshot() {
@@ -161,7 +182,7 @@ function renderShell() {
     morphInnerHTML(document.getElementById('inspector-body'), res.html);
   }
 
-  savePaintSnapshot();
+  schedulePaintSnapshot();
 }
 
 function renderSyncPopover() {
@@ -456,67 +477,21 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
         store.state.data,
         async ({ order, lines, inlinePartner, inlineContact, convertFromOrderId, requestId, label }) => {
           try {
-            // 若在弹窗内填写了新客户/新供应商，先创建伙伴并回绑 Partner_ID（衍生子幂等键，重试也不重复建档）
-            if (inlinePartner) {
-              const pRes = await store.mutate(
-                'savePartner',
-                inlinePartner,
-                '建单同步新增伙伴',
-                { requestId: `${requestId}:partner` }
-              );
-              const newPid = pRes.result?.partner?.Partner_ID ||
-                store.state.data.Partner_Master[store.state.data.Partner_Master.length - 1]?.Partner_ID || '';
-              order.Partner_ID = newPid;
-              if (inlineContact) inlineContact.Partner_ID = newPid;
-            }
-
-            // O6: 若在弹窗内填写了新收件人，先创建联系人并自动回绑 Contact_ID
-            if (inlineContact) {
-              const cRes = await store.mutate(
-                'saveContact',
-                inlineContact,
-                '建单同步新增收件人',
-                { requestId: `${requestId}:contact` }
-              );
-              const newCid = cRes.result?.contact?.Contact_ID ||
-                store.state.data.Contact_Master[store.state.data.Contact_Master.length - 1]?.Contact_ID || '';
-              order.Contact_ID = newCid;
-            }
-
+            // 复合建单事务：单次请求内原子完成新伙伴 + 新收件人 + 订单及多行明细 + 源研发单转化关闭
             const res = await store.mutate(
               'saveOrder',
-              { order, lines },
+              {
+                order,
+                lines,
+                ...(inlinePartner ? { inlinePartner } : {}),
+                ...(inlineContact ? { inlineContact } : {}),
+                ...(convertFromOrderId ? { convertFromOrderId } : {})
+              },
               label,
-              { requestId: `${requestId}:order` }
+              { requestId }
             );
-            const savedOrderId = res.result?.order?.Order_ID || store.state.data.Order_Master[0]?.Order_ID || '';
-
-            // O1: 若由研发寄送需求转化而来，自动关闭原需求并建立双向关联备注
-            if (convertFromOrderId) {
-              const srcOrd = (store.state.data.Order_Master || []).find(o => o.Order_ID === convertFromOrderId);
-              if (srcOrd) {
-                const srcLines = (store.state.data.Order_Line || [])
-                  .filter(l => l.Order_ID === convertFromOrderId)
-                  .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
-                const noteSuffix = savedOrderId ? `[已转化为正式订单 ${savedOrderId}]` : '[已转化为正式订单]';
-                await store.mutate(
-                  'saveOrder',
-                  {
-                    order: {
-                      ...srcOrd,
-                      Status: 'Cancelled',
-                      Purpose_Background: `${srcOrd.Purpose_Background || ''} ${noteSuffix}`.trim()
-                    },
-                    lines: srcLines
-                  },
-                  '关闭已转化原研发需求',
-                  { requestId: `${requestId}:closeSrc` }
-                );
-              }
-            }
-
             dlg.close();
-            toast(res.live ? '单据已同步至 Google Sheets' : `${label}已完成`, 'success');
+            toast(res.live ? (res.optimistic ? `${label}已提交，后台同步中` : '单据已同步至 Google Sheets') : `${label}已完成`, 'success');
             return true;
           } catch (err) {
             toast(err.message, 'error');
@@ -1520,14 +1495,40 @@ function init() {
     }
   });
 
-  // Delegated search input handling
+  // Delegated search input handling（中文输入法合成保护 + 100ms 轻量防抖）
+  let searchDebounceTimer = null;
+  let isImeComposing = false;
+  const SEARCH_FILTER_MAP = {
+    'dash-stock-q': 'stockQuery',
+    'orders-q': 'orderQuery',
+    'partners-q': 'partnerQuery',
+    'ledger-q': 'ledgerQuery',
+    'master-q': 'masterQuery'
+  };
+
+  function applySearchInput(target) {
+    const field = SEARCH_FILTER_MAP[target?.id];
+    if (!field) return;
+    store.state.filters[field] = target.value;
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+      renderShell();
+    }, 100);
+  }
+
+  document.addEventListener('compositionstart', e => {
+    if (SEARCH_FILTER_MAP[e.target?.id]) isImeComposing = true;
+  });
+  document.addEventListener('compositionend', e => {
+    if (SEARCH_FILTER_MAP[e.target?.id]) {
+      isImeComposing = false;
+      applySearchInput(e.target);
+    }
+  });
   document.addEventListener('input', e => {
-    const id = e.target.id;
-    if (id === 'dash-stock-q') { store.state.filters.stockQuery = e.target.value; renderShell(); }
-    else if (id === 'orders-q') { store.state.filters.orderQuery = e.target.value; renderShell(); }
-    else if (id === 'partners-q') { store.state.filters.partnerQuery = e.target.value; renderShell(); }
-    else if (id === 'ledger-q') { store.state.filters.ledgerQuery = e.target.value; renderShell(); }
-    else if (id === 'master-q') { store.state.filters.masterQuery = e.target.value; renderShell(); }
+    if (!SEARCH_FILTER_MAP[e.target?.id]) return;
+    if (isImeComposing || e.isComposing) return;
+    applySearchInput(e.target);
   });
 
   // Keyboard support on SVG pulse nodes

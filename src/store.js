@@ -339,7 +339,22 @@ export function createStore(onChange, options = {}) {
     }
 
     if (action === 'saveOrder') {
-      const ordIn = payload.order || payload;
+      const ordIn = { ...(payload.order || payload) };
+      let createdPartner = null;
+      let createdContact = null;
+      if (payload.inlinePartner?.Partner_Name) {
+        const pRes = applyLocalMutation('savePartner', payload.inlinePartner);
+        createdPartner = pRes.partner;
+        ordIn.Partner_ID = createdPartner.Partner_ID;
+      }
+      if (payload.inlineContact?.Contact_Name) {
+        const cRes = applyLocalMutation('saveContact', {
+          ...payload.inlineContact,
+          Partner_ID: payload.inlineContact.Partner_ID || ordIn.Partner_ID
+        });
+        createdContact = cRes.contact;
+        ordIn.Contact_ID = createdContact.Contact_ID;
+      }
       const oid = ordIn.Order_ID || nextLocalOrderId();
       if (ordIn.Is_Archived === true || String(ordIn.Is_Archived).toUpperCase() === 'TRUE') {
         state.data.Order_Master = state.data.Order_Master.filter(o => o.Order_ID !== oid);
@@ -383,7 +398,20 @@ export function createStore(onChange, options = {}) {
         }
         rollupLocalOrderStatus(state.data, oid);
       }
-      return { order: savedOrder };
+      if (payload.convertFromOrderId) {
+        const src = state.data.Order_Master.find(o => o.Order_ID === payload.convertFromOrderId);
+        if (src && src.Status !== 'Cancelled') {
+          const prevBg = String(src.Purpose_Background || '').trim();
+          const tag = `[已转化为正式订单 ${oid}]`;
+          src.Status = 'Cancelled';
+          src.Purpose_Background = prevBg.includes(tag) ? prevBg : (prevBg ? `${prevBg} ${tag}` : tag);
+        }
+      }
+      return {
+        order: savedOrder,
+        ...(createdPartner ? { partner: createdPartner } : {}),
+        ...(createdContact ? { contact: createdContact } : {})
+      };
     }
 
     if (action === 'saveShipment') {
@@ -585,6 +613,27 @@ export function createStore(onChange, options = {}) {
 
   const inFlightMutations = new Map();
   const completedRequestMap = new Map();
+  let pendingBgSyncCount = 0;
+
+  const REJECT_ERROR_RE = /(VERSION_CONFLICT|DUPLICATE_NAME|DUPLICATE_BOM|ARCHIVE_BLOCKED|ALREADY_REVERSED|INVALID_INPUT|UNAUTHORIZED|TARGET_MISMATCH|已被其他人更新|已存在同名|无法归档|已被冲销|不能为空)/;
+
+  function applyServerSnapshot(res) {
+    if (!res || !res.data || typeof res.data !== 'object') return false;
+    const nextData = { ...EMPTY_DATA, ...res.data };
+    const nextSig = JSON.stringify(nextData);
+    state.data = nextData;
+    state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    state.lastError = '';
+    state.initialLoading = false;
+    saveCachedSnapshot(state.config, nextData, state.lastSyncAt, localStore);
+    if (nextSig !== lastDataSig) {
+      lastDataSig = nextSig;
+      notify();
+    } else {
+      notify({ syncStatusOnly: true });
+    }
+    return true;
+  }
 
   function rememberCompletedRequest(key, res) {
     if (!key) return;
@@ -610,29 +659,67 @@ export function createStore(onChange, options = {}) {
       return inFlightMutations.get(payloadLockKey);
     }
 
-    const runner = (async () => {
-      if (action === 'saveItem') {
-        const raw = payload.item ? payload.item : payload;
-        const isArchiving = raw.Is_Archived === true || String(raw.Is_Archived).toUpperCase() === 'TRUE';
-        if (!isArchiving && String(raw.Status || 'Active') === 'Active') {
-          const dup = findDuplicateActiveItemName(state.data.Item_Master, raw.Item_Name, raw.Item_ID);
-          if (dup) throw new Error(`启用态已存在同名物料「${dup.Item_Name} (${dup.Item_ID})」`);
+    // 同步前置校验（不合法直接抛出，不进入乐观态）
+    if (action === 'saveItem') {
+      const raw = payload.item ? payload.item : payload;
+      const isArchiving = raw.Is_Archived === true || String(raw.Is_Archived).toUpperCase() === 'TRUE';
+      if (!isArchiving && String(raw.Status || 'Active') === 'Active') {
+        const dup = findDuplicateActiveItemName(state.data.Item_Master, raw.Item_Name, raw.Item_ID);
+        if (dup) throw new Error(`启用态已存在同名物料「${dup.Item_Name} (${dup.Item_ID})」`);
+      }
+    }
+
+    if (state.mode === 'live' && state.config) {
+      const useOptimistic = mutOpts.optimistic !== false;
+      const rollbackData = useOptimistic ? structuredClone(state.data) : null;
+      let localRes = {};
+
+      if (useOptimistic) {
+        try {
+          localRes = applyLocalMutation(action, payload);
+          lastDataSig = JSON.stringify(state.data);
+          saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
+        } catch (err) {
+          if (rollbackData) state.data = rollbackData;
+          throw err;
         }
       }
 
-      if (state.mode === 'live' && state.config) {
+      pendingBgSyncCount += 1;
+      state.syncing = true;
+      notify(useOptimistic ? undefined : { syncStatusOnly: true });
+
+      const syncPromise = (async () => {
         try {
-          state.syncing = true;
-          notify({ syncStatusOnly: true });
           const gasRes = await gasCaller(state.config, action, payload, reqId);
-          await refresh();
+          pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
+          state.syncing = pendingBgSyncCount > 0;
+          // 优先直接消费 V2.0 GAS 单次返回的权威快照，省掉第 2 次 refresh() POST！
+          if (!applyServerSnapshot(gasRes)) {
+            await refresh();
+          }
           const out = { ok: true, live: true, requestId: reqId, deduplicated: Boolean(gasRes?.deduplicated), result: gasRes };
           rememberCompletedRequest(dedupKey, out);
           return out;
         } catch (err) {
-          state.syncing = false;
+          pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
+          state.syncing = pendingBgSyncCount > 0;
+          const msg = err?.message || String(err || '同步失败');
+          const isBusinessReject = REJECT_ERROR_RE.test(msg);
+
+          if (isBusinessReject && rollbackData) {
+            state.data = rollbackData;
+            lastDataSig = JSON.stringify(state.data);
+            state.lastError = msg;
+            saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
+            notify();
+            if (typeof opts.onSyncError === 'function') opts.onSyncError(err, label, true);
+            const rejectedOut = { ok: false, rejected: true, requestId: reqId, error: msg };
+            rememberCompletedRequest(dedupKey, rejectedOut);
+            return rejectedOut;
+          }
+
           const alreadyQueued = state.queue.some(q => q.requestId && q.requestId === reqId && q.action === action);
-          let localRes = {};
           if (!alreadyQueued) {
             const item = {
               id: 'Q-' + Date.now(),
@@ -640,36 +727,43 @@ export function createStore(onChange, options = {}) {
               action,
               payload,
               label,
-              error: err.message,
+              error: msg,
               createdAt: new Date().toLocaleTimeString('zh-CN', { hour12: false })
             };
             state.queue.push(item);
             writeStorageJson(localStore, QUEUE_KEY, state.queue);
-            localRes = applyLocalMutation(action, payload);
+            if (!useOptimistic) {
+              localRes = applyLocalMutation(action, payload);
+            }
             saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
           }
+          state.lastError = msg;
           notify();
-          const queuedOut = { ok: false, queued: true, requestId: reqId, error: err.message, result: localRes };
+          if (typeof opts.onSyncError === 'function') opts.onSyncError(err, label, false);
+          const queuedOut = { ok: false, queued: true, requestId: reqId, error: msg, result: localRes };
           rememberCompletedRequest(dedupKey, queuedOut);
           return queuedOut;
+        } finally {
+          inFlightMutations.delete(dedupKey);
+          inFlightMutations.delete(payloadLockKey);
         }
+      })();
+
+      inFlightMutations.set(dedupKey, syncPromise);
+      inFlightMutations.set(payloadLockKey, syncPromise);
+
+      if (useOptimistic) {
+        return { ok: true, live: true, optimistic: true, requestId: reqId, result: localRes, syncPromise };
       }
-
-      const localRes = applyLocalMutation(action, payload);
-      notify();
-      const out = { ok: true, live: false, requestId: reqId, result: localRes };
-      rememberCompletedRequest(dedupKey, out);
-      return out;
-    })();
-
-    inFlightMutations.set(dedupKey, runner);
-    inFlightMutations.set(payloadLockKey, runner);
-    try {
-      return await runner;
-    } finally {
-      inFlightMutations.delete(dedupKey);
-      inFlightMutations.delete(payloadLockKey);
+      return await syncPromise;
     }
+
+    const localRes = applyLocalMutation(action, payload);
+    lastDataSig = JSON.stringify(state.data);
+    notify();
+    const out = { ok: true, live: false, requestId: reqId, result: localRes };
+    rememberCompletedRequest(dedupKey, out);
+    return out;
   }
 
   let flushingQueue = false;

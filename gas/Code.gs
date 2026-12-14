@@ -1,13 +1,18 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (V1.0)
+ * Allocation Workbench — Google Apps Script Backend (V2.0 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：9 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
  *   - SPREADSHEET_ID: 目标 Google Sheets ID
  *   - API_TOKEN:      随机生成的接口校验密钥
+ *
+ * 性能加速（强烈推荐）：
+ *   在 Apps Script 编辑器左侧「服务 (Services) ＋」中添加「Google Sheets API」（标识符保持 Sheets），
+ *   后端将自动启用 Sheets API v4 单次 batchGet / batchUpdate 原子引擎；
+ *   若未启用，也将自动平滑回退至 SpreadsheetApp 批量读写模式，零报错兼容。
  */
 
-const SCHEMA_VERSION = '1.0';
+const SCHEMA_VERSION = '2.0';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -54,11 +59,42 @@ const TABLES = {
   ]
 };
 
+const DATE_FIELDS = {
+  Txn_Date: true,
+  Ship_Date: true,
+  Planned_Date: true,
+  Expected_Payment_Date: true,
+  Actual_Payment_Date: true
+};
+
+const BOOL_FIELDS = {
+  Is_Key_Focus: true,
+  Is_Archived: true,
+  Is_Default: true,
+  Is_Optional: true,
+  Enabled: true
+};
+
+const NUM_FIELDS = {
+  Safety_Stock: true,
+  Record_Version: true,
+  Qty_Per_Unit: true,
+  Payment_Amount: true,
+  Requested_Qty: true,
+  Fulfilled_Qty: true,
+  Qty_Delta: true
+};
+
+function hasSheetsApi_() {
+  return typeof Sheets !== 'undefined' && Sheets && Sheets.Spreadsheets;
+}
+
 function doGet() {
   return json_({
     ok: true,
     service: SERVICE_NAME,
     schemaVersion: SCHEMA_VERSION,
+    engine: hasSheetsApi_() ? 'sheets-v4-batch' : 'spreadsheetapp-fallback',
     tables: Object.keys(TABLES)
   });
 }
@@ -133,13 +169,23 @@ function dispatch_(req) {
       const hit = cache.get(cacheKey);
       if (hit) {
         try {
-          return { ...JSON.parse(hit), deduplicated: true, serverTime: nowIso_() };
+          const cached = JSON.parse(hit);
+          return {
+            ...cached,
+            deduplicated: true,
+            serverTime: nowIso_()
+          };
         } catch (_) {}
       }
     }
 
-    const ss = SpreadsheetApp.openById(sheetId);
-    const result = handler(ss, p);
+    const db = openDb_(sheetId);
+    const result = handler(db, p);
+    commitDb_(db);
+
+    if (db.needStockSummaryFormula) {
+      ensureStockSummaryFormulaRow_(sheetId, db);
+    }
 
     if (cache && cacheKey) {
       try {
@@ -147,15 +193,23 @@ function dispatch_(req) {
         if (serialized.length < 95000) cache.put(cacheKey, serialized, 21600);
       } catch (_) {}
     }
-    return { ...result, serverTime: nowIso_() };
+
+    // 单次请求直接附带最新全量快照，前端无需再发第 2 次 getBootstrapData 往返！
+    const snapshot = exportDbSnapshot_(db);
+    return {
+      ...result,
+      serverTime: snapshot.serverTime,
+      schemaVersion: snapshot.schemaVersion,
+      engine: db.useApi ? 'sheets-v4-batch' : 'spreadsheetapp-fallback',
+      data: snapshot.data
+    };
   } finally {
     lock.releaseLock();
   }
 }
 
-/**
- * 一键初始化 9 张底层表 + 2 张只读视图（可在 Apps Script 编辑器直接运行或由前端触发）
- */
+/* ==================== 一键初始化表结构 ==================== */
+
 function setupSheetsManually() {
   const sheetId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
   if (!sheetId) throw new Error('请先在脚本属性中配置 SPREADSHEET_ID');
@@ -181,7 +235,6 @@ function initSchema_(sheetId) {
     }
   });
 
-  // 只读视图 1：View_Stock_Summary
   if (!ss.getSheetByName('View_Stock_Summary')) {
     const v1 = ss.insertSheet('View_Stock_Summary');
     v1.getRange('A1:E1').setValues([['Item_ID', 'Lot_Spec_Tag', 'Location_Holder', 'Current_Qty', 'Last_Txn_Date']]);
@@ -193,7 +246,6 @@ function initSchema_(sheetId) {
     created.push('View_Stock_Summary');
   }
 
-  // 只读视图 2：View_Order_Fulfillment
   if (!ss.getSheetByName('View_Order_Fulfillment')) {
     const v2 = ss.insertSheet('View_Order_Fulfillment');
     v2.getRange('A1:H1').setValues([['Order_ID', 'Order_Category', 'Project_ID', 'Partner_ID', 'Status', 'Invoice_Status', 'Payment_Amount', 'Updated_At']]);
@@ -208,11 +260,156 @@ function initSchema_(sheetId) {
   return { initialized: true, createdSheets: created };
 }
 
+/* ==================== 高性能内存数据库 & 批量读写引擎 ==================== */
+
 function getBootstrapData_(sheetId) {
-  const ss = SpreadsheetApp.openById(sheetId);
+  const db = openDb_(sheetId, true);
+  const snap = exportDbSnapshot_(db);
+  return {
+    schemaVersion: snap.schemaVersion,
+    serverTime: snap.serverTime,
+    engine: db.useApi ? 'sheets-v4-batch' : 'spreadsheetapp-fallback',
+    data: snap.data
+  };
+}
+
+function colLetter_(n) {
+  let s = '';
+  let num = n;
+  while (num > 0) {
+    const mod = (num - 1) % 26;
+    s = String.fromCharCode(65 + mod) + s;
+    num = Math.floor((num - 1) / 26);
+  }
+  return s;
+}
+
+function normalizeCellRead_(field, val) {
+  if (val === null || val === undefined) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Shanghai', 'yyyy-MM-dd');
+  }
+  if (DATE_FIELDS[field] && typeof val === 'number' && val > 25569 && val < 90000) {
+    const ms = Math.round((val - 25569) * 86400000);
+    return Utilities.formatDate(new Date(ms), 'UTC', 'yyyy-MM-dd');
+  }
+  if (BOOL_FIELDS[field]) {
+    if (typeof val === 'boolean') return val;
+    const s = String(val).trim().toUpperCase();
+    if (s === 'TRUE') return true;
+    if (s === 'FALSE') return false;
+  }
+  return val;
+}
+
+function openDb_(sheetId, readOnly) {
+  const useApi = hasSheetsApi_();
+  const tableNames = Object.keys(TABLES);
+  const db = {
+    sheetId,
+    useApi,
+    ss: null,
+    tables: {},
+    requests: [],
+    fallbackOps: [],
+    needStockSummaryFormula: false
+  };
+
+  if (useApi) {
+    // 1. 读表结构（仅写操作需要 sheetId gid；只读 getBootstrapData 可省掉这次 metadata 请求）
+    const gidMap = {};
+    if (!readOnly) {
+      const meta = Sheets.Spreadsheets.get(sheetId, { fields: 'sheets.properties(sheetId,title)' });
+      (meta.sheets || []).forEach(s => {
+        if (s.properties) gidMap[s.properties.title] = s.properties.sheetId;
+      });
+    }
+
+    // 2. 一次 batchGet 并发读回全部 9 张表
+    const ranges = tableNames.map(name => name + '!A:' + colLetter_(TABLES[name].length));
+    let batchRes;
+    try {
+      batchRes = Sheets.Spreadsheets.Values.batchGet(sheetId, {
+        ranges,
+        valueRenderOption: 'UNFORMATTED_VALUE'
+      });
+    } catch (err) {
+      // 如果某张表尚未创建，退回 SpreadsheetApp 逐表安全读取
+      db.useApi = false;
+      return openDbFallback_(db);
+    }
+
+    const valueRanges = (batchRes && batchRes.valueRanges) || [];
+    tableNames.forEach((name, idx) => {
+      const expectedHeaders = TABLES[name];
+      const rawValues = (valueRanges[idx] && valueRanges[idx].values) || [];
+      db.tables[name] = buildMemoryTable_(name, gidMap[name], expectedHeaders, rawValues);
+    });
+    return db;
+  }
+
+  return openDbFallback_(db);
+}
+
+function openDbFallback_(db) {
+  const ss = SpreadsheetApp.openById(db.sheetId);
+  db.ss = ss;
+  Object.keys(TABLES).forEach(name => {
+    const expectedHeaders = TABLES[name];
+    const sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      db.tables[name] = buildMemoryTable_(name, null, expectedHeaders, []);
+      return;
+    }
+    const lastRow = sheet.getLastRow();
+    const rawValues = lastRow >= 1 ? sheet.getRange(1, 1, lastRow, expectedHeaders.length).getValues() : [];
+    db.tables[name] = buildMemoryTable_(name, sheet.getSheetId(), expectedHeaders, rawValues);
+  });
+  return db;
+}
+
+function buildMemoryTable_(name, gid, expectedHeaders, rawValues) {
+  const actualHeaders = rawValues.length > 0
+    ? rawValues[0].map(v => String(v || '').trim())
+    : expectedHeaders.slice();
+  const idField = expectedHeaders[0];
+  const rows = [];
+  const byId = new Map();
+
+  for (let i = 1; i < rawValues.length; i++) {
+    const rowArr = rawValues[i] || [];
+    if (rowArr.every(v => v === '' || v === null || v === undefined)) continue;
+    const obj = {};
+    for (let c = 0; c < expectedHeaders.length; c++) {
+      const h = expectedHeaders[c];
+      const colIdx = actualHeaders.indexOf(h);
+      const val = colIdx >= 0 ? rowArr[colIdx] : rowArr[c];
+      obj[h] = normalizeCellRead_(h, val);
+    }
+    const entry = { rowIndex: i, data: obj }; // rowIndex 为 0-based（0 是表头）
+    rows.push(entry);
+    const key = String(obj[idField] || '');
+    if (key) byId.set(key, entry);
+  }
+
+  return {
+    name,
+    sheetId: gid,
+    headers: expectedHeaders,
+    idField,
+    rows,
+    byId,
+    nextRowIndex: Math.max(1, rawValues.length)
+  };
+}
+
+function exportDbSnapshot_(db) {
   const data = {};
   Object.keys(TABLES).forEach(name => {
-    data[name] = readTable_(ss, name, TABLES[name]);
+    const tbl = db.tables[name];
+    data[name] = tbl ? tbl.rows
+      .filter(r => !(r.data.Is_Archived === true || String(r.data.Is_Archived).toUpperCase() === 'TRUE'))
+      .map(r => r.data) : [];
   });
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -221,50 +418,26 @@ function getBootstrapData_(sheetId) {
   };
 }
 
-function readTable_(ss, sheetName, headers) {
-  const sheet = ss.getSheetByName(sheetName);
-  if (!sheet) return [];
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return [];
-  const values = sheet.getRange(1, 1, lastRow, headers.length).getValues();
-  const actualHeaders = values[0].map(v => String(v || '').trim());
-  const rows = [];
-  for (let i = 1; i < values.length; i++) {
-    const rowArr = values[i];
-    if (rowArr.every(v => v === '' || v === null)) continue;
-    const obj = {};
-    headers.forEach((h, idx) => {
-      const colIdx = actualHeaders.indexOf(h);
-      const val = colIdx >= 0 ? rowArr[colIdx] : rowArr[idx];
-      obj[h] = val instanceof Date ? Utilities.formatDate(val, 'Asia/Shanghai', 'yyyy-MM-dd') : val;
-    });
-    if (obj.Is_Archived === true || String(obj.Is_Archived).toUpperCase() === 'TRUE') continue;
-    rows.push(obj);
+function toApiCell_(field, value) {
+  if (value === '' || value === undefined || value === null) return { userEnteredValue: { stringValue: '' } };
+  if (typeof value === 'boolean') return { userEnteredValue: { boolValue: value } };
+  if (typeof value === 'number' && !isNaN(value)) return { userEnteredValue: { numberValue: value } };
+  if (NUM_FIELDS[field] && value !== '' && !isNaN(Number(value))) {
+    return { userEnteredValue: { numberValue: Number(value) } };
   }
-  return rows;
+  return { userEnteredValue: { stringValue: String(value) } };
 }
 
-function upsertRow_(ss, sheetName, idField, record, checkVersion) {
-  const headers = TABLES[sheetName];
-  const sheet = ss.getSheetByName(sheetName);
-  if (!sheet) fail_('MISSING_SHEET', '缺少工作表: ' + sheetName + '，请先执行初始化建表');
-  const lastRow = sheet.getLastRow();
-  const now = nowIso_();
-  let targetRowIndex = -1;
-  let existing = null;
-
-  if (lastRow >= 2 && record[idField]) {
-    const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
-    for (let i = 0; i < ids.length; i++) {
-      if (String(ids[i][0]) === String(record[idField])) {
-        targetRowIndex = i + 2;
-        const rowVals = sheet.getRange(targetRowIndex, 1, 1, headers.length).getValues()[0];
-        existing = {};
-        headers.forEach((h, idx) => { existing[h] = rowVals[idx]; });
-        break;
-      }
-    }
+function upsertDbRow_(db, tableName, record, checkVersion) {
+  const tbl = db.tables[tableName];
+  if (!tbl || (db.useApi && tbl.sheetId === undefined)) {
+    fail_('MISSING_SHEET', '缺少工作表: ' + tableName + '，请先执行初始化建表');
   }
+  const headers = tbl.headers;
+  const idField = tbl.idField;
+  const key = String(record[idField] || '');
+  const existingEntry = key ? tbl.byId.get(key) : null;
+  const existing = existingEntry ? existingEntry.data : null;
 
   if (existing && checkVersion && headers.includes('Record_Version')) {
     const expected = Number(record.Record_Version || 0);
@@ -274,6 +447,7 @@ function upsertRow_(ss, sheetName, idField, record, checkVersion) {
     }
   }
 
+  const now = nowIso_();
   const merged = existing ? { ...existing, ...record } : { ...record };
   if (headers.includes('Created_At') && !merged.Created_At) merged.Created_At = now;
   if (headers.includes('Created_By') && !merged.Created_By) merged.Created_By = ACTOR;
@@ -282,21 +456,117 @@ function upsertRow_(ss, sheetName, idField, record, checkVersion) {
   if (headers.includes('Record_Version')) merged.Record_Version = existing ? Number(existing.Record_Version || 1) + 1 : 1;
   if (headers.includes('Is_Archived') && merged.Is_Archived === undefined) merged.Is_Archived = false;
 
-  const rowValues = headers.map(h => merged[h] === undefined || merged[h] === null ? '' : merged[h]);
-  if (targetRowIndex > 0) {
-    sheet.getRange(targetRowIndex, 1, 1, headers.length).setValues([rowValues]);
+  if (existingEntry) {
+    existingEntry.data = merged;
+    if (db.useApi) {
+      const values = headers.map(h => toApiCell_(h, merged[h]));
+      db.requests.push({
+        updateCells: {
+          start: { sheetId: tbl.sheetId, rowIndex: existingEntry.rowIndex, columnIndex: 0 },
+          rows: [{ values }],
+          fields: 'userEnteredValue'
+        }
+      });
+    } else {
+      db.fallbackOps.push({
+        type: 'updateRow',
+        tableName,
+        rowNum: existingEntry.rowIndex + 1,
+        values: headers.map(h => merged[h] === undefined || merged[h] === null ? '' : merged[h])
+      });
+    }
   } else {
-    sheet.appendRow(rowValues);
+    const newEntry = { rowIndex: tbl.nextRowIndex, data: merged };
+    tbl.nextRowIndex += 1;
+    tbl.rows.push(newEntry);
+    if (key) tbl.byId.set(key, newEntry);
+    if (db.useApi) {
+      const values = headers.map(h => toApiCell_(h, merged[h]));
+      db.requests.push({
+        appendCells: {
+          sheetId: tbl.sheetId,
+          rows: [{ values }],
+          fields: 'userEnteredValue'
+        }
+      });
+    } else {
+      db.fallbackOps.push({
+        type: 'appendRows',
+        tableName,
+        matrix: [headers.map(h => merged[h] === undefined || merged[h] === null ? '' : merged[h])]
+      });
+    }
   }
   return merged;
 }
 
-function appendLedgerRows_(ss, rows) {
-  const sheet = ss.getSheetByName('Inventory_Ledger');
-  if (!sheet) fail_('MISSING_SHEET', '缺少 Inventory_Ledger 工作表');
-  const headers = TABLES.Inventory_Ledger;
+function patchDbCells_(db, tableName, entry, patchFields) {
+  const tbl = db.tables[tableName];
+  if (!tbl || !entry) return;
+  const headers = tbl.headers;
+  Object.keys(patchFields).forEach(field => {
+    entry.data[field] = patchFields[field];
+    const colIndex = headers.indexOf(field);
+    if (colIndex < 0) return;
+    if (db.useApi) {
+      db.requests.push({
+        updateCells: {
+          start: { sheetId: tbl.sheetId, rowIndex: entry.rowIndex, columnIndex: colIndex },
+          rows: [{ values: [toApiCell_(field, patchFields[field])] }],
+          fields: 'userEnteredValue'
+        }
+      });
+    } else {
+      db.fallbackOps.push({
+        type: 'updateCell',
+        tableName,
+        rowNum: entry.rowIndex + 1,
+        colNum: colIndex + 1,
+        value: patchFields[field] === undefined || patchFields[field] === null ? '' : patchFields[field]
+      });
+    }
+  });
+}
+
+function deleteDbRows_(db, tableName, entriesToDelete) {
+  if (!entriesToDelete || !entriesToDelete.length) return;
+  const tbl = db.tables[tableName];
+  // 必须按行号降序删除，避免后续行号偏移
+  const sorted = entriesToDelete.slice().sort((a, b) => b.rowIndex - a.rowIndex);
+  const delSet = new Set(sorted);
+  tbl.rows = tbl.rows.filter(r => !delSet.has(r));
+  sorted.forEach(entry => {
+    const key = String(entry.data[tbl.idField] || '');
+    if (key) tbl.byId.delete(key);
+    if (db.useApi) {
+      db.requests.push({
+        deleteDimension: {
+          range: {
+            sheetId: tbl.sheetId,
+            dimension: 'ROWS',
+            startIndex: entry.rowIndex,
+            endIndex: entry.rowIndex + 1
+          }
+        }
+      });
+    } else {
+      db.fallbackOps.push({
+        type: 'deleteRow',
+        tableName,
+        rowNum: entry.rowIndex + 1
+      });
+    }
+  });
+}
+
+function appendDbLedgerRows_(db, rows) {
+  const tbl = db.tables.Inventory_Ledger;
+  if (!tbl || (db.useApi && tbl.sheetId === undefined)) {
+    fail_('MISSING_SHEET', '缺少 Inventory_Ledger 工作表');
+  }
+  const headers = tbl.headers;
   const now = nowIso_();
-  let nextNum = maxSeqNum_(sheet, 'LED');
+  let nextNum = maxSeqNumDb_(db, 'Inventory_Ledger', 'LED');
   const saved = rows.map(r => {
     let lid = r.Ledger_ID;
     if (!lid) {
@@ -321,17 +591,76 @@ function appendLedgerRows_(ss, rows) {
       Created_At: now,
       Created_By: ACTOR
     };
+    const entry = { rowIndex: tbl.nextRowIndex, data: rec };
+    tbl.nextRowIndex += 1;
+    tbl.rows.push(entry);
+    tbl.byId.set(lid, entry);
     return rec;
   });
-  const matrix = saved.map(rec => headers.map(h => rec[h] === undefined ? '' : rec[h]));
-  const startRow = sheet.getLastRow() + 1;
-  sheet.getRange(startRow, 1, matrix.length, headers.length).setValues(matrix);
+
+  if (db.useApi) {
+    db.requests.push({
+      appendCells: {
+        sheetId: tbl.sheetId,
+        rows: saved.map(rec => ({ values: headers.map(h => toApiCell_(h, rec[h])) })),
+        fields: 'userEnteredValue'
+      }
+    });
+  } else {
+    db.fallbackOps.push({
+      type: 'appendRows',
+      tableName: 'Inventory_Ledger',
+      matrix: saved.map(rec => headers.map(h => rec[h] === undefined || rec[h] === null ? '' : rec[h]))
+    });
+  }
   return saved;
 }
 
-/* ==================== 业务写入接口 ==================== */
+function commitDb_(db) {
+  if (db.useApi) {
+    if (db.requests.length > 0) {
+      Sheets.Spreadsheets.batchUpdate({ requests: db.requests }, db.sheetId);
+      db.requests = [];
+    }
+    return;
+  }
 
-function saveItem_(ss, p) {
+  // Fallback 模式：合并同表连续 appendRows，减少 SpreadsheetApp RPC 次数
+  const ss = db.ss || SpreadsheetApp.openById(db.sheetId);
+  const ops = db.fallbackOps;
+  let i = 0;
+  while (i < ops.length) {
+    const op = ops[i];
+    const sheet = ss.getSheetByName(op.tableName);
+    if (!sheet) fail_('MISSING_SHEET', '缺少工作表: ' + op.tableName);
+
+    if (op.type === 'appendRows') {
+      const mergedMatrix = op.matrix.slice();
+      let j = i + 1;
+      while (j < ops.length && ops[j].type === 'appendRows' && ops[j].tableName === op.tableName) {
+        ops[j].matrix.forEach(r => mergedMatrix.push(r));
+        j++;
+      }
+      const startRow = sheet.getLastRow() + 1;
+      sheet.getRange(startRow, 1, mergedMatrix.length, mergedMatrix[0].length).setValues(mergedMatrix);
+      i = j;
+      continue;
+    }
+    if (op.type === 'updateRow') {
+      sheet.getRange(op.rowNum, 1, 1, op.values.length).setValues([op.values]);
+    } else if (op.type === 'updateCell') {
+      sheet.getRange(op.rowNum, op.colNum).setValue(op.value);
+    } else if (op.type === 'deleteRow') {
+      sheet.deleteRow(op.rowNum);
+    }
+    i++;
+  }
+  db.fallbackOps = [];
+}
+
+/* ==================== 业务写入接口（全内存校验 + 单次原子落盘） ==================== */
+
+function saveItem_(db, p) {
   const itemPayload = p.item ? { ...p.item } : { ...p };
   delete itemPayload.bomLines;
   delete itemPayload.syncBom;
@@ -339,61 +668,60 @@ function saveItem_(ss, p) {
   const isArchiving = itemPayload.Is_Archived === true || String(itemPayload.Is_Archived).toUpperCase() === 'TRUE';
   const rec = {
     ...itemPayload,
-    Item_ID: itemPayload.Item_ID || nextSeqId_(ss, 'Item_Master', 'ITM')
+    Item_ID: itemPayload.Item_ID || nextSeqIdDb_(db, 'Item_Master', 'ITM')
   };
 
   if (isArchiving) {
-    const ledger = readTable_(ss, 'Inventory_Ledger', TABLES.Inventory_Ledger);
-    const netStock = ledger
-      .filter(r => String(r.Item_ID) === String(rec.Item_ID))
-      .reduce((sum, r) => sum + Number(r.Qty_Delta || 0), 0);
+    const netStock = db.tables.Inventory_Ledger.rows
+      .filter(r => String(r.data.Item_ID) === String(rec.Item_ID))
+      .reduce((sum, r) => sum + Number(r.data.Qty_Delta || 0), 0);
     if (netStock !== 0) {
       fail_('ARCHIVE_BLOCKED', '当前在库数量不为 0（' + netStock + '），无法归档；请先清库或改为「已停用 (Deprecated)」');
     }
-    const ordersById = {};
-    readTable_(ss, 'Order_Master', TABLES.Order_Master).forEach(o => { ordersById[o.Order_ID] = o; });
-    const hasOpenLine = readTable_(ss, 'Order_Line', TABLES.Order_Line).some(l => {
-      if (String(l.Item_ID) !== String(rec.Item_ID)) return false;
-      if (l.Line_Status === 'Done' || l.Line_Status === 'Cancelled') return false;
-      const ord = ordersById[l.Order_ID];
-      return ord && ord.Status !== 'Done' && ord.Status !== 'Cancelled';
+    const hasOpenLine = db.tables.Order_Line.rows.some(l => {
+      if (String(l.data.Item_ID) !== String(rec.Item_ID)) return false;
+      if (l.data.Line_Status === 'Done' || l.data.Line_Status === 'Cancelled') return false;
+      const ordEntry = db.tables.Order_Master.byId.get(String(l.data.Order_ID));
+      return ordEntry && ordEntry.data.Status !== 'Done' && ordEntry.data.Status !== 'Cancelled';
     });
     if (hasOpenLine) {
       fail_('ARCHIVE_BLOCKED', '该物料存在未完结单据明细引用，请先处理单据或改为「已停用 (Deprecated)」');
     }
     rec.Is_Archived = true;
-    const archived = upsertRow_(ss, 'Item_Master', 'Item_ID', rec, false);
-    syncParentBom_(ss, archived.Item_ID, []);
+    const archived = upsertDbRow_(db, 'Item_Master', rec, false);
+    syncParentBomDb_(db, archived.Item_ID, []);
     return { item: archived, bomLines: [] };
   }
 
   const name = String(rec.Item_Name || '').trim();
   if (!name) fail_('INVALID_INPUT', '物料名称不能为空');
   rec.Item_Name = name;
-  const existingItems = readTable_(ss, 'Item_Master', TABLES.Item_Master);
+
+  const activeItems = db.tables.Item_Master.rows
+    .filter(r => !(r.data.Is_Archived === true || String(r.data.Is_Archived).toUpperCase() === 'TRUE'));
   if (String(rec.Status || 'Active') === 'Active') {
-    const dup = existingItems.find(it =>
-      String(it.Item_ID) !== String(rec.Item_ID) &&
-      String(it.Status || 'Active') === 'Active' &&
-      String(it.Item_Name || '').trim().toLowerCase() === name.toLowerCase()
+    const dup = activeItems.find(it =>
+      String(it.data.Item_ID) !== String(rec.Item_ID) &&
+      String(it.data.Status || 'Active') === 'Active' &&
+      String(it.data.Item_Name || '').trim().toLowerCase() === name.toLowerCase()
     );
     if (dup) {
-      fail_('DUPLICATE_NAME', '启用态物料中已存在同名记录: ' + dup.Item_Name + ' (' + dup.Item_ID + ')，请使用微变体标签或区分世代命名');
+      fail_('DUPLICATE_NAME', '启用态物料中已存在同名记录: ' + dup.data.Item_Name + ' (' + dup.data.Item_ID + ')，请使用微变体标签或区分世代命名');
     }
   }
 
-  const wasNew = !existingItems.some(it => String(it.Item_ID) === String(rec.Item_ID));
-  const savedItem = upsertRow_(ss, 'Item_Master', 'Item_ID', rec, Boolean(itemPayload.Item_ID));
-  if (wasNew) ensureStockSummaryFormulaRow_(ss);
+  const wasNew = !db.tables.Item_Master.byId.has(String(rec.Item_ID));
+  const savedItem = upsertDbRow_(db, 'Item_Master', rec, Boolean(itemPayload.Item_ID));
+  if (wasNew) db.needStockSummaryFormula = true;
 
   let savedBom = null;
   if (p.syncBom || Array.isArray(p.bomLines)) {
-    savedBom = syncParentBom_(ss, savedItem.Item_ID, Array.isArray(p.bomLines) ? p.bomLines : []);
+    savedBom = syncParentBomDb_(db, savedItem.Item_ID, Array.isArray(p.bomLines) ? p.bomLines : []);
   }
   return { item: savedItem, ...(savedBom !== null ? { bomLines: savedBom } : {}) };
 }
 
-function syncParentBom_(ss, parentItemId, incomingLines) {
+function syncParentBomDb_(db, parentItemId, incomingLines) {
   const seenChildren = {};
   incomingLines.forEach(b => {
     const cid = String(b.Child_Item_ID || '').trim();
@@ -403,30 +731,16 @@ function syncParentBom_(ss, parentItemId, incomingLines) {
     seenChildren[cid] = true;
   });
 
-  const sheet = ss.getSheetByName('BOM_Recipe');
-  if (!sheet) fail_('MISSING_SHEET', '缺少 BOM_Recipe 工作表');
-  const headers = TABLES.BOM_Recipe;
-  const lastRow = sheet.getLastRow();
-  const existingForParent = [];
-  if (lastRow >= 2) {
-    const vals = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
-    for (let i = 0; i < vals.length; i++) {
-      if (String(vals[i][1]) === String(parentItemId)) {
-        existingForParent.push({
-          rowIndex: i + 2,
-          Recipe_ID: String(vals[i][0]),
-          Child_Item_ID: String(vals[i][2])
-        });
-      }
-    }
-  }
+  const existingForParent = db.tables.BOM_Recipe.rows.filter(
+    r => String(r.data.Parent_Item_ID) === String(parentItemId)
+  );
 
   const keepRecipeIds = {};
   const normalized = incomingLines.map(b => {
     const cid = String(b.Child_Item_ID).trim();
-    const matched = (b.Recipe_ID && existingForParent.find(e => e.Recipe_ID === String(b.Recipe_ID))) ||
-      existingForParent.find(e => e.Child_Item_ID === cid && !keepRecipeIds[e.Recipe_ID]);
-    const rid = matched ? matched.Recipe_ID : '';
+    const matched = (b.Recipe_ID && existingForParent.find(e => String(e.data.Recipe_ID) === String(b.Recipe_ID))) ||
+      existingForParent.find(e => String(e.data.Child_Item_ID) === cid && !keepRecipeIds[e.data.Recipe_ID]);
+    const rid = matched ? String(matched.data.Recipe_ID) : '';
     if (rid) keepRecipeIds[rid] = true;
     return {
       Recipe_ID: rid,
@@ -438,23 +752,23 @@ function syncParentBom_(ss, parentItemId, incomingLines) {
     };
   });
 
-  const rowsToDelete = existingForParent
-    .filter(e => !keepRecipeIds[e.Recipe_ID])
-    .map(e => e.rowIndex)
-    .sort((a, b) => b - a);
-  rowsToDelete.forEach(rIdx => sheet.deleteRow(rIdx));
+  const toDelete = existingForParent.filter(e => !keepRecipeIds[e.data.Recipe_ID]);
+  deleteDbRows_(db, 'BOM_Recipe', toDelete);
 
+  let nextBomNum = maxSeqNumDb_(db, 'BOM_Recipe', 'BOM');
   return normalized.map(b => {
-    const rec = {
-      ...b,
-      Recipe_ID: b.Recipe_ID || nextSeqId_(ss, 'BOM_Recipe', 'BOM')
-    };
-    return upsertRow_(ss, 'BOM_Recipe', 'Recipe_ID', rec, false);
+    let rid = b.Recipe_ID;
+    if (!rid) {
+      nextBomNum += 1;
+      rid = 'BOM-' + pad3_(nextBomNum);
+    }
+    return upsertDbRow_(db, 'BOM_Recipe', { ...b, Recipe_ID: rid }, false);
   });
 }
 
-function ensureStockSummaryFormulaRow_(ss) {
+function ensureStockSummaryFormulaRow_(sheetId, db) {
   try {
+    const ss = db.ss || SpreadsheetApp.openById(sheetId);
     const vSheet = ss.getSheetByName('View_Stock_Summary');
     const itemSheet = ss.getSheetByName('Item_Master');
     if (!vSheet || !itemSheet) return;
@@ -479,104 +793,113 @@ function ensureStockSummaryFormulaRow_(ss) {
   } catch (_) {}
 }
 
-function savePartner_(ss, p) {
+function savePartner_(db, p) {
   const isArchiving = p.Is_Archived === true || String(p.Is_Archived).toUpperCase() === 'TRUE';
-  const rec = { ...p, Partner_ID: p.Partner_ID || nextSeqId_(ss, 'Partner_Master', 'PRT') };
+  const rec = { ...p, Partner_ID: p.Partner_ID || nextSeqIdDb_(db, 'Partner_Master', 'PRT') };
   if (isArchiving) {
-    const hasOpenOrd = readTable_(ss, 'Order_Master', TABLES.Order_Master).some(o =>
-      String(o.Partner_ID) === String(rec.Partner_ID) && o.Status !== 'Done' && o.Status !== 'Cancelled'
+    const hasOpenOrd = db.tables.Order_Master.rows.some(o =>
+      !(o.data.Is_Archived === true || String(o.data.Is_Archived).toUpperCase() === 'TRUE') &&
+      String(o.data.Partner_ID) === String(rec.Partner_ID) &&
+      o.data.Status !== 'Done' && o.data.Status !== 'Cancelled'
     );
     if (hasOpenOrd) fail_('ARCHIVE_BLOCKED', '该伙伴仍有未完结单据，请先完结或取消单据后再归档');
     rec.Is_Archived = true;
-    return { partner: upsertRow_(ss, 'Partner_Master', 'Partner_ID', rec, false) };
+    return { partner: upsertDbRow_(db, 'Partner_Master', rec, false) };
   }
   if (!rec.Partner_Name) fail_('INVALID_INPUT', '合作伙伴名称不能为空');
-  return { partner: upsertRow_(ss, 'Partner_Master', 'Partner_ID', rec, Boolean(p.Partner_ID)) };
+  return { partner: upsertDbRow_(db, 'Partner_Master', rec, Boolean(p.Partner_ID)) };
 }
 
-function saveContact_(ss, p) {
+function saveContact_(db, p) {
   const isArchiving = p.Is_Archived === true || String(p.Is_Archived).toUpperCase() === 'TRUE';
-  const rec = { ...p, Contact_ID: p.Contact_ID || nextSeqId_(ss, 'Contact_Master', 'CNT') };
+  const rec = { ...p, Contact_ID: p.Contact_ID || nextSeqIdDb_(db, 'Contact_Master', 'CNT') };
   if (isArchiving) {
     rec.Is_Archived = true;
     rec.Is_Default = false;
-    return { contact: upsertRow_(ss, 'Contact_Master', 'Contact_ID', rec, false) };
+    return { contact: upsertDbRow_(db, 'Contact_Master', rec, false) };
   }
   if (!rec.Contact_Name || !rec.Partner_ID) fail_('INVALID_INPUT', '联系人姓名与所属公司不能为空');
   const isDef = rec.Is_Default === true || String(rec.Is_Default).toUpperCase() === 'TRUE';
   rec.Is_Default = isDef;
-  const saved = upsertRow_(ss, 'Contact_Master', 'Contact_ID', rec, Boolean(p.Contact_ID));
-  if (isDef) clearOtherDefaultContacts_(ss, saved.Partner_ID, saved.Contact_ID);
+  const saved = upsertDbRow_(db, 'Contact_Master', rec, Boolean(p.Contact_ID));
+  if (isDef) {
+    db.tables.Contact_Master.rows.forEach(entry => {
+      if (String(entry.data.Contact_ID) !== String(saved.Contact_ID) &&
+          String(entry.data.Partner_ID) === String(saved.Partner_ID) &&
+          (entry.data.Is_Default === true || String(entry.data.Is_Default).toUpperCase() === 'TRUE')) {
+        patchDbCells_(db, 'Contact_Master', entry, { Is_Default: false });
+      }
+    });
+  }
   return { contact: saved };
 }
 
-function clearOtherDefaultContacts_(ss, partnerId, keepContactId) {
-  const sheet = ss.getSheetByName('Contact_Master');
-  if (!sheet || sheet.getLastRow() < 2) return;
-  const headers = TABLES.Contact_Master;
-  const pIdx = headers.indexOf('Partner_ID');
-  const dIdx = headers.indexOf('Is_Default');
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]) !== String(keepContactId) &&
-        String(rows[i][pIdx]) === String(partnerId) &&
-        (rows[i][dIdx] === true || String(rows[i][dIdx]).toUpperCase() === 'TRUE')) {
-      sheet.getRange(i + 2, dIdx + 1).setValue(false);
-    }
-  }
-}
-
-function saveBomRecipe_(ss, p) {
+function saveBomRecipe_(db, p) {
   if (!p.Parent_Item_ID || !p.Child_Item_ID) fail_('INVALID_INPUT', '成品与子料不能为空');
   if (String(p.Parent_Item_ID) === String(p.Child_Item_ID)) fail_('INVALID_INPUT', 'BOM 子料不能引用父项自身');
-  const existing = readTable_(ss, 'BOM_Recipe', TABLES.BOM_Recipe);
-  const dup = existing.find(b =>
-    String(b.Recipe_ID) !== String(p.Recipe_ID || '') &&
-    String(b.Parent_Item_ID) === String(p.Parent_Item_ID) &&
-    String(b.Child_Item_ID) === String(p.Child_Item_ID)
+  const dup = db.tables.BOM_Recipe.rows.find(b =>
+    String(b.data.Recipe_ID) !== String(p.Recipe_ID || '') &&
+    String(b.data.Parent_Item_ID) === String(p.Parent_Item_ID) &&
+    String(b.data.Child_Item_ID) === String(p.Child_Item_ID)
   );
-  if (dup) fail_('DUPLICATE_BOM', '该父项下已存在相同子料配方 (' + dup.Recipe_ID + ')，请直接编辑原定额');
+  if (dup) fail_('DUPLICATE_BOM', '该父项下已存在相同子料配方 (' + dup.data.Recipe_ID + ')，请直接编辑原定额');
   const rec = {
     ...p,
-    Recipe_ID: p.Recipe_ID || nextSeqId_(ss, 'BOM_Recipe', 'BOM'),
+    Recipe_ID: p.Recipe_ID || nextSeqIdDb_(db, 'BOM_Recipe', 'BOM'),
     Qty_Per_Unit: Math.max(1, Number(p.Qty_Per_Unit || 1)),
     Is_Optional: p.Is_Optional === true || String(p.Is_Optional).toUpperCase() === 'TRUE'
   };
-  return { recipe: upsertRow_(ss, 'BOM_Recipe', 'Recipe_ID', rec, false) };
+  return { recipe: upsertDbRow_(db, 'BOM_Recipe', rec, false) };
 }
 
-function deleteBomRecipe_(ss, p) {
+function deleteBomRecipe_(db, p) {
   if (!p.Recipe_ID) fail_('INVALID_INPUT', '缺少 Recipe_ID');
-  const sheet = ss.getSheetByName('BOM_Recipe');
-  if (!sheet || sheet.getLastRow() < 2) return { deleted: false };
-  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
-  for (let i = ids.length - 1; i >= 0; i--) {
-    if (String(ids[i][0]) === String(p.Recipe_ID)) {
-      sheet.deleteRow(i + 2);
-      return { deleted: true, Recipe_ID: p.Recipe_ID };
-    }
-  }
-  return { deleted: false };
+  const entry = db.tables.BOM_Recipe.byId.get(String(p.Recipe_ID));
+  if (!entry) return { deleted: false };
+  deleteDbRows_(db, 'BOM_Recipe', [entry]);
+  return { deleted: true, Recipe_ID: p.Recipe_ID };
 }
 
-function saveOrder_(ss, p) {
-  const rawOrd = p.order || p;
+/**
+ * 复合建单事务：支持在同一锁和同一次 batchUpdate 中完成
+ * inlinePartner + inlineContact + Order_Master + 多行 Order_Line + convertFromOrderId 源单自动关闭
+ */
+function saveOrder_(db, p) {
+  const rawOrd = { ...(p.order || p) };
+  let createdPartner = null;
+  let createdContact = null;
+
+  if (p.inlinePartner && p.inlinePartner.Partner_Name) {
+    const pRes = savePartner_(db, p.inlinePartner);
+    createdPartner = pRes.partner;
+    rawOrd.Partner_ID = createdPartner.Partner_ID;
+  }
+
+  if (p.inlineContact && p.inlineContact.Contact_Name) {
+    const cPayload = {
+      ...p.inlineContact,
+      Partner_ID: p.inlineContact.Partner_ID || rawOrd.Partner_ID
+    };
+    const cRes = saveContact_(db, cPayload);
+    createdContact = cRes.contact;
+    rawOrd.Contact_ID = createdContact.Contact_ID;
+  }
+
   const existingId = rawOrd.Order_ID || p.Order_ID || '';
   const orderRec = {
     ...rawOrd,
-    Order_ID: existingId || nextOrderId_(ss)
+    Order_ID: existingId || nextOrderIdDb_(db)
   };
   if (orderRec.Is_Archived === true || String(orderRec.Is_Archived).toUpperCase() === 'TRUE') {
     orderRec.Is_Archived = true;
-    return { order: upsertRow_(ss, 'Order_Master', 'Order_ID', orderRec, false), lines: [] };
+    return { order: upsertDbRow_(db, 'Order_Master', orderRec, false), lines: [] };
   }
   if (!orderRec.Order_Category) fail_('INVALID_INPUT', '单据类型不能为空');
   if (!orderRec.Status) orderRec.Status = 'Open';
-  const savedOrder = upsertRow_(ss, 'Order_Master', 'Order_ID', orderRec, Boolean(existingId));
+  const savedOrder = upsertDbRow_(db, 'Order_Master', orderRec, Boolean(existingId));
 
   const lines = Array.isArray(p.lines) ? p.lines : [];
-  const olSheet = ss.getSheetByName('Order_Line');
-  let nextOlNum = olSheet ? maxSeqNum_(olSheet, 'OL') : 0;
+  let nextOlNum = maxSeqNumDb_(db, 'Order_Line', 'OL');
   const savedLines = lines.map(line => {
     let lid = line.Order_Line_ID;
     if (!lid) {
@@ -591,27 +914,47 @@ function saveOrder_(ss, p) {
       Fulfilled_Qty: Number(line.Fulfilled_Qty || 0),
       Line_Status: line.Line_Status || 'Open'
     };
-    return upsertRow_(ss, 'Order_Line', 'Order_Line_ID', lRec, false);
+    return upsertDbRow_(db, 'Order_Line', lRec, false);
   });
-  return { order: savedOrder, lines: savedLines };
+
+  if (p.convertFromOrderId) {
+    const srcEntry = db.tables.Order_Master.byId.get(String(p.convertFromOrderId));
+    if (srcEntry && srcEntry.data.Status !== 'Cancelled') {
+      const prevBg = String(srcEntry.data.Purpose_Background || '').trim();
+      const tag = '[已转化为正式订单 ' + savedOrder.Order_ID + ']';
+      const nextBg = prevBg.indexOf(tag) >= 0 ? prevBg : (prevBg ? (prevBg + ' ' + tag) : tag);
+      upsertDbRow_(db, 'Order_Master', {
+        ...srcEntry.data,
+        Status: 'Cancelled',
+        Purpose_Background: nextBg
+      }, false);
+    }
+  }
+
+  return {
+    order: savedOrder,
+    lines: savedLines,
+    ...(createdPartner ? { partner: createdPartner } : {}),
+    ...(createdContact ? { contact: createdContact } : {})
+  };
 }
 
-function saveShipment_(ss, p) {
+function saveShipment_(db, p) {
   if (!p.Shipment_ID && !p.Tracking_No && !p.Carrier) {
     fail_('INVALID_INPUT', '包裹信息不完整');
   }
   const rec = {
     ...p,
-    Shipment_ID: p.Shipment_ID || nextSeqId_(ss, 'Shipment_Header', 'SHP')
+    Shipment_ID: p.Shipment_ID || nextSeqIdDb_(db, 'Shipment_Header', 'SHP')
   };
   if (rec.Is_Archived === true || String(rec.Is_Archived).toUpperCase() === 'TRUE') {
     rec.Is_Archived = true;
-    return { shipment: upsertRow_(ss, 'Shipment_Header', 'Shipment_ID', rec, false) };
+    return { shipment: upsertDbRow_(db, 'Shipment_Header', rec, false) };
   }
   if (rec.Tracking_No && (!rec.Logistics_Status || rec.Logistics_Status === 'Pending')) {
     rec.Logistics_Status = 'In_Transit';
   }
-  return { shipment: upsertRow_(ss, 'Shipment_Header', 'Shipment_ID', rec, false) };
+  return { shipment: upsertDbRow_(db, 'Shipment_Header', rec, false) };
 }
 
 function normalizeParcelItems_(p) {
@@ -639,13 +982,13 @@ function normalizeParcelItems_(p) {
   }];
 }
 
-function recordInbound_(ss, p) {
+function recordInbound_(db, p) {
   const items = normalizeParcelItems_(p);
   if (!items.length) fail_('INVALID_INPUT', '至少需要一项有效的入库物料与数量');
   let shipment = null;
   if (p.Tracking_No || p.Carrier || items.length > 1) {
-    shipment = upsertRow_(ss, 'Shipment_Header', 'Shipment_ID', {
-      Shipment_ID: nextSeqId_(ss, 'Shipment_Header', 'SHP'),
+    shipment = upsertDbRow_(db, 'Shipment_Header', {
+      Shipment_ID: nextSeqIdDb_(db, 'Shipment_Header', 'SHP'),
       Direction: 'INBOUND',
       Carrier: p.Carrier || '顺丰',
       Tracking_No: p.Tracking_No || '',
@@ -671,18 +1014,18 @@ function recordInbound_(ss, p) {
     Source_Channel: p.Source_Channel || '',
     Notes: p.Notes || ''
   }));
-  const ledger = appendLedgerRows_(ss, ledgerRows);
+  const ledger = appendDbLedgerRows_(db, ledgerRows);
   items.forEach(it => {
-    if (it.Ref_Order_Line_ID) updateOrderLineFulfilled_(ss, it.Ref_Order_Line_ID, it.Qty);
+    if (it.Ref_Order_Line_ID) updateOrderLineFulfilledDb_(db, it.Ref_Order_Line_ID, it.Qty);
   });
   return { shipment, ledger };
 }
 
-function recordOutbound_(ss, p) {
+function recordOutbound_(db, p) {
   const items = normalizeParcelItems_(p);
   if (!items.length) fail_('INVALID_INPUT', '至少需要一项有效的出库物料与数量');
-  const shipment = upsertRow_(ss, 'Shipment_Header', 'Shipment_ID', {
-    Shipment_ID: nextSeqId_(ss, 'Shipment_Header', 'SHP'),
+  const shipment = upsertDbRow_(db, 'Shipment_Header', {
+    Shipment_ID: nextSeqIdDb_(db, 'Shipment_Header', 'SHP'),
     Direction: 'OUTBOUND',
     Carrier: p.Carrier || '顺丰',
     Tracking_No: p.Tracking_No || '',
@@ -723,14 +1066,14 @@ function recordOutbound_(ss, p) {
     });
   });
 
-  const ledger = appendLedgerRows_(ss, rows);
+  const ledger = appendDbLedgerRows_(db, rows);
   items.forEach(it => {
-    if (it.Ref_Order_Line_ID) updateOrderLineFulfilled_(ss, it.Ref_Order_Line_ID, it.Qty);
+    if (it.Ref_Order_Line_ID) updateOrderLineFulfilledDb_(db, it.Ref_Order_Line_ID, it.Qty);
   });
   return { shipment, ledger };
 }
 
-function recordAssembly_(ss, p) {
+function recordAssembly_(db, p) {
   const produceQty = Math.abs(Number(p.Produce_Qty || 0));
   if (!p.Parent_Item_ID || produceQty <= 0) fail_('INVALID_INPUT', '成品与组装数量必须有效');
   const components = Array.isArray(p.Components) ? p.Components : [];
@@ -759,11 +1102,11 @@ function recordAssembly_(ss, p) {
     Notes: '组装完工' + (p.Notes ? ' | ' + p.Notes : '')
   });
 
-  const ledger = appendLedgerRows_(ss, rows);
+  const ledger = appendDbLedgerRows_(db, rows);
   return { assemblyBatchId: batchId, ledger };
 }
 
-function recordTransferOrAdjust_(ss, p) {
+function recordTransferOrAdjust_(db, p) {
   const qty = Number(p.Qty || 0);
   if (!p.Item_ID || !qty) fail_('INVALID_INPUT', '物料与数量不能为空');
   const txnDate = p.Txn_Date || todayStr_();
@@ -794,8 +1137,8 @@ function recordTransferOrAdjust_(ss, p) {
       Source_Channel: '内部调拨',
       Notes: '调拨接收自 ' + (p.From_Location || '主仓库') + (p.Notes ? ' | ' + p.Notes : '')
     });
-    const ledger = appendLedgerRows_(ss, rows);
-    if (p.Ref_Order_Line_ID) updateOrderLineFulfilled_(ss, p.Ref_Order_Line_ID, absQty);
+    const ledger = appendDbLedgerRows_(db, rows);
+    if (p.Ref_Order_Line_ID) updateOrderLineFulfilledDb_(db, p.Ref_Order_Line_ID, absQty);
     return { ledger };
   }
   rows.push({
@@ -808,150 +1151,111 @@ function recordTransferOrAdjust_(ss, p) {
     Source_Channel: '盘点修正',
     Notes: p.Notes || '盘点修正'
   });
-  return { ledger: appendLedgerRows_(ss, rows) };
+  return { ledger: appendDbLedgerRows_(db, rows) };
 }
 
-function updateLedgerMeta_(ss, p) {
+function updateLedgerMeta_(db, p) {
   if (!p.Ledger_ID) fail_('INVALID_INPUT', '缺少 Ledger_ID');
-  const sheet = ss.getSheetByName('Inventory_Ledger');
-  if (!sheet || sheet.getLastRow() < 2) fail_('NOT_FOUND', '未找到对应流水记录');
-  const headers = TABLES.Inventory_Ledger;
-  const tagIdx = headers.indexOf('Lot_Spec_Tag');
-  const srcIdx = headers.indexOf('Source_Channel');
-  const noteIdx = headers.indexOf('Notes');
-  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
-  for (let i = 0; i < ids.length; i++) {
-    if (String(ids[i][0]) === String(p.Ledger_ID)) {
-      const r = i + 2;
-      if (p.Lot_Spec_Tag !== undefined) sheet.getRange(r, tagIdx + 1).setValue(String(p.Lot_Spec_Tag || '标准版').trim() || '标准版');
-      if (p.Source_Channel !== undefined) sheet.getRange(r, srcIdx + 1).setValue(String(p.Source_Channel || '').trim());
-      if (p.Notes !== undefined) sheet.getRange(r, noteIdx + 1).setValue(String(p.Notes || '').trim());
-      return { updated: true, Ledger_ID: p.Ledger_ID };
-    }
-  }
-  fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);
+  const entry = db.tables.Inventory_Ledger.byId.get(String(p.Ledger_ID));
+  if (!entry) fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);
+  const patch = {};
+  if (p.Lot_Spec_Tag !== undefined) patch.Lot_Spec_Tag = String(p.Lot_Spec_Tag || '标准版').trim() || '标准版';
+  if (p.Source_Channel !== undefined) patch.Source_Channel = String(p.Source_Channel || '').trim();
+  if (p.Notes !== undefined) patch.Notes = String(p.Notes || '').trim();
+  patchDbCells_(db, 'Inventory_Ledger', entry, patch);
+  return { updated: true, Ledger_ID: p.Ledger_ID };
 }
 
-function reverseLedgerEntry_(ss, p) {
+function reverseLedgerEntry_(db, p) {
   if (!p.Ledger_ID) fail_('INVALID_INPUT', '缺少待冲销的 Ledger_ID');
-  const sheet = ss.getSheetByName('Inventory_Ledger');
-  if (!sheet || sheet.getLastRow() < 2) fail_('NOT_FOUND', '流水表为空');
-  const headers = TABLES.Inventory_Ledger;
-  const noteIdx = headers.indexOf('Notes');
-  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
-
-  const allRows = values.map((arr, idx) => {
-    const obj = { _rowIndex: idx + 2, _arrIdx: idx };
-    headers.forEach((h, cIdx) => {
-      const v = arr[cIdx];
-      obj[h] = v instanceof Date ? Utilities.formatDate(v, 'Asia/Shanghai', 'yyyy-MM-dd') : v;
-    });
-    return obj;
-  });
-
-  const target = allRows.find(r => String(r.Ledger_ID) === String(p.Ledger_ID));
-  if (!target) fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);
+  const allEntries = db.tables.Inventory_Ledger.rows;
+  const tIdx = allEntries.findIndex(e => String(e.data.Ledger_ID) === String(p.Ledger_ID));
+  if (tIdx < 0) fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);
+  const targetEntry = allEntries[tIdx];
+  const target = targetEntry.data;
   if (String(target.Notes || '').indexOf('[已冲销]') >= 0 || String(target.Source_Channel || '').indexOf('红字冲销') >= 0) {
     fail_('ALREADY_REVERSED', '该流水已被冲销或本身即为冲销凭证，请勿重复操作');
   }
 
-  let group = [target];
+  let group = [targetEntry];
   if (target.Assembly_Batch_ID) {
-    group = allRows.filter(r => String(r.Assembly_Batch_ID) === String(target.Assembly_Batch_ID));
+    group = allEntries.filter(e => String(e.data.Assembly_Batch_ID) === String(target.Assembly_Batch_ID));
   } else if (target.Movement_Type === '202_INTERNAL_MOVE') {
-    const candidates = [allRows[target._arrIdx - 1], allRows[target._arrIdx + 1]].filter(Boolean);
+    const candidates = [allEntries[tIdx - 1], allEntries[tIdx + 1]].filter(Boolean);
     const mate = candidates.find(c =>
-      c.Movement_Type === '202_INTERNAL_MOVE' &&
-      String(c.Item_ID) === String(target.Item_ID) &&
-      String(c.Txn_Date) === String(target.Txn_Date) &&
-      Number(c.Qty_Delta) === -Number(target.Qty_Delta) &&
-      String(c.Notes || '').indexOf('[已冲销]') < 0
+      c.data.Movement_Type === '202_INTERNAL_MOVE' &&
+      String(c.data.Item_ID) === String(target.Item_ID) &&
+      String(c.data.Txn_Date) === String(target.Txn_Date) &&
+      Number(c.data.Qty_Delta) === -Number(target.Qty_Delta) &&
+      String(c.data.Notes || '').indexOf('[已冲销]') < 0
     );
-    if (mate) group = [target, mate];
+    if (mate) group = [targetEntry, mate];
   }
 
   const reasonText = p.Reason ? (' · 原因: ' + String(p.Reason).trim()) : '';
   const revDate = todayStr_();
-  const revRows = group.map(orig => ({
-    Txn_Date: revDate,
-    Movement_Type: orig.Movement_Type,
-    Item_ID: orig.Item_ID,
-    Lot_Spec_Tag: orig.Lot_Spec_Tag || '标准版',
-    Qty_Delta: -Number(orig.Qty_Delta || 0),
-    Location_Holder: orig.Location_Holder || '主仓库',
-    Ref_Order_ID: orig.Ref_Order_ID || '',
-    Ref_Order_Line_ID: orig.Ref_Order_Line_ID || '',
-    Shipment_ID: orig.Shipment_ID || '',
-    Assembly_Batch_ID: orig.Assembly_Batch_ID ? (orig.Assembly_Batch_ID + '-REV') : '',
-    Source_Channel: '红字冲销',
-    Notes: '[冲销 ' + orig.Ledger_ID + ']' + reasonText
-  }));
-
-  const savedReversals = appendLedgerRows_(ss, revRows);
-
-  group.forEach(orig => {
-    const nextNote = (String(orig.Notes || '').trim() + ' [已冲销]').trim();
-    sheet.getRange(orig._rowIndex, noteIdx + 1).setValue(nextNote);
+  const revRows = group.map(entry => {
+    const orig = entry.data;
+    return {
+      Txn_Date: revDate,
+      Movement_Type: orig.Movement_Type,
+      Item_ID: orig.Item_ID,
+      Lot_Spec_Tag: orig.Lot_Spec_Tag || '标准版',
+      Qty_Delta: -Number(orig.Qty_Delta || 0),
+      Location_Holder: orig.Location_Holder || '主仓库',
+      Ref_Order_ID: orig.Ref_Order_ID || '',
+      Ref_Order_Line_ID: orig.Ref_Order_Line_ID || '',
+      Shipment_ID: orig.Shipment_ID || '',
+      Assembly_Batch_ID: orig.Assembly_Batch_ID ? (orig.Assembly_Batch_ID + '-REV') : '',
+      Source_Channel: '红字冲销',
+      Notes: '[冲销 ' + orig.Ledger_ID + ']' + reasonText
+    };
   });
 
-  // 回退关联订单明细已执行数量（202 调拨成对行只回退一次）
+  const savedReversals = appendDbLedgerRows_(db, revRows);
+
+  group.forEach(entry => {
+    const nextNote = (String(entry.data.Notes || '').trim() + ' [已冲销]').trim();
+    patchDbCells_(db, 'Inventory_Ledger', entry, { Notes: nextNote });
+  });
+
   const rolledLines = {};
-  group.forEach(orig => {
+  group.forEach(entry => {
+    const orig = entry.data;
     const lid = String(orig.Ref_Order_Line_ID || '');
     if (lid && !rolledLines[lid]) {
       rolledLines[lid] = true;
-      updateOrderLineFulfilled_(ss, lid, -Math.abs(Number(orig.Qty_Delta || 0)));
+      updateOrderLineFulfilledDb_(db, lid, -Math.abs(Number(orig.Qty_Delta || 0)));
     }
   });
 
   return { reversedCount: savedReversals.length, ledger: savedReversals };
 }
 
-function updateOrderLineFulfilled_(ss, orderLineId, deltaQty) {
-  const sheet = ss.getSheetByName('Order_Line');
-  if (!sheet || sheet.getLastRow() < 2) return;
-  const headers = TABLES.Order_Line;
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
-  const ordIdx = headers.indexOf('Order_ID');
-  const reqIdx = headers.indexOf('Requested_Qty');
-  const fulIdx = headers.indexOf('Fulfilled_Qty');
-  const stIdx = headers.indexOf('Line_Status');
-  let parentOrderId = '';
+function updateOrderLineFulfilledDb_(db, orderLineId, deltaQty) {
+  const lineEntry = db.tables.Order_Line.byId.get(String(orderLineId));
+  if (!lineEntry) return;
+  const line = lineEntry.data;
+  const nextFul = Math.max(0, Number(line.Fulfilled_Qty || 0) + Number(deltaQty || 0));
+  const reqQty = Number(line.Requested_Qty || 0);
+  const nextStatus = nextFul >= reqQty ? 'Done' : (nextFul > 0 ? 'Partial' : 'Open');
+  patchDbCells_(db, 'Order_Line', lineEntry, {
+    Fulfilled_Qty: nextFul,
+    Line_Status: nextStatus
+  });
 
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]) === String(orderLineId)) {
-      parentOrderId = String(rows[i][ordIdx] || '');
-      const nextFul = Math.max(0, Number(rows[i][fulIdx] || 0) + Number(deltaQty || 0));
-      const reqQty = Number(rows[i][reqIdx] || 0);
-      const nextStatus = nextFul >= reqQty ? 'Done' : (nextFul > 0 ? 'Partial' : 'Open');
-      rows[i][fulIdx] = nextFul;
-      rows[i][stIdx] = nextStatus;
-      sheet.getRange(i + 2, fulIdx + 1).setValue(nextFul);
-      sheet.getRange(i + 2, stIdx + 1).setValue(nextStatus);
-      break;
-    }
-  }
-
-  // 自动回写父单据 Order_Master.Status (Open / Partial / Done)
-  if (parentOrderId) {
-    const siblingLines = rows.filter(r => String(r[ordIdx]) === parentOrderId && String(r[stIdx]) !== 'Cancelled');
-    if (siblingLines.length > 0) {
-      const allDone = siblingLines.every(r => String(r[stIdx]) === 'Done');
-      const anyProgress = siblingLines.some(r => Number(r[fulIdx] || 0) > 0 || String(r[stIdx]) === 'Done');
-      const nextOrdStatus = allDone ? 'Done' : (anyProgress ? 'Partial' : 'Open');
-      const ordSheet = ss.getSheetByName('Order_Master');
-      if (ordSheet && ordSheet.getLastRow() >= 2) {
-        const ordHeaders = TABLES.Order_Master;
-        const ordStIdx = ordHeaders.indexOf('Status');
-        const ordIds = ordSheet.getRange(2, 1, ordSheet.getLastRow() - 1, 1).getValues();
-        for (let j = 0; j < ordIds.length; j++) {
-          if (String(ordIds[j][0]) === parentOrderId) {
-            ordSheet.getRange(j + 2, ordStIdx + 1).setValue(nextOrdStatus);
-            break;
-          }
-        }
-      }
-    }
+  const parentOrderId = String(line.Order_ID || '');
+  if (!parentOrderId) return;
+  const siblings = db.tables.Order_Line.rows.filter(
+    r => String(r.data.Order_ID) === parentOrderId && String(r.data.Line_Status) !== 'Cancelled'
+  );
+  if (!siblings.length) return;
+  const allDone = siblings.every(r => String(r.data.Line_Status) === 'Done');
+  const anyProgress = siblings.some(r => Number(r.data.Fulfilled_Qty || 0) > 0 || String(r.data.Line_Status) === 'Done');
+  const nextOrdStatus = allDone ? 'Done' : (anyProgress ? 'Partial' : 'Open');
+  const ordEntry = db.tables.Order_Master.byId.get(parentOrderId);
+  if (ordEntry && ordEntry.data.Status !== 'Cancelled' && ordEntry.data.Status !== nextOrdStatus) {
+    patchDbCells_(db, 'Order_Master', ordEntry, { Status: nextOrdStatus });
   }
 }
 
@@ -979,14 +1283,13 @@ function pad3_(n) {
   return String(n).padStart(3, '0');
 }
 
-function maxSeqNum_(sheet, prefix) {
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return 0;
-  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+function maxSeqNumDb_(db, tableName, prefix) {
+  const tbl = db.tables[tableName];
+  if (!tbl) return 0;
   const re = new RegExp('^' + prefix + '-(\\d{1,6})$');
   let max = 0;
-  for (let i = 0; i < ids.length; i++) {
-    const m = String(ids[i][0] || '').trim().match(re);
+  for (let i = 0; i < tbl.rows.length; i++) {
+    const m = String(tbl.rows[i].data[tbl.idField] || '').trim().match(re);
     if (m) {
       const n = Number(m[1]);
       if (n > max) max = n;
@@ -995,21 +1298,18 @@ function maxSeqNum_(sheet, prefix) {
   return max;
 }
 
-function nextSeqId_(ss, sheetName, prefix) {
-  const sheet = ss.getSheetByName(sheetName);
-  const next = (sheet ? maxSeqNum_(sheet, prefix) : 0) + 1;
-  return prefix + '-' + pad3_(next);
+function nextSeqIdDb_(db, tableName, prefix) {
+  return prefix + '-' + pad3_(maxSeqNumDb_(db, tableName, prefix) + 1);
 }
 
-function nextOrderId_(ss) {
-  const sheet = ss.getSheetByName('Order_Master');
+function nextOrderIdDb_(db) {
+  const tbl = db.tables.Order_Master;
   const ym = Utilities.formatDate(new Date(), 'Asia/Shanghai', 'yyyyMM');
   const prefix = 'ORD-' + ym + '-';
   let max = 0;
-  if (sheet && sheet.getLastRow() >= 2) {
-    const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
-    for (let i = 0; i < ids.length; i++) {
-      const s = String(ids[i][0] || '').trim();
+  if (tbl) {
+    for (let i = 0; i < tbl.rows.length; i++) {
+      const s = String(tbl.rows[i].data.Order_ID || '').trim();
       if (s.indexOf(prefix) === 0) {
         const tail = Number(s.slice(prefix.length));
         if (tail > 0 && tail < 100000 && tail > max) max = tail;
