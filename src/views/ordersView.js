@@ -214,7 +214,7 @@ export function renderOrdersView(data, state) {
             <span class="filter-group-label">状态</span>
             <div class="pill-bar">${statusPills}</div>
           </div>
-          <input id="orders-q" type="search" placeholder="检索单号 / 外部PO / 伙伴 / 物料..." value="${escapeHtml(state.filters.orderQuery || '')}">
+          <input id="orders-q" type="search" placeholder="单号、外部 PO、伙伴或物料..." value="${escapeHtml(state.filters.orderQuery || '')}">
           ${hasActiveFilter ? `<button type="button" class="ghost-btn sm" id="btn-reset-orders-filter">重置筛选</button>` : ''}
         </div>
       </header>

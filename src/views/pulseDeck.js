@@ -100,8 +100,8 @@ export function renderPulseDeck(data, state) {
         <header class="panel-head">
           <div class="panel-title-wrap">
             <span class="section-chip">PULSE-DECK</span>
-            <h2>物料流转脉搏轨道图</h2>
-            <span class="mono muted" style="font-size:11.5px;">(${winFilter === '14d' ? '近14天' : winFilter === '30d' ? '近30天' : '全周期'} · ${events.length} 个脉冲已折叠)</span>
+            <h2>物料流转趋势</h2>
+            <span class="mono muted" style="font-size:11.5px;">(${winFilter === '14d' ? '近14天' : winFilter === '30d' ? '近30天' : '全周期'} · ${events.length} 条记录)</span>
           </div>
           <div class="panel-controls">
             <button type="button" class="sm" id="btn-toggle-pulse" aria-expanded="false">展开脉搏图 ▾</button>
@@ -117,7 +117,7 @@ export function renderPulseDeck(data, state) {
         <header class="panel-head">
           <div class="panel-title-wrap">
             <span class="section-chip">PULSE-DECK</span>
-            <h2>物料流转脉搏轨道图</h2>
+            <h2>物料流转趋势</h2>
             <div class="filter-group" role="group" aria-label="时间范围">
               <span class="filter-group-label">时间</span>
               <div class="pill-bar">${winButtons}</div>
@@ -206,7 +206,7 @@ export function renderPulseDeck(data, state) {
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">PULSE-DECK</span>
-          <h2>物料流转脉搏轨道图</h2>
+          <h2>物料流转趋势</h2>
           <div class="filter-group" role="group" aria-label="时间窗筛选">
             <span class="filter-group-label">时间</span>
             <div class="pill-bar">${winButtons}</div>

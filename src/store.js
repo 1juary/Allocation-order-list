@@ -92,7 +92,7 @@ export function createStore(onChange, options = {}) {
       stockQuery: '',
       pulseGroup: 'all',
       pulseWindow: '30d',
-      pulseCollapsed: false,
+      pulseCollapsed: true,
       orderCategory: 'ALL',
       orderStatus: 'ALL',
       orderSortField: 'smart',

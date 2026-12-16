@@ -33,7 +33,7 @@ const ROUTES = {
   master: ['TRACE & MASTER', '料号与 BOM 主数据', renderMasterView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v2';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v3';
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {

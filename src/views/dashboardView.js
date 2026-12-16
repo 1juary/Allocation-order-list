@@ -55,8 +55,8 @@ function renderPendingQueuePanel(queue, byItemMap) {
       <header class="panel-head" style="padding-block:0.6rem;">
         <div class="panel-title-wrap">
           <span class="section-chip">TODAY-QUEUE</span>
-          <h2>待执行收发队列 (${queue.length})</h2>
-          <span class="muted" style="font-size:12px;">直接点击右侧按钮即可拉出预填好的出入库抽屉</span>
+          <h2>待收发 <span class="queue-total">${queue.length}</span></h2>
+          ${queue.length > 6 ? '<span class="muted">显示前 6 项</span>' : ''}
         </div>
         ${queue.length > 6 ? `<a href="#orders" class="mono muted" style="font-size:12px;">查看全部 ${queue.length} 项 →</a>` : ''}
       </header>
@@ -87,7 +87,7 @@ function renderPendingQueuePanel(queue, byItemMap) {
                 <div style="font-size:12.5px;margin-top:0.15rem;">
                   ${escapeHtml(item.itemName)}
                   ${item.specVariant ? `<span class="mono muted">[${escapeHtml(item.specVariant)}]</span>` : ''}
-                  · <strong class="mono">${isOut ? '欠发' : '待收'} ${item.remainingQty} ${escapeHtml(item.unit)}</strong>
+                  · <strong class="mono nowrap-seg">${isOut ? '欠发' : '待收'} ${item.remainingQty} ${escapeHtml(item.unit)}</strong>
                 </div>
                 <div class="mono" style="font-size:11px;margin-top:0.12rem;">
                   ${stockHint}${item.plannedDate ? ` <span class="muted">· 计划 ${escapeHtml(item.plannedDate)}</span>` : ''}
@@ -203,29 +203,29 @@ export function renderDashboardView(data, state) {
   return `
     <section class="metrics-row" aria-label="核心运营指标（点击可下钻筛选）">
       <button type="button" class="metric-tile is-interactive" data-kpi-action="focus" aria-pressed="${stockScope === 'focus' && locFilter === 'ALL'}">
-        <span class="m-label"><span>在册重点物料</span><span class="micro-label muted">FOCUS ▾</span></span>
+        <span class="m-label"><span>重点物料</span><span class="micro-label muted">FOCUS ▾</span></span>
         <strong class="m-value">${m.keyCount}</strong>
-        <span class="m-sub">点击聚焦全部重点物料</span>
+        <span class="m-sub">目录共 ${m.inventory.items.length} 种物料</span>
       </button>
       <button type="button" class="metric-tile is-interactive ${m.criticalCount > 0 ? 'is-alert' : ''}" data-kpi-action="alert" aria-pressed="${stockScope === 'alert'}">
-        <span class="m-label"><span>库存水位关注</span><span class="micro-label">${m.criticalCount > 0 ? 'CRITICAL ▾' : (m.lowOnlyCount > 0 ? 'WATCH ▾' : 'HEALTHY')}</span></span>
+        <span class="m-label"><span>库存预警</span><span class="micro-label">${m.criticalCount > 0 ? 'CRITICAL ▾' : (m.lowOnlyCount > 0 ? 'WATCH ▾' : 'HEALTHY')}</span></span>
         <strong class="m-value" style="color:${m.criticalCount > 0 ? 'var(--terracotta)' : (m.lowOnlyCount > 0 ? 'var(--amber)' : 'var(--ink-primary)')}">${m.lowCount}</strong>
         <span class="m-sub">缺料/负库 ${m.criticalCount} · 偏低 ${m.lowOnlyCount}</span>
       </button>
       <button type="button" class="metric-tile is-interactive" data-kpi-action="outbound">
         <span class="m-label"><span>待发货单据</span><span class="micro-label muted">OUTBOUND →</span></span>
         <strong class="m-value">${m.openOutboundCount}</strong>
-        <span class="m-sub">${m.overdueOutboundCount > 0 ? `<span class="alert-text" data-level="overdue">含逾期 ${m.overdueOutboundCount} 笔 · 点击处理</span>` : '点击跳转待发货列表'}</span>
+        <span class="m-sub">${m.overdueOutboundCount > 0 ? `<span class="alert-text" data-level="overdue">含逾期 ${m.overdueOutboundCount} 笔 · 点击处理</span>` : '暂无逾期发货'}</span>
       </button>
       <button type="button" class="metric-tile is-interactive" data-kpi-action="inbound">
-        <span class="m-label"><span>在途采购待收</span><span class="micro-label muted">INBOUND →</span></span>
+        <span class="m-label"><span>待收货单据</span><span class="micro-label muted">INBOUND →</span></span>
         <strong class="m-value">${m.openInboundCount}</strong>
-        <span class="m-sub">点击查看待入库采购单</span>
+        <span class="m-sub">采购与委外加工</span>
       </button>
       <button type="button" class="metric-tile is-interactive" data-kpi-action="receivable">
         <span class="m-label"><span>正式单待回款</span><span class="micro-label muted">${m.orderCompletionPct}% DONE →</span></span>
         <strong class="m-value">¥${m.pendingReceivable.toLocaleString('zh-CN')}</strong>
-        <span class="m-sub">已完结 ${m.doneOrders}/${m.totalOrders} 笔 · 查商务账</span>
+        <span class="m-sub">已完结 ${m.doneOrders}/${m.totalOrders} 笔</span>
       </button>
     </section>
 
@@ -236,7 +236,8 @@ export function renderDashboardView(data, state) {
     <section class="panel" id="live-stock-panel">
       <header class="panel-head">
         <div class="panel-title-wrap">
-          <span class="section-chip">LIVE-STOCK</span>
+          <span class="section-chip">LIVE-STOCK</span><h2>实时库存 <span class="queue-total">${visibleItems.length}</span></h2></div>
+        <div class="stock-filters">
           <div class="filter-group" role="group" aria-label="物料范围筛选">
             <span class="filter-group-label">目录</span>
             <div class="pill-bar">${stockScopePills}</div>
@@ -247,7 +248,7 @@ export function renderDashboardView(data, state) {
           </div>
         </div>
         <div class="panel-controls">
-          <input id="dash-stock-q" type="search" placeholder="检索料号 / 别名 / 批次标签 / 保管人..." value="${escapeHtml(state.filters.stockQuery || '')}">
+          <input id="dash-stock-q" type="search" placeholder="料号、别名、批次或保管人" value="${escapeHtml(state.filters.stockQuery || '')}">
           <div class="filter-group" data-accent="secondary" role="group" aria-label="视图模式">
             <span class="filter-group-label">视图</span>
             <div class="pill-bar">
@@ -286,12 +287,13 @@ export function renderDashboardView(data, state) {
                         <div class="stock-part-no mono muted" title="${escapeHtml(entry.item.Part_Number || entry.Item_ID)}">${escapeHtml(entry.item.Part_Number || entry.Item_ID)}</div>
                       </div>
                       <div class="stock-num" style="color:${stockQtyColor(entry.severity)}">
-                        ${entry.externalQty ? `<small>持有 ${entry.totalQty} · 委外 ${entry.externalQty} · 可用</small> ` : ''}${entry.localQty}
+                        ${entry.externalQty ? '<small>本地可用</small>' : ''}${entry.localQty}
                         <small>${escapeHtml(entry.item.Unit || 'pcs')}</small>
                       </div>
                     </div>
 
                     <div class="stock-tile-body">
+                      ${entry.externalQty ? `<div class="custody-summary">总持有 <b>${entry.totalQty}</b> · 委外 <b>${entry.externalQty}</b></div>` : ''}
                       ${renderAllocationStrip(entry)}
                       ${entry.lots.length ? `
                         <div class="loc-ledger-list">
@@ -383,9 +385,10 @@ export function renderDashboardView(data, state) {
                       ` : '<span class="muted">—</span>'}
                     </td>
                     <td class="mono">
-                      <strong style="color:${stockQtyColor(entry.severity)}">${entry.externalQty ? `<small>持有 ${entry.totalQty} · 委外 ${entry.externalQty} · 可用</small> ` : ''}${entry.localQty}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}
+                      <strong style="color:${stockQtyColor(entry.severity)}">${entry.externalQty ? '<small>本地可用</small>' : ''}${entry.localQty}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}
                       <span class="muted">/ 阈值 ${entry.safetyStock}</span>
                       ${renderSeverityBadge(entry.severity)}
+                      ${entry.externalQty ? `<div class="custody-summary">总持有 <b>${entry.totalQty}</b> · 委外 <b>${entry.externalQty}</b></div>` : ''}
                       ${renderAllocationStrip(entry)}
                     </td>
                     <td>

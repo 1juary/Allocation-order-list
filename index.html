@@ -9,14 +9,15 @@
   <link rel="stylesheet" href="./styles/base.css">
   <link rel="stylesheet" href="./styles/layout.css">
   <link rel="stylesheet" href="./styles/views.css">
+  <link rel="stylesheet" href="./styles/workbench.css">
   <script type="module" src="./src/app.js"></script>
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">AL</span>
+      <span class="brand-mark" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4"/></svg></span>
       <div class="brand-copy">
-        <strong>Allocation</strong>
+        <strong>Allocation <span>Workbench</span></strong>
         <small>物料与客户关系工作台</small>
       </div>
     </div>
@@ -76,7 +77,7 @@
       </div>
 
       <div class="scope-bar" aria-label="项目范围筛选">
-        <span class="micro-label muted">SCOPE</span>
+        <span class="micro-label muted">项目</span>
         <div id="scope-pills" class="scope-pills" role="group"></div>
       </div>
 
