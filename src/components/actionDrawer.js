@@ -8,7 +8,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null) {
   const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
   const itemOpts = (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
-    const onHand = entry ? entry.totalQty : 0;
+    const onHand = entry ? entry.localQty : 0;
     return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)}) · 在库${onHand}</option>`;
   }).join('');
 

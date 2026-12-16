@@ -27,7 +27,7 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Ledger_ID} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Ledger_ID} ${r.Related_Ledger_ID || ''} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -102,6 +102,7 @@ export function renderLedgerView(data, state) {
                   <td class="mono muted">
                     <div style="color:var(--ink-primary)">${escapeHtml(r.Txn_Date)}</div>
                     <div style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
+                    ${r.Related_Ledger_ID ? `<small>发料来源 ${escapeHtml(r.Related_Ledger_ID)}</small>` : ''}
                   </td>
                   <td>
                     <span class="status-inline" data-state="${movementStateKey(mv.group)}">
@@ -141,10 +142,11 @@ export function renderLedgerView(data, state) {
                   </td>
                   <td>
                     <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
+                      ${/^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(r.Ref_Order_ID)}">委外管理</button>` : `
                       <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="修正备注、来源或批次标签">改备注</button>
                       ${!isReversed
                         ? `<button type="button" class="row-action-btn" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}" title="生成反向红字冲销凭证并回退单据进度">冲销</button>`
-                        : `<span class="mono muted" style="font-size:11px;align-self:center;">已冲销</span>`}
+                        : `<span class="mono muted" style="font-size:11px;align-self:center;">已冲销</span>`}`}
                     </div>
                   </td>
                 </tr>

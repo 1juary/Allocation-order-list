@@ -868,7 +868,7 @@ tbody tr.is-closed .fulfill-nums {
 
 .item-bom-row {
   display: grid;
-  grid-template-columns: 1.9fr 0.65fr 0.78fr 1.1fr auto;
+  grid-template-columns: minmax(0,1.9fr) 0.65fr 0.78fr 1.1fr minmax(0,1fr) auto;
   gap: 0.42rem;
   align-items: center;
 }

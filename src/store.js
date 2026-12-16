@@ -1,3 +1,4 @@
+import { planSubcontract } from './subcontract.js';
 import { callGas, loadConfig, saveConfig } from './api.js';
 import { createMockData } from './mock.js';
 import { findDuplicateActiveItemName, parseNum } from './model.js';
@@ -130,6 +131,7 @@ export function createStore(onChange, options = {}) {
       notify({ syncStatusOnly: !wasInitial });
       try {
         const res = await gasCaller(state.config, 'getBootstrapData');
+        state.schemaVersion = res.schemaVersion;
         const nextSig = JSON.stringify(res.data);
         const unchanged = !wasInitial && nextSig === lastDataSig;
         state.data = res.data;
@@ -192,6 +194,22 @@ export function createStore(onChange, options = {}) {
   function applyLocalMutation(action, payload) {
     const today = new Date().toISOString().slice(0, 10);
 
+    if (action === 'recordSubcontract') {
+      const data = state.data;
+      const ledger = planSubcontract(data, payload, createRequestId('SUB'));
+      for (const row of ledger) {
+        row.Ledger_ID = nextLocalSeqId(data.Inventory_Ledger,'Ledger_ID','LED');
+        data.Inventory_Ledger.push(row);
+      }
+      if (payload.op === 'receive') {
+        const l = data.Order_Line.find(l => l.Order_Line_ID === payload.line);
+        l.Fulfilled_Qty = Number(l.Fulfilled_Qty || 0) + Number(payload.qty);
+        l.Line_Status = l.Fulfilled_Qty >= l.Requested_Qty ? 'Done' : 'Partial';
+        data.Order_Master.find(o => o.Order_ID === l.Order_ID).Status =
+          data.Order_Line.filter(x => x.Order_ID === l.Order_ID && x.Line_Status !== 'Cancelled').every(x => x.Line_Status === 'Done') ? 'Done' : 'Partial';
+      }
+      return {ledger};
+    }
     if (action === 'saveItem') {
       const raw = payload.item ? { ...payload.item } : { ...payload };
       delete raw.bomLines;
@@ -256,6 +274,7 @@ export function createStore(onChange, options = {}) {
             Recipe_ID: prevHit?.Recipe_ID || nextLocalSeqId(state.data.BOM_Recipe, 'Recipe_ID', 'BOM'),
             Parent_Item_ID: itemId,
             Child_Item_ID: b.Child_Item_ID,
+            Supply_Mode: b.Supply_Mode || 'COMPANY',
             Qty_Per_Unit: Math.max(1, parseNum(b.Qty_Per_Unit || 1)),
             Is_Optional: b.Is_Optional === true || String(b.Is_Optional).toUpperCase() === 'TRUE',
             Notes: String(b.Notes || '').trim()
@@ -660,6 +679,19 @@ export function createStore(onChange, options = {}) {
     }
 
     // 同步前置校验（不合法直接抛出，不进入乐观态）
+    const subOrder = action === 'saveOrder' && (payload.order?.Order_Category === 'SUBCONTRACT' ||
+      state.data.Order_Master.some(o => o.Order_ID === payload.order?.Order_ID && o.Order_Category === 'SUBCONTRACT'));
+    if (subOrder) mutOpts = {...mutOpts, optimistic:false};
+    if (action === 'recordSubcontract') {
+      mutOpts = {...mutOpts, optimistic:false};
+      planSubcontract(state.data,payload,'validate');
+    }
+    if (state.mode === 'live' && !(Number(state.schemaVersion) >= 2.1) &&
+        (action === 'recordSubcontract' || payload.order?.Order_Category === 'SUBCONTRACT' ||
+         payload.Order_Category === 'SUBCONTRACT' || payload.Supply_Mode === 'SUPPLIER' ||
+         payload.bomLines?.some(r => r.Supply_Mode === 'SUPPLIER'))) {
+      throw new Error('请先部署 GAS 2.1 并刷新页面，再使用委外功能');
+    }
     if (action === 'saveItem') {
       const raw = payload.item ? payload.item : payload;
       const isArchiving = raw.Is_Archived === true || String(raw.Is_Archived).toUpperCase() === 'TRUE';
@@ -705,6 +737,10 @@ export function createStore(onChange, options = {}) {
           pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
           state.syncing = pendingBgSyncCount > 0;
           const msg = err?.message || String(err || '同步失败');
+          if (action === 'recordSubcontract' || subOrder) {
+            notify();
+            throw err; // Never enqueue uncertain inventory mutations against a different database.
+          }
           const isBusinessReject = REJECT_ERROR_RE.test(msg);
 
           if (isBusinessReject && rollbackData) {

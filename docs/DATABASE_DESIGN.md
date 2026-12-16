@@ -259,3 +259,12 @@
 ### 10. 只读自动视图（切勿手工修改数值区）
 - **`View_Stock_Summary`**：实时联动 `Item_Master` 与 `Inventory_Ledger` 自动汇总各料号当前总库存。
 - **`View_Order_Fulfillment`**：自动汇总未归档单据的状态、开票情况与金额。
+
+## 六、委外加工（GAS 2.1）
+
+在原有表尾追加 BOM_Recipe.G Supply_Mode（空值按 COMPANY，SUPPLIER 自备）和 Inventory_Ledger.Q Custodian_Partner_ID、R Related_Ledger_ID。保留原有列序。线上 View_Stock_Summary 的 L、M 为委外与本地库存，K 按 M 预警。外部及实验室库存 I 已包含委外量，不要重复相加。
+
+1. 在 BOM 标明供应商自备件。创建 SUBCONTRACT 单，明细填加工成品。每个订单行独立核销，发料后请保持配方不变，配方调整使用新料号。
+2. 从订单的委外管理按规格与本地库位发料。501 成对转移，正行作为发料来源。收货按登记顺序核销同一订单行的我司必选件（502），只对直接子件计算。503 增加成品并更新履约数量。选配件不自动核销。
+3. 504 成对退料，505 登记损耗并注明原因。已完成订单仍可处理余料。委外流水不可单行修改或冲销。历史普通出库不自动转委外。
+4. 首先更新原 GAS 项目的 Code.gs，启用 Sheets API v4，更新原 Web 应用部署至新版本，再发布静态站点。运行 node --test tests/*.test.mjs。线上委外操作等待服务端确认，网络中断先核对流水。前端和 GAS 的 planSubcontract 必须同步更新。

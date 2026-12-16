@@ -142,7 +142,7 @@ export function renderMasterView(data, state) {
                     </button>
                     <span class="mono muted" style="font-size:11px;">(${escapeHtml(child?.Part_Number || b.Child_Item_ID)})</span>
                   </td>
-                  <td class="mono">${escapeHtml(b.Qty_Per_Unit)} ${escapeHtml(child?.Unit || 'pcs')}</td>
+                  <td class="mono">${b.Supply_Mode === 'SUPPLIER' ? '供应商自备 · ' : ''}${escapeHtml(b.Qty_Per_Unit)} ${escapeHtml(child?.Unit || 'pcs')}</td>
                   <td class="muted">${opt ? '可选配' : '必选件'}</td>
                   <td class="muted">${escapeHtml(b.Notes || '—')}</td>
                   <td>

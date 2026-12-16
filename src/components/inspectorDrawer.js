@@ -22,6 +22,7 @@ export function renderInspectorContent(data, kind, id) {
     const tm = ITEM_TYPE_META[item.Item_Type] || { label: item.Item_Type, tone: 'carbon' };
     const unit = item.Unit || 'pcs';
     const totalQty = inv ? inv.totalQty : 0;
+    const localQty = inv?.localQty ?? totalQty;
     const safetyStock = parseNum(item.Safety_Stock ?? 0);
     const atpQty = inv ? inv.atpQty : totalQty;
     const reservedQty = inv ? inv.reservedQty : 0;
@@ -66,6 +67,7 @@ export function renderInspectorContent(data, kind, id) {
             ${sevTagHtml}
           </div>
 
+          ${inv?.externalQty ? `<p>本地可用 ${inv.localQty} · 委外 ${inv.externalQty}</p>` : ''}
           <div class="insp-stock-hero">
             <div class="insp-stock-primary">
               <span class="insp-stock-kicker">当前总库存</span>
@@ -78,7 +80,7 @@ export function renderInspectorContent(data, kind, id) {
               <div class="insp-stat-cell">
                 <span>安全阈值</span>
                 <strong class="mono">${safetyStock} ${escapeHtml(unit)}</strong>
-                <small>${totalQty > safetyStock ? `高于阈值 +${totalQty - safetyStock}` : (safetyStock > 0 ? `距安全线 ${totalQty - safetyStock}` : '未设下限')}</small>
+                <small>${localQty > safetyStock ? `高于阈值 +${localQty - safetyStock}` : (safetyStock > 0 ? `距安全线 ${localQty - safetyStock}` : '未设下限')}</small>
               </div>
               <div class="insp-stat-cell">
                 <span>可自由分配</span>
@@ -291,7 +293,7 @@ export function renderInspectorContent(data, kind, id) {
               const done = l.Line_Status === 'Done' || l.Line_Status === 'Cancelled';
               const rem = Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
               const invEntry = invMap.get(l.Item_ID);
-              const onHand = invEntry ? invEntry.totalQty : 0;
+              const onHand = invEntry ? invEntry.localQty : 0;
               const readiness = (!done && isOutbound)
                 ? (onHand >= rem
                     ? `<span style="color:var(--sage)">· 现货充足(${onHand})</span>`

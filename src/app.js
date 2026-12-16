@@ -1,3 +1,4 @@
+import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js';
@@ -332,7 +333,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     const syncBomRows = () => {
       const pid = parentSel.value;
       const mult = Math.max(1, parseNum(qtyInput.value || 1));
-      const recipes = (store.state.data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === pid);
+      const recipes = (store.state.data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === pid && b.Supply_Mode !== 'SUPPLIER');
       if (recipes.length) {
         wrap.innerHTML = recipes.map(r => renderAssyComponentRow(store.state.data, {
           Item_ID: r.Child_Item_ID,
@@ -449,6 +450,8 @@ function dlgTitleFor(action) {
 }
 
 /* ==================== Center Modals ==================== */
+
+bindSubcontract(store, openCenterModal, toast);
 
 function openCenterModal(kicker, title, html, setupFn) {
   document.getElementById('modal-kicker').textContent = kicker;
@@ -579,6 +582,7 @@ function openBomModal(editRecipe = null) {
       <label class="field"><span>父项成品 / 模组 *</span><select name="Parent_Item_ID" required>${optsFor(editRecipe?.Parent_Item_ID || '')}</select></label>
       <label class="field"><span>消耗子料 *</span><select name="Child_Item_ID" required>${optsFor(editRecipe?.Child_Item_ID || '')}</select></label>
       <div class="form-grid">
+        <label class="field"><span>供料方式</span><select name="Supply_Mode"><option value="COMPANY">我司供料</option><option value="SUPPLIER" ${editRecipe?.Supply_Mode === 'SUPPLIER' ? 'selected' : ''}>供应商自备</option></select></label>
         <label class="field"><span>单套定额数量 *</span><input type="number" name="Qty_Per_Unit" min="1" value="${escapeHtml(editRecipe?.Qty_Per_Unit || 1)}" required></label>
         <label class="field"><span>是否可选配</span>
           <select name="Is_Optional">
@@ -617,6 +621,7 @@ function openBomModal(editRecipe = null) {
             ...(editRecipe ? { Recipe_ID: editRecipe.Recipe_ID } : {}),
             Parent_Item_ID: d.Parent_Item_ID,
             Child_Item_ID: d.Child_Item_ID,
+            Supply_Mode: d.Supply_Mode,
             Qty_Per_Unit: Math.max(1, parseNum(d.Qty_Per_Unit)),
             Is_Optional: d.Is_Optional === 'true',
             Notes: d.Notes

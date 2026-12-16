@@ -51,7 +51,7 @@ function renderLineReadinessHint(line, isOutbound, invMap) {
   const rem = Math.max(0, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty));
   if (rem <= 0) return '';
   const invEntry = invMap.get(line.Item_ID);
-  const onHand = invEntry ? invEntry.totalQty : 0;
+  const onHand = invEntry ? invEntry.localQty : 0;
   if (onHand >= rem) {
     return `<span class="mono" style="font-size:11px;color:var(--sage);">现货充足(${onHand})</span>`;
   }
@@ -91,7 +91,7 @@ export function renderOrdersView(data, state) {
 
   const activeCount = scopedOrders.filter(x => !x.alert.isClosed).length;
   const commOpenCount = scopedOrders.filter(({ o }) =>
-    (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'PO_SUPPLIER') &&
+    (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER') &&
     o.Status !== 'Cancelled' &&
     (o.Invoice_Status === 'Pending' || (!o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0))
   ).length;
@@ -101,7 +101,7 @@ export function renderOrdersView(data, state) {
 
   const DRILLDOWN_LABELS = {
     OUTBOUND_OPEN: '驾驶舱下钻：待发货单据（正式单 + 研发寄送）',
-    INBOUND_OPEN: '驾驶舱下钻：在途采购待收（供应商 PO + 自由零采）',
+    INBOUND_OPEN: '驾驶舱下钻：在途待收（采购、零采、委外）',
     RECEIVABLE_OPEN: '驾驶舱下钻：正式订单待回款'
   };
 
@@ -110,7 +110,7 @@ export function renderOrdersView(data, state) {
     if (catFilter === 'OUTBOUND_OPEN') {
       if (!((o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && !alert.isClosed)) return false;
     } else if (catFilter === 'INBOUND_OPEN') {
-      if (!((o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') && !alert.isClosed)) return false;
+      if (!((o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') && !alert.isClosed)) return false;
     } else if (catFilter === 'RECEIVABLE_OPEN') {
       if (!(o.Order_Category === 'SO_FORMAL' && o.Status !== 'Cancelled' && !o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0)) return false;
     } else if (catFilter !== 'ALL' && o.Order_Category !== catFilter) {
@@ -120,7 +120,7 @@ export function renderOrdersView(data, state) {
     // 2) O3: 执行状态二次过滤
     if (statusFilter === 'ACTIVE' && alert.isClosed) return false;
     if (statusFilter === 'COMMERCIAL_OPEN') {
-      const isComm = (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'PO_SUPPLIER') &&
+      const isComm = (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER') &&
         o.Status !== 'Cancelled' &&
         (o.Invoice_Status === 'Pending' || (!o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0));
       if (!isComm) return false;
@@ -173,6 +173,7 @@ export function renderOrdersView(data, state) {
     ['ALL', `全部 (${counts.ALL})`],
     ['RD_SAMPLE', `研发寄送 (${counts.RD_SAMPLE || 0})`],
     ['SO_FORMAL', `正式订单 (${counts.SO_FORMAL || 0})`],
+    ['SUBCONTRACT', `委外加工 (${counts.SUBCONTRACT || 0})`],
     ['PO_SUPPLIER', `供应商采购 (${counts.PO_SUPPLIER || 0})`],
     ['PO_ADHOC', `自由零采 (${counts.PO_ADHOC || 0})`],
     ['INTERNAL', `内部领用 (${counts.INTERNAL || 0})`]
@@ -367,7 +368,9 @@ export function renderOrdersView(data, state) {
                   </td>
                   <td class="orders-col-actions">
                     <div class="orders-actions-wrap">
-                      ${!alert.isClosed && openLines.length > 0
+                      ${o.Order_Category === 'SUBCONTRACT'
+                        ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`
+                        : !alert.isClosed && openLines.length > 0
                         ? (openLines.length > 1
                             ? (isInbound
                                 ? `<button type="button" class="row-action-btn" data-exec-order-in="${escapeHtml(o.Order_ID)}">批量到货(${openLines.length})</button>`

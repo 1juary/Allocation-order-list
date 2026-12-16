@@ -1,4 +1,9 @@
 export const MOVEMENT_META = {
+  '501_SUB_SEND': {label:'501 委外发料',short:'委外发料',tone:'amber',group:'move'},
+  '502_SUB_CONSUME': {label:'502 委外耗料',short:'委外耗料',tone:'signal',group:'assy'},
+  '503_SUB_RECEIVE': {label:'503 委外收货',short:'委外收货',tone:'sage',group:'in'},
+  '504_SUB_RETURN': {label:'504 委外退料',short:'委外退料',tone:'amber',group:'move'},
+  '505_SUB_LOSS': {label:'505 委外损耗',short:'委外损耗',tone:'terracotta',group:'adjust'},
   '101_PO_IN': { label: '101 采购入库', short: '采购入库', tone: 'sage', group: 'in' },
   '102_FREE_IN': { label: '102 零采/送样', short: '零采/送样', tone: 'sage', group: 'in' },
   '103_RETURN_IN': { label: '103 客户退回', short: '退回入库', tone: 'cobalt', group: 'in' },
@@ -31,6 +36,11 @@ export const ORDER_CATEGORY_META = {
     requireContact: true,
     showCommercial: false,
     partnerLabel: '接收方（客户或供应商）'
+  },
+  SUBCONTRACT: {
+    label:'委外加工', code:'SUBCONTRACT', tone:'amber', dir:'INBOUND',
+    hint:'填写加工成品及订购数量。保存后在委外管理中发料、收货或退料。',
+    requireExtNo:false, requireContact:false, showCommercial:true, partnerLabel:'加工商'
   },
   PO_SUPPLIER: {
     label: '供应商采购单',
@@ -299,7 +309,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
   for (const row of (data?.Inventory_Ledger || [])) {
     const delta = parseNum(row.Qty_Delta);
     ledgerCounts.set(row.Item_ID, (ledgerCounts.get(row.Item_ID) || 0) + 1);
-    globalTotals.set(row.Item_ID, (globalTotals.get(row.Item_ID) || 0) + delta);
+    if (!row.Custodian_Partner_ID) globalTotals.set(row.Item_ID, (globalTotals.get(row.Item_ID) || 0) + delta);
 
     const item = itemsById[row.Item_ID];
     if (scope !== 'ALL' && item && !matchesScope(item.Project_Code, scope)) continue;
@@ -330,7 +340,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
     if (!ord || ord.Status === 'Done' || ord.Status === 'Cancelled') continue;
     const rem = Math.max(0, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty));
     if (rem <= 0) continue;
-    if (ord.Order_Category === 'PO_SUPPLIER' || ord.Order_Category === 'PO_ADHOC') {
+    if (ord.Order_Category === 'SUBCONTRACT' || ord.Order_Category === 'PO_SUPPLIER' || ord.Order_Category === 'PO_ADHOC') {
       inboundByItem.set(line.Item_ID, (inboundByItem.get(line.Item_ID) || 0) + rem);
     } else if (ord.Order_Category === 'SO_FORMAL' || ord.Order_Category === 'RD_SAMPLE') {
       reservedByItem.set(line.Item_ID, (reservedByItem.get(line.Item_ID) || 0) + rem);
@@ -378,11 +388,13 @@ export function computeInventoryModel(data, scope = 'ALL') {
     const ledgerCount = ledgerCounts.get(g.Item_ID) || 0;
     const inboundQty = inboundByItem.get(g.Item_ID) || 0;
     const reservedQty = reservedByItem.get(g.Item_ID) || 0;
-    const atpQty = g.totalQty - reservedQty;
+    const localQty = globalTotals.get(g.Item_ID) || 0;
+    const externalQty = g.totalQty - localQty;
+    const atpQty = localQty - reservedQty;
 
     // D5: 计算带 BOM 成品/半成品按当前子件库存最多可齐套组装的套数
     const recipes = bomByParent[g.Item_ID] || [];
-    const reqRecipes = recipes.filter(r => !(r.Is_Optional === true || String(r.Is_Optional).toUpperCase() === 'TRUE'));
+    const reqRecipes = recipes.filter(r => r.Supply_Mode !== 'SUPPLIER' && !(r.Is_Optional === true || String(r.Is_Optional).toUpperCase() === 'TRUE'));
     let assemblableQty = 0;
     if (reqRecipes.length > 0) {
       assemblableQty = Math.min(...reqRecipes.map(r => {
@@ -393,13 +405,13 @@ export function computeInventoryModel(data, scope = 'ALL') {
     }
 
     const severity = classifyStockSeverity({
-      ...g,
+      ...g, totalQty: localQty,
       ledgerCount,
       reservedQty,
       inboundQty
     });
     const enriched = {
-      ...g,
+      ...g, localQty, externalQty,
       ledgerCount,
       inboundQty,
       reservedQty,
@@ -476,7 +488,7 @@ export function computeDashboardMetrics(data, scope = 'ALL') {
   }).length;
 
   const openInbound = scopedOrders.filter(o =>
-    (o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') &&
+    (o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') &&
     o.Status !== 'Done' && o.Status !== 'Cancelled'
   );
   const doneOrders = scopedOrders.filter(o => o.Status === 'Done').length;
@@ -521,7 +533,7 @@ export function buildPendingActionQueue(data, scope = 'ALL') {
 
   for (const ord of scopedOrders) {
     if (ord.Status === 'Done' || ord.Status === 'Cancelled') continue;
-    const isInbound = ord.Order_Category === 'PO_SUPPLIER' || ord.Order_Category === 'PO_ADHOC';
+    const isInbound = ord.Order_Category === 'SUBCONTRACT' || ord.Order_Category === 'PO_SUPPLIER' || ord.Order_Category === 'PO_ADHOC';
     const isOutbound = ord.Order_Category === 'SO_FORMAL' || ord.Order_Category === 'RD_SAMPLE';
     if (!isInbound && !isOutbound) continue;
 

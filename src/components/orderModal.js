@@ -285,7 +285,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
   const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
   const itemOpts = (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
-    const onHand = entry ? entry.totalQty : 0;
+    const onHand = entry ? entry.localQty : 0;
     const atp = entry ? entry.atpQty : 0;
     const stockTag = entry && entry.reservedQty > 0
       ? `在库 ${onHand} / 可分 ${atp} ${i.Unit || 'pcs'}`
@@ -604,6 +604,7 @@ export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
         <option value="false" ${!isOpt ? 'selected' : ''}>必选件</option>
         <option value="true" ${isOpt ? 'selected' : ''}>可选配</option>
       </select>
+      <select class="ib-supply" title="供料方式"><option value="COMPANY">我司供料</option><option value="SUPPLIER" ${bomRow.Supply_Mode === 'SUPPLIER' ? 'selected' : ''}>供应商自备</option></select>
       <input class="ib-notes" placeholder="配置备注 (选填)" value="${escapeHtml(bomRow.Notes || '')}">
       <button type="button" class="ghost-btn sm btn-del-item-bom-row" title="移除此子料">✕</button>
     </div>
@@ -625,7 +626,7 @@ export function renderNewItemFormHtml(data, options = {}) {
   let canArchive = false;
   if (editItem) {
     const invEntry = computeInventoryModel(data, 'ALL').byItemMap.get(editItem.Item_ID);
-    const netQty = invEntry ? invEntry.totalQty : 0;
+    const netQty = invEntry ? invEntry.localQty : 0;
     const reserved = invEntry ? (invEntry.reservedQty + invEntry.inboundQty) : 0;
     canArchive = netQty === 0 && reserved === 0;
   }
@@ -812,6 +813,7 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
     const bomRows = Array.from(bomWrap.querySelectorAll('.item-bom-row')).map(row => ({
       ...(row.dataset.recipeId ? { Recipe_ID: row.dataset.recipeId } : {}),
       Child_Item_ID: row.querySelector('.ib-child').value,
+      Supply_Mode: row.querySelector('.ib-supply').value,
       Qty_Per_Unit: Math.max(1, parseNum(row.querySelector('.ib-qty').value)),
       Is_Optional: row.querySelector('.ib-opt').value === 'true',
       Notes: row.querySelector('.ib-notes').value.trim()

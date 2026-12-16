@@ -64,7 +64,7 @@ function renderPendingQueuePanel(queue, byItemMap) {
         ${topItems.map(item => {
           const isOut = item.direction === 'OUTBOUND';
           const invEntry = byItemMap.get(item.itemId);
-          const onHand = invEntry ? invEntry.totalQty : 0;
+          const onHand = invEntry ? invEntry.localQty : 0;
           const stockHint = isOut
             ? (onHand >= item.remainingQty
                 ? `<span style="color:var(--sage)">现货 ${onHand} 充足</span>`
@@ -107,11 +107,12 @@ function renderPendingQueuePanel(queue, byItemMap) {
 }
 
 function isPersonalHolder(loc) {
-  return Boolean(loc && loc !== '主仓库' && loc !== '实验室' && loc !== '内部实验室');
+  return Boolean(loc && !loc.startsWith('委外仓·') && loc !== '主仓库' && loc !== '实验室' && loc !== '内部实验室');
 }
 
 function lotMatchesLocation(loc, locFilter) {
   if (locFilter === 'ALL') return false;
+  if (locFilter === 'SUB') return loc.startsWith('委外仓·');
   if (locFilter === 'PERSONAL') return isPersonalHolder(loc);
   if (locFilter === '实验室') return Boolean(loc && loc.includes('实验室'));
   return loc === locFilter;
@@ -119,6 +120,8 @@ function lotMatchesLocation(loc, locFilter) {
 
 export function renderDashboardView(data, state) {
   const scope = state.scope || 'ALL';
+  const locationName = loc => loc.startsWith('委外仓·')
+    ? '委外仓·' + (data.Partner_Master.find(p => p.Partner_ID === loc.slice(4))?.Partner_Name || loc.slice(4)) : loc;
   const m = computeDashboardMetrics(data, scope);
   const pendingQueue = buildPendingActionQueue(data, scope);
   const locFilter = state.filters.location || 'ALL';
@@ -160,7 +163,7 @@ export function renderDashboardView(data, state) {
 
     // 3) 关键词检索
     if (q) {
-      const hay = `${entry.item.Item_ID} ${entry.item.Part_Number || ''} ${entry.item.Item_Name} ${entry.item.Alias_Names || ''} ${entry.lots.map(l => l.tag + ' ' + l.loc).join(' ')}`.toLowerCase();
+      const hay = `${entry.item.Item_ID} ${entry.item.Part_Number || ''} ${entry.item.Item_Name} ${entry.item.Alias_Names || ''} ${entry.lots.map(l => l.tag + ' ' + locationName(l.loc) + ' ' + l.loc).join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -181,6 +184,7 @@ export function renderDashboardView(data, state) {
     ['ALL', '全部位置'],
     ['主仓库', '主仓库'],
     ['实验室', '实验室'],
+    ['SUB', '委外仓'],
     ['PERSONAL', `个人保管 (${personalHolders.length})`]
   ].map(([val, label]) =>
     `<button type="button" data-loc-pill="${escapeHtml(val)}" aria-pressed="${val === 'PERSONAL' ? isPersonalActive : (locFilter === val)}">${escapeHtml(label)}</button>`
@@ -282,7 +286,7 @@ export function renderDashboardView(data, state) {
                         <div class="stock-part-no mono muted" title="${escapeHtml(entry.item.Part_Number || entry.Item_ID)}">${escapeHtml(entry.item.Part_Number || entry.Item_ID)}</div>
                       </div>
                       <div class="stock-num" style="color:${stockQtyColor(entry.severity)}">
-                        ${entry.totalQty}
+                        ${entry.externalQty ? `<small>持有 ${entry.totalQty} · 委外 ${entry.externalQty} · 可用</small> ` : ''}${entry.localQty}
                         <small>${escapeHtml(entry.item.Unit || 'pcs')}</small>
                       </div>
                     </div>
@@ -298,7 +302,7 @@ export function renderDashboardView(data, state) {
                               <div class="loc-ledger-row ${matched ? 'is-loc-match' : ''}">
                                 <span class="loc-ledger-left">
                                   <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
-                                  <span class="loc-holder">${escapeHtml(lot.loc)}</span>
+                                  <span class="loc-holder">${escapeHtml(locationName(lot.loc))}</span>
                                   <span class="loc-tag-inline mono">备注：${escapeHtml(lot.tag)}</span>
                                 </span>
                                 <span class="loc-qty mono">${lot.qty}</span>
@@ -368,7 +372,7 @@ export function renderDashboardView(data, state) {
                               <div class="loc-ledger-row ${lotMatchesLocation(l.loc, locFilter) ? 'is-loc-match' : ''}">
                                 <span class="loc-ledger-left">
                                   <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
-                                  <span class="loc-holder">${escapeHtml(l.loc)}</span>
+                                  <span class="loc-holder">${escapeHtml(locationName(l.loc))}</span>
                                   <span class="loc-tag-inline mono">备注：${escapeHtml(l.tag)}</span>
                                 </span>
                                 <span class="loc-qty mono">${l.qty}</span>
@@ -379,7 +383,7 @@ export function renderDashboardView(data, state) {
                       ` : '<span class="muted">—</span>'}
                     </td>
                     <td class="mono">
-                      <strong style="color:${stockQtyColor(entry.severity)}">${entry.totalQty}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}
+                      <strong style="color:${stockQtyColor(entry.severity)}">${entry.externalQty ? `<small>持有 ${entry.totalQty} · 委外 ${entry.externalQty} · 可用</small> ` : ''}${entry.localQty}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}
                       <span class="muted">/ 阈值 ${entry.safetyStock}</span>
                       ${renderSeverityBadge(entry.severity)}
                       ${renderAllocationStrip(entry)}
