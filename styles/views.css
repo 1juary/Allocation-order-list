@@ -1325,3 +1325,26 @@ dialog.center-modal:has(#dn-sheet) {
     width: 100% !important;
   }
 }
+
+/* 客户与伙伴页：卡片拖拽排序反馈 */
+.partner-drag-handle {
+  display: inline-block;
+  cursor: grab;
+  color: var(--ink-muted);
+  letter-spacing: -1px;
+  font-size: 13px;
+  line-height: 1;
+  user-select: none;
+}
+.partner-card[draggable="true"]:hover .partner-drag-handle {
+  color: var(--cobalt);
+}
+.partner-card.is-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+.partner-card.is-drag-over {
+  outline: 2px dashed var(--cobalt);
+  outline-offset: 2px;
+  background: rgba(31, 86, 179, 0.04);
+}

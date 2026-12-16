@@ -1,5 +1,26 @@
 import { escapeHtml } from '../model.js';
 
+export const PARTNER_ORDER_KEY = 'allocation_partner_order_v1';
+
+export function loadPartnerOrder() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(PARTNER_ORDER_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export function savePartnerOrder(ids) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!ids || !ids.length) localStorage.removeItem(PARTNER_ORDER_KEY);
+    else localStorage.setItem(PARTNER_ORDER_KEY, JSON.stringify(ids));
+  } catch (_) {}
+}
+
 const TYPE_META = {
   Customer: { label: '客户 Customer', tone: 'cobalt' },
   Supplier: { label: '供应商 Supplier', tone: 'amber' },
@@ -24,6 +45,9 @@ export function renderPartnersView(data, state) {
     (shipmentsByPartner[s.Partner_ID] ||= []).push(s);
   }
 
+  const customOrder = loadPartnerOrder();
+  const orderRank = new Map(customOrder.map((id, idx) => [id, idx]));
+
   const partners = (data.Partner_Master || []).filter(p => {
     if (typeFilter !== 'ALL' && p.Partner_Type !== typeFilter) return false;
     if (q) {
@@ -32,6 +56,10 @@ export function renderPartnersView(data, state) {
       if (!hay.includes(q)) return false;
     }
     return true;
+  }).sort((a, b) => {
+    const ra = orderRank.has(a.Partner_ID) ? orderRank.get(a.Partner_ID) : 999999;
+    const rb = orderRank.has(b.Partner_ID) ? orderRank.get(b.Partner_ID) : 999999;
+    return ra - rb;
   });
 
   const typePills = [
@@ -53,6 +81,7 @@ export function renderPartnersView(data, state) {
         </div>
         <div class="panel-controls">
           <input id="partners-q" type="search" placeholder="公司、联系人、电话或地址" value="${escapeHtml(state.filters.partnerQuery || '')}">
+          ${customOrder.length ? `<button type="button" class="ghost-btn sm" id="btn-reset-partner-order" title="恢复默认创建顺序">重置排序</button>` : ''}
           <button type="button" id="btn-add-contact">＋ 添加联系人</button>
           <button type="button" id="btn-add-partner" class="primary">＋ 新建伙伴</button>
         </div>
@@ -67,10 +96,13 @@ export function renderPartnersView(data, state) {
             const shipments = shipmentsByPartner[p.Partner_ID] || [];
 
             return `
-              <article class="partner-card" data-partner-card="${escapeHtml(p.Partner_ID)}">
+              <article class="partner-card" draggable="true" data-partner-card="${escapeHtml(p.Partner_ID)}">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.6rem;">
                   <div>
-                    <div class="mono muted" style="font-size:11px;">${escapeHtml(p.Partner_ID)} · ${escapeHtml(p.Category || '未分类')}</div>
+                    <div class="mono muted" style="font-size:11px;display:flex;align-items:center;gap:0.35rem;">
+                      <span class="partner-drag-handle" title="按住拖动可调整伙伴卡片排序" aria-hidden="true">⋮⋮</span>
+                      <span>${escapeHtml(p.Partner_ID)} · ${escapeHtml(p.Category || '未分类')}</span>
+                    </div>
                     <h3 style="font-size:1.02rem;margin-top:0.1rem;">${escapeHtml(p.Partner_Name)}</h3>
                     <div class="muted" style="font-size:12px;">我司负责人 · <strong>${escapeHtml(p.Our_Account_DRI || '—')}</strong></div>
                   </div>

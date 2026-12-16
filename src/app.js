@@ -24,7 +24,7 @@ import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
 import { renderMasterView } from './views/masterView.js';
 import { renderOrdersView } from './views/ordersView.js';
-import { renderPartnersView } from './views/partnersView.js';
+import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -1320,6 +1320,14 @@ function init() {
       return;
     }
 
+    if (e.target.closest('#btn-reset-partner-order')) {
+      e.stopPropagation();
+      savePartnerOrder([]);
+      renderShell();
+      toast('已恢复伙伴默认排序', 'info');
+      return;
+    }
+
     // 出货单跨单勾选模式与预览弹窗
     if (e.target.closest('#btn-dn-toggle-mode')) {
       e.stopPropagation();
@@ -1746,6 +1754,61 @@ function init() {
       }
     }, '正在保存...');
     delete commForm.dataset.submitting;
+  });
+
+  // 客户与伙伴页：原生卡片拖拽排序（本地持久化记住顺序）
+  let draggingPartnerId = '';
+  document.addEventListener('dragstart', e => {
+    const card = e.target.closest?.('.partner-card[data-partner-card]');
+    if (!card) return;
+    draggingPartnerId = card.dataset.partnerCard || '';
+    card.classList.add('is-dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', draggingPartnerId);
+    }
+  });
+  document.addEventListener('dragover', e => {
+    if (!draggingPartnerId) return;
+    const card = e.target.closest?.('.partner-card[data-partner-card]');
+    if (!card || card.dataset.partnerCard === draggingPartnerId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.partner-card.is-drag-over').forEach(el => {
+      if (el !== card) el.classList.remove('is-drag-over');
+    });
+    card.classList.add('is-drag-over');
+  });
+  document.addEventListener('dragleave', e => {
+    const card = e.target.closest?.('.partner-card[data-partner-card]');
+    if (card && !card.contains(e.relatedTarget)) card.classList.remove('is-drag-over');
+  });
+  document.addEventListener('drop', e => {
+    if (!draggingPartnerId) return;
+    const targetCard = e.target.closest?.('.partner-card[data-partner-card]');
+    if (!targetCard) return;
+    e.preventDefault();
+    const targetId = targetCard.dataset.partnerCard || '';
+    targetCard.classList.remove('is-drag-over');
+    if (!targetId || targetId === draggingPartnerId) return;
+
+    const allIds = (store.state.data.Partner_Master || []).map(p => p.Partner_ID);
+    const saved = loadPartnerOrder().filter(id => allIds.includes(id));
+    const fullOrder = [...saved, ...allIds.filter(id => !saved.includes(id))];
+    const fromIdx = fullOrder.indexOf(draggingPartnerId);
+    const toIdx = fullOrder.indexOf(targetId);
+    if (fromIdx >= 0 && toIdx >= 0) {
+      fullOrder.splice(fromIdx, 1);
+      fullOrder.splice(toIdx, 0, draggingPartnerId);
+      savePartnerOrder(fullOrder);
+      renderShell();
+    }
+  });
+  document.addEventListener('dragend', () => {
+    draggingPartnerId = '';
+    document.querySelectorAll('.partner-card.is-dragging, .partner-card.is-drag-over').forEach(el => {
+      el.classList.remove('is-dragging', 'is-drag-over');
+    });
   });
 
   window.addEventListener('beforeunload', savePaintSnapshot);
