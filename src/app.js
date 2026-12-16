@@ -1,3 +1,4 @@
+import { bindDeliveryNoteModal, renderDeliveryNoteHtml } from './components/deliveryNoteModal.js';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
@@ -1316,6 +1317,64 @@ function init() {
           toast(`已登记 ${oid} 于今日结清回款`, 'success');
         }
       }, '登记中...');
+      return;
+    }
+
+    // 出货单跨单勾选模式与预览弹窗
+    if (e.target.closest('#btn-dn-toggle-mode')) {
+      e.stopPropagation();
+      const next = !store.state.filters.dnSelectMode;
+      store.state.filters.dnSelectMode = next;
+      if (!next) store.state.filters.dnSelectedLines = [];
+      renderShell();
+      return;
+    }
+
+    if (e.target.closest('#btn-dn-clear')) {
+      e.stopPropagation();
+      store.state.filters.dnSelectedLines = [];
+      renderShell();
+      return;
+    }
+
+    if (e.target.closest('#btn-dn-preview')) {
+      e.stopPropagation();
+      const ids = Array.isArray(store.state.filters.dnSelectedLines) ? store.state.filters.dnSelectedLines : [];
+      if (!ids.length) {
+        toast('请先勾选至少一条物料明细', 'info');
+        return;
+      }
+      openCenterModal(
+        'DELIVERY NOTE · DOT-MATRIX PREVIEW',
+        `内部出货单预览（已选 ${ids.length} 项明细）`,
+        renderDeliveryNoteHtml(store.state.data, ids),
+        body => bindDeliveryNoteModal(body, store.state.data, ids, toast)
+      );
+      return;
+    }
+
+    const dnLineCheck = e.target.closest('[data-dn-toggle-line]');
+    if (dnLineCheck) {
+      e.stopPropagation();
+      const lid = dnLineCheck.dataset.dnToggleLine;
+      const set = new Set(Array.isArray(store.state.filters.dnSelectedLines) ? store.state.filters.dnSelectedLines : []);
+      if (dnLineCheck.checked) set.add(lid);
+      else set.delete(lid);
+      store.state.filters.dnSelectedLines = Array.from(set);
+      renderShell();
+      return;
+    }
+
+    const dnOrderCheck = e.target.closest('[data-dn-toggle-order]');
+    if (dnOrderCheck) {
+      e.stopPropagation();
+      const oid = dnOrderCheck.dataset.dnToggleOrder;
+      const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && l.Line_Status !== 'Cancelled');
+      const set = new Set(Array.isArray(store.state.filters.dnSelectedLines) ? store.state.filters.dnSelectedLines : []);
+      if (dnOrderCheck.checked) lines.forEach(l => set.add(l.Order_Line_ID));
+      else lines.forEach(l => set.delete(l.Order_Line_ID));
+      store.state.filters.dnSelectedLines = Array.from(set);
+      renderShell();
       return;
     }
 

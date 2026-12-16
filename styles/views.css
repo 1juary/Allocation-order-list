@@ -1071,3 +1071,284 @@ dialog.center-modal:has(#new-order-form) {
   color: var(--amber);
   font-weight: 600;
 }
+
+/* ==================== 跨单明细勾选 & 三联针式打印出货单 ==================== */
+
+.dn-select-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.65rem;
+  background: rgba(31, 86, 179, 0.08);
+  border: 1px solid rgba(31, 86, 179, 0.22);
+  border-radius: 8px;
+}
+.dn-check {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--cobalt);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.dn-line-check {
+  margin-top: 0.2rem;
+}
+.fulfill-item.is-dn-selected {
+  background: rgba(31, 86, 179, 0.06);
+  border-radius: 6px;
+  padding-inline: 0.4rem;
+}
+
+dialog.center-modal:has(#dn-sheet) {
+  width: min(920px, calc(100vw - 2rem));
+  max-width: 920px;
+}
+
+.dn-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.dn-copy-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.dn-paper-btn {
+  padding: 0.28rem 0.62rem;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-paper);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.dn-paper-btn[aria-pressed="true"] {
+  border-color: var(--cobalt);
+  background: rgba(31, 86, 179, 0.1);
+  color: var(--cobalt);
+  font-weight: 600;
+}
+.dn-toolbar-actions {
+  display: inline-flex;
+  gap: 0.45rem;
+}
+
+.dn-stage {
+  background: #e6e3dc;
+  padding: 1rem;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+/* 针式打印纸主体（支持白/粉/黄三联纸色） */
+.dn-sheet {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 26px 30px;
+  min-width: 720px;
+  background: #fcfbf8;
+  color: #1f2428;
+  border: 1px solid #cfc9bc;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  font-family: "SimSun", "Songti SC", "Noto Serif SC", Georgia, serif;
+}
+.dn-sheet[data-paper="pink"] {
+  background: #fdf2f3;
+  border-color: #e6c6ca;
+}
+.dn-sheet[data-paper="yellow"] {
+  background: #fefae8;
+  border-color: #e5dcb6;
+}
+
+/* 左右针式打印孔撕边 */
+.dn-sprocket {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 0;
+  background: rgba(0, 0, 0, 0.015);
+}
+.dn-sprocket.left {
+  border-right: 1px dashed #b9b3a6;
+}
+.dn-sprocket.right {
+  grid-column: 4;
+  border-left: 1px dashed #b9b3a6;
+}
+.dn-hole {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #e6e3dc;
+  border: 1px solid #bbb5a8;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.dn-body {
+  position: relative;
+  padding: 22px 20px 18px;
+}
+
+/* 左上角红色仿真印章 */
+.dn-stamp {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  transform: rotate(-11deg);
+  opacity: 0.84;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  z-index: 2;
+}
+
+.dn-header {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  position: relative;
+  padding-bottom: 10px;
+  border-bottom: 3px double #2a2f35;
+  margin-bottom: 12px;
+}
+.dn-title-wrap {
+  text-align: center;
+}
+.dn-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: #16191d;
+}
+.dn-subtitle {
+  font-size: 10px;
+  color: #5d646d;
+  letter-spacing: 0.12em;
+  margin-top: 2px;
+}
+.dn-no-box {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: right;
+  color: #2f353b;
+}
+
+.dn-meta-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 5px 16px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+}
+.dn-k {
+  font-weight: 700;
+  color: #363c42;
+}
+.dn-v {
+  border-bottom: 1px dotted #9aa0a6;
+  padding: 0 3px;
+}
+
+.dn-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+.dn-table th,
+.dn-table td {
+  border: 1px solid #3c4248;
+  padding: 6px 7px;
+  vertical-align: middle;
+}
+.dn-table thead th {
+  background: rgba(0, 0, 0, 0.04);
+  font-weight: 700;
+  color: #1c2024;
+  text-align: left;
+}
+.dn-item-name {
+  font-weight: 700;
+  color: #171a1e;
+}
+.dn-item-pn {
+  font-size: 10.8px;
+  color: #5c636a;
+}
+.dn-blank-row td {
+  height: 26px;
+}
+.dn-table tfoot td {
+  background: rgba(0, 0, 0, 0.025);
+}
+
+.dn-footer {
+  display: grid;
+  gap: 12px;
+  font-size: 12px;
+}
+.dn-sign-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding-top: 4px;
+}
+.dn-sign-row u {
+  text-decoration: none;
+  border-bottom: 1px solid #484f56;
+  padding: 0 8px 1px;
+}
+
+/* 右侧竖排三联说明 */
+.dn-side-copy {
+  grid-column: 3;
+  writing-mode: vertical-rl;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: #6a6f75;
+  padding: 12px 4px;
+  user-select: none;
+}
+
+@media print {
+  body.printing-delivery-note > *:not(#center-modal) {
+    display: none !important;
+  }
+  body.printing-delivery-note #center-modal {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  body.printing-delivery-note #center-modal .drawer-head,
+  body.printing-delivery-note .no-print {
+    display: none !important;
+  }
+  body.printing-delivery-note .dn-stage {
+    padding: 0 !important;
+    background: transparent !important;
+  }
+  body.printing-delivery-note .dn-sheet {
+    box-shadow: none !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+}

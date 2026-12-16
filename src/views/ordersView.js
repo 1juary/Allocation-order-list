@@ -217,13 +217,26 @@ export function renderOrdersView(data, state) {
         </button>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</section>`;
   }).join('') : '';
+  const dnMode = Boolean(state.filters.dnSelectMode) && !board;
+  const dnSelectedSet = new Set(Array.isArray(state.filters.dnSelectedLines) ? state.filters.dnSelectedLines : []);
+
   return `
     <div class="orders-tools">
       <div class="switch-set" role="group" aria-label="单据视图">
         <button type="button" data-order-view="table" aria-pressed="${!board}">表格</button>
         <button type="button" data-order-view="board" aria-pressed="${board}">看板</button>
       </div>
-      <button type="button" class="primary" data-create-order>新建单据</button>
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        ${!board ? (dnMode ? `
+          <div class="dn-select-bar">
+            <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
+            <button type="button" class="cobalt sm" id="btn-dn-preview" ${dnSelectedSet.size === 0 ? 'disabled' : ''}>📋 预览出货单 (${dnSelectedSet.size})</button>
+            ${dnSelectedSet.size > 0 ? `<button type="button" class="ghost-btn sm" id="btn-dn-clear">清空</button>` : ''}
+            <button type="button" class="ghost-btn sm" id="btn-dn-toggle-mode">退出勾选</button>
+          </div>
+        ` : `<button type="button" id="btn-dn-toggle-mode">📋 生成出货单</button>`) : ''}
+        <button type="button" class="primary" data-create-order>新建单据</button>
+      </div>
     </div>
     <section class="panel order-register">
       <header class="panel-head">
@@ -297,7 +310,13 @@ export function renderOrdersView(data, state) {
                     data-inspect-id="${escapeHtml(o.Order_ID)}"
                     data-selected="${isSelected}">
                   <td class="orders-col-id">
-                    <div class="mono muted" style="font-size:11.8px;">${escapeHtml(o.Order_ID)}</div>
+                    <div class="mono muted" style="font-size:11.8px;display:flex;align-items:center;gap:0.38rem;">
+                      ${dnMode && displayLines.length ? (() => {
+                        const allChecked = displayLines.every(l => dnSelectedSet.has(l.Order_Line_ID));
+                        return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
+                      })() : ''}
+                      <span>${escapeHtml(o.Order_ID)}</span>
+                    </div>
                     <div style="margin-top:0.26rem;">
                       <span class="status-inline" data-state="${escapeHtml(stateKey)}">
                         <span class="status-dot" aria-hidden="true"></span>
@@ -338,8 +357,10 @@ export function renderOrdersView(data, state) {
                         const lineDateHtml = lineDate
                           ? `<span class="fulfill-line-date mono" data-level="${lineDateLevel}" title="计划交货日期">${lineDateLevel === 'overdue' ? '逾期 ' : (lineDateLevel === 'today' ? '今日 ' : '交期 ')}${escapeHtml(lineDate)}</span>`
                           : '';
+                        const isLineChecked = dnMode && dnSelectedSet.has(l.Order_Line_ID);
                         return `
-                          <div class="fulfill-item">
+                          <div class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
+                            ${dnMode ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入出货单">` : ''}
                             <div class="fulfill-info">
                               <div class="fulfill-name">${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
                               ${(l.Spec_Variant || lineDateHtml) ? `
