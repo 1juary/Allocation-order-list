@@ -303,13 +303,21 @@ export function renderOrdersView(data, state) {
                         const pct = req > 0 ? Math.min(100, Math.round((ful / req) * 100)) : 0;
                         const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
                         const readinessHtml = renderLineReadinessHint(l, isOutbound, invMap);
+                        const lineDate = String(l.Planned_Date || '').trim();
+                        const todayStr = new Date().toISOString().slice(0, 10);
+                        const lineDateLevel = !lineOpen ? 'closed'
+                          : (lineDate && lineDate < todayStr ? 'overdue' : (lineDate === todayStr ? 'today' : 'normal'));
+                        const lineDateHtml = lineDate
+                          ? `<span class="fulfill-line-date mono" data-level="${lineDateLevel}" title="计划交货日期">${lineDateLevel === 'overdue' ? '逾期 ' : (lineDateLevel === 'today' ? '今日 ' : '交期 ')}${escapeHtml(lineDate)}</span>`
+                          : '';
                         return `
                           <div class="fulfill-item">
                             <div class="fulfill-info">
                               <div class="fulfill-name">${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
-                              ${l.Spec_Variant ? `
+                              ${(l.Spec_Variant || lineDateHtml) ? `
                                 <div class="fulfill-sub">
-                                  <span class="spec-inline mono">${escapeHtml(l.Spec_Variant)}</span>
+                                  ${l.Spec_Variant ? `<span class="spec-inline mono">${escapeHtml(l.Spec_Variant)}</span>` : '<span></span>'}
+                                  ${lineDateHtml}
                                 </div>
                               ` : ''}
                             </div>
@@ -329,7 +337,13 @@ export function renderOrdersView(data, state) {
                           </div>
                         `;
                       }).join('') : `<span class="muted">无明细行</span>`}
-                      ${alert.earliestPlanned ? `<div class="fulfill-plan-foot">${renderDeliveryDateAlert(alert)}</div>` : ''}
+                      ${(() => {
+                        const uniqDates = new Set(displayLines.map(l => String(l.Planned_Date || '').trim()).filter(Boolean));
+                        if (uniqDates.size > 1 && alert.earliestPlanned) {
+                          return `<div class="fulfill-plan-foot">${renderDeliveryDateAlert(alert)} <span class="muted mono">· 分 ${uniqDates.size} 批交期</span></div>`;
+                        }
+                        return '';
+                      })()}
                     </div>
                   </td>
                   <td class="orders-col-purpose">

@@ -1034,3 +1034,40 @@ tbody tr.is-closed .fulfill-nums {
   font-size: 11.4px;
   line-height: 1.3;
 }
+
+/* 订单弹窗：加宽以容纳每行独立计划交期输入框 */
+dialog.center-modal:has(#new-order-form) {
+  width: min(780px, calc(100vw - 2rem));
+  max-width: 780px;
+}
+.order-line-row {
+  grid-template-columns: minmax(175px, 1.55fr) minmax(120px, 1.05fr) 66px 132px 28px !important;
+}
+.order-line-row .ol-date {
+  min-width: 0;
+  padding-inline: 0.35rem;
+  font-size: 12px;
+}
+
+/* 订单中心：每行独立的计划交期展示 */
+.fulfill-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.fulfill-line-date {
+  font-size: 11.4px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.fulfill-line-date[data-level="overdue"] {
+  color: var(--terracotta);
+  font-weight: 600;
+}
+.fulfill-line-date[data-level="today"] {
+  color: var(--amber);
+  font-weight: 600;
+}

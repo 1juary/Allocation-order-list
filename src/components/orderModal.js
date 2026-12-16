@@ -257,7 +257,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <small>⚠️ <strong>硬件可互换性红线</strong>：仅同一物理硬件的配置/校准状态填「规格微变体」；若 PCB 改版不兼容或采购料号不同，请直接点右上角「＋快速建新料号」。</small>
         <div id="ord-lines-wrap" style="display:grid;gap:0.45rem;margin-top:0.35rem;">
           ${(srcLines && srcLines.length ? srcLines : [{}]).map(line =>
-            renderOrderLineInputRow(data, editOrder ? line : { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap)
+            renderOrderLineInputRow(data, editOrder ? line : { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
           ).join('')}
         </div>
         <div class="quick-chips" id="spec-quick-chips">
@@ -281,7 +281,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
   `;
 }
 
-export function renderOrderLineInputRow(data, line = {}, invMap = null) {
+export function renderOrderLineInputRow(data, line = {}, invMap = null, fallbackDate = '') {
   const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
   const itemOpts = (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
@@ -294,13 +294,15 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null) {
   }).join('');
 
   const hasFulfilled = parseNum(line.Fulfilled_Qty) > 0;
+  const lineDate = line.Planned_Date || fallbackDate || '';
   return `
     <div class="bom-edit-row order-line-row"
          data-line-id="${escapeHtml(line.Order_Line_ID || '')}"
          data-fulfilled="${escapeHtml(line.Fulfilled_Qty ?? 0)}">
       <select class="ol-item" required>${itemOpts}</select>
-      <input class="ol-spec" placeholder="规格微变体 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
+      <input class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
+      <input class="ol-date" type="date" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
       <button type="button" class="ghost-btn sm btn-del-ol-row" ${hasFulfilled ? 'disabled title="已有收发流水，不可移除"' : 'title="移除"'}>✕</button>
     </div>
   `;
@@ -491,7 +493,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
 
   form.querySelector('#btn-add-order-line').addEventListener('click', () => {
-    linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data));
+    linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
     lastFocusedSpec = linesWrap.lastElementChild?.querySelector('.ol-spec') || lastFocusedSpec;
   });
 
@@ -509,7 +511,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
             Spec_Variant: row.querySelector('.ol-spec').value.trim(),
             Requested_Qty: Math.max(1, parseNum(row.querySelector('.ol-qty').value)),
             Fulfilled_Qty: 0,
-            Planned_Date: plannedInput?.value || '',
+            Planned_Date: row.querySelector('.ol-date')?.value || plannedInput?.value || '',
             Line_Status: 'Cancelled'
           });
         }
@@ -533,7 +535,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         Spec_Variant: row.querySelector('.ol-spec').value.trim(),
         Requested_Qty: req,
         Fulfilled_Qty: ful,
-        Planned_Date: plannedDate,
+        Planned_Date: row.querySelector('.ol-date')?.value || plannedDate,
         Line_Status: d.Status === 'Cancelled' ? 'Cancelled' : (ful >= req ? 'Done' : (ful > 0 ? 'Partial' : 'Open'))
       };
     });
