@@ -27,13 +27,13 @@ import { renderPartnersView } from './views/partnersView.js';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
-  orders: ['EXECUTIVE & OPS', '需求与订单中心', renderOrdersView],
-  partners: ['EXECUTIVE & OPS', '客户与伙伴 CRM', renderPartnersView],
-  ledger: ['TRACE & MASTER', '全链路追溯流水', renderLedgerView],
-  master: ['TRACE & MASTER', '料号与 BOM 主数据', renderMasterView]
+  orders: ['EXECUTIVE & OPS', '需求与订单', renderOrdersView],
+  partners: ['EXECUTIVE & OPS', '客户与伙伴', renderPartnersView],
+  ledger: ['TRACE & MASTER', '库存流水', renderLedgerView],
+  master: ['TRACE & MASTER', '料号与 BOM', renderMasterView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v3';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v4';
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
@@ -110,6 +110,7 @@ function savePaintSnapshot() {
 }
 
 function renderShell() {
+  document.body.dataset.page = store.state.route;
   const { state } = store;
   const [kicker, title, renderFn] = ROUTES[state.route] || ROUTES.dashboard;
 
@@ -180,7 +181,10 @@ function renderShell() {
     const res = renderInspectorContent(state.data, state.inspected.kind, state.inspected.id);
     document.getElementById('inspector-kicker').textContent = res.kicker;
     document.getElementById('inspector-title').textContent = res.title;
-    morphInnerHTML(document.getElementById('inspector-body'), res.html);
+    const container = document.getElementById('inspector-body');
+    const expanded = container.querySelector('.history-toggle[aria-expanded=true]');
+    morphInnerHTML(container, res.html);
+    if (expanded) container.querySelector('.history-toggle')?.setAttribute('aria-expanded','true');
   }
 
   schedulePaintSnapshot();
@@ -238,7 +242,10 @@ function openDrawerWithSingleSlide(dlg, skipSlide = false) {
     return;
   }
   dlg.dataset.animateIn = skipSlide ? 'false' : 'true';
-  dlg.showModal();
+  if (dlg.id === 'inspector-drawer' && canSplit()) {
+    setSplit(true);
+    dlg.show();
+  } else dlg.showModal();
   dlg.addEventListener('animationend', () => {
     dlg.dataset.animateIn = 'false';
   }, { once: true });
@@ -274,6 +281,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   document.querySelectorAll('#drawer-tabs button').forEach(btn => {
     btn.setAttribute('aria-selected', String(btn.dataset.actionTab === tab));
   });
+  document.getElementById('drawer-title').textContent = {inbound:'收料入库',outbound:'发货出库',assembly:'组装完工',transfer:'调拨与盘点'}[tab];
   const body = document.getElementById('drawer-body');
   body.innerHTML = renderActionDrawer(tab, store.state.data, prefill);
   body.scrollTop = 0;
@@ -458,6 +466,7 @@ function openCenterModal(kicker, title, html, setupFn) {
   document.getElementById('modal-title').textContent = title;
   const body = document.getElementById('modal-body');
   body.innerHTML = html;
+  body.scrollTop = 0;
   const dlg = document.getElementById('modal-dialog');
   if (typeof setupFn === 'function') setupFn(body, dlg);
   if (!dlg.open) dlg.showModal();
@@ -468,7 +477,7 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
     ? `编辑单据 ${options.editOrder.order.Order_ID}`
     : (options.convertFrom
         ? `研发需求转化为正式订单 (${options.convertFrom.order.Order_ID})`
-        : '新建需求 / 订单（按类型动态防呆）');
+        : '新建单据');
 
   openCenterModal(
     'ORDER & DEMAND DISPATCH',
@@ -883,13 +892,66 @@ function openCommandPalette() {
 
 /* ==================== Global Event Delegation & Init ==================== */
 
+const desktopDetails = matchMedia('(min-width:1180px)');
+function canSplit() {
+  return desktopDetails.matches && ['orders','ledger','master'].includes(store.state.route);
+}
+
+// Anchor the visible record when the inspector changes the table's available width.
+function setSplit(enabled) {
+  if (document.body.classList.contains('split-open') === enabled) return;
+  const tables = [...document.querySelectorAll('#app-main .table-scroll')];
+  const positions = tables.map(el => el.scrollLeft);
+  const top = document.querySelector('.toolbar').getBoundingClientRect().bottom;
+  const rows = [...document.querySelectorAll('#app-main tbody tr')];
+  const anchor = rows.find(row => row.getBoundingClientRect().bottom > top);
+  const y = anchor?.getBoundingClientRect().top;
+  document.body.classList.toggle('split-open',enabled);
+  tables.forEach((el,i)=>{ el.scrollLeft = positions[i]; });
+  if (anchor && scrollY > 0) scrollBy(0,anchor.getBoundingClientRect().top-y);
+}
 function init() {
+  const inspector = document.getElementById('inspector-drawer');
+  const rail = document.getElementById('rail-toggle');
+  function setRail(compact) {
+    document.body.classList.toggle('rail-mini',compact);
+    rail.textContent = compact ? '›' : '‹';
+    rail.title = compact ? '展开导航' : '收起导航';
+    rail.setAttribute('aria-label',rail.title);
+    rail.setAttribute('aria-expanded',String(!compact));
+  }
+  try { setRail(localStorage.getItem('allocation_rail') === 'mini'); } catch { setRail(false); }
+  rail.onclick = () => {
+    setRail(!document.body.classList.contains('rail-mini'));
+    try { localStorage.setItem('allocation_rail',document.body.classList.contains('rail-mini')?'mini':'full'); } catch {}
+  };
+  document.querySelectorAll('.sidebar nav a,.sidebar-ops button').forEach(el => {
+    const label = el.querySelector('span').textContent.trim();
+    el.title = label;
+    el.setAttribute('aria-label',label);
+  });
+  desktopDetails.addEventListener('change',()=>{
+    if (!inspector.open || document.querySelector('dialog:modal:not(#inspector-drawer)')) return;
+    if (canSplit() === document.body.classList.contains('split-open')) return;
+    inspector.close();
+    setSplit(canSplit());
+    if (canSplit()) inspector.show(); else inspector.showModal();
+  });
+  document.addEventListener('keydown',e=>{
+    if (e.key === 'Escape' && inspector.open && !document.querySelector('dialog:modal,:popover-open')) inspector.close();
+    if (!e.target.matches('[data-action-tab]') || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
+    const tabs = [...document.querySelectorAll('[data-action-tab]')];
+    const next = tabs[(tabs.indexOf(e.target)+(e.key === 'ArrowRight'?1:tabs.length-1))%tabs.length];
+    e.preventDefault(); next.click(); next.focus();
+  });
   // Hash routing
   const syncRoute = () => {
     const h = location.hash.replace('#', '') || 'dashboard';
     if (ROUTES[h]) {
+      if (inspector.open && h !== store.state.route) inspector.close();
       store.state.route = h;
       document.getElementById('sidebar').dataset.open = 'false';
+      document.getElementById('toggle-nav').setAttribute('aria-expanded','false');
       renderShell();
     }
   };
@@ -899,6 +961,7 @@ function init() {
   document.getElementById('toggle-nav').addEventListener('click', () => {
     const sb = document.getElementById('sidebar');
     sb.dataset.open = sb.dataset.open === 'true' ? 'false' : 'true';
+    document.getElementById('toggle-nav').setAttribute('aria-expanded',sb.dataset.open);
   });
 
   // Static buttons
@@ -924,6 +987,8 @@ function init() {
 
   // 关闭检视抽屉时原地清除选中高亮，不触发整表重建跳动
   document.getElementById('inspector-drawer').addEventListener('close', () => {
+    if (inspector.open) return;
+    setSplit(false);
     store.state.inspected = null;
     syncSelectedRowHighlight();
   });
@@ -955,6 +1020,7 @@ function init() {
     const sb = document.getElementById('sidebar');
     if (sb?.dataset.open === 'true' && !e.target.closest('#sidebar') && !e.target.closest('#toggle-nav')) {
       sb.dataset.open = 'false';
+      document.getElementById('toggle-nav').setAttribute('aria-expanded','false');
     }
   });
 
@@ -1014,6 +1080,12 @@ function init() {
 
   // Delegated click handling across main canvas, drawers, popovers, command palette
   document.addEventListener('click', async e => {
+    const historyToggle = e.target.closest('.history-toggle');
+    if (historyToggle) {
+      const expanded = historyToggle.getAttribute('aria-expanded') !== 'true';
+      historyToggle.setAttribute('aria-expanded',String(expanded));
+      return;
+    }
     const closeBtn = e.target.closest('[data-close]');
     if (closeBtn) {
       document.getElementById(closeBtn.dataset.close)?.close();
@@ -1100,6 +1172,14 @@ function init() {
       return;
     }
 
+    if (e.target.closest('[data-create-order]')) { openNewOrderModal('RD_SAMPLE'); return; }
+    const choice = e.target.closest('[data-order-view]');
+    if (choice) {
+      document.getElementById('inspector-drawer').close();
+      store.state.filters.orderView = choice.dataset.orderView;
+      renderShell();
+      return;
+    }
     const orderCatBtn = e.target.closest('[data-order-cat]');
     if (orderCatBtn) {
       store.state.filters.orderCategory = orderCatBtn.dataset.orderCat;

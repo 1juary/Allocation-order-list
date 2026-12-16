@@ -10,47 +10,49 @@
   <link rel="stylesheet" href="./styles/layout.css">
   <link rel="stylesheet" href="./styles/views.css">
   <link rel="stylesheet" href="./styles/workbench.css">
+  <link rel="stylesheet" href="./styles/kit.css">
   <script type="module" src="./src/app.js"></script>
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4"/></svg></span>
+      <span class="brand-mark" aria-hidden="true">AL</span>
       <div class="brand-copy">
-        <strong>Allocation <span>Workbench</span></strong>
+        <strong>Allocation</strong>
         <small>物料与客户关系工作台</small>
       </div>
+      <button id="rail-toggle" aria-controls="sidebar" aria-expanded="true" title="收起导航" type="button">‹</button>
     </div>
 
     <nav aria-label="工作台导航">
-      <span class="nav-group micro-label">Executive &amp; Ops</span>
+      <span class="nav-group micro-label">业务管理</span>
       <a href="#dashboard" data-route="dashboard" aria-current="page">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
         <span>总览驾驶舱</span>
       </a>
       <a href="#orders" data-route="orders">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>
-        <span>需求与订单中心</span>
+        <span>需求与订单</span>
         <span class="nav-count mono" id="nav-open-orders" hidden>0</span>
       </a>
       <a href="#partners" data-route="partners">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2"/><circle cx="17" cy="8" r="2.5"/><path d="M16 20v-1.5a4.5 4.5 0 0 1 5-4.4"/></svg>
-        <span>客户与伙伴 CRM</span>
+        <span>客户与伙伴</span>
       </a>
 
-      <span class="nav-group micro-label">Trace &amp; Master</span>
+      <span class="nav-group micro-label">追溯与资料</span>
       <a href="#ledger" data-route="ledger">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3"/></svg>
-        <span>全链路追溯流水</span>
+        <span>库存流水</span>
       </a>
       <a href="#master" data-route="master">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-        <span>料号与 BOM 主数据</span>
+        <span>料号与 BOM</span>
       </a>
     </nav>
 
     <div class="sidebar-ops">
-      <span class="nav-group micro-label">Quick Dispatch</span>
+      <span class="nav-group micro-label">快速操作</span>
       <button id="btn-quick-in" class="op-trigger" data-tone="sage" type="button">
         <span>＋ 收料入库</span><kbd class="mono">101/102</kbd>
       </button>
@@ -106,7 +108,6 @@
       </section>
       <section class="panel"><header class="panel-head"><div class="panel-title-wrap"><span class="section-chip">LIVE-STOCK</span><h2>实时库存与库位矩阵</h2></div></header><div class="panel-body"><p class="muted">正在准备本地缓存视图...</p></div></section>
     </main>
-  </div>
 
   <!-- 右侧二级溯源检视抽屉 (Inspector Drawer - Read / Provenance) -->
   <dialog id="inspector-drawer" class="side-drawer inspector" aria-labelledby="inspector-title">
@@ -115,25 +116,27 @@
         <span id="inspector-kicker" class="micro-label muted">INSPECTOR</span>
         <h2 id="inspector-title">详情检视</h2>
       </div>
-      <button type="button" class="ghost-btn" data-close="inspector-drawer" aria-label="关闭检视抽屉">关闭 ✕</button>
+      <button type="button" class="ghost-btn" data-close="inspector-drawer" aria-label="关闭检视抽屉">关闭</button>
     </header>
     <div id="inspector-body" class="drawer-scroll"></div>
   </dialog>
+
+  </div>
 
   <!-- 右侧快捷出入库与组装操作抽屉 (Action Drawer - Write) -->
   <dialog id="action-drawer" class="side-drawer" aria-labelledby="drawer-title">
     <header class="drawer-head">
       <div>
         <span class="micro-label muted">WAREHOUSE &amp; ASSEMBLY</span>
-        <h2 id="drawer-title">快捷出入库与组装台</h2>
+        <h2 id="drawer-title">库存操作</h2>
       </div>
-      <button type="button" class="ghost-btn" data-close="action-drawer" aria-label="关闭操作抽屉">关闭 ✕</button>
+      <button type="button" class="ghost-btn" data-close="action-drawer" aria-label="关闭操作抽屉">关闭</button>
     </header>
-    <div class="seg-tabs" id="drawer-tabs" role="tablist">
-      <button type="button" data-action-tab="inbound" aria-selected="true">收料入库</button>
-      <button type="button" data-action-tab="outbound" aria-selected="false">发货出库</button>
-      <button type="button" data-action-tab="assembly" aria-selected="false">一键组装</button>
-      <button type="button" data-action-tab="transfer" aria-selected="false">调拨 / 盘点</button>
+    <div class="seg-tabs" aria-label="库存操作类型" id="drawer-tabs" role="tablist">
+      <button type="button" role="tab" data-action-tab="inbound" aria-selected="true">收料入库</button>
+      <button type="button" role="tab" data-action-tab="outbound" aria-selected="false">发货出库</button>
+      <button type="button" role="tab" data-action-tab="assembly" aria-selected="false">一键组装</button>
+      <button type="button" role="tab" data-action-tab="transfer" aria-selected="false">调拨 / 盘点</button>
     </div>
     <div id="drawer-body" class="drawer-scroll"></div>
   </dialog>
@@ -145,7 +148,7 @@
         <span id="modal-kicker" class="micro-label muted">RECORD ENTRY</span>
         <h2 id="modal-title">新建记录</h2>
       </div>
-      <button type="button" class="ghost-btn" data-close="modal-dialog" aria-label="关闭弹窗">关闭 ✕</button>
+      <button type="button" class="ghost-btn" data-close="modal-dialog" aria-label="关闭弹窗">关闭</button>
     </header>
     <div id="modal-body" class="modal-scroll"></div>
   </dialog>
@@ -167,7 +170,7 @@
         <span class="micro-label muted">DATASOURCE &amp; SYNC</span>
         <h2 id="settings-title">Google Sheets / GAS 连接配置</h2>
       </div>
-      <button type="button" class="ghost-btn" data-close="settings-dialog" aria-label="关闭配置">关闭 ✕</button>
+      <button type="button" class="ghost-btn" data-close="settings-dialog" aria-label="关闭配置">关闭</button>
     </header>
     <form id="settings-form" class="modal-scroll form-stack">
       <p class="callout">凭证仅保存在当前浏览器的 <code>localStorage</code> 中，不会写入公开代码库。未配置时默认运行纯抽象本地演示数据。</p>
@@ -197,7 +200,7 @@
     /* S0: 浏览器首帧 0ms 同步恢复刷新前排版与滚动位置，杜绝 ES 模块下载期间空屏与模式闪跳 */
     (function () {
       try {
-        var raw = sessionStorage.getItem('allocation_workbench_dom_paint_v2');
+        var raw = sessionStorage.getItem('allocation_workbench_dom_paint_v4');
         if (!raw) return;
         var p = JSON.parse(raw);
         if (p.mainHtml) document.getElementById('app-main').innerHTML = p.mainHtml;

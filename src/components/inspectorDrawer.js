@@ -54,7 +54,7 @@ export function renderInspectorContent(data, kind, id) {
     const hasBom = Boolean(inv?.hasBom || bomChildren.length);
 
     return {
-      kicker: `ITEM PROVENANCE · ${item.Item_ID}`,
+      kicker: `物料 · ${item.Item_ID}`,
       title: item.Item_Name,
       html: `
         <div class="insp-section">
@@ -119,7 +119,7 @@ export function renderInspectorContent(data, kind, id) {
         </div>
 
         <div class="insp-section">
-          <span class="micro-label muted">LOT &amp; LOCATION BREAKDOWN</span>
+          <span class="micro-label muted">批次与库位</span>
           ${inv?.lots?.length ? `
             <div class="loc-ledger-list">
               ${inv.lots.map(l => {
@@ -142,7 +142,7 @@ export function renderInspectorContent(data, kind, id) {
         ${(bomChildren.length || usedInParents.length || item.Item_Type === 'FG' || item.Item_Type === 'SEMI') ? `
           <div class="insp-section">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="micro-label muted">BOM STRUCTURE</span>
+              <span class="micro-label muted">组成与用途</span>
               <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? '✎ 修改 BOM 子料' : '＋ 配置组装子料 (BOM)'}</button>
             </div>
             ${(bomChildren.length || usedInParents.length) ? `
@@ -167,8 +167,8 @@ export function renderInspectorContent(data, kind, id) {
         ` : ''}
 
         <div class="insp-section">
-          <span class="micro-label muted">LEDGER HISTORY (${itemLedger.length})</span>
-          <ul class="trace-list">
+          <span class="micro-label muted">库存流水 (${itemLedger.length})</span>
+          <ul class="trace-list trace-recent">
             ${itemLedger.length ? itemLedger.map(r => {
               const mv = MOVEMENT_META[r.Movement_Type] || { short: r.Movement_Type };
               const d = parseNum(r.Qty_Delta);
@@ -188,14 +188,15 @@ export function renderInspectorContent(data, kind, id) {
                     ${r.Assembly_Batch_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
                     ${r.Shipment_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(r.Shipment_ID)}</button></div>` : ''}
                     <div style="display:flex;gap:0.2rem;justify-content:flex-end;margin-top:0.15rem;">
-                      <button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
-                      ${!isRev ? `<button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">冲销</button>` : ''}
+                      <button type="button" class="ghost-btn sm" ${/^50[1-5]_/.test(r.Movement_Type) ? 'hidden' : ''} data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
+                      ${!isRev && !/^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">冲销</button>` : ''}
                     </div>
                   </div>
                 </li>
               `;
             }).join('') : `<li class="muted">暂无流水记录</li>`}
           </ul>
+          ${itemLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${itemLedger.length-1} 条</button>` : ''}
         </div>
       `
     };
@@ -213,18 +214,19 @@ export function renderInspectorContent(data, kind, id) {
     const showCommercial = order.Order_Category === 'SO_FORMAL' || order.Order_Category === 'PO_SUPPLIER';
 
     return {
-      kicker: `ORDER TRACE · ${order.Order_ID}`,
+      kicker: `单据 · ${order.Order_ID}`,
       title: `${cm.label} · ${ptn?.Partner_Name || order.Project_ID || order.Order_ID}`,
       html: `
         <div class="insp-section">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
               <span class="tag" data-tone="${cm.tone}">${escapeHtml(cm.label)}</span>
-              <span class="tag">${escapeHtml(order.Status || 'Open')}</span>
+              <span class="tag">${escapeHtml(({Open:'待执行',Partial:'部分交付',Done:'已完成',Cancelled:'已取消'})[order.Status] || order.Status || '待执行')}</span>
               ${order.Project_ID ? `<span class="mono tag">${escapeHtml(order.Project_ID)}</span>` : ''}
             </div>
             <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
-              <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">✎ 编辑单据</button>
+              <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>
+              ${order.Order_Category === 'SUBCONTRACT' ? `<button type="button" class="sm primary" data-sub-order="${escapeHtml(order.Order_ID)}">委外管理</button>` : ''}
               ${order.Order_Category === 'RD_SAMPLE' && order.Status !== 'Cancelled'
                 ? `<button type="button" class="sm primary" data-convert-order="${escapeHtml(order.Order_ID)}">↗ 转为正式订单</button>`
                 : ''}
@@ -252,7 +254,7 @@ export function renderInspectorContent(data, kind, id) {
         ${showCommercial ? `
           <div class="insp-section">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="micro-label muted">COMMERCIAL &amp; SETTLEMENT · 快捷登记开票与回款</span>
+              <span class="micro-label muted">开票与结算</span>
               ${!order.Actual_Payment_Date && order.Status !== 'Cancelled'
                 ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">✓ 记今日回款结清</button>`
                 : `<span class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(order.Actual_Payment_Date || '')}</span>`}
@@ -286,7 +288,7 @@ export function renderInspectorContent(data, kind, id) {
         ` : ''}
 
         <div class="insp-section">
-          <span class="micro-label muted">ORDER LINES (${lines.length})</span>
+          <span class="micro-label muted">单据明细 (${lines.length})</span>
           <ul class="trace-list">
             ${lines.map(l => {
               const it = idx.itemsById[l.Item_ID];
@@ -319,8 +321,8 @@ export function renderInspectorContent(data, kind, id) {
         </div>
 
         <div class="insp-section">
-          <span class="micro-label muted">BATCH FULFILLMENT &amp; PARCELS (${orderLedger.length})</span>
-          <ul class="trace-list">
+          <span class="micro-label muted">交付与包裹 (${orderLedger.length})</span>
+          <ul class="trace-list trace-recent">
             ${orderLedger.length ? orderLedger.map(r => {
               const it = idx.itemsById[r.Item_ID];
               const shp = r.Shipment_ID ? idx.shipmentsById[r.Shipment_ID] : null;
@@ -336,6 +338,7 @@ export function renderInspectorContent(data, kind, id) {
               `;
             }).join('') : `<li class="muted">尚无关联出入库流水（点击上方明细按钮发起首次执行）</li>`}
           </ul>
+          ${orderLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${orderLedger.length-1} 条</button>` : ''}
         </div>
       `
     };
@@ -346,7 +349,7 @@ export function renderInspectorContent(data, kind, id) {
     const ptn = idx.partnersById[shipment.Partner_ID];
     const isDelivered = shipment.Logistics_Status === 'Delivered';
     return {
-      kicker: `PARCEL PACKING SLIP · ${shipment.Shipment_ID}`,
+      kicker: `包裹 · ${shipment.Shipment_ID}`,
       title: `${shipment.Carrier || '物流'} · ${shipment.Tracking_No || shipment.Shipment_ID}`,
       html: `
         <div class="insp-section">
@@ -432,7 +435,7 @@ export function renderInspectorContent(data, kind, id) {
   if (kind === 'assembly') {
     const { batchId, txnDate, consumed, produced } = prov;
     return {
-      kicker: `ASSEMBLY GENEALOGY · ${txnDate}`,
+      kicker: `组装批次 · ${txnDate}`,
       title: `组装批次 ${batchId}`,
       html: `
         <div class="insp-section">
@@ -476,7 +479,7 @@ export function renderInspectorContent(data, kind, id) {
   // partner
   const { partner, contacts, orders, shipments } = prov;
   return {
-    kicker: `PARTNER DOSSIER · ${partner.Partner_ID}`,
+    kicker: `合作伙伴 · ${partner.Partner_ID}`,
     title: partner.Partner_Name,
     html: `
       <div class="insp-section">
@@ -493,7 +496,7 @@ export function renderInspectorContent(data, kind, id) {
         </dl>
       </div>
       <div class="insp-section">
-        <span class="micro-label muted">CONTACTS (${contacts.length})</span>
+        <span class="micro-label muted">联系人 (${contacts.length})</span>
         <ul class="trace-list">
           ${contacts.map(c => {
             const isDef = c.Is_Default === true || String(c.Is_Default).toUpperCase() === 'TRUE';
@@ -515,12 +518,12 @@ export function renderInspectorContent(data, kind, id) {
         </ul>
       </div>
       <div class="insp-section">
-        <span class="micro-label muted">RELATED ORDERS (${orders.length}) &amp; PARCELS (${shipments.length})</span>
+        <span class="micro-label muted">关联单据 (${orders.length}) 及包裹 (${shipments.length})</span>
         <ul class="trace-list">
           ${orders.map(o => `
             <li class="trace-node">
               <div>
-                <strong class="mono">${escapeHtml(o.Order_ID)}</strong> · <span class="muted">${escapeHtml(o.Order_Category)}</span>
+                <strong class="mono">${escapeHtml(o.Order_ID)}</strong> · <span class="muted">${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
                 <div class="muted" style="font-size:11.5px;">${escapeHtml(o.Purpose_Background || '')}</div>
               </div>
               <button type="button" class="sm" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">单据</button>

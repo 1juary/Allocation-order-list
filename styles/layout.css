@@ -443,7 +443,7 @@ dialog.command-modal {
 
 .mobile-only { display: none; }
 
-@media (max-width: 860px) {
+@media (max-width: 760px) {
   body { display: block; }
   .mobile-only { display: inline-flex; }
   .sidebar {

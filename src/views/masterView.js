@@ -32,19 +32,19 @@ export function renderMasterView(data, state) {
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">ITEM-MASTER</span>
-          <h2>物料主数据字典 (${items.length})</h2>
+          <h2>物料目录 (${items.length})</h2>
         </div>
         <div class="panel-controls">
-          <input id="master-q" type="search" placeholder="检索料号 / 标准名 / 别名 / 项目..." value="${escapeHtml(state.filters.masterQuery || '')}">
-          <button type="button" id="btn-add-bom">＋ 单条 BOM 关系</button>
-          <button type="button" id="btn-add-item" class="primary">＋ 新增料号 / 组装成品</button>
+          <input id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
+          <button type="button" id="btn-add-bom">添加配方</button>
+          <button type="button" id="btn-add-item" class="primary">新建料号</button>
         </div>
       </header>
       <div class="table-scroll">
         <table>
           <thead>
             <tr>
-              <th>主键 / 规范料号</th>
+              <th>编号与料号</th>
               <th>标准名称与别名映射</th>
               <th>形态 / 单位</th>
               <th>归属项目</th>
@@ -106,9 +106,9 @@ export function renderMasterView(data, state) {
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">BOM-RECIPE</span>
-          <h2>轻量组装配方表 (${recipes.length})</h2>
+          <h2>BOM 配方 (${recipes.length})</h2>
         </div>
-        <span class="muted" style="font-size:12px;">可在物料编辑弹窗中批量维护整套子件，也可在此对单条配方修改定额或移除</span>
+        <span class="muted" style="font-size:12px;">编辑料号可批量维护子件</span>
       </header>
       <div class="table-scroll">
         <table>

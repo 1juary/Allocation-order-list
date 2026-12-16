@@ -65,7 +65,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     return `
       <form id="action-drawer-form" data-action="recordInbound" class="form-stack">
         <label class="field">
-          <span>关联在途采购单（选中自动带出该单全部待收物料行，支持一票多料）</span>
+          <span>采购单 · 自动填入待收物料</span>
           <select id="in-order-select">${poOrderOpts}</select>
         </label>
         <div class="form-grid">
@@ -85,7 +85,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
         <div class="field">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;flex-wrap:wrap;">
-            <span>本包裹入库物料明细（支持同一运单多款物料合并入库） *</span>
+            <span>入库明细 *</span>
             <div style="display:flex;gap:0.35rem;">
               <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">＋ 新建未建档料号</button>
               <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
@@ -153,13 +153,13 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     return `
       <form id="action-drawer-form" data-action="recordOutbound" class="form-stack">
         <label class="field">
-          <span>关联待发单据（选中自动带出收件地址及全部待发物料，可一票顺丰混装寄出）</span>
+          <span>发货单 · 自动填入地址和待发物料</span>
           <select id="out-order-select">${outOrderOpts}</select>
         </label>
 
         <div class="field">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;flex-wrap:wrap;">
-            <span>本包裹发出物料明细（1 个顺丰单号可混装多行物料） *</span>
+            <span>发货明细 *</span>
             <div style="display:flex;gap:0.35rem;">
               <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">＋ 新建未建档料号</button>
               <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
@@ -207,7 +207,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </div>
         <label class="check-banner">
           <input type="checkbox" name="Auto_Zero_In" value="1">
-          <span><strong>无源直发防呆开关</strong>：若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 <code>102_FREE_IN</code> 再执行 <code>201_DIRECT_OUT</code>，避免产生负库存。</span>
+          <span><strong>先补入库，再发货</strong>：若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 <code>102_FREE_IN</code> 再执行 <code>201_DIRECT_OUT</code>，避免产生负库存。</span>
         </label>
         <label class="field">
           <span>发货备注</span>
@@ -229,7 +229,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
     return `
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack">
-        <p class="callout">系统将自动分配同一 <code>Assembly_Batch_ID</code>，成对写入 <strong>301 散料扣减</strong> 与 <strong>302 成品产出</strong>，支持正反向溯源。</p>
+        <p class="callout">按同一批次记录子料消耗和成品入库。</p>
         <div class="form-grid">
           <label class="field">
             <span>组装目标成品 / 模组</span>
@@ -297,7 +297,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       <input type="hidden" name="Ref_Order_ID" id="tr-ref-order" value="${escapeHtml(prefill.Ref_Order_ID || '')}">
       <input type="hidden" name="Ref_Order_Line_ID" id="tr-ref-line" value="${escapeHtml(prefill.Ref_Order_Line_ID || '')}">
       <label class="field" id="tr-internal-order-wrap">
-        <span>关联待执行内部领用单（选中自动带出物料并回写单据完结进度）</span>
+        <span>内部领用单 · 自动更新完成进度</span>
         <select id="tr-order-line-select">${internalLineOpts}</select>
       </label>
       <div class="form-grid">
@@ -319,7 +319,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       </label>
       <div class="form-grid">
         <label class="field">
-          <span>批次标签 (Lot_Spec_Tag)</span>
+          <span>批次标签</span>
           <input name="Lot_Spec_Tag" id="tr-tag" value="${escapeHtml(prefill.Lot_Spec_Tag || '标准版')}">
         </label>
         <label class="field">

@@ -32,10 +32,12 @@ export function bindSubcontract(store, open, toast) {
         <label class="field">快递单号（选填）<input name="tracking"></label>
         <label class="field">备注或损耗原因<input name="notes"></label>
         <output style="white-space:pre-line" aria-live="polite"></output>
-        <button type="submit" class="sage">确认登记</button>
+        <div class="dialog-actions"><button type="submit" class="primary">确认登记</button></div>
       </form>`, (body,dlg) => {
       const form = body.querySelector('form');
       const f = form.elements;
+      // HTMLFormControlsCollection.item is a method, not the raw-material select.
+      const material = f.namedItem('item');
       if (selected) { f.line.value = selected.Order_Line_ID; f.op.value = 'receive'; }
       const payload = () => Object.fromEntries(new FormData(form));
       const out = form.querySelector('output');
@@ -64,13 +66,13 @@ export function bindSubcontract(store, open, toast) {
           '本行委外余料 · '+(remaining.map(k=>name(k)+' × '+stock.get(k)).join('，')||'无'),
           '收货按发料顺序核销我司必选件。'
         ].join('\n');
-        f.item.innerHTML = (op==='send'?ids:remaining).map(k=>option(k,name(k)+' · '+k)).join('');
-        for (const [field,hide] of [[f.item,op==='receive'],[f.tag,op!=='send'],[f.location,op==='loss'],[f.tracking,op==='loss']]) {
+        material.innerHTML = (op==='send'?ids:remaining).map(k=>option(k,name(k)+' · '+k)).join('');
+        for (const [field,hide] of [[material,op==='receive'],[f.tag,op!=='send'],[f.location,op==='loss'],[f.tracking,op==='loss']]) {
           field.disabled = hide;
           field.parentElement.style.display = hide?'none':'';
         }
         f.notes.required = op==='loss';
-        f.item.required = op!=='receive';
+        material.required = op!=='receive';
         f.qty.value = '';
         preview();
       }

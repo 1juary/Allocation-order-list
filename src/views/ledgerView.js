@@ -60,15 +60,15 @@ export function renderLedgerView(data, state) {
           <div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div>
         </div>
         <div class="panel-controls">
-          <input id="ledger-q" type="search" style="width:19rem;" placeholder="秒搜快递单号 / 料号 / 批次标签 / ASSY组装号..." value="${escapeHtml(state.filters.ledgerQuery || '')}">
+          <input id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
         </div>
       </header>
 
       <div class="summary-strip mono">
-        <span>当前命中: <strong>${visibleRows.length}</strong> 笔凭证</span>
-        <span style="color:var(--sage)">累计正向变动: <strong>+${sumIn}</strong></span>
-        <span style="color:var(--terracotta)">累计负向变动: <strong>${sumOut}</strong></span>
-        <span>净变动: <strong>${sumIn + sumOut > 0 ? '+' + (sumIn + sumOut) : (sumIn + sumOut)}</strong></span>
+        <span>共 <strong>${visibleRows.length}</strong> 笔凭证</span>
+        <span style="color:var(--sage)">增加 <strong>+${sumIn}</strong></span>
+        <span style="color:var(--terracotta)">减少 <strong>${sumOut}</strong></span>
+        <span>净变动 <strong>${sumIn + sumOut > 0 ? '+' + (sumIn + sumOut) : (sumIn + sumOut)}</strong></span>
       </div>
 
       <div class="table-scroll">
@@ -77,10 +77,10 @@ export function renderLedgerView(data, state) {
             <tr>
               <th>发生日期 / 凭证号</th>
               <th>移动类型</th>
-              <th>物料与批次标签 (Lot_Spec_Tag)</th>
+              <th>物料与批次</th>
               <th style="text-align:right;">数量变动</th>
               <th>库位 / 保管人</th>
-              <th>溯源锚点</th>
+              <th>关联记录</th>
               <th>来源与备注</th>
               <th>纠错 / 冲销</th>
             </tr>

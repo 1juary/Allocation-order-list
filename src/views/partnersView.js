@@ -52,13 +52,12 @@ export function renderPartnersView(data, state) {
           <div class="pill-bar" role="group" aria-label="伙伴角色筛选">${typePills}</div>
         </div>
         <div class="panel-controls">
-          <input id="partners-q" type="search" placeholder="检索公司 / 联系人 / 电话 / 地址..." value="${escapeHtml(state.filters.partnerQuery || '')}">
+          <input id="partners-q" type="search" placeholder="公司、联系人、电话或地址" value="${escapeHtml(state.filters.partnerQuery || '')}">
           <button type="button" id="btn-add-contact">＋ 添加联系人</button>
           <button type="button" id="btn-add-partner" class="primary">＋ 新建伙伴</button>
         </div>
       </header>
       <div class="panel-body">
-        <p class="muted" style="margin-bottom:0.85rem;font-size:12px;">提示：商业定位（Customer / Supplier / Both）仅作关系归类，不限制实际物理收发方向（供应商亦可作为研发寄送接收方）。</p>
         <div class="crm-grid">
           ${partners.length ? partners.map(p => {
             const tm = TYPE_META[p.Partner_Type] || { label: p.Partner_Type, tone: 'carbon' };
@@ -68,12 +67,12 @@ export function renderPartnersView(data, state) {
             const shipments = shipmentsByPartner[p.Partner_ID] || [];
 
             return `
-              <article class="partner-card">
+              <article class="partner-card" data-partner-card="${escapeHtml(p.Partner_ID)}">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.6rem;">
                   <div>
                     <div class="mono muted" style="font-size:11px;">${escapeHtml(p.Partner_ID)} · ${escapeHtml(p.Category || '未分类')}</div>
                     <h3 style="font-size:1.02rem;margin-top:0.1rem;">${escapeHtml(p.Partner_Name)}</h3>
-                    <div class="muted" style="font-size:12px;">我司负责人: <strong>${escapeHtml(p.Our_Account_DRI || '—')}</strong></div>
+                    <div class="muted" style="font-size:12px;">我司负责人 · <strong>${escapeHtml(p.Our_Account_DRI || '—')}</strong></div>
                   </div>
                   <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
                 </div>
@@ -82,7 +81,7 @@ export function renderPartnersView(data, state) {
 
                 <div class="contact-box">
                   <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <span class="micro-label muted">ADDRESS BOOK (${contacts.length})</span>
+                    <span class="micro-label muted">联系人 (${contacts.length})</span>
                     <button type="button" class="ghost-btn sm" data-add-contact-for="${escapeHtml(p.Partner_ID)}">＋ 联系人</button>
                   </div>
                   ${contacts.length ? contacts.map(c => {

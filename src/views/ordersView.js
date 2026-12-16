@@ -199,8 +199,33 @@ export function renderOrdersView(data, state) {
     </div>
   ` : '';
 
+  const board = state.filters.orderView === 'board';
+  const lanes = [['Open','待执行'],['Partial','部分交付'],['Done','已完成'],['Cancelled','已取消']];
+  const cards = board ? lanes.map(([status,label]) => {
+    const group = visibleEntries.filter(({o}) => (lanes.some(([key])=>key===o.Status) ? o.Status : 'Open') === status);
+    return `<section class="order-lane"><h3><i data-lane="${status}"></i>${label}<small>${group.length}</small></h3>
+      ${group.map(({o,lines,alert})=>{
+        const active = lines.filter(l => l.Line_Status !== 'Cancelled');
+        const done = active.filter(l => l.Line_Status === 'Done').length;
+        return `<button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
+          data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
+          <small class="mono">${escapeHtml(o.Order_ID)}</small>
+          <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || o.Project_ID || '内部单据')}</strong>
+          <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
+          <span>${escapeHtml(active.slice(0,2).map(l=>itemsById[l.Item_ID]?.Item_Name || l.Item_ID).join('、'))}${active.length>2?'…':''}</span>
+          <small>已完成 ${done} / ${active.length} 项 ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
+        </button>`;
+      }).join('') || '<p class="muted">暂无单据</p>'}</section>`;
+  }).join('') : '';
   return `
-    <section class="panel">
+    <div class="orders-tools">
+      <div class="switch-set" role="group" aria-label="单据视图">
+        <button type="button" data-order-view="table" aria-pressed="${!board}">表格</button>
+        <button type="button" data-order-view="board" aria-pressed="${board}">看板</button>
+      </div>
+      <button type="button" class="primary" data-create-order>新建单据</button>
+    </div>
+    <section class="panel order-register">
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">ORDERS &amp; DEMANDS</span>
@@ -214,12 +239,14 @@ export function renderOrdersView(data, state) {
             <span class="filter-group-label">状态</span>
             <div class="pill-bar">${statusPills}</div>
           </div>
-          <input id="orders-q" type="search" placeholder="单号、外部 PO、伙伴或物料..." value="${escapeHtml(state.filters.orderQuery || '')}">
+          <input aria-label="检索单据" id="orders-q" type="search" placeholder="单号、外部 PO、伙伴或物料..." value="${escapeHtml(state.filters.orderQuery || '')}">
           ${hasActiveFilter ? `<button type="button" class="ghost-btn sm" id="btn-reset-orders-filter">重置筛选</button>` : ''}
         </div>
       </header>
       ${drillBanner}
 
+      <div class="result-line">共 ${visibleEntries.length} 笔单据</div>
+      ${board ? `<div class="order-board">${cards}</div>` : `
       <div class="table-scroll">
         <table class="orders-table">
           <thead>
@@ -394,7 +421,7 @@ export function renderOrdersView(data, state) {
             }).join('') : `<tr><td colspan="6" class="muted">当前筛选条件下暂无单据记录。</td></tr>`}
           </tbody>
         </table>
-      </div>
+      </div>`}
     </section>
   `;
 }

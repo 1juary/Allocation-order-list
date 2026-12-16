@@ -84,7 +84,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
 
       <div class="form-grid">
         <label class="field">
-          <span>单据类型 (Order_Category) *</span>
+          <span>单据类型 *</span>
           <select name="Order_Category" id="ord-cat-select" required>
             ${Object.values(ORDER_CATEGORY_META).map(m =>
               `<option value="${m.code}" ${m.code === activeCat ? 'selected' : ''}>${m.label} (${m.code})</option>`
@@ -92,7 +92,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           </select>
         </label>
         <label class="field">
-          <span>归属项目 (Project_ID) *</span>
+          <span>归属项目 *</span>
           <input name="Project_ID" list="project-scope-list" value="${escapeHtml(srcOrd?.Project_ID || scopes[0] || 'Project-Alpha')}" required>
           <datalist id="project-scope-list">
             ${scopes.map(s => `<option value="${escapeHtml(s)}">`).join('')}
@@ -153,7 +153,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
 
       <div class="form-grid">
         <label class="field">
-          <span>我司负责人 (Our_DRI) *</span>
+          <span>我司负责人 *</span>
           <input name="Our_DRI" value="${escapeHtml(srcOrd?.Our_DRI || '')}" placeholder="填写负责人或领用人姓名" required>
         </label>
         <label class="field">
@@ -194,8 +194,9 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
       </div>
 
-      <div id="ord-commercial-wrap" class="form-grid" ${!meta.showCommercial ? 'hidden' : ''}>
-        <label class="field">
+      <details id="ord-commercial-wrap" class="optional-group" ${srcOrd?.Payment_Amount || srcOrd?.Invoice_No || srcOrd?.Expected_Payment_Date || srcOrd?.Actual_Payment_Date ? 'open' : ''} ${!meta.showCommercial ? 'hidden' : ''}>
+        <summary>开票与结算</summary>
+        <div class="form-grid"><label class="field">
           <span>单据金额（元）</span>
           <input type="number" name="Payment_Amount" min="0" step="0.01" value="${escapeHtml(srcOrd?.Payment_Amount ?? 0)}">
         </label>
@@ -218,12 +219,12 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <label class="field" style="grid-column:1 / -1;">
           <span>发票号码（选填）</span>
           <input name="Invoice_No" value="${escapeHtml(srcOrd?.Invoice_No || '')}" placeholder="INV-...">
-        </label>
-      </div>
+        </label></div>
+      </details>
 
       <div class="field">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
-          <span>物料需求明细行（下拉框实时显示当前在库与可分配余量） *</span>
+          <span>物料明细 *</span>
           <div style="display:flex;gap:0.35rem;">
             <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">＋ 快速建新料号</button>
             <button type="button" id="btn-add-order-line" class="sm">＋ 添加一行物料</button>
@@ -254,7 +255,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           </div>
           <small id="ii-err" style="color:var(--terracotta)" hidden></small>
         </div>
-        <small>⚠️ <strong>硬件可互换性红线</strong>：仅同一物理硬件的配置/校准状态填「规格微变体」；若 PCB 改版不兼容或采购料号不同，请直接点右上角「＋快速建新料号」。</small>
+        <small>配置或校准差异填在规格栏。PCB 不兼容或采购料号不同，请新建料号。</small>
         <div id="ord-lines-wrap" style="display:grid;gap:0.45rem;margin-top:0.35rem;">
           ${(srcLines && srcLines.length ? srcLines : [{}]).map(line =>
             renderOrderLineInputRow(data, editOrder ? line : { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
