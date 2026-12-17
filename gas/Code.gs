@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (V2.2 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (V2.3 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：11 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.2';
+const SCHEMA_VERSION = '2.3';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -734,6 +734,11 @@ function saveItem_(db, p) {
   }
 
   const wasNew = !db.tables.Item_Master.byId.has(String(rec.Item_ID));
+  if (p.bomBaseline) {
+    const current=recipeLines({BOM_Recipe:db.tables.BOM_Recipe.rows.map(e=>e.data)},rec.Item_ID);
+    if (!db.useApi || wasNew) fail_('INVALID_INPUT','请使用 Sheets API 并确保主料仍然存在');
+    if (JSON.stringify(current)!==JSON.stringify(p.bomBaseline)) fail_('VERSION_CONFLICT','配方已更新，请刷新后重试');
+  }
   const savedItem = upsertDbRow_(db, 'Item_Master', rec, Boolean(itemPayload.Item_ID));
   if (wasNew) db.needStockSummaryFormula = true;
 
@@ -745,14 +750,11 @@ function saveItem_(db, p) {
 }
 
 function syncParentBomDb_(db, parentItemId, incomingLines) {
-  const seenChildren = {};
-  incomingLines.forEach(b => {
-    const cid = String(b.Child_Item_ID || '').trim();
-    if (!cid) fail_('INVALID_INPUT', 'BOM 子料不能为空');
-    if (cid === String(parentItemId)) fail_('INVALID_INPUT', 'BOM 子料不能引用父项物料自身');
-    if (seenChildren[cid]) fail_('INVALID_INPUT', '同一父项 BOM 中不能重复添加相同子料 (' + cid + ')');
-    seenChildren[cid] = true;
-  });
+  validateRecipe(parentItemId,incomingLines,db.tables.BOM_Recipe.rows.map(e=>e.data));
+  for (const line of incomingLines) {
+    const child=db.tables.Item_Master.byId.get(line.Child_Item_ID)?.data;
+    if (!child || String(child.Is_Archived).toLowerCase()==='true') fail_('INVALID_INPUT','子料已不存在，请刷新配方');
+  }
 
   const existingForParent = db.tables.BOM_Recipe.rows.filter(
     r => String(r.data.Parent_Item_ID) === String(parentItemId)
@@ -761,8 +763,7 @@ function syncParentBomDb_(db, parentItemId, incomingLines) {
   const keepRecipeIds = {};
   const normalized = incomingLines.map(b => {
     const cid = String(b.Child_Item_ID).trim();
-    const matched = (b.Recipe_ID && existingForParent.find(e => String(e.data.Recipe_ID) === String(b.Recipe_ID))) ||
-      existingForParent.find(e => String(e.data.Child_Item_ID) === cid && !keepRecipeIds[e.data.Recipe_ID]);
+    const matched = existingForParent.find(e => String(e.data.Child_Item_ID) === cid);
     const rid = matched ? String(matched.data.Recipe_ID) : '';
     if (rid) keepRecipeIds[rid] = true;
     return {
@@ -777,10 +778,10 @@ function syncParentBomDb_(db, parentItemId, incomingLines) {
   });
 
   const toDelete = existingForParent.filter(e => !keepRecipeIds[e.data.Recipe_ID]);
-  deleteDbRows_(db, 'BOM_Recipe', toDelete);
+  // Sheet row indexes must remain unchanged until all updates are applied.
 
   let nextBomNum = maxSeqNumDb_(db, 'BOM_Recipe', 'BOM');
-  return normalized.map(b => {
+  const saved = normalized.map(b => {
     let rid = b.Recipe_ID;
     if (!rid) {
       nextBomNum += 1;
@@ -788,6 +789,8 @@ function syncParentBomDb_(db, parentItemId, incomingLines) {
     }
     return upsertDbRow_(db, 'BOM_Recipe', { ...b, Recipe_ID: rid }, false);
   });
+  deleteDbRows_(db,'BOM_Recipe',toDelete);
+  return saved;
 }
 
 function ensureStockSummaryFormulaRow_(sheetId, db) {
@@ -863,6 +866,7 @@ function saveContact_(db, p) {
 }
 
 function saveBomRecipe_(db, p) {
+  validateRecipe(p.Parent_Item_ID,[p],db.tables.BOM_Recipe.rows.map(e=>e.data).filter(r=>r.Recipe_ID!==p.Recipe_ID));
   if (!p.Parent_Item_ID || !p.Child_Item_ID) fail_('INVALID_INPUT', '成品与子料不能为空');
   if (String(p.Parent_Item_ID) === String(p.Child_Item_ID)) fail_('INVALID_INPUT', 'BOM 子料不能引用父项自身');
   const dup = db.tables.BOM_Recipe.rows.find(b =>
@@ -1549,4 +1553,33 @@ function archiveNote_(db,p) {
   const note=upsertDbRow_(db,'Delivery_Note',{Note_ID:doc.noteNo,Request_ID:p.requestId,Print_Date:date,
     Partner_ID:rows[0].partner,Document_JSON:json},false);
   return {note};
+}
+
+// Pure functions mirrored in GAS for validation under the script lock.
+function validateRecipe(parent, rows, all) {
+  const seen = new Set();
+  const parents = new Map();
+  for (const r of all) {
+    if (!parents.has(r.Child_Item_ID)) parents.set(r.Child_Item_ID, []);
+    parents.get(r.Child_Item_ID).push(r.Parent_Item_ID);
+  }
+  const blocked = new Set([parent]);
+  for (const id of blocked) for (const p of parents.get(id) || []) blocked.add(p);
+  for (const r of rows) {
+    const child = r.Child_Item_ID;
+    if (!child) throw Error('请选择子料或移除空行');
+    if (parent === child) throw Error('BOM 子料不能引用父项物料自身');
+    if (seen.has(child)) throw Error('同一父项不能重复添加相同子料，请合并用量');
+    if (blocked.has(child)) throw Error(child + ' 会形成循环引用，请更换子料');
+    if (!Number.isSafeInteger(Number(r.Qty_Per_Unit)) || Number(r.Qty_Per_Unit)<1) throw Error('单套用量必须是正整数');
+    if (!['COMPANY','SUPPLIER'].includes(r.Supply_Mode || 'COMPANY')) throw Error('未知供料方式');
+    seen.add(child);
+  }
+}
+
+function recipeLines(data,parent) {
+  return data.BOM_Recipe.filter(b=>b.Parent_Item_ID===parent).map(b=>({
+    Recipe_ID:b.Recipe_ID,Child_Item_ID:b.Child_Item_ID,Qty_Per_Unit:Number(b.Qty_Per_Unit),
+    Is_Optional:String(b.Is_Optional).toLowerCase()==='true',Supply_Mode:b.Supply_Mode||'COMPANY',Notes:b.Notes||''
+  }));
 }

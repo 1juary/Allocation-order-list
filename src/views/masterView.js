@@ -36,7 +36,7 @@ export function renderMasterView(data, state) {
         </div>
         <div class="panel-controls">
           <input id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
-          <button type="button" id="btn-add-bom">添加配方</button>
+          <button type="button" id="btn-add-bom">配置 BOM</button>
           <button type="button" id="btn-add-item" class="primary">新建料号</button>
         </div>
       </header>
@@ -82,7 +82,7 @@ export function renderMasterView(data, state) {
                     ${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}
                   </td>
                   <td class="mono muted">
-                    ${bomCount ? `${bomCount} 项子件` : '—'}
+                    <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : '＋ 配置'}</button>
                   </td>
                   <td style="max-width:14rem;">
                     <span class="status-inline" data-state="${isDeprecated ? 'deprecated' : 'active'}">
@@ -92,7 +92,7 @@ export function renderMasterView(data, state) {
                     ${it.Notes ? `<span class="muted" style="font-size:11.8px;margin-left:0.35rem;">${escapeHtml(it.Notes)}</span>` : ''}
                   </td>
                   <td>
-                    <button type="button" class="row-action-btn" data-edit-item="${escapeHtml(it.Item_ID)}">编辑 / BOM</button>
+                    <button type="button" class="row-action-btn" data-edit-item="${escapeHtml(it.Item_ID)}">编辑资料</button>
                   </td>
                 </tr>
               `;
@@ -147,7 +147,7 @@ export function renderMasterView(data, state) {
                   <td class="muted">${escapeHtml(b.Notes || '—')}</td>
                   <td>
                     <div style="display:flex;gap:0.28rem;">
-                      <button type="button" class="row-action-btn" data-edit-bom="${escapeHtml(b.Recipe_ID)}">编辑</button>
+                      <button type="button" class="row-action-btn" data-edit-bom="${escapeHtml(b.Recipe_ID)}">编辑整套</button>
                       <button type="button" class="row-action-btn" data-del-bom="${escapeHtml(b.Recipe_ID)}">移除</button>
                     </div>
                   </td>

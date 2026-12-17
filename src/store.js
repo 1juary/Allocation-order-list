@@ -1,3 +1,4 @@
+import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
 import { callGas, loadConfig, saveConfig } from './api.js';
@@ -275,12 +276,13 @@ export function createStore(onChange, options = {}) {
           seen.add(cid);
         }
         const prevParentBom = state.data.BOM_Recipe.filter(b => b.Parent_Item_ID === itemId);
+        const existingRecipes=state.data.BOM_Recipe;
         state.data.BOM_Recipe = state.data.BOM_Recipe.filter(b => b.Parent_Item_ID !== itemId);
         const synced = incoming.map(b => {
           const prevHit = (b.Recipe_ID && prevParentBom.find(x => x.Recipe_ID === b.Recipe_ID)) ||
             prevParentBom.find(x => x.Child_Item_ID === b.Child_Item_ID);
           return {
-            Recipe_ID: prevHit?.Recipe_ID || nextLocalSeqId(state.data.BOM_Recipe, 'Recipe_ID', 'BOM'),
+            Recipe_ID: prevHit?.Recipe_ID || nextLocalSeqId(existingRecipes, 'Recipe_ID', 'BOM'),
             Parent_Item_ID: itemId,
             Child_Item_ID: b.Child_Item_ID,
             Supply_Mode: b.Supply_Mode || 'COMPANY',
@@ -695,6 +697,20 @@ export function createStore(onChange, options = {}) {
     }
 
     // 同步前置校验（不合法直接抛出，不进入乐观态）
+    const batchBom = action==='saveItem' && payload.syncBom && !payload.item?.Is_Archived;
+    if(batchBom) {
+      const id=payload.item?.Item_ID;
+      const rows=payload.bomLines||[];
+      const before=id ? recipeLines(state.data,id) : [];
+      validateRecipe(id,rows,state.data.BOM_Recipe);
+      if(payload.bomBaseline && JSON.stringify(payload.bomBaseline)!==JSON.stringify(before)) throw Error('配方已变化，请重新打开编辑器');
+      if(state.mode==='live' && !(Number(state.schemaVersion)>=2.3) && before.some(r=>!rows.some(b=>b.Child_Item_ID===r.Child_Item_ID)))
+        throw Error('移除或替换已有子料需先更新 GAS 2.3，刷新后再操作');
+      if(id) {
+        payload={...payload,bomBaseline:before,bomLines:rows.map(b=>({...b,Recipe_ID:before.find(r=>r.Child_Item_ID===b.Child_Item_ID)?.Recipe_ID||''}))};
+        mutOpts={...mutOpts,optimistic:false};
+      }
+    }
     const subOrder = action === 'saveOrder' && (payload.order?.Order_Category === 'SUBCONTRACT' ||
       state.data.Order_Master.some(o => o.Order_ID === payload.order?.Order_ID && o.Order_Category === 'SUBCONTRACT'));
     if(action==='archiveNote' || subOrder || action==='recordSubcontract'){
@@ -756,7 +772,7 @@ export function createStore(onChange, options = {}) {
           pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
           state.syncing = pendingBgSyncCount > 0;
           const msg = err?.message || String(err || '同步失败');
-          if (action === 'recordSubcontract' || subOrder || action==='archiveNote') {
+          if ((batchBom && payload.item?.Item_ID) || action === 'recordSubcontract' || subOrder || action==='archiveNote') {
             notify();
             throw err; // Never enqueue uncertain inventory mutations against a different database.
           }

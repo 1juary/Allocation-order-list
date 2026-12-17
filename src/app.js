@@ -1,3 +1,5 @@
+import { recipeLines } from './bom.js';
+import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js';
 import { bindSubcontract } from './components/subcontractModal.js';
@@ -345,7 +347,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     const syncBomRows = () => {
       const pid = parentSel.value;
       const mult = Math.max(1, parseNum(qtyInput.value || 1));
-      const recipes = (store.state.data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === pid && b.Supply_Mode !== 'SUPPLIER');
+      const recipes = (store.state.data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === pid && b.Supply_Mode !== 'SUPPLIER' && String(b.Is_Optional).toLowerCase() !== 'true');
       if (recipes.length) {
         wrap.innerHTML = recipes.map(r => renderAssyComponentRow(store.state.data, {
           Item_ID: r.Child_Item_ID,
@@ -530,6 +532,7 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
 
 function openItemModal(options = {}) {
   const editItem = options.editItem || null;
+  const baseline = editItem ? recipeLines(store.state.data,editItem.Item_ID) : null;
   const title = editItem
     ? `编辑物料与 BOM 配方 · ${editItem.Item_ID}`
     : '新增物料主数据（支持同弹窗配置多行组装 BOM）';
@@ -543,7 +546,7 @@ function openItemModal(options = {}) {
         try {
           const res = await store.mutate(
             'saveItem',
-            { item, syncBom, bomLines },
+            { item, syncBom, bomLines, ...(baseline && !isArchive ? {bomBaseline:baseline} : {}) },
             isArchive ? '归档料号' : (isEdit ? '更新料号与BOM' : '新增料号与BOM'),
             { requestId }
           );
@@ -577,76 +580,6 @@ function openItemModal(options = {}) {
           return false;
         }
       });
-    }
-  );
-}
-
-function openBomModal(editRecipe = null) {
-  const optsFor = selectedId => (store.state.data.Item_Master || []).map(i =>
-    `<option value="${escapeHtml(i.Item_ID)}" ${i.Item_ID === selectedId ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
-  ).join('');
-  const isOpt = editRecipe && (editRecipe.Is_Optional === true || String(editRecipe.Is_Optional).toUpperCase() === 'TRUE');
-
-  openCenterModal(
-    'MASTER DATA · BOM',
-    editRecipe ? `编辑 BOM 配方行 (${editRecipe.Recipe_ID})` : '新增单条 BOM 组装配方行',
-    `
-    <form class="form-stack">
-      <label class="field"><span>父项成品 / 模组 *</span><select name="Parent_Item_ID" required>${optsFor(editRecipe?.Parent_Item_ID || '')}</select></label>
-      <label class="field"><span>消耗子料 *</span><select name="Child_Item_ID" required>${optsFor(editRecipe?.Child_Item_ID || '')}</select></label>
-      <div class="form-grid">
-        <label class="field"><span>供料方式</span><select name="Supply_Mode"><option value="COMPANY">我司供料</option><option value="SUPPLIER" ${editRecipe?.Supply_Mode === 'SUPPLIER' ? 'selected' : ''}>供应商自备</option></select></label>
-        <label class="field"><span>单套定额数量 *</span><input type="number" name="Qty_Per_Unit" min="1" value="${escapeHtml(editRecipe?.Qty_Per_Unit || 1)}" required></label>
-        <label class="field"><span>是否可选配</span>
-          <select name="Is_Optional">
-            <option value="false" ${!isOpt ? 'selected' : ''}>FALSE 必选件</option>
-            <option value="true" ${isOpt ? 'selected' : ''}>TRUE 可选配</option>
-          </select>
-        </label>
-      </div>
-      <label class="field"><span>推荐配置 / 备注</span><input name="Notes" value="${escapeHtml(editRecipe?.Notes || '')}" placeholder="如 默认选用标准批次"></label>
-      <div class="dialog-actions">
-        ${editRecipe ? `<button type="button" class="ghost-btn sm" id="btn-modal-del-bom" style="color:var(--terracotta)">移除此配方行</button><span class="spacer"></span>` : ''}
-        <button type="submit" class="primary">${editRecipe ? '保存配方修改' : '保存 BOM 关系'}</button>
-      </div>
-    </form>
-  `,
-    (body, dlg) => {
-      const form = body.querySelector('form');
-      const delBtn = body.querySelector('#btn-modal-del-bom');
-      delBtn?.addEventListener('click', () => {
-        if (form.dataset.submitting === 'true' || form.dataset.committed === 'true') return;
-        withButtonLock(delBtn, async reqId => {
-          try {
-            await store.mutate('deleteBomRecipe', { Recipe_ID: editRecipe.Recipe_ID }, '移除BOM配方', { requestId: reqId });
-            form.dataset.committed = 'true';
-            dlg.close();
-            toast(`已移除配方 ${editRecipe.Recipe_ID}`, 'info');
-          } catch (err) {
-            toast(err.message, 'error');
-          }
-        }, '正在移除...');
-      });
-      lockFormOnce(form, async (_e, reqId) => {
-        const d = Object.fromEntries(new FormData(form).entries());
-        try {
-          await store.mutate('saveBomRecipe', {
-            ...(editRecipe ? { Recipe_ID: editRecipe.Recipe_ID } : {}),
-            Parent_Item_ID: d.Parent_Item_ID,
-            Child_Item_ID: d.Child_Item_ID,
-            Supply_Mode: d.Supply_Mode,
-            Qty_Per_Unit: Math.max(1, parseNum(d.Qty_Per_Unit)),
-            Is_Optional: d.Is_Optional === 'true',
-            Notes: d.Notes
-          }, editRecipe ? '修改BOM配方' : '新增BOM配方', { requestId: reqId });
-          dlg.close();
-          toast('BOM 配方已更新', 'success');
-          return true;
-        } catch (err) {
-          toast(err.message, 'error');
-          return false;
-        }
-      }, { busyText: '正在保存...' });
     }
   );
 }
@@ -1017,7 +950,8 @@ function init() {
       const isOutside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       backdropDownDialog = null;
       if (isOutside) {
-        dlg.close();
+        if(dlg.querySelector('#bom-kit'))dlg.requestClose();
+        else dlg.close();
         return;
       }
     }
@@ -1092,7 +1026,9 @@ function init() {
     }
     const closeBtn = e.target.closest('[data-close]');
     if (closeBtn) {
-      document.getElementById(closeBtn.dataset.close)?.close();
+      const target=document.getElementById(closeBtn.dataset.close);
+      if(target?.querySelector('#bom-kit'))target.requestClose();
+      else target?.close();
       return;
     }
 
@@ -1570,22 +1506,20 @@ function init() {
       if (it) openItemModal({ editItem: it });
       return;
     }
-    if (e.target.closest('#btn-add-bom')) { openBomModal(); return; }
+    const recipeBtn=e.target.closest('#btn-add-bom,[data-kit]');
+    if(recipeBtn){openRecipeEditor(store, openCenterModal, toast, recipeBtn.dataset.kit||'');return;}
     const editBomBtn = e.target.closest('[data-edit-bom]');
     if (editBomBtn) {
       e.stopPropagation();
       const rec = (store.state.data.BOM_Recipe || []).find(b => b.Recipe_ID === editBomBtn.dataset.editBom);
-      if (rec) openBomModal(rec);
+      if (rec) openRecipeEditor(store,openCenterModal,toast,rec.Parent_Item_ID,rec.Recipe_ID);
       return;
     }
     const delBomBtn = e.target.closest('[data-del-bom]');
     if (delBomBtn) {
       e.stopPropagation();
-      await withButtonLock(delBomBtn, async reqId => {
-        const rid = delBomBtn.dataset.delBom;
-        await store.mutate('deleteBomRecipe', { Recipe_ID: rid }, '移除BOM配方', { requestId: reqId });
-        toast(`已移除 BOM 配方 ${rid}`, 'info');
-      }, '移除中...');
+      const line=store.state.data.BOM_Recipe.find(r=>r.Recipe_ID===delBomBtn.dataset.delBom);
+      if(line)openRecipeEditor(store,openCenterModal,toast,line.Parent_Item_ID,line.Recipe_ID,true);
       return;
     }
     if (e.target.closest('#btn-add-partner')) { openPartnerModal(); return; }

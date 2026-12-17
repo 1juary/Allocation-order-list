@@ -159,6 +159,7 @@ function dataCacheStamp(data) {
   const lastOl = ol[ol.length - 1];
   return [
     im.length, om.length, ol.length, lg.length, bm.length, pm.length, cm.length, sh.length,
+    JSON.stringify(bm),
     lastLg?.Ledger_ID || '', lastLg?.Qty_Delta ?? '', lastLg?.Notes || '',
     lastOl?.Order_Line_ID || '', lastOl?.Fulfilled_Qty ?? '', lastOl?.Line_Status || '',
     om[0]?.Order_ID || '', om[0]?.Status || '', om[0]?.Record_Version ?? ''

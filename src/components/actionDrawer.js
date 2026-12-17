@@ -230,7 +230,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
     return `
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack">
-        <p class="callout">按同一批次记录子料消耗和成品入库。</p>
+        <p class="callout">默认带入我司必选件。选配件按实际使用手动添加，供应商自备件不扣我司库存。</p>
         <div class="form-grid">
           <label class="field">
             <span>组装目标成品 / 模组</span>

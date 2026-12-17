@@ -594,7 +594,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
 
 export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
   const candidates = (data.Item_Master || []).filter(i => i.Item_ID !== excludeParentId);
-  const opts = candidates.map(i =>
+  const opts = '<option value="">选择子料</option>' + candidates.map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${bomRow.Child_Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
   ).join('');
   const isOpt = bomRow.Is_Optional === true || String(bomRow.Is_Optional).toUpperCase() === 'TRUE';
