@@ -1,3 +1,4 @@
+import { businessDate } from '../dispatch.js';
 import {escapeHtml as h} from '../model.js';
 import {lockFormOnce} from '../submitLock.js';
 import {planSubcontract} from '../subcontract.js';
@@ -17,8 +18,7 @@ export function bindSubcontract(store, open, toast) {
     const name = key => data.Item_Master.find(i => i.Item_ID === key)?.Item_Name || key;
     const partner = data.Partner_Master.find(o => o.Partner_ID === order.Partner_ID);
     const option = (k,v) => '<option value="' + h(k) + '">' + h(v) + '</option>';
-    const day = new Date();
-    const date = new Date(day - day.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const date = businessDate();
     open('SUBCONTRACT · ' + id, '委外管理 · ' + (partner?.Partner_Name || order.Partner_ID), `
       <form class="form-stack" id="sub-form">
         <label class="field">加工成品与交付进度<select name="line" required>${lines.map(l=>option(l.Order_Line_ID,name(l.Item_ID)+' · '+(l.Spec_Variant||'标准版')+' · '+(l.Fulfilled_Qty||0)+' / '+l.Requested_Qty)).join('')}</select></label>
@@ -53,7 +53,8 @@ export function bindSubcontract(store, open, toast) {
         const l = lines.find(x => x.Order_Line_ID === f.line.value);
         if (!l) return;
         const op = f.op.value;
-        const recipe = data.BOM_Recipe.filter(r => r.Parent_Item_ID === l.Item_ID);
+        const frozen = data.Subcontract_BOM?.find(r=>r.Order_Line_ID===l.Order_Line_ID);
+        const recipe = frozen ? JSON.parse(frozen.Recipe_JSON) : data.BOM_Recipe.filter(r => r.Parent_Item_ID === l.Item_ID);
         const stock = new Map();
         for (const r of data.Inventory_Ledger) {
           if (r.Ref_Order_Line_ID === l.Order_Line_ID && r.Custodian_Partner_ID === order.Partner_ID)
@@ -62,7 +63,7 @@ export function bindSubcontract(store, open, toast) {
         const ids = recipe.filter(r => r.Supply_Mode !== 'SUPPLIER' && String(r.Is_Optional).toLowerCase() !== 'true').map(r=>r.Child_Item_ID);
         const remaining = [...stock].filter(([,n])=>n>0).map(([k])=>k);
         body.querySelector('#sub-stock').textContent = [
-          '每套用料 · '+(recipe.map(r=>name(r.Child_Item_ID)+' × '+r.Qty_Per_Unit+(r.Supply_Mode==='SUPPLIER'?'（供应商自备）':String(r.Is_Optional).toLowerCase()==='true'?'（选配不自动扣）':'')).join('，')||'请先配置 BOM'),
+          (frozen?'已冻结用料 · ':'当前 BOM（未冻结） · ')+(recipe.map(r=>name(r.Child_Item_ID)+' × '+r.Qty_Per_Unit+(r.Supply_Mode==='SUPPLIER'?'（供应商自备）':String(r.Is_Optional).toLowerCase()==='true'?'（选配不自动扣）':'')).join('，')||'请先配置 BOM'),
           '本行委外余料 · '+(remaining.map(k=>name(k)+' × '+stock.get(k)).join('，')||'无'),
           '收货按发料顺序核销我司必选件。'
         ].join('\n');

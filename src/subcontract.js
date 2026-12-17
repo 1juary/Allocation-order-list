@@ -39,7 +39,9 @@ export function planSubcontract(data, p, batch) {
     use(p.item, qty, p.op === 'return' ? '504_SUB_RETURN' : '505_SUB_LOSS');
   } else {
     check(!['Cancelled','Done'].includes(order.Status) && !['Cancelled','Done'].includes(line.Line_Status), '单据已关闭');
-    const recipe = BOM_Recipe.filter(r => r.Parent_Item_ID === line.Item_ID);
+    const snapshot = data.Subcontract_BOM?.find(r=>r.Order_Line_ID===p.line);
+    const recipe = snapshot ? JSON.parse(snapshot.Recipe_JSON) : BOM_Recipe.filter(r => r.Parent_Item_ID === line.Item_ID);
+    if (snapshot) check(snapshot.Item_ID === line.Item_ID,'委外单与冻结配方不匹配');
     check(recipe.length && recipe.every(r => ['COMPANY','SUPPLIER'].includes(r.Supply_Mode || 'COMPANY')), '请检查成品 BOM 及供料方式');
     const parts = recipe.filter(r => r.Supply_Mode !== 'SUPPLIER' && String(r.Is_Optional).toLowerCase() !== 'true');
     if (p.op === 'send') {

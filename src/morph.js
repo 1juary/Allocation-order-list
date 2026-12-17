@@ -109,6 +109,12 @@ function morphNode(fromNode, toNode) {
     }
   }
 
+  // A clicked checkbox has a dirty checked property; attributes alone cannot clear it.
+  if (fromNode.tagName === 'INPUT' && fromNode.classList.contains('dn-check')) {
+    fromNode.checked = toNode.checked;
+    return;
+  }
+
   // 正在聚焦输入的控件绝不打断光标与未提交内容
   if (fromNode.tagName === 'INPUT' || fromNode.tagName === 'TEXTAREA') {
     if (globalThis.document?.activeElement !== fromNode) {

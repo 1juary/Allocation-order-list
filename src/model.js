@@ -1,3 +1,4 @@
+import { businessDate } from './dispatch.js';
 export const MOVEMENT_META = {
   '501_SUB_SEND': {label:'501 委外发料',short:'委外发料',tone:'amber',group:'move'},
   '502_SUB_CONSUME': {label:'502 委外耗料',short:'委外耗料',tone:'signal',group:'assy'},
@@ -231,7 +232,7 @@ export function classifyStockSeverity({
 /**
  * UI-02 单据交付与回款异常分级（已完结/已取消单据弱化日期，不显示催办式逾期警告）
  */
-export function classifyOrderAlert(order, lines = [], todayStr = new Date().toISOString().slice(0, 10)) {
+export function classifyOrderAlert(order, lines = [], todayStr = businessDate()) {
   const status = String(order?.Status || 'Open');
   const isClosed = status === 'Done' || status === 'Cancelled';
   const todayMs = Date.parse(todayStr);

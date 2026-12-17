@@ -24,11 +24,14 @@ function backend() {
     Object.entries(TABLES).forEach(([name,headers],i)=>{
       db.tables[name] = buildMemoryTable_(name,i,headers,[headers,...(data[name]||[]).map(r=>headers.map(k=>r[k]??''))]);
     });
+    this.freeze = ()=>saveOrder_(db,{order:data.Order_Master[0],lines:data.Order_Line});
+    this.changeBom = ()=>{db.tables.BOM_Recipe.rows[0].data.Qty_Per_Unit=2};
     this.run = p=>recordSubcontract_(db,p);
     this.snapshot = ()=>exportDbSnapshot_(db).data;
     this.assemble = p=>recordAssembly_(db,p);
     this.ship = p=>recordOutbound_(db,p);
   `,ctx);
+  ctx.freeze();
   return ctx;
 }
 const job = (op,qty,batch,extra={})=>({op,qty,batch,line:'L',item:'A',date:'2026-01-01',...extra});
@@ -37,6 +40,9 @@ test('GAS and UI use identical subcontract rules',()=>{
 });
 test('GAS dispatches, FIFO settlement, loss, return, local assembly and sale',()=>{
   const c=backend();
+  c.changeBom();
+  c.freeze();
+  assert.equal(JSON.parse(c.snapshot().Subcontract_BOM[0].Recipe_JSON)[0].Qty_Per_Unit,1);
   c.run(job('send',60,'s1',{tracking:'T'}));
   c.run(job('send',40,'s2'));
   assert.equal(c.run(job('send',40,'s2')).deduplicated,true);
@@ -75,8 +81,8 @@ test('live mode waits for GAS and never queues uncertain subcontract writes',asy
     calls++;throw Error('offline');
   }});
   st.state.data=fixture();
-  await assert.rejects(st.mutate('recordSubcontract',job('send',10,'a')),/2.1/);
-  st.state.schemaVersion='2.1';
+  await assert.rejects(st.mutate('recordSubcontract',job('send',10,'a')),/2.2/);
+  st.state.schemaVersion='2.2';
   await assert.rejects(st.mutate('recordSubcontract',job('send',10,'b')),/offline/);
   assert.equal(calls,1);
   assert.equal(st.state.queue.length,0);

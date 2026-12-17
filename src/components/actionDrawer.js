@@ -1,7 +1,8 @@
+import { businessDate } from '../dispatch.js';
 import { buildIndex, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
 
 function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  return businessDate();
 }
 
 export function renderParcelItemRow(data, row = {}, invMap = null) {

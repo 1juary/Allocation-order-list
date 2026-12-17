@@ -1,3 +1,4 @@
+import { warehouseBalance } from '../dispatch.js';
 import {
   buildProvenance,
   computeInventoryModel,
@@ -185,7 +186,7 @@ export function renderInspectorContent(data, kind, id) {
                   </div>
                   <div style="text-align:right;">
                     <strong class="mono" style="color:${d >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${d > 0 ? '+' + d : d}</strong>
-                    ${r.Assembly_Batch_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
+                    ${r.Assembly_Batch_ID && !/^50[1-5]_/.test(r.Movement_Type) ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
                     ${r.Shipment_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(r.Shipment_ID)}</button></div>` : ''}
                     <div style="display:flex;gap:0.2rem;justify-content:flex-end;margin-top:0.15rem;">
                       <button type="button" class="ghost-btn sm" ${/^50[1-5]_/.test(r.Movement_Type) ? 'hidden' : ''} data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
@@ -359,6 +360,7 @@ export function renderInspectorContent(data, kind, id) {
               <span class="tag" data-tone="${isDelivered ? 'sage' : 'amber'}">${escapeHtml(shipment.Logistics_Status || 'Pending')}</span>
             </div>
             <div style="display:flex;gap:0.35rem;">
+              ${shipment.Direction==='OUTBOUND' && packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT') ? `<button type="button" class="sm" data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打实际出库单</button>`:''}
               ${!isDelivered
                 ? `<button type="button" class="primary sm" data-deliver-shipment="${escapeHtml(shipment.Shipment_ID)}">✓ 标记已签收</button>`
                 : ''}
@@ -478,6 +480,7 @@ export function renderInspectorContent(data, kind, id) {
 
   // partner
   const { partner, contacts, orders, shipments } = prov;
+  const balances=warehouseBalance(data,partner.Partner_ID);
   return {
     kicker: `合作伙伴 · ${partner.Partner_ID}`,
     title: partner.Partner_Name,
@@ -495,6 +498,11 @@ export function renderInspectorContent(data, kind, id) {
           <dt>备注</dt><dd>${escapeHtml(partner.Notes || '—')}</dd>
         </dl>
       </div>
+      ${balances.length?`<section class="insp-section"><h3>委外代管库存 · 全部项目</h3>
+      ${balances.map(v=>`<div class="callout"><strong>${escapeHtml(idx.itemsById[v.item]?.Item_Name||v.item)} · ${escapeHtml(v.tag)}</strong>
+        <p>代管 ${v.balance} ${escapeHtml(idx.itemsById[v.item]?.Unit)} · 发料 ${v.sent} · 消耗 ${v.used} · 损耗 ${v.lost} · 退料 ${v.returned}</p>
+        ${[...v.orders].map(oid=>`<button type="button" class="sm" data-inspect-kind="order" data-inspect-id="${escapeHtml(oid)}">${escapeHtml(oid)}</button>`).join(' ')}
+      </div>`).join('')}</section>`:''}
       <div class="insp-section">
         <span class="micro-label muted">联系人 (${contacts.length})</span>
         <ul class="trace-list">

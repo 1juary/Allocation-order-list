@@ -1,3 +1,4 @@
+import { businessDate } from '../dispatch.js';
 import {
   computeInventoryModel,
   escapeHtml,
@@ -10,7 +11,7 @@ import { lockFormOnce, withButtonLock } from '../submitLock.js';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
-  return d.toISOString().slice(0, 10);
+  return businessDate(d);
 }
 
 export function defaultPlannedDateFor(cat) {

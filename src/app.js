@@ -1,4 +1,5 @@
-import { bindDeliveryNoteModal, renderDeliveryNoteHtml } from './components/deliveryNoteModal.js';
+import { businessDate, eligibleLine } from './dispatch.js';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
@@ -18,7 +19,7 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore } from './store.js';
+import { createStore, queueMatches } from './store.js';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
@@ -158,7 +159,9 @@ function renderShell() {
 
   // S0: 使用原地 DOM 比对（morphInnerHTML）替代整页 innerHTML 重置，更新数字不销毁节点与布局
   if (!state.initialLoading) {
+    const openLanes=[...appMain.querySelectorAll('.order-lane')].map(n=>n.open);
     morphInnerHTML(appMain, nextMainHtml);
+    appMain.querySelectorAll('.order-lane').forEach((n,i)=>{if(i in openLanes)n.open=openLanes[i]});
   }
 
   document.querySelectorAll('.table-scroll').forEach((el, idx) => {
@@ -215,7 +218,7 @@ function renderSyncPopover() {
           </div>
           ${state.queue.map(q => `
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;background:var(--bg-elevated);padding:0.35rem 0.5rem;border-radius:3px;">
-              <span><strong>${escapeHtml(q.label)}</strong> <span class="muted">(${escapeHtml(q.createdAt)})</span></span>
+              <span><strong>${escapeHtml(q.label)}</strong> <span class="muted">(${escapeHtml(q.createdAt)}) ${queueMatches(q,state.config)?'':q.spreadsheetId?'其他数据库 · 暂停':'来源未确认 · 请核账，已暂停'}</span></span>
               <button type="button" class="ghost-btn sm" data-drop-queue="${escapeHtml(q.id)}">移除</button>
             </div>
           `).join('')}
@@ -1049,14 +1052,14 @@ function init() {
       toast('请填写 GAS Web App 地址与 API Token', 'error');
       return;
     }
-    store.updateConfig(cfg);
+    try { store.updateConfig(cfg); } catch(e) { toast(e.message,'error');return; }
     settingsDlg.close();
     const r = await store.refresh();
     toast(r.ok && r.mode === 'live' ? '已成功连接 Google Sheets' : ('连接失败: ' + (r.error || '')), r.ok ? 'success' : 'error');
   });
 
   document.getElementById('btn-use-demo').addEventListener('click', () => {
-    store.updateConfig(null);
+    try { store.updateConfig(null); } catch(e) { toast(e.message,'error');return; }
     settingsDlg.close();
     toast('已切换至本地抽象演示模式', 'info');
   });
@@ -1095,6 +1098,10 @@ function init() {
 
     const scopeBtn = e.target.closest('[data-scope]');
     if (scopeBtn) {
+      if(store.state.scope!==scopeBtn.dataset.scope && store.state.filters.dnSelectedLines?.length){
+        store.state.filters.dnSelectedLines=[];
+        toast('切换项目，已清空出货勾选','info');
+      }
       store.state.scope = scopeBtn.dataset.scope;
       renderShell();
       return;
@@ -1309,7 +1316,7 @@ function init() {
         const oid = settleBtn.dataset.settleToday;
         const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
         if (ord) {
-          const today = new Date().toISOString().slice(0, 10);
+          const today = businessDate();
           await store.mutate('saveOrder', {
             order: { ...ord, Invoice_Status: 'Paid', Actual_Payment_Date: today },
             lines: (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid)
@@ -1322,12 +1329,33 @@ function init() {
 
     if (e.target.closest('#btn-reset-partner-order')) {
       e.stopPropagation();
-      savePartnerOrder([]);
+      savePartnerOrder([],store.state.config);
       renderShell();
       toast('已恢复伙伴默认排序', 'info');
       return;
     }
 
+    if(e.target.closest('#dn-clean')){
+      const shown=new Set([...document.querySelectorAll('[data-dn-toggle-line]')].map(el=>el.dataset.dnToggleLine));
+      store.state.filters.dnSelectedLines=store.state.filters.dnSelectedLines.filter(k=>shown.has(k));
+      renderShell();return;
+    }
+    if(e.target.closest('#dn-history')){
+      const list=[...(store.state.data.Delivery_Note||[])].reverse();
+      openCenterModal('HISTORY','出货单归档',list.length?list.map(n=>
+        `<p><button data-dn-saved="${escapeHtml(n.Note_ID)}">${escapeHtml(n.Note_ID)}</button> · ${escapeHtml(store.state.data.Partner_Master.find(p=>p.Partner_ID===n.Partner_ID)?.Partner_Name||n.Partner_ID)}</p>`).join(''):'<p>暂无归档。正式取号需连接 GAS 2.2。已发货包裹可从库存流水补打。</p>');
+      return;
+    }
+    const savedNote=e.target.closest('[data-dn-saved],[data-reprint-shipment]');
+    if(savedNote){
+      try{
+        const data=store.state.data;
+        const doc=savedNote.dataset.dnSaved ? JSON.parse(data.Delivery_Note.find(n=>n.Note_ID===savedNote.dataset.dnSaved).Document_JSON)
+          : reprintShipment(data,savedNote.dataset.reprintShipment);
+        openDelivery(store,openCenterModal,toast,[],doc);
+      }catch(err){toast(err.message,'error')}
+      return;
+    }
     // 出货单跨单勾选模式与预览弹窗
     if (e.target.closest('#btn-dn-toggle-mode')) {
       e.stopPropagation();
@@ -1352,12 +1380,8 @@ function init() {
         toast('请先勾选至少一条物料明细', 'info');
         return;
       }
-      openCenterModal(
-        'DELIVERY NOTE · DOT-MATRIX PREVIEW',
-        `内部出货单预览（已选 ${ids.length} 项明细）`,
-        renderDeliveryNoteHtml(store.state.data, ids),
-        body => bindDeliveryNoteModal(body, store.state.data, ids, toast)
-      );
+      try { openDelivery(store,openCenterModal,toast,ids); }
+      catch(err){ toast(err.message,'error'); }
       return;
     }
 
@@ -1377,7 +1401,7 @@ function init() {
     if (dnOrderCheck) {
       e.stopPropagation();
       const oid = dnOrderCheck.dataset.dnToggleOrder;
-      const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && l.Line_Status !== 'Cancelled');
+      const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && eligibleLine(store.state.data.Order_Master.find(o=>o.Order_ID===oid),l));
       const set = new Set(Array.isArray(store.state.filters.dnSelectedLines) ? store.state.filters.dnSelectedLines : []);
       if (dnOrderCheck.checked) lines.forEach(l => set.add(l.Order_Line_ID));
       else lines.forEach(l => set.delete(l.Order_Line_ID));
@@ -1758,7 +1782,18 @@ function init() {
 
   // 客户与伙伴页：原生卡片拖拽排序（本地持久化记住顺序）
   let draggingPartnerId = '';
+  document.addEventListener('keydown',e=>{
+    if(!e.target.matches('.partner-drag-handle') || !['ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.key))return;
+    e.preventDefault();
+    const visible=[...document.querySelectorAll('[data-partner-card]')].map(el=>el.dataset.partnerCard);
+    const id=e.target.closest('[data-partner-card]').dataset.partnerCard;
+    const pos=visible.indexOf(id), next=pos+(['ArrowUp','ArrowLeft'].includes(e.key)?-1:1);
+    if(!visible[next])return;
+    reorderPartner(id,visible[next]);
+    document.querySelector('[data-partner-card="'+CSS.escape(id)+'"] .partner-drag-handle')?.focus();
+  });
   document.addEventListener('dragstart', e => {
+    if(!e.target.closest?.('.partner-drag-handle')) return;
     const card = e.target.closest?.('.partner-card[data-partner-card]');
     if (!card) return;
     draggingPartnerId = card.dataset.partnerCard || '';
@@ -1792,18 +1827,21 @@ function init() {
     targetCard.classList.remove('is-drag-over');
     if (!targetId || targetId === draggingPartnerId) return;
 
+    reorderPartner(draggingPartnerId,targetId);
+  });
+  function reorderPartner(sourceId,targetId){
     const allIds = (store.state.data.Partner_Master || []).map(p => p.Partner_ID);
-    const saved = loadPartnerOrder().filter(id => allIds.includes(id));
+    const saved = loadPartnerOrder(store.state.config).filter(id => allIds.includes(id));
     const fullOrder = [...saved, ...allIds.filter(id => !saved.includes(id))];
-    const fromIdx = fullOrder.indexOf(draggingPartnerId);
+    const fromIdx = fullOrder.indexOf(sourceId);
     const toIdx = fullOrder.indexOf(targetId);
     if (fromIdx >= 0 && toIdx >= 0) {
       fullOrder.splice(fromIdx, 1);
-      fullOrder.splice(toIdx, 0, draggingPartnerId);
-      savePartnerOrder(fullOrder);
+      fullOrder.splice(toIdx, 0, sourceId);
+      savePartnerOrder(fullOrder,store.state.config);
       renderShell();
     }
-  });
+  }
   document.addEventListener('dragend', () => {
     draggingPartnerId = '';
     document.querySelectorAll('.partner-card.is-dragging, .partner-card.is-drag-over').forEach(el => {

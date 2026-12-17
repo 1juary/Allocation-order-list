@@ -23,7 +23,7 @@ export function renderLedgerView(data, state) {
   const scopedRows = sortLedgerDesc(filterLedgerByScope(data, scope));
   const visibleRows = scopedRows.filter(r => {
     const meta = MOVEMENT_META[r.Movement_Type];
-    if (grp !== 'all' && meta?.group !== grp) return false;
+    if (grp !== 'all' && (/^50[1-5]_/.test(r.Movement_Type) ? grp !== 'sub' : meta?.group !== grp)) return false;
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
@@ -42,12 +42,12 @@ export function renderLedgerView(data, state) {
   }
 
   const groupPills = [
-    ['all', '全部流水'],
-    ['in', '101-103 入库/退回'],
-    ['out', '201 发货出库'],
-    ['assy', '301-302 组装耗产'],
-    ['move', '202 内部调拨'],
-    ['adjust', '401 盘点修正']
+    ['all', '全部流水'], ['sub','委外加工'],
+    ['in', '入库 / 退回'],
+    ['out', '发货出库'],
+    ['assy', '组装耗产'],
+    ['move', '调拨'],
+    ['adjust', '盘点与损耗']
   ].map(([k, label]) =>
     `<button type="button" data-ledger-group="${k}" aria-pressed="${grp === k}">${label}</button>`
   ).join('');
@@ -107,7 +107,7 @@ export function renderLedgerView(data, state) {
                   <td>
                     <span class="status-inline" data-state="${movementStateKey(mv.group)}">
                       <span class="status-dot" aria-hidden="true"></span>
-                      <span>${escapeHtml(mv.label)}</span>
+                      <span>${escapeHtml(mv.short || mv.label)}</span><small class="muted mono">${escapeHtml(String(r.Movement_Type).split("_")[0])}</small>
                     </span>
                   </td>
                   <td>
@@ -132,7 +132,7 @@ export function renderLedgerView(data, state) {
                     <div style="display:flex;flex-wrap:wrap;gap:0.25rem;">
                       ${r.Ref_Order_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(r.Ref_Order_ID)}">${escapeHtml(r.Ref_Order_ID)}</button>` : ''}
                       ${r.Shipment_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(shp?.Tracking_No || r.Shipment_ID)}</button>` : ''}
-                      ${r.Assembly_Batch_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button>` : ''}
+                      ${r.Assembly_Batch_ID && !/^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button>` : ''}
                       ${!r.Ref_Order_ID && !r.Shipment_ID && !r.Assembly_Batch_ID ? '<span class="muted">—</span>' : ''}
                     </div>
                   </td>

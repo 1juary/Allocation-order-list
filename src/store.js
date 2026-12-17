@@ -1,3 +1,4 @@
+import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
 import { callGas, loadConfig, saveConfig } from './api.js';
 import { createMockData } from './mock.js';
@@ -8,7 +9,12 @@ const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
 const SNAPSHOT_KEY = 'allocation_workbench_live_snapshot_v2';
 const UI_STATE_KEY = 'allocation_workbench_ui_state_v2';
 
+export function queueMatches(item,config){
+  return Boolean(config?.gasUrl && config.spreadsheetId && item.gasUrl===config.gasUrl && item.spreadsheetId===config.spreadsheetId);
+}
 const EMPTY_DATA = {
+  Subcontract_BOM: [],
+  Delivery_Note: [],
   Item_Master: [],
   Partner_Master: [],
   Contact_Master: [],
@@ -103,7 +109,7 @@ export function createStore(onChange, options = {}) {
       ledgerGroup: 'all',
       ledgerQuery: '',
       masterQuery: '',
-      ...(savedUi.filters || {})
+      ...(savedUi.filters || {}),dnSelectMode:false,dnSelectedLines:[]
     }
   };
 
@@ -130,7 +136,10 @@ export function createStore(onChange, options = {}) {
       // S0: 请求进行中仅更新顶栏同步状态，绝不触碰或清空主界面排版
       notify({ syncStatusOnly: !wasInitial });
       try {
-        const res = await gasCaller(state.config, 'getBootstrapData');
+        const connection=state.config;
+        const res = await gasCaller(connection, 'getBootstrapData');
+        if(state.config!==connection)return {ok:false};
+        if(!connection.spreadsheetId && res.spreadsheetId) connection.spreadsheetId=res.spreadsheetId;
         state.schemaVersion = res.schemaVersion;
         const nextSig = JSON.stringify(res.data);
         const unchanged = !wasInitial && nextSig === lastDataSig;
@@ -176,7 +185,7 @@ export function createStore(onChange, options = {}) {
   }
 
   function nextLocalOrderId() {
-    const ym = new Date().toISOString().slice(0, 7).replace('-', '');
+    const ym = businessDate().slice(0, 7).replace('-', '');
     const prefix = `ORD-${ym}-`;
     let max = seqFloor[prefix] || 0;
     for (const o of (state.data.Order_Master || [])) {
@@ -192,7 +201,7 @@ export function createStore(onChange, options = {}) {
   }
 
   function applyLocalMutation(action, payload) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDate();
 
     if (action === 'recordSubcontract') {
       const data = state.data;
@@ -412,6 +421,13 @@ export function createStore(onChange, options = {}) {
             Fulfilled_Qty: ful,
             Line_Status: computedStatus
           };
+          if(ordIn.Order_Category==='SUBCONTRACT' && computedStatus!=='Cancelled'){
+            const frozen=state.data.Subcontract_BOM ||= [];
+            const existing=frozen.find(r=>r.Order_Line_ID===lid);
+            if(existing && existing.Item_ID!==line.Item_ID) throw Error('委外明细已冻结');
+            if(!existing) frozen.push({Order_Line_ID:lid,Item_ID:line.Item_ID,
+              Recipe_JSON:JSON.stringify(state.data.BOM_Recipe.filter(r=>r.Parent_Item_ID===line.Item_ID))});
+          }
           if (lIdx >= 0) state.data.Order_Line[lIdx] = nextLine;
           else state.data.Order_Line.push(nextLine);
         }
@@ -681,9 +697,12 @@ export function createStore(onChange, options = {}) {
     // 同步前置校验（不合法直接抛出，不进入乐观态）
     const subOrder = action === 'saveOrder' && (payload.order?.Order_Category === 'SUBCONTRACT' ||
       state.data.Order_Master.some(o => o.Order_ID === payload.order?.Order_ID && o.Order_Category === 'SUBCONTRACT'));
-    if (subOrder) mutOpts = {...mutOpts, optimistic:false};
+    if(action==='archiveNote' || subOrder || action==='recordSubcontract'){
+      if(state.mode==='live' && !(Number(state.schemaVersion)>=2.2)) throw Error('请先将 GAS 2.1 更新到 2.2 并刷新');
+      if(action==='archiveNote' && state.mode!=='live') throw Error('仅在线归档');
+      mutOpts={...mutOpts,optimistic:false};
+    }
     if (action === 'recordSubcontract') {
-      mutOpts = {...mutOpts, optimistic:false};
       planSubcontract(state.data,payload,'validate');
     }
     if (state.mode === 'live' && !(Number(state.schemaVersion) >= 2.1) &&
@@ -737,7 +756,7 @@ export function createStore(onChange, options = {}) {
           pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
           state.syncing = pendingBgSyncCount > 0;
           const msg = err?.message || String(err || '同步失败');
-          if (action === 'recordSubcontract' || subOrder) {
+          if (action === 'recordSubcontract' || subOrder || action==='archiveNote') {
             notify();
             throw err; // Never enqueue uncertain inventory mutations against a different database.
           }
@@ -758,7 +777,9 @@ export function createStore(onChange, options = {}) {
           const alreadyQueued = state.queue.some(q => q.requestId && q.requestId === reqId && q.action === action);
           if (!alreadyQueued) {
             const item = {
-              id: 'Q-' + Date.now(),
+              id: 'Q-' + reqId,
+              gasUrl: state.config.gasUrl,
+              spreadsheetId: state.config.spreadsheetId || '',
               requestId: reqId,
               action,
               payload,
@@ -811,6 +832,7 @@ export function createStore(onChange, options = {}) {
     const remaining = [];
     try {
       for (const item of state.queue) {
+        if(!queueMatches(item,state.config)){remaining.push(item);continue;}
         try {
           await gasCaller(state.config, item.action, item.payload, item.requestId || item.id);
           flushed++;
@@ -835,6 +857,11 @@ export function createStore(onChange, options = {}) {
   }
 
   function updateConfig(cfg) {
+    if(state.syncing || pendingBgSyncCount || flushingQueue) throw Error('正在同步，请稍后再切换连接');
+    state.schemaVersion=null;
+    state.filters.dnSelectedLines=[];
+    state.filters.dnSelectMode=false;
+    completedRequestMap.clear();
     saveConfig(cfg);
     state.config = loadConfig();
     if (!state.config) {

@@ -1,0 +1,51 @@
+dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
+#dispatch-editor {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-bottom:16px}
+.dn-qty {display:grid;gap:5px;max-height:24vh;overflow:auto}
+.dn-qty label {display:grid;grid-template-columns:minmax(0,1fr) 84px 4em;align-items:center;gap:8px;background:var(--bg-elevated);padding:8px 12px;border:1px solid var(--line);border-radius:5px;overflow-wrap:anywhere}
+.dn-qty small {display:block;color:var(--muted)}
+.dn-qty input:invalid {border-color:var(--terracotta)}
+.dn-toolbar {display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:-16px;z-index:2;padding-block:8px;background:var(--paper);border-bottom:1px solid var(--line)}
+.dn-toolbar select {width:auto;margin-right:auto}
+#dispatch-editor output {color:var(--terracotta)}
+#dispatch-editor output:empty {display:none}
+.dn-stage {background:var(--canvas);padding:12px;overflow-x:auto}
+.dn-sheet {background:white;color:#222;min-width:700px;padding:24px;font:13px/1.55 "Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere}
+.dn-sheet[data-paper=pink]{background:#fff0f2}
+.dn-sheet[data-paper=yellow]{background:#fff9de}
+.dn-sheet+.dn-sheet {margin-top:16px}
+.dispatch-head {display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;border-bottom:2px solid;padding:6px 0 14px;text-align:center}
+.dispatch-head h2 {font-size:22px;letter-spacing:.1em}
+.dispatch-head b {color:#b52c28;border:4px double;padding:5px 12px;transform:rotate(-6deg);justify-self:start;letter-spacing:.1em}
+.dispatch-head span {text-align:right}
+.dn-code {font:12px/2 var(--mono)}
+.dispatch-meta {display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;margin:8px 0 14px}
+.dispatch-meta div:nth-child(3){grid-column:1/-1}
+.dispatch-meta small {color:#545454;font-size:12px;margin-right:6px}
+.dn-table {table-layout:fixed;font-size:12px}
+.dn-table th,.dn-table td {padding:6px;border:1px solid #575757;white-space:normal;overflow-wrap:anywhere}
+.dn-table thead tr:first-child th {text-align:center}
+.dn-table th {color:#222;background:#eee}
+.dn-sheet footer {padding-top:12px}
+.dn-sheet footer p {margin:12px 0}
+.dn-sign-row {display:flex;gap:14px;justify-content:space-between}
+.order-lane summary {display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:600}
+.order-lane summary:before {content:'▸'}
+.order-lane[open] summary:before {content:'▾'}
+.order-lane summary small {margin-left:auto}
+.order-lane .order-card {width:100%;margin-top:8px}
+.partner-drag-handle {border:0;background:none;box-shadow:none;padding:5px;cursor:grab}
+#dispatch-print {display:none}
+@media print {
+  @page dispatch {size:A4 portrait;margin:13mm 12mm 17mm;
+    @bottom-center {content:"第 " counter(page) " / " counter(pages) " 页";font-size:9pt}
+  }
+  html:has(#dispatch-print),body:has(#dispatch-print) {display:block!important;margin:0!important;padding:0!important;min-height:0!important;background:white!important;overflow:visible!important}
+  body:has(#dispatch-print)>*:not(#dispatch-print),body:has(#dispatch-print) dialog,body:has(#dispatch-print) dialog::backdrop {display:none!important;background:none!important}
+  #dispatch-print {display:block;page:dispatch;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  #dispatch-print .dn-sheet {min-width:0;width:100%;margin:0;padding:0}
+  .dn-sheet+.dn-sheet {break-before:page}
+  .dn-table thead {display:table-header-group}
+  .dn-table tr,.dn-sheet footer,.dispatch-head,.dispatch-meta {break-inside:avoid}
+  .dn-table tbody tr:last-child,.dn-table {break-after:avoid}
+}
+

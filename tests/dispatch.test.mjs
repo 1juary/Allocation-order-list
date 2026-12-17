@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {createMockData} from '../src/mock.js';
+import {createStore,queueMatches} from '../src/store.js';
+import {businessDate,dispatchRows,groupDispatch,dispatchTotals,eligibleLine,warehouseBalance} from '../src/dispatch.js';
+import {drafts,noteText,reprintShipment} from '../src/components/deliveryNoteModal.js';
+import {renderOrdersView} from '../src/views/ordersView.js';
+import {renderPartnersView} from '../src/views/partnersView.js';
+
+function sample(){
+ const data=createMockData();
+ const o=data.Order_Master.find(o=>o.Order_Category==='RD_SAMPLE');
+ const l=data.Order_Line.find(l=>l.Order_ID===o.Order_ID);
+ return {data,o,l,id:l.Order_Line_ID};
+}
+test('only active customer lines are selectable, including after scope changes',()=>{
+ const {data,id,o,l}=sample();
+ const markup=renderOrdersView(data,{filters:{dnSelectMode:true,dnSelectedLines:['hidden']},scope:'ALL'});
+ assert.equal((markup.match(/data-dn-toggle-line=/g)||[]).length,1);
+ assert.match(markup,/移除隐藏/);
+ for(const type of ['PO_ADHOC','PO_SUPPLIER','INTERNAL','SUBCONTRACT']){
+  assert.equal(eligibleLine({...o,Order_Category:type},l),false);
+ }
+ for(const x of data.Order_Line.filter(x=>x.Order_Line_ID!==id))assert.throws(()=>dispatchRows(data,[x.Order_Line_ID]));
+ o.Status='Cancelled';assert.throws(()=>dispatchRows(data,[id]));
+});
+test('partial shipment uses remaining quantity and validates each requested amount',()=>{
+ const {data,id}=sample();
+ assert.equal(dispatchRows(data,[id])[0].qty,3);
+ assert.equal(dispatchRows(data,[id],{[id]:1})[0].qty,1);
+ for(const n of [0,-1,1.1,4])assert.throws(()=>dispatchRows(data,[id],{[id]:n}));
+ assert.throws(()=>dispatchRows(data,[id,id]));
+});
+test('split by partner or address, subtotal by unit, copy current draft',()=>{
+ const {data,id}=sample();const d=drafts(data,[id])[0], r=d.rows[0];
+ assert.notEqual(d.noteNo,drafts(data,[id])[0].noteNo);
+ assert.equal(groupDispatch([r,{...r,partner:'p2'},{...r,address:'other'}]).length,3);
+ d.company='new company';d.rows[0].qty=1;
+ assert.match(noteText(d),/new company/);
+ assert.equal(dispatchTotals([{qty:1,unit:'pcs'},{qty:2,unit:'套'}]),'1 pcs、2 套');
+});
+test('server archive is idempotent, sequential and does not change stock',()=>{
+ const {data,id}=sample(), doc=drafts(data,[id])[0];
+ doc.recipient='test';doc.address='example';doc.rows[0].qty=1;
+ const gas=readFileSync(new URL('../gas/Code.gs',import.meta.url),'utf8');
+ for(const fn of [dispatchRows,groupDispatch]) assert.ok(gas.replaceAll('\r','').includes(fn.toString().replaceAll('\r','')));
+ const ctx=vm.createContext({data,Utilities:{formatDate:()=> '2026-12-17'}});
+ vm.runInContext(gas+`
+ const db={useApi:true,tables:{},requests:[]};
+ Object.entries(TABLES).forEach(([key,headers],i)=>{
+ db.tables[key]=buildMemoryTable_(key,i,headers,[headers,...(data[key]||[]).map(r=>headers.map(k=>r[k]??''))]);
+ });
+ this.archive=p=>archiveNote_(db,p);
+ this.actions=db.requests;
+ `,ctx);
+ const first=ctx.archive({requestId:'x',doc}).note;
+ assert.equal(first.Note_ID,'DN-20261217-001');
+ assert.equal(ctx.archive({requestId:'x',doc}).deduplicated,true);
+ assert.equal(ctx.archive({requestId:'y',doc}).note.Note_ID,'DN-20261217-002');
+ assert.equal(ctx.actions.length,2);
+ doc.rows[0].qty=88;
+ assert.throws(()=>ctx.archive({requestId:'z',doc}));
+});
+test('Shanghai business day starts at 16:00 UTC',()=>{
+ assert.equal(businessDate(new Date('2026-12-16T16:00:01Z')),'2026-12-17');
+});
+test('offline replay skips other targets and unbound legacy requests',async()=>{
+ const cfg={gasUrl:'g',spreadsheetId:'s',token:'t'}, calls=[];
+ const st=createStore(()=>{},{initialConfig:cfg,callGas:async(c,a)=>{calls.push(a);return {data:createMockData()}}});
+ st.state.queue=[{action:'legacy'},{...cfg,spreadsheetId:'s2',action:'foreign'},{...cfg,action:'same'}];
+ assert.equal(queueMatches({gasUrl:'z',spreadsheetId:'s'},cfg),false);
+ await st.flushQueue();
+ assert.deepEqual(calls,['same','getBootstrapData']);
+ assert.equal(st.state.queue.length,2);
+});
+test('customer cards allow selection and only the handle is draggable',()=>{
+ const html=renderPartnersView(createMockData(),{filters:{}});
+ assert.match(html,/draggable="true" class="partner-drag-handle"/);
+ assert.doesNotMatch(html,/class="partner-card" draggable/);
+});
+test('actual shipment reprint excludes reversed stock and supplier custody is isolated',()=>{
+ const {data}=sample();
+ data.Shipment_Header=[{Shipment_ID:'x',Direction:'OUTBOUND'}];
+ const r={Shipment_ID:'x',Movement_Type:'201_DIRECT_OUT',Qty_Delta:-2};
+ data.Inventory_Ledger=[r,{...r,Notes:'[已冲销]'},{Custodian_Partner_ID:'p',Movement_Type:'501_SUB_SEND',Qty_Delta:20}];
+ assert.equal(reprintShipment(data,'x').rows.length,1);
+ assert.equal(warehouseBalance(data,'p')[0].balance,20);
+});

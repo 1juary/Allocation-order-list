@@ -1,3 +1,4 @@
+import { businessDate, eligibleLine } from '../dispatch.js';
 import {
   buildIndex,
   classifyOrderAlert,
@@ -203,7 +204,7 @@ export function renderOrdersView(data, state) {
   const lanes = [['Open','待执行'],['Partial','部分交付'],['Done','已完成'],['Cancelled','已取消']];
   const cards = board ? lanes.map(([status,label]) => {
     const group = visibleEntries.filter(({o}) => (lanes.some(([key])=>key===o.Status) ? o.Status : 'Open') === status);
-    return `<section class="order-lane"><h3><i data-lane="${status}"></i>${label}<small>${group.length}</small></h3>
+    return `<details class="order-lane" ${['Done','Cancelled'].includes(status)?'':'open'}><summary><i data-lane="${status}"></i>${label}<small>${group.length}</small></summary>
       ${group.map(({o,lines,alert})=>{
         const active = lines.filter(l => l.Line_Status !== 'Cancelled');
         const done = active.filter(l => l.Line_Status === 'Done').length;
@@ -215,11 +216,13 @@ export function renderOrdersView(data, state) {
           <span>${escapeHtml(active.slice(0,2).map(l=>itemsById[l.Item_ID]?.Item_Name || l.Item_ID).join('、'))}${active.length>2?'…':''}</span>
           <small>已完成 ${done} / ${active.length} 项 ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
         </button>`;
-      }).join('') || '<p class="muted">暂无单据</p>'}</section>`;
+      }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
+  const available = new Set(visibleEntries.flatMap(({o,lines})=>lines.filter(l=>eligibleLine(o,l)).map(l=>l.Order_Line_ID)));
   const dnMode = Boolean(state.filters.dnSelectMode) && !board;
   const dnSelectedSet = new Set(Array.isArray(state.filters.dnSelectedLines) ? state.filters.dnSelectedLines : []);
 
+  const hiddenCount=[...dnSelectedSet].filter(id=>!available.has(id)).length;
   return `
     <div class="orders-tools">
       <div class="switch-set" role="group" aria-label="单据视图">
@@ -227,10 +230,12 @@ export function renderOrdersView(data, state) {
         <button type="button" data-order-view="board" aria-pressed="${board}">看板</button>
       </div>
       <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+        <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
         ${!board ? (dnMode ? `
           <div class="dn-select-bar">
             <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
-            <button type="button" class="cobalt sm" id="btn-dn-preview" ${dnSelectedSet.size === 0 ? 'disabled' : ''}>📋 预览出货单 (${dnSelectedSet.size})</button>
+            ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
+            <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>📋 预览出货单 (${dnSelectedSet.size})</button>
             ${dnSelectedSet.size > 0 ? `<button type="button" class="ghost-btn sm" id="btn-dn-clear">清空</button>` : ''}
             <button type="button" class="ghost-btn sm" id="btn-dn-toggle-mode">退出勾选</button>
           </div>
@@ -311,8 +316,8 @@ export function renderOrdersView(data, state) {
                     data-selected="${isSelected}">
                   <td class="orders-col-id">
                     <div class="mono muted" style="font-size:11.8px;display:flex;align-items:center;gap:0.38rem;">
-                      ${dnMode && displayLines.length ? (() => {
-                        const allChecked = displayLines.every(l => dnSelectedSet.has(l.Order_Line_ID));
+                      ${dnMode && displayLines.some(l=>eligibleLine(o,l)) ? (() => {
+                        const allChecked = displayLines.filter(l=>eligibleLine(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
                         return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
                       })() : ''}
                       <span>${escapeHtml(o.Order_ID)}</span>
@@ -351,7 +356,7 @@ export function renderOrdersView(data, state) {
                         const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
                         const readinessHtml = renderLineReadinessHint(l, isOutbound, invMap);
                         const lineDate = String(l.Planned_Date || '').trim();
-                        const todayStr = new Date().toISOString().slice(0, 10);
+                        const todayStr = businessDate();
                         const lineDateLevel = !lineOpen ? 'closed'
                           : (lineDate && lineDate < todayStr ? 'overdue' : (lineDate === todayStr ? 'today' : 'normal'));
                         const lineDateHtml = lineDate
@@ -360,7 +365,7 @@ export function renderOrdersView(data, state) {
                         const isLineChecked = dnMode && dnSelectedSet.has(l.Order_Line_ID);
                         return `
                           <div class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
-                            ${dnMode ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入出货单">` : ''}
+                            ${dnMode && eligibleLine(o,l) ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入出货单">` : ''}
                             <div class="fulfill-info">
                               <div class="fulfill-name">${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
                               ${(l.Spec_Variant || lineDateHtml) ? `

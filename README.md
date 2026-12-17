@@ -1,8 +1,8 @@
 # Allocation Workbench｜物料追踪与客户关系工作台
 
-面向 **PM 兼职仓库管理与客户关系追踪** 的工业级轻量化工作台。采用与 `Personal PM Workbench` 统一的「暖纸墨黑 + 工业信号黄」家族设计语言，基于零构建静态前端（GitHub Pages）+ Google Apps Script（GAS）+ Google Sheets 轻量化 SAP MM/SD/PP 模型（9 张底层数据表 + 2 张只读自动视图）。
+面向 **PM 兼职仓库管理与客户关系追踪** 的工业级轻量化工作台。采用与 `Personal PM Workbench` 统一的「暖纸墨黑 + 工业信号黄」家族设计语言，基于零构建静态前端（GitHub Pages）+ Google Apps Script（GAS）+ Google Sheets 轻量化 SAP MM/SD/PP 模型（11 张底层数据表 + 2 张只读自动视图）。
 
-## 委外加工（2.1）
+## 委外加工（2.2）
 
 支持供应商代管库存、按单发料、分批收货核销、退料与损耗。部署和操作见 [数据库设计第六节](docs/DATABASE_DESIGN.md)。
 
@@ -27,7 +27,7 @@
 
 ## 数据库设计原则与表结构字典
 
-底层 Google Sheets 采用轻量化 **SAP MM/SD/PP 模型**（9 张底层数据表 + 2 张只读自动视图）：
+底层 Google Sheets 采用轻量化 **SAP MM/SD/PP 模型**（11 张底层数据表 + 2 张只读自动视图）：
 - **单据与流水解耦**：`Order_Master / Order_Line` 管需求、合同与回款；`Shipment_Header / Inventory_Ledger` 管实际物流与库存变动。
 - **流水只追加、不覆盖**：所有出入库、组装、调拨与盘点均以带 `Movement_Type` 的流水行追加，实时库存由流水聚合得出。
 - **标准料号与微变体分离**：`Item_Master` 管规范料号与别名，配置/工艺微变体通过 `Lot_Spec_Tag` 承载。

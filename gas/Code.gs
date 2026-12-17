@@ -1,6 +1,6 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (V2.1 High-Performance Batch Engine)
- * 轻量化 SAP MM/SD/PP 模型：9 张底层数据表 + 2 张只读自动视图
+ * Allocation Workbench — Google Apps Script Backend (V2.2 High-Performance Batch Engine)
+ * 轻量化 SAP MM/SD/PP 模型：11 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
  *   - SPREADSHEET_ID: 目标 Google Sheets ID
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.1';
+const SCHEMA_VERSION = '2.2';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -54,6 +54,8 @@ const TABLES = {
     'Location_Holder', 'Ref_Order_ID', 'Ref_Order_Line_ID', 'Shipment_ID',
     'Assembly_Batch_ID', 'Unit_Cost', 'Source_Channel', 'Notes', 'Created_At', 'Created_By', 'Custodian_Partner_ID', 'Related_Ledger_ID'
   ],
+  Subcontract_BOM: ['Order_Line_ID','Item_ID','Recipe_JSON','Created_At'],
+  Delivery_Note: ['Note_ID','Request_ID','Partner_ID','Print_Date','Document_JSON','Created_At'],
   Viewer_Access: [
     'Google_Email', 'Project_ID', 'Enabled'
   ]
@@ -150,6 +152,7 @@ function dispatch_(req) {
     saveShipment: saveShipment_,
     recordInbound: recordInbound_,
     recordOutbound: recordOutbound_,
+    archiveNote: archiveNote_,
     recordSubcontract: recordSubcontract_,
     recordAssembly: recordAssembly_,
     recordTransferOrAdjust: recordTransferOrAdjust_,
@@ -181,6 +184,7 @@ function dispatch_(req) {
     }
 
     const db = openDb_(sheetId);
+    if (req.action === 'archiveNote') p.requestId=reqId;
     if (req.action === 'recordSubcontract') p.batch = 'SUB-' + (reqId || Utilities.getUuid());
     const result = handler(db, p);
     commitDb_(db);
@@ -268,6 +272,7 @@ function getBootstrapData_(sheetId) {
   const db = openDb_(sheetId, true);
   const snap = exportDbSnapshot_(db);
   return {
+    spreadsheetId: sheetId,
     schemaVersion: snap.schemaVersion,
     serverTime: snap.serverTime,
     engine: db.useApi ? 'sheets-v4-batch' : 'spreadsheetapp-fallback',
@@ -914,6 +919,8 @@ function saveOrder_(db, p) {
     Order_ID: existingId || nextOrderIdDb_(db)
   };
   const old = db.tables.Order_Master.byId.get(existingId)?.data;
+  if (old && old.Order_Category !== orderRec.Order_Category && [old.Order_Category,orderRec.Order_Category].includes('SUBCONTRACT'))
+    fail_('INVALID_INPUT','请单独创建委外加工单，不可切换原单类型');
   if (orderRec.Order_Category === 'SUBCONTRACT' && !orderRec.Partner_ID) fail_('INVALID_INPUT','请选择加工商');
   if (old?.Order_Category === 'SUBCONTRACT') {
     const history = db.tables.Inventory_Ledger.rows.filter(e => e.data.Ref_Order_ID === existingId && /^50[1-5]_/.test(e.data.Movement_Type));
@@ -945,6 +952,23 @@ function saveOrder_(db, p) {
     if (!lid) {
       nextOlNum += 1;
       lid = 'OL-' + pad3_(nextOlNum);
+    }
+    if (savedOrder.Order_Category === 'SUBCONTRACT' && line.Line_Status !== 'Cancelled') {
+      if (!db.useApi) fail_('INVALID_INPUT','冻结配方需要 Sheets API');
+      const previous = db.tables.Order_Line.byId.get(lid)?.data;
+      if (Number(line.Fulfilled_Qty||0)!==Number(previous?.Fulfilled_Qty||0))
+        fail_('INVALID_INPUT','委外完成数量由收货流水更新');
+      const snapshot = db.tables.Subcontract_BOM.byId.get(lid)?.data;
+      if ((previous && previous.Order_ID !== savedOrder.Order_ID) || (snapshot && snapshot.Item_ID !== line.Item_ID))
+        fail_('INVALID_INPUT','委外明细已冻结，请新增明细');
+      if (!snapshot) {
+        if (db.tables.Inventory_Ledger.rows.some(e=>e.data.Ref_Order_Line_ID===lid))
+          fail_('INVALID_INPUT','历史单已发料，需先核对原始配方，不能套用当前 BOM');
+        const recipe = db.tables.BOM_Recipe.rows.map(e=>e.data).filter(r=>r.Parent_Item_ID===line.Item_ID);
+        if (!recipe.length || recipe.some(r=>!Number.isSafeInteger(Number(r.Qty_Per_Unit)) || Number(r.Qty_Per_Unit)<1 || !['COMPANY','SUPPLIER'].includes(r.Supply_Mode||'COMPANY')))
+          fail_('INVALID_INPUT','请先配置有效的委外成品 BOM');
+        upsertDbRow_(db,'Subcontract_BOM',{Order_Line_ID:lid,Item_ID:line.Item_ID,Recipe_JSON:JSON.stringify(recipe)},false);
+      }
     }
     const lRec = {
       ...line,
@@ -1379,6 +1403,8 @@ function recordSubcontract_(db,p) {
   if (!db.useApi) fail_('INVALID_INPUT','委外业务需要启用 Sheets API 批量写入');
   const data = exportDbSnapshot_(db).data;
   if (data.Inventory_Ledger.some(r => r.Assembly_Batch_ID === p.batch)) return {deduplicated:true};
+  if (['send','receive'].includes(p.op) && !db.tables.Subcontract_BOM.byId.has(p.line))
+    fail_('INVALID_INPUT','此单未冻结 BOM，请先核对配方并保存委外订单');
   const rows = planSubcontract(data,p,p.batch);
   if (p.tracking && p.op !== 'loss') {
     const shipment = saveShipment_(db, {
@@ -1435,7 +1461,9 @@ function planSubcontract(data, p, batch) {
     use(p.item, qty, p.op === 'return' ? '504_SUB_RETURN' : '505_SUB_LOSS');
   } else {
     check(!['Cancelled','Done'].includes(order.Status) && !['Cancelled','Done'].includes(line.Line_Status), '单据已关闭');
-    const recipe = BOM_Recipe.filter(r => r.Parent_Item_ID === line.Item_ID);
+    const snapshot = data.Subcontract_BOM?.find(r=>r.Order_Line_ID===p.line);
+    const recipe = snapshot ? JSON.parse(snapshot.Recipe_JSON) : BOM_Recipe.filter(r => r.Parent_Item_ID === line.Item_ID);
+    if (snapshot) check(snapshot.Item_ID === line.Item_ID,'委外单与冻结配方不匹配');
     check(recipe.length && recipe.every(r => ['COMPANY','SUPPLIER'].includes(r.Supply_Mode || 'COMPANY')), '请检查成品 BOM 及供料方式');
     const parts = recipe.filter(r => r.Supply_Mode !== 'SUPPLIER' && String(r.Is_Optional).toLowerCase() !== 'true');
     if (p.op === 'send') {
@@ -1457,4 +1485,68 @@ function planSubcontract(data, p, batch) {
     }
   }
   return rows;
+}
+
+// Pure validation is also embedded in Code.gs. Keep both paths covered by the parity test.
+function dispatchRows(data, ids, quantities = {}) {
+  const orders = new Map(data.Order_Master.map(o=>[o.Order_ID,o]));
+  const lines = new Map(data.Order_Line.map(l=>[l.Order_Line_ID,l]));
+  const items = new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
+  const contacts = new Map(data.Contact_Master.map(c=>[c.Contact_ID,c]));
+  const partners = new Map(data.Partner_Master.map(p=>[p.Partner_ID,p]));
+  if (!ids.length || new Set(ids).size !== ids.length) throw Error('请选择有效且不重复的出货明细');
+  return ids.map(id=>{
+    const l = lines.get(id);
+    const o = l && orders.get(l.Order_ID);
+    const item = l && items.get(l.Item_ID);
+    const contact = o && contacts.get(o.Contact_ID);
+    const partner = o && partners.get(o.Partner_ID);
+    if (!o || !item || !partner || !['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category) ||
+        [o.Status,l.Line_Status].some(s=>['Cancelled','Done'].includes(s)) ||
+        (o.Contact_ID && (!contact || contact.Partner_ID !== o.Partner_ID)))
+      throw Error('明细 '+id+' 已关闭、非出货类型或收货资料异常，请刷新核对');
+    const remaining = Number(l.Requested_Qty)-Number(l.Fulfilled_Qty||0);
+    const qty = Number(quantities[id] ?? remaining);
+    if (!Number.isSafeInteger(remaining) || !Number.isSafeInteger(qty) || qty<1 || qty>remaining)
+      throw Error((item.Item_Name||id)+' 本次数量应为 1 至 '+remaining+' 的整数');
+    return {id,order:o.Order_ID,partner:o.Partner_ID,contact:o.Contact_ID||'',company:partner.Partner_Name,
+      recipient:[contact?.Contact_Name,contact?.Phone].filter(Boolean).join(' '),address:contact?.Shipping_Address||'',
+      po:o.External_Order_No||'',project:o.Project_ID||'',dri:o.Our_DRI||'',date:l.Planned_Date||'',
+      item:l.Item_ID,name:item.Item_Name,part:item.Part_Number||'',spec:l.Spec_Variant||'',unit:item.Unit||'pcs',remaining,qty};
+  }).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')) || a.id.localeCompare(b.id));
+}
+
+function groupDispatch(rows) {
+  const groups=new Map();
+  for(const r of rows){
+    const key=JSON.stringify([r.partner,r.contact,r.address,r.contact?'':r.order]);
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(r);
+  }
+  return [...groups.values()];
+}
+
+
+function archiveNote_(db,p) {
+  if (!db.useApi || !p.requestId) fail_('INVALID_INPUT','归档需要 Sheets API 和请求编号');
+  const notes=db.tables.Delivery_Note.rows.map(e=>e.data);
+  const existing=notes.find(r=>r.Request_ID===p.requestId);
+  if(existing) return {note:existing,deduplicated:true};
+  const draft=p.doc;
+  const rows=dispatchRows(exportDbSnapshot_(db).data,draft.rows.map(r=>r.id),
+    Object.fromEntries(draft.rows.map(r=>[r.id,r.qty])));
+  if(groupDispatch(rows).length!==1 || rows.some((row,i)=>Object.keys(row).some(k=>row[k]!==draft.rows[i][k])))
+    fail_('INVALID_INPUT','明细或收件信息已变更，请刷新后重新核对');
+  const date=todayStr_();
+  const prefix='DN-'+date.replace(/-/g,'')+'-';
+  const max=notes.reduce((n,r)=>String(r.Note_ID).startsWith(prefix)?Math.max(n,Number(String(r.Note_ID).slice(prefix.length))||0):n,0);
+  const doc={rows,archived:true,noteNo:prefix+String(max+1).padStart(3,'0'),date};
+  for(const key of ['company','recipient','address','title','dri','po','memo','project','checker','sign'])
+    doc[key]=String(draft[key]||'').trim();
+  if(!doc.title||!doc.company||!doc.recipient||!doc.address) fail_('INVALID_INPUT','请补全收件资料');
+  const json=JSON.stringify(doc);
+  if(json.length>48000)fail_('INVALID_INPUT','单据过长，请拆单');
+  const note=upsertDbRow_(db,'Delivery_Note',{Note_ID:doc.noteNo,Request_ID:p.requestId,Print_Date:date,
+    Partner_ID:rows[0].partner,Document_JSON:json},false);
+  return {note};
 }
