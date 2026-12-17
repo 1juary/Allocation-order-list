@@ -1,3 +1,4 @@
+import {pending,openReminder} from './components/reminder.js';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
@@ -113,7 +114,30 @@ function savePaintSnapshot() {
   } catch (_) {}
 }
 
+function startDocument(kind){
+  const f=store.state.filters;
+  f.dnKind=kind;
+  f.dnSelectMode=true;
+  f.dnSelectedLines=[];
+  renderShell();
+  if(kind==='in'){
+    f.dnSelectedLines=Array.from(document.querySelectorAll('[data-dn-toggle-line]'),el=>el.dataset.dnToggleLine);
+    if(!f.dnSelectedLines.length) toast('当前范围没有可催交的待收物料','info');
+    renderShell();
+  }
+}
+document.addEventListener('change',e=>{
+  if(e.target.id==='dn-kind' && e.target.value) startDocument(e.target.value);
+});
+
 function renderShell() {
+  const f=store.state.filters;
+  const scope=JSON.stringify([store.state.route,store.state.scope,f.orderCategory,f.orderView,f.orderStatus,f.orderQuery]);
+  if(f.dnScope!==scope){
+    f.dnScope=scope;
+    f.dnSelectMode=false;
+    f.dnSelectedLines=[];
+  }
   document.body.dataset.page = store.state.route;
   const { state } = store;
   const [kicker, title, renderFn] = ROUTES[state.route] || ROUTES.dashboard;
@@ -1036,7 +1060,7 @@ function init() {
     if (scopeBtn) {
       if(store.state.scope!==scopeBtn.dataset.scope && store.state.filters.dnSelectedLines?.length){
         store.state.filters.dnSelectedLines=[];
-        toast('切换项目，已清空出货勾选','info');
+        toast('切换项目，已清空单据勾选','info');
       }
       store.state.scope = scopeBtn.dataset.scope;
       renderShell();
@@ -1295,9 +1319,9 @@ function init() {
     // 出货单跨单勾选模式与预览弹窗
     if (e.target.closest('#btn-dn-toggle-mode')) {
       e.stopPropagation();
-      const next = !store.state.filters.dnSelectMode;
-      store.state.filters.dnSelectMode = next;
-      if (!next) store.state.filters.dnSelectedLines = [];
+      if(!store.state.filters.dnSelectMode) return startDocument(e.target.closest('button').dataset.kind||'out');
+      store.state.filters.dnSelectMode = false;
+      store.state.filters.dnSelectedLines = [];
       renderShell();
       return;
     }
@@ -1316,7 +1340,7 @@ function init() {
         toast('请先勾选至少一条物料明细', 'info');
         return;
       }
-      try { openDelivery(store,openCenterModal,toast,ids); }
+      try { (store.state.filters.dnKind==='in'?openReminder:openDelivery)(store,openCenterModal,toast,ids); }
       catch(err){ toast(err.message,'error'); }
       return;
     }
@@ -1337,7 +1361,7 @@ function init() {
     if (dnOrderCheck) {
       e.stopPropagation();
       const oid = dnOrderCheck.dataset.dnToggleOrder;
-      const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && eligibleLine(store.state.data.Order_Master.find(o=>o.Order_ID===oid),l));
+      const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && (store.state.filters.dnKind==='in'?pending:eligibleLine)(store.state.data.Order_Master.find(o=>o.Order_ID===oid),l));
       const set = new Set(Array.isArray(store.state.filters.dnSelectedLines) ? store.state.filters.dnSelectedLines : []);
       if (dnOrderCheck.checked) lines.forEach(l => set.add(l.Order_Line_ID));
       else lines.forEach(l => set.delete(l.Order_Line_ID));

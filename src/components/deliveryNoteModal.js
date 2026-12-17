@@ -90,13 +90,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null) {
         try{await navigator.clipboard.writeText(noteText(d));toast('已复制当前单据','success')}
         catch{toast('剪贴板不可用，请手动复制','info')}
       };
-      q('[data-print]').onclick=()=>{
-        const print=document.createElement('div');
-        print.id='dispatch-print';print.innerHTML=q('.dn-stage').innerHTML;
-        document.body.append(print);
-        window.addEventListener('afterprint',()=>print.remove(),{once:true});
-        try{window.print()}finally{print.remove()}
-      };
+      q('[data-print]').onclick=()=>printSheet(q('.dn-stage'));
       const archive=q('[data-archive]');
       if(archive) archive.onclick=async()=>{
         if(!confirm('确认归档当前单据并分配正式编号？归档不扣库存，不占用待发数量。'))return;
@@ -115,4 +109,12 @@ export function openDelivery(store,open,toast,ids,historyDoc=null) {
     }
     show();
   });
+}
+
+export function printSheet(stage){
+  const print=document.createElement('div');
+  print.id='dispatch-print';
+  print.innerHTML=stage.innerHTML;
+  document.body.append(print);
+  try{window.print()}finally{print.remove()}
 }

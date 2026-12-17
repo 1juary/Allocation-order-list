@@ -1,3 +1,4 @@
+import {pending,purchases} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
 import {
   buildIndex,
@@ -218,7 +219,15 @@ export function renderOrdersView(data, state) {
         </button>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
-  const available = new Set(visibleEntries.flatMap(({o,lines})=>lines.filter(l=>eligibleLine(o,l)).map(l=>l.Order_Line_ID)));
+  const inbound=state.filters.dnKind==='in';
+  const canSelect=inbound?pending:eligibleLine;
+  const label=inbound?'催交单':'出货单';
+  const generate=catFilter==='INTERNAL'?'':catFilter==='ALL'?
+    '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option></select>':
+    [...purchases,'INBOUND_OPEN'].includes(catFilter)?
+    '<button type="button" id="btn-dn-toggle-mode" data-kind="in">生成催交单</button>':
+    '<button type="button" id="btn-dn-toggle-mode">生成出货单</button>';
+  const available = new Set(visibleEntries.flatMap(({o,lines})=>lines.filter(l=>canSelect(o,l)).map(l=>l.Order_Line_ID)));
   const dnMode = Boolean(state.filters.dnSelectMode) && !board;
   const dnSelectedSet = new Set(Array.isArray(state.filters.dnSelectedLines) ? state.filters.dnSelectedLines : []);
 
@@ -235,11 +244,11 @@ export function renderOrdersView(data, state) {
           <div class="dn-select-bar">
             <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
             ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
-            <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>📋 预览出货单 (${dnSelectedSet.size})</button>
+            <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>📋 预览${label} (${dnSelectedSet.size})</button>
             ${dnSelectedSet.size > 0 ? `<button type="button" class="ghost-btn sm" id="btn-dn-clear">清空</button>` : ''}
             <button type="button" class="ghost-btn sm" id="btn-dn-toggle-mode">退出勾选</button>
           </div>
-        ` : `<button type="button" id="btn-dn-toggle-mode">📋 生成出货单</button>`) : ''}
+        ` : generate) : ''}
         <button type="button" class="primary" data-create-order>新建单据</button>
       </div>
     </div>
@@ -316,8 +325,8 @@ export function renderOrdersView(data, state) {
                     data-selected="${isSelected}">
                   <td class="orders-col-id">
                     <div class="mono muted" style="font-size:11.8px;display:flex;align-items:center;gap:0.38rem;">
-                      ${dnMode && displayLines.some(l=>eligibleLine(o,l)) ? (() => {
-                        const allChecked = displayLines.filter(l=>eligibleLine(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
+                      ${dnMode && displayLines.some(l=>canSelect(o,l)) ? (() => {
+                        const allChecked = displayLines.filter(l=>canSelect(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
                         return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
                       })() : ''}
                       <span>${escapeHtml(o.Order_ID)}</span>
@@ -365,7 +374,7 @@ export function renderOrdersView(data, state) {
                         const isLineChecked = dnMode && dnSelectedSet.has(l.Order_Line_ID);
                         return `
                           <div class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
-                            ${dnMode && eligibleLine(o,l) ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入出货单">` : ''}
+                            ${dnMode && canSelect(o,l) ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
                             <div class="fulfill-info">
                               <div class="fulfill-name">${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
                               ${(l.Spec_Variant || lineDateHtml) ? `
