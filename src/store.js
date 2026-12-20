@@ -75,7 +75,11 @@ export function createStore(onChange, options = {}) {
 
   const initialCfg = options.initialConfig !== undefined ? options.initialConfig : loadConfig();
   const cachedSnap = loadCachedSnapshot(initialCfg, localStore);
-  const savedUi = readStorageJson(sessionStore, UI_STATE_KEY, {});
+  const savedSessionUi = readStorageJson(sessionStore, UI_STATE_KEY, null);
+  const savedLocalUi = readStorageJson(localStore, UI_STATE_KEY, null);
+  const savedUi = (savedSessionUi && typeof savedSessionUi === 'object' && Object.keys(savedSessionUi).length)
+    ? savedSessionUi
+    : ((savedLocalUi && typeof savedLocalUi === 'object') ? savedLocalUi : {});
 
   // 当已配置 GAS 连接时：优先立即渲染上次真实业务快照（Stale-While-Revalidate），绝不闪现本地抽象样例数据
   const hasGasConfig = Boolean(initialCfg && initialCfg.gasUrl && initialCfg.token);
@@ -117,11 +121,14 @@ export function createStore(onChange, options = {}) {
   let lastDataSig = JSON.stringify(state.data);
 
   function persistUiState() {
-    writeStorageJson(sessionStore, UI_STATE_KEY, {
+    const { dnSelectMode: _m, dnSelectedLines: _l, ...persistedFilters } = state.filters;
+    const payload = {
       route: state.route,
       scope: state.scope,
-      filters: state.filters
-    });
+      filters: persistedFilters
+    };
+    writeStorageJson(sessionStore, UI_STATE_KEY, payload);
+    writeStorageJson(localStore, UI_STATE_KEY, payload);
   }
 
   function notify(meta = {}) {
