@@ -27,7 +27,7 @@ import { createStore, queueMatches } from './store.js';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
-import { renderMasterView } from './views/masterView.js';
+import { loadBomTreeOrder, renderMasterView, saveBomTreeOrder } from './views/masterView.js';
 import { renderOrdersView } from './views/ordersView.js';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
 
@@ -1292,6 +1292,14 @@ function init() {
       return;
     }
 
+    if (e.target.closest('#btn-reset-bom-order')) {
+      e.stopPropagation();
+      saveBomTreeOrder([]);
+      renderShell();
+      toast('已恢复 BOM 卡片默认排序', 'info');
+      return;
+    }
+
     const bomViewBtn = e.target.closest('[data-bom-view]');
     if (bomViewBtn) {
       store.state.filters.bomView = bomViewBtn.dataset.bomView;
@@ -1815,6 +1823,62 @@ function init() {
   document.addEventListener('dragend', () => {
     draggingPartnerId = '';
     document.querySelectorAll('.partner-card.is-dragging, .partner-card.is-drag-over').forEach(el => {
+      el.classList.remove('is-dragging', 'is-drag-over');
+    });
+  });
+
+  // BOM 树状卡片自由拖拽交换位置（本地持久化记住顺序）
+  let draggingBomRoot = '';
+  document.addEventListener('dragstart', e => {
+    const bomCard = e.target.closest?.('.bom-tree-canvas[data-bom-root]');
+    if (!bomCard) return;
+    draggingBomRoot = bomCard.dataset.bomRoot || '';
+    bomCard.classList.add('is-dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', draggingBomRoot);
+    }
+  });
+  document.addEventListener('dragover', e => {
+    if (!draggingBomRoot) return;
+    const bomCard = e.target.closest?.('.bom-tree-canvas[data-bom-root]');
+    if (!bomCard || bomCard.dataset.bomRoot === draggingBomRoot) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.bom-tree-canvas.is-drag-over').forEach(el => {
+      if (el !== bomCard) el.classList.remove('is-drag-over');
+    });
+    bomCard.classList.add('is-drag-over');
+  });
+  document.addEventListener('dragleave', e => {
+    const bomCard = e.target.closest?.('.bom-tree-canvas[data-bom-root]');
+    if (bomCard && !bomCard.contains(e.relatedTarget)) bomCard.classList.remove('is-drag-over');
+  });
+  document.addEventListener('drop', e => {
+    if (!draggingBomRoot) return;
+    const targetCard = e.target.closest?.('.bom-tree-canvas[data-bom-root]');
+    if (!targetCard) return;
+    e.preventDefault();
+    const targetId = targetCard.dataset.bomRoot || '';
+    targetCard.classList.remove('is-drag-over');
+    if (!targetId || targetId === draggingBomRoot) return;
+
+    const currentDomIds = Array.from(document.querySelectorAll('.bom-tree-canvas[data-bom-root]'))
+      .map(el => el.dataset.bomRoot).filter(Boolean);
+    const saved = loadBomTreeOrder().filter(id => currentDomIds.includes(id));
+    const fullOrder = [...saved, ...currentDomIds.filter(id => !saved.includes(id))];
+    const fromIdx = fullOrder.indexOf(draggingBomRoot);
+    const toIdx = fullOrder.indexOf(targetId);
+    if (fromIdx >= 0 && toIdx >= 0) {
+      fullOrder.splice(fromIdx, 1);
+      fullOrder.splice(toIdx, 0, draggingBomRoot);
+      saveBomTreeOrder(fullOrder);
+      renderShell();
+    }
+  });
+  document.addEventListener('dragend', () => {
+    draggingBomRoot = '';
+    document.querySelectorAll('.bom-tree-canvas.is-dragging, .bom-tree-canvas.is-drag-over').forEach(el => {
       el.classList.remove('is-dragging', 'is-drag-over');
     });
   });

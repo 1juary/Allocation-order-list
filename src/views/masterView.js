@@ -6,6 +6,27 @@ import {
   matchesScope
 } from '../model.js';
 
+export const BOM_ORDER_KEY = 'allocation_bom_tree_order_v1';
+
+export function loadBomTreeOrder() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(BOM_ORDER_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export function saveBomTreeOrder(ids) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!ids || !ids.length) localStorage.removeItem(BOM_ORDER_KEY);
+    else localStorage.setItem(BOM_ORDER_KEY, JSON.stringify(ids));
+  } catch (_) {}
+}
+
 function renderBomTree(recipes, itemsById, invMap) {
   if (!recipes.length) return `<p class="muted" style="padding:0.5rem 0;">当前项目范围下暂无组装配方。</p>`;
   const childrenByParent = new Map();
@@ -19,9 +40,14 @@ function renderBomTree(recipes, itemsById, invMap) {
     childrenByParent.get(r.Parent_Item_ID).push(r);
   }
 
-  // 顶层根节点：有子件但不在当前配方子件集合中的父项（若全为循环则退回全部父项）
   let roots = Array.from(parentIdSet).filter(pid => !childIdSet.has(pid));
   if (!roots.length) roots = Array.from(parentIdSet);
+
+  const customOrder = loadBomTreeOrder();
+  if (customOrder.length) {
+    const rank = new Map(customOrder.map((id, i) => [id, i]));
+    roots.sort((a, b) => (rank.has(a) ? rank.get(a) : 999999) - (rank.has(b) ? rank.get(b) : 999999));
+  }
 
   const renderBranch = (itemId, edge, visited) => {
     const it = itemsById[itemId] || {};
@@ -39,7 +65,8 @@ function renderBomTree(recipes, itemsById, invMap) {
     const cardHtml = `
       <div class="bom-card ${isRoot ? 'is-root' : ''}" data-type="${escapeHtml(typeCode)}">
         <div class="bom-card-top">
-          <div style="display:flex;align-items:center;gap:0.32rem;">
+          <div style="display:flex;align-items:center;gap:0.3rem;min-width:0;">
+            ${isRoot ? `<span class="partner-drag-handle" title="按住拖动可交换 BOM 卡片位置" aria-hidden="true">⋮⋮</span>` : ''}
             ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${escapeHtml(typeCode)}</span>` : ''}
             ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
             ${edge && edge.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
@@ -63,18 +90,22 @@ function renderBomTree(recipes, itemsById, invMap) {
 
     if (subRecipes.length && !hasCycle) {
       return `
-        <div class="bom-hnode ${isRoot ? 'is-root-node' : ''}">
-          <div class="bom-hnode-self">${cardHtml}</div>
-          <div class="bom-hnode-children">
+        <div class="bom-vnode ${isRoot ? 'is-root-node' : ''}">
+          <div class="bom-vnode-self">${cardHtml}</div>
+          <div class="bom-vnode-children">
             ${subRecipes.map(childEdge => renderBranch(childEdge.Child_Item_ID, childEdge, nextVisited)).join('')}
           </div>
         </div>
       `;
     }
-    return `<div class="bom-hnode is-leaf"><div class="bom-hnode-self">${cardHtml}</div></div>`;
+    return `<div class="bom-vnode is-leaf"><div class="bom-vnode-self">${cardHtml}</div></div>`;
   };
 
-  return `<div class="bom-tree-wrap">${roots.map(rid => `<div class="bom-tree-canvas">${renderBranch(rid, null, new Set())}</div>`).join('')}</div>`;
+  return `<div class="bom-tree-wrap">${roots.map(rid => `
+    <div class="bom-tree-canvas" draggable="true" data-bom-root="${escapeHtml(rid)}">
+      ${renderBranch(rid, null, new Set())}
+    </div>
+  `).join('')}</div>`;
 }
 
 export function renderMasterView(data, state) {
@@ -183,7 +214,10 @@ export function renderMasterView(data, state) {
             <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView === 'table'}">明细表</button>
           </div>
         </div>
-        <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '左父右子多级展开，点击卡片可检视物料' : '编辑料号可批量维护子件'}</span>
+        <div style="display:flex;align-items:center;gap:0.5rem;">
+          ${state.filters.bomView !== 'table' && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
+          <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '拖动卡片可自由交换位置，点击物料可检视详情' : '编辑料号可批量维护子件'}</span>
+        </div>
       </header>
       ${state.filters.bomView !== 'table' ? `
         <div class="panel-body">
