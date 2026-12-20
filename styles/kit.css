@@ -54,15 +54,19 @@
   font-variant-numeric: tabular-nums;
 }
 .crm-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(330px, calc((100% - 36px) / 4))), 1fr));
-  gap: 12px;
+  display: block;
+  column-width: 340px;
+  column-gap: 12px;
 }
 .partner-card {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
   min-width: 0;
+  margin-bottom: 12px;
+  break-inside: avoid;
+  page-break-inside: avoid;
   padding: 14px 15px;
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
