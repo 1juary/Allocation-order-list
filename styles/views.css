@@ -1248,95 +1248,148 @@ input[data-auto-default="true"] {
   flex-shrink: 0;
 }
 
-/* ==================== BOM 配方多级树状结构视图 ==================== */
+/* ==================== BOM 配方多级树状结构视图（左父右子紧凑卡片拓扑） ==================== */
 
 .bom-tree-wrap {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.9rem;
 }
-.bom-tree-branch.is-root-branch {
+.bom-tree-canvas {
+  background: #faf9f6;
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--bg-paper, #fff);
-  padding: 0.45rem 0.75rem 0.65rem;
+  border-radius: 9px;
+  padding: 0.95rem 1.05rem;
+  overflow-x: auto;
 }
-.bom-tree-summary {
-  list-style: none;
-  cursor: pointer;
-  display: flex;
+.bom-hnode {
+  display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  position: relative;
 }
-.bom-tree-summary::-webkit-details-marker {
-  display: none;
-}
-.bom-tree-summary::before {
-  content: "▸";
-  display: inline-block;
-  width: 14px;
-  color: var(--ink-muted);
-  font-size: 11px;
-  transition: transform 0.15s ease;
+.bom-hnode-self {
+  position: relative;
   flex-shrink: 0;
 }
-.bom-tree-branch[open] > .bom-tree-summary::before {
-  transform: rotate(90deg);
+.bom-hnode:not(.is-leaf) > .bom-hnode-self::after {
+  content: "";
+  position: absolute;
+  right: -18px;
+  top: 50%;
+  width: 18px;
+  height: 1.5px;
+  background: #c5bfb2;
 }
-.bom-node-row {
-  flex: 1;
-  min-width: 0;
+.bom-hnode-children {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-left: 34px;
+  position: relative;
+}
+.bom-hnode-children > .bom-hnode {
+  position: relative;
+}
+.bom-hnode-children > .bom-hnode::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 50%;
+  width: 16px;
+  height: 1.5px;
+  background: #c5bfb2;
+}
+.bom-hnode-children > .bom-hnode::after {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: -0.26rem;
+  bottom: -0.26rem;
+  width: 1.5px;
+  background: #c5bfb2;
+}
+.bom-hnode-children > .bom-hnode:first-child::after {
+  top: 50%;
+}
+.bom-hnode-children > .bom-hnode:last-child::after {
+  bottom: 50%;
+}
+.bom-hnode-children > .bom-hnode:only-child::after {
+  display: none;
+}
+
+.bom-card {
+  width: 248px;
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid #9da3ab;
+  border-radius: 7px;
+  padding: 0.5rem 0.65rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  display: grid;
+  gap: 0.22rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.bom-card:hover {
+  border-color: var(--cobalt);
+  box-shadow: 0 3px 10px rgba(31, 86, 179, 0.08);
+}
+.bom-card[data-type="FG"] { border-left-color: var(--cobalt); }
+.bom-card[data-type="SEMI"] { border-left-color: var(--sage); }
+.bom-card[data-type="RAW"] { border-left-color: var(--amber); }
+.bom-card.is-root {
+  width: 258px;
+  background: #fdfcf9;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+.bom-card-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.34rem 0.45rem;
-  border-radius: 6px;
+  gap: 0.35rem;
 }
-.bom-node-row:hover {
-  background: #f5f3ee;
-}
-.bom-node-row.is-root {
+.bom-card-name {
+  font-size: 12.8px;
   font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.bom-node-main {
+.bom-card-pn {
+  font-size: 10.8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bom-card-foot {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 0.42rem;
-  flex-wrap: wrap;
-  min-width: 0;
+  gap: 0.4rem;
+  margin-top: 0.14rem;
+  padding-top: 0.22rem;
+  border-top: 1px dashed var(--border-hairline, #ebe7de);
+  font-size: 11px;
 }
-.bom-node-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
+.bom-card-note {
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+.bom-card-stock {
+  color: var(--ink-muted);
   flex-shrink: 0;
 }
-.bom-tree-children {
-  margin-left: 0.65rem;
-  padding-left: 1.05rem;
-  border-left: 1.5px solid var(--border-subtle);
-  display: grid;
-  gap: 0.18rem;
-  margin-top: 0.25rem;
-}
-.bom-tree-leaf,
-.bom-tree-children > .bom-tree-branch {
-  position: relative;
-}
-.bom-tree-leaf::before,
-.bom-tree-children > .bom-tree-branch::before {
-  content: "";
-  position: absolute;
-  left: -1.05rem;
-  top: 0.95rem;
-  width: 0.85rem;
-  height: 1.5px;
-  background: var(--border-subtle);
+.bom-card-stock strong {
+  color: var(--ink-primary);
 }
 .bom-type-pill {
   font-size: 10px;
   font-weight: 700;
-  padding: 0.06rem 0.34rem;
+  padding: 0.05rem 0.32rem;
   border-radius: 4px;
   background: #eceae4;
   color: var(--ink-secondary);
@@ -1354,17 +1407,17 @@ input[data-auto-default="true"] {
   color: var(--amber);
 }
 .bom-qty-badge {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--cobalt);
-  background: rgba(31, 86, 179, 0.08);
-  padding: 0.05rem 0.4rem;
+  background: rgba(31, 86, 179, 0.09);
+  padding: 0.04rem 0.38rem;
   border-radius: 4px;
 }
 .bom-opt-tag {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--ink-muted);
   border: 1px solid var(--border-subtle);
-  padding: 0.02rem 0.32rem;
+  padding: 0.02rem 0.28rem;
   border-radius: 4px;
 }

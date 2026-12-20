@@ -36,41 +36,45 @@ function renderBomTree(recipes, itemsById, invMap) {
     const typeCode = it.Item_Type || '';
     const isRoot = !edge;
 
-    const headerRow = `
-      <div class="bom-node-row ${isRoot ? 'is-root' : ''}">
-        <div class="bom-node-main">
-          ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${escapeHtml(typeCode)}</span>` : ''}
-          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}">
+    const cardHtml = `
+      <div class="bom-card ${isRoot ? 'is-root' : ''}" data-type="${escapeHtml(typeCode)}">
+        <div class="bom-card-top">
+          <div style="display:flex;align-items:center;gap:0.32rem;">
+            ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${escapeHtml(typeCode)}</span>` : ''}
+            ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
+            ${edge && edge.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
+          </div>
+          ${edge
+            ? `<span class="bom-qty-badge mono">×${escapeHtml(edge.Qty_Per_Unit)} ${escapeHtml(it.Unit || 'pcs')}</span>`
+            : `<button type="button" class="row-action-btn" data-kit="${escapeHtml(itemId)}" style="padding:0.1rem 0.42rem;font-size:11px;">编辑 (${subRecipes.length})</button>`}
+        </div>
+        <div class="bom-card-name">
+          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}" title="${escapeHtml(it.Item_Name || itemId)}">
             ${escapeHtml(it.Item_Name || itemId)}
           </button>
-          <span class="mono muted" style="font-size:11px;">${escapeHtml(it.Part_Number || itemId)}</span>
-          ${edge ? `<span class="bom-qty-badge mono">×${escapeHtml(edge.Qty_Per_Unit)} ${escapeHtml(it.Unit || 'pcs')}</span>` : ''}
-          ${edge && edge.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">供应商自备</span>` : ''}
-          ${opt ? `<span class="bom-opt-tag">可选配</span>` : ''}
-          ${edge && edge.Notes ? `<span class="muted" style="font-size:11.5px;">· ${escapeHtml(edge.Notes)}</span>` : ''}
-          ${hasCycle ? `<span style="color:var(--terracotta);font-size:11px;">(循环引用已截断)</span>` : ''}
         </div>
-        <div class="bom-node-meta mono">
-          <span class="muted" style="font-size:11.5px;">在库 <strong style="color:var(--ink-primary)">${qtyOnHand}</strong></span>
-          ${subRecipes.length ? `<button type="button" class="row-action-btn" data-kit="${escapeHtml(itemId)}">编辑整套 (${subRecipes.length})</button>` : ''}
+        <div class="bom-card-pn mono muted">${escapeHtml(it.Part_Number || itemId)}</div>
+        <div class="bom-card-foot mono">
+          <span class="bom-card-note" title="${escapeHtml(edge?.Notes || '')}">${escapeHtml(hasCycle ? '循环引用已截断' : (edge?.Notes || (subRecipes.length && !isRoot ? `${subRecipes.length} 项子件` : '—')))}</span>
+          <span class="bom-card-stock">在库 <strong>${qtyOnHand}</strong></span>
         </div>
       </div>
     `;
 
     if (subRecipes.length && !hasCycle) {
       return `
-        <details class="bom-tree-branch ${isRoot ? 'is-root-branch' : ''}" open>
-          <summary class="bom-tree-summary">${headerRow}</summary>
-          <div class="bom-tree-children">
+        <div class="bom-hnode ${isRoot ? 'is-root-node' : ''}">
+          <div class="bom-hnode-self">${cardHtml}</div>
+          <div class="bom-hnode-children">
             ${subRecipes.map(childEdge => renderBranch(childEdge.Child_Item_ID, childEdge, nextVisited)).join('')}
           </div>
-        </details>
+        </div>
       `;
     }
-    return `<div class="bom-tree-leaf">${headerRow}</div>`;
+    return `<div class="bom-hnode is-leaf"><div class="bom-hnode-self">${cardHtml}</div></div>`;
   };
 
-  return `<div class="bom-tree-wrap">${roots.map(rid => renderBranch(rid, null, new Set())).join('')}</div>`;
+  return `<div class="bom-tree-wrap">${roots.map(rid => `<div class="bom-tree-canvas">${renderBranch(rid, null, new Set())}</div>`).join('')}</div>`;
 }
 
 export function renderMasterView(data, state) {
@@ -175,13 +179,13 @@ export function renderMasterView(data, state) {
           <span class="section-chip">BOM-RECIPE</span>
           <h2>BOM 配方 (${recipes.length})</h2>
           <div class="pill-bar" role="group" aria-label="BOM 配方展现方式">
-            <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView !== 'tree'}">明细表</button>
-            <button type="button" data-bom-view="tree" aria-pressed="${state.filters.bomView === 'tree'}">树状结构</button>
+            <button type="button" data-bom-view="tree" aria-pressed="${state.filters.bomView !== 'table'}">树状结构</button>
+            <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView === 'table'}">明细表</button>
           </div>
         </div>
-        <span class="muted" style="font-size:12px;">${state.filters.bomView === 'tree' ? '支持多级父子嵌套展开，点击节点可检视物料' : '编辑料号可批量维护子件'}</span>
+        <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '左父右子多级展开，点击卡片可检视物料' : '编辑料号可批量维护子件'}</span>
       </header>
-      ${state.filters.bomView === 'tree' ? `
+      ${state.filters.bomView !== 'table' ? `
         <div class="panel-body">
           ${renderBomTree(recipes, itemsById, inv.byItemMap)}
         </div>
