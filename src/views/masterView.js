@@ -6,6 +6,73 @@ import {
   matchesScope
 } from '../model.js';
 
+function renderBomTree(recipes, itemsById, invMap) {
+  if (!recipes.length) return `<p class="muted" style="padding:0.5rem 0;">当前项目范围下暂无组装配方。</p>`;
+  const childrenByParent = new Map();
+  const childIdSet = new Set();
+  const parentIdSet = new Set();
+
+  for (const r of recipes) {
+    parentIdSet.add(r.Parent_Item_ID);
+    childIdSet.add(r.Child_Item_ID);
+    if (!childrenByParent.has(r.Parent_Item_ID)) childrenByParent.set(r.Parent_Item_ID, []);
+    childrenByParent.get(r.Parent_Item_ID).push(r);
+  }
+
+  // 顶层根节点：有子件但不在当前配方子件集合中的父项（若全为循环则退回全部父项）
+  let roots = Array.from(parentIdSet).filter(pid => !childIdSet.has(pid));
+  if (!roots.length) roots = Array.from(parentIdSet);
+
+  const renderBranch = (itemId, edge, visited) => {
+    const it = itemsById[itemId] || {};
+    const stock = invMap.get(itemId);
+    const qtyOnHand = stock ? stock.totalQty : 0;
+    const subRecipes = childrenByParent.get(itemId) || [];
+    const hasCycle = visited.has(itemId);
+    const nextVisited = new Set(visited);
+    nextVisited.add(itemId);
+
+    const opt = edge && (edge.Is_Optional === true || String(edge.Is_Optional).toUpperCase() === 'TRUE');
+    const typeCode = it.Item_Type || '';
+    const isRoot = !edge;
+
+    const headerRow = `
+      <div class="bom-node-row ${isRoot ? 'is-root' : ''}">
+        <div class="bom-node-main">
+          ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${escapeHtml(typeCode)}</span>` : ''}
+          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}">
+            ${escapeHtml(it.Item_Name || itemId)}
+          </button>
+          <span class="mono muted" style="font-size:11px;">${escapeHtml(it.Part_Number || itemId)}</span>
+          ${edge ? `<span class="bom-qty-badge mono">×${escapeHtml(edge.Qty_Per_Unit)} ${escapeHtml(it.Unit || 'pcs')}</span>` : ''}
+          ${edge && edge.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">供应商自备</span>` : ''}
+          ${opt ? `<span class="bom-opt-tag">可选配</span>` : ''}
+          ${edge && edge.Notes ? `<span class="muted" style="font-size:11.5px;">· ${escapeHtml(edge.Notes)}</span>` : ''}
+          ${hasCycle ? `<span style="color:var(--terracotta);font-size:11px;">(循环引用已截断)</span>` : ''}
+        </div>
+        <div class="bom-node-meta mono">
+          <span class="muted" style="font-size:11.5px;">在库 <strong style="color:var(--ink-primary)">${qtyOnHand}</strong></span>
+          ${subRecipes.length ? `<button type="button" class="row-action-btn" data-kit="${escapeHtml(itemId)}">编辑整套 (${subRecipes.length})</button>` : ''}
+        </div>
+      </div>
+    `;
+
+    if (subRecipes.length && !hasCycle) {
+      return `
+        <details class="bom-tree-branch ${isRoot ? 'is-root-branch' : ''}" open>
+          <summary class="bom-tree-summary">${headerRow}</summary>
+          <div class="bom-tree-children">
+            ${subRecipes.map(childEdge => renderBranch(childEdge.Child_Item_ID, childEdge, nextVisited)).join('')}
+          </div>
+        </details>
+      `;
+    }
+    return `<div class="bom-tree-leaf">${headerRow}</div>`;
+  };
+
+  return `<div class="bom-tree-wrap">${roots.map(rid => renderBranch(rid, null, new Set())).join('')}</div>`;
+}
+
 export function renderMasterView(data, state) {
   const scope = state.scope || 'ALL';
   const q = (state.filters.masterQuery || '').trim().toLowerCase();
@@ -107,9 +174,18 @@ export function renderMasterView(data, state) {
         <div class="panel-title-wrap">
           <span class="section-chip">BOM-RECIPE</span>
           <h2>BOM 配方 (${recipes.length})</h2>
+          <div class="pill-bar" role="group" aria-label="BOM 配方展现方式">
+            <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView !== 'tree'}">明细表</button>
+            <button type="button" data-bom-view="tree" aria-pressed="${state.filters.bomView === 'tree'}">树状结构</button>
+          </div>
         </div>
-        <span class="muted" style="font-size:12px;">编辑料号可批量维护子件</span>
+        <span class="muted" style="font-size:12px;">${state.filters.bomView === 'tree' ? '支持多级父子嵌套展开，点击节点可检视物料' : '编辑料号可批量维护子件'}</span>
       </header>
+      ${state.filters.bomView === 'tree' ? `
+        <div class="panel-body">
+          ${renderBomTree(recipes, itemsById, inv.byItemMap)}
+        </div>
+      ` : `
       <div class="table-scroll">
         <table>
           <thead>
@@ -157,6 +233,7 @@ export function renderMasterView(data, state) {
           </tbody>
         </table>
       </div>
+      `}
     </section>
   `;
 }

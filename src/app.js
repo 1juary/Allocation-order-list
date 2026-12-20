@@ -1292,6 +1292,13 @@ function init() {
       return;
     }
 
+    const bomViewBtn = e.target.closest('[data-bom-view]');
+    if (bomViewBtn) {
+      store.state.filters.bomView = bomViewBtn.dataset.bomView;
+      renderShell();
+      return;
+    }
+
     if (e.target.closest('#btn-reset-partner-order')) {
       e.stopPropagation();
       savePartnerOrder([],store.state.config);

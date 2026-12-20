@@ -1247,3 +1247,124 @@ input[data-auto-default="true"] {
   gap: 4px;
   flex-shrink: 0;
 }
+
+/* ==================== BOM 配方多级树状结构视图 ==================== */
+
+.bom-tree-wrap {
+  display: grid;
+  gap: 0.75rem;
+}
+.bom-tree-branch.is-root-branch {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-paper, #fff);
+  padding: 0.45rem 0.75rem 0.65rem;
+}
+.bom-tree-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.bom-tree-summary::-webkit-details-marker {
+  display: none;
+}
+.bom-tree-summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 14px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+.bom-tree-branch[open] > .bom-tree-summary::before {
+  transform: rotate(90deg);
+}
+.bom-node-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.34rem 0.45rem;
+  border-radius: 6px;
+}
+.bom-node-row:hover {
+  background: #f5f3ee;
+}
+.bom-node-row.is-root {
+  font-weight: 600;
+}
+.bom-node-main {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.bom-node-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+.bom-tree-children {
+  margin-left: 0.65rem;
+  padding-left: 1.05rem;
+  border-left: 1.5px solid var(--border-subtle);
+  display: grid;
+  gap: 0.18rem;
+  margin-top: 0.25rem;
+}
+.bom-tree-leaf,
+.bom-tree-children > .bom-tree-branch {
+  position: relative;
+}
+.bom-tree-leaf::before,
+.bom-tree-children > .bom-tree-branch::before {
+  content: "";
+  position: absolute;
+  left: -1.05rem;
+  top: 0.95rem;
+  width: 0.85rem;
+  height: 1.5px;
+  background: var(--border-subtle);
+}
+.bom-type-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0.06rem 0.34rem;
+  border-radius: 4px;
+  background: #eceae4;
+  color: var(--ink-secondary);
+}
+.bom-type-pill[data-type="FG"] {
+  background: rgba(31, 86, 179, 0.11);
+  color: var(--cobalt);
+}
+.bom-type-pill[data-type="SEMI"] {
+  background: rgba(30, 122, 80, 0.11);
+  color: var(--sage);
+}
+.bom-type-pill[data-type="RAW"] {
+  background: rgba(163, 93, 8, 0.11);
+  color: var(--amber);
+}
+.bom-qty-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--cobalt);
+  background: rgba(31, 86, 179, 0.08);
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+}
+.bom-opt-tag {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  border: 1px solid var(--border-subtle);
+  padding: 0.02rem 0.32rem;
+  border-radius: 4px;
+}
