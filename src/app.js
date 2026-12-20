@@ -3,6 +3,7 @@ import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js';
+import { enhanceComboInputs } from './components/formEnhancers.js';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
@@ -315,6 +316,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   const body = document.getElementById('drawer-body');
   body.innerHTML = renderActionDrawer(tab, store.state.data, prefill);
   body.scrollTop = 0;
+  enhanceComboInputs(body);
   bindActionDrawerForm(tab, body, dlg);
   openDrawerWithSingleSlide(dlg, hadInspOpen);
 }
@@ -566,7 +568,10 @@ function openItemModal(options = {}) {
     title,
     renderNewItemFormHtml(store.state.data, options),
     (body, dlg) => {
-      bindItemModalForm(body, store.state.data, options, async ({ item, syncBom, bomLines, isEdit, isArchive, requestId }) => {
+      bindItemModalForm(body, store.state.data, {
+        ...options,
+        onEditExisting: existingItem => openItemModal({ editItem: existingItem })
+      }, async ({ item, syncBom, bomLines, isEdit, isArchive, requestId }) => {
         try {
           const res = await store.mutate(
             'saveItem',

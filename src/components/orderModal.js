@@ -8,6 +8,7 @@ import {
   parseNum
 } from '../model.js';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
+import { bindItemFuzzySuggest, enhanceComboInputs } from './formEnhancers.js';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -94,7 +95,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
         <label class="field">
           <span>归属项目 *</span>
-          <input name="Project_ID" list="project-scope-list" value="${escapeHtml(srcOrd?.Project_ID || scopes[0] || 'Project-Alpha')}" required>
+          <input name="Project_ID" list="project-scope-list" value="${escapeHtml(srcOrd?.Project_ID || scopes[0] || 'Project-Alpha')}" ${!srcOrd?.Project_ID ? 'data-auto-default="true"' : ''} required>
           <datalist id="project-scope-list">
             ${scopes.map(s => `<option value="${escapeHtml(s)}">`).join('')}
           </datalist>
@@ -313,6 +314,11 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
 export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {}) {
   const form = modalBody.querySelector('#new-order-form');
   if (!form) return;
+  enhanceComboInputs(modalBody);
+  bindItemFuzzySuggest(modalBody, data, {
+    nameInput: form.querySelector('#ii-name'),
+    pnInput: form.querySelector('#ii-partno')
+  });
 
   const isEdit = Boolean(form.dataset.editOrderId);
   const catSel = form.querySelector('#ord-cat-select');
@@ -670,7 +676,7 @@ export function renderNewItemFormHtml(data, options = {}) {
       <div class="form-grid">
         <label class="field">
           <span>归属项目代号</span>
-          <input name="Project_Code" list="item-proj-list" value="${escapeHtml(editItem?.Project_Code || scopes[0] || 'Common')}">
+          <input name="Project_Code" list="item-proj-list" value="${escapeHtml(editItem?.Project_Code || scopes[0] || 'Common')}" ${!editItem?.Project_Code ? 'data-auto-default="true"' : ''}>
           <datalist id="item-proj-list">${scopes.map(s => `<option value="${escapeHtml(s)}">`).join('')}</datalist>
         </label>
         <label class="field">
@@ -755,6 +761,11 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
   if (!form) return;
   const editId = form.dataset.editItemId || '';
   bindItemDupGuard(modalBody, data, editId);
+  enhanceComboInputs(modalBody);
+  bindItemFuzzySuggest(modalBody, data, {
+    excludeItemId: editId,
+    onEditExisting: typeof options.onEditExisting === 'function' ? options.onEditExisting : null
+  });
 
   const typeSel = form.querySelector('#item-type-select');
   const unitInput = form.querySelector('#item-unit-input');
