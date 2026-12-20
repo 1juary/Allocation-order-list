@@ -1314,9 +1314,9 @@ input[data-auto-default="true"] {
 }
 
 .bom-card {
-  width: max-content;
-  min-width: 228px;
-  max-width: 340px;
+  width: 100%;
+  min-width: 220px;
+  max-width: 310px;
   background: #ffffff;
   border: 1px solid var(--border-subtle);
   border-left: 3px solid #9da3ab;

@@ -80,9 +80,9 @@ function renderBomTree(recipes, itemsById, invMap) {
             ${escapeHtml(it.Item_Name || itemId)}
           </button>
         </div>
-        <div class="bom-card-pn mono muted">${escapeHtml(it.Part_Number || itemId)}</div>
+        <div class="bom-card-pn muted" title="${escapeHtml(it.Alias_Names || it.Part_Number || itemId)}">${escapeHtml(it.Alias_Names || it.Part_Number || '—')}</div>
         <div class="bom-card-foot mono">
-          <span class="bom-card-note" title="${escapeHtml(edge?.Notes || '')}">${escapeHtml(hasCycle ? '循环引用已截断' : (edge?.Notes || (subRecipes.length && !isRoot ? `${subRecipes.length} 项子件` : '—')))}</span>
+          ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : `<span></span>`}
           <span class="bom-card-stock">在库 <strong>${qtyOnHand}</strong></span>
         </div>
       </div>
