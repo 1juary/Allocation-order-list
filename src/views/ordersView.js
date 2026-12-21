@@ -1,3 +1,4 @@
+import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {pending,purchases} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
 import {
@@ -219,14 +220,16 @@ export function renderOrdersView(data, state) {
         </button>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
-  const inbound=state.filters.dnKind==='in';
-  const canSelect=inbound?pending:eligibleLine;
-  const label=inbound?'催交单':'出货单';
-  const generate=catFilter==='INTERNAL'?'':catFilter==='ALL'?
-    '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option></select>':
-    [...purchases,'INBOUND_OPEN'].includes(catFilter)?
-    '<button type="button" id="btn-dn-toggle-mode" data-kind="in">生成催交单</button>':
-    '<button type="button" id="btn-dn-toggle-mode">生成出货单</button>';
+  const dnKind = state.filters.dnKind || 'out';
+  const canSelect = dnKind === 'in' ? pending : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
+  const label = dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
+  const generate = catFilter === 'INTERNAL'
+    ? '<button type="button" id="btn-dn-toggle-mode" data-kind="move">📋 生成移交单</button>'
+    : catFilter === 'ALL'
+      ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option></select>'
+      : [...purchases, 'INBOUND_OPEN'].includes(catFilter)
+        ? '<button type="button" id="btn-dn-toggle-mode" data-kind="in">生成催交单</button>'
+        : '<button type="button" id="btn-dn-toggle-mode">生成出货单</button>';
   const available = new Set(visibleEntries.flatMap(({o,lines})=>lines.filter(l=>canSelect(o,l)).map(l=>l.Order_Line_ID)));
   const dnMode = Boolean(state.filters.dnSelectMode) && !board;
   const dnSelectedSet = new Set(Array.isArray(state.filters.dnSelectedLines) ? state.filters.dnSelectedLines : []);

@@ -1,3 +1,4 @@
+import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js';
 import {pending,openReminder} from './components/reminder.js';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
@@ -1444,7 +1445,11 @@ function init() {
         toast('请先勾选至少一条物料明细', 'info');
         return;
       }
-      try { (store.state.filters.dnKind==='in'?openReminder:openDelivery)(store,openCenterModal,toast,ids); }
+      try {
+        const k = store.state.filters.dnKind;
+        const opener = k === 'in' ? openReminder : (k === 'move' ? openHandoverNote : openDelivery);
+        opener(store, openCenterModal, toast, ids);
+      }
       catch(err){ toast(err.message,'error'); }
       return;
     }
@@ -1465,7 +1470,9 @@ function init() {
     if (dnOrderCheck) {
       e.stopPropagation();
       const oid = dnOrderCheck.dataset.dnToggleOrder;
-      const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && (store.state.filters.dnKind==='in'?pending:eligibleLine)(store.state.data.Order_Master.find(o=>o.Order_ID===oid),l));
+      const k = store.state.filters.dnKind;
+      const checkFn = k === 'in' ? pending : (k === 'move' ? eligibleHandoverLine : eligibleLine);
+      const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && checkFn(store.state.data.Order_Master.find(o=>o.Order_ID===oid),l));
       const set = new Set(Array.isArray(store.state.filters.dnSelectedLines) ? store.state.filters.dnSelectedLines : []);
       if (dnOrderCheck.checked) lines.forEach(l => set.add(l.Order_Line_ID));
       else lines.forEach(l => set.delete(l.Order_Line_ID));
