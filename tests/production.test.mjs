@@ -4,9 +4,12 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {productionLines} from '../src/production.js';
 
-test('GAS production: isolated stock, retry, consumption, partial return, loss and closure',()=>{
+function fixture(){
  const gas=readFileSync('gas/Code.gs','utf8');
- assert.ok(gas.replaceAll('\r','').trim().endsWith(readFileSync('src/production.js','utf8').replaceAll('export function','function').replaceAll('\r','').trim()));
+ const source=path=>readFileSync(path,'utf8').replaceAll('\r','').replaceAll('export function','function');
+ const production=source('src/production.js');
+ const recipe=source('src/finish.js').split('function allocateFinish')[0];
+ assert.ok(gas.replaceAll('\r','').trim().endsWith((recipe+production.slice(production.indexOf('// Shared with Code.gs.'))).trim()));
  const ctx={};
  vm.runInNewContext(gas+'\nthis.schema=TABLES;',ctx);
  const seed={
@@ -22,6 +25,12 @@ test('GAS production: isolated stock, retry, consumption, partial return, loss a
  const item=(line,qty,tag='X')=>({line,qty,tag});
  const run=(op,version,items=[],more={})=>ctx.recordProduction_(db,{order:'O',date:'2026-12-22',op,version,items,group:'G'+version,...more});
  const remaining=()=>Array.from(productionLines(ctx.exportDbSnapshot_(db).data,db.tables.Order_Master.rows[0].data),x=>x.left);
+ const snapshot=()=>JSON.stringify({data:ctx.exportDbSnapshot_(db).data,requests:db.requests});
+ return {ctx,db,run,item,remaining,snapshot};
+}
+
+test('GAS production: isolated stock, retry, consumption, partial return, loss and closure',()=>{
+ const {db,run,item,remaining}=fixture();
  assert.throws(()=>run('issue',1,[item('A',6)]),/不足/);
  run('issue',1,[item('A',5),item('B',5)]);
  assert.equal(run('issue',1).deduplicated,true);
@@ -37,4 +46,35 @@ test('GAS production: isolated stock, retry, consumption, partial return, loss a
  assert.equal(db.tables.Order_Master.rows[0].data.Status,'Done');
  const main=id=>db.tables.Inventory_Ledger.rows.reduce((n,{data:r})=>n+(r.Location_Holder==='主仓库'&&r.Item_ID===id?Number(r.Qty_Delta):0),0);
  assert.deepEqual(['A','B','C'].map(main),[1,0,4]);
+});
+
+test('one commit for finish plus partial return; failed validation and retries leave no writes',()=>{
+ const {db,ctx,run,item,remaining,snapshot}=fixture();
+ run('issue',1,[item('A',5),item('B',5)]);
+ db.requests=[];
+ const before=snapshot();
+ const finish=returns=>run('finishReturn',2,[item('A',4),item('B',4)],{output:'C',qty:4,returns});
+ assert.throws(()=>finish([item('A',1),item('B',2)]),/余量/);
+ assert.throws(()=>finish([item('A',1,'Y')]),/余量/);
+ assert.throws(()=>finish([item('A',1),item('A',1)]),/合并/);
+ assert.equal(snapshot(),before);
+ finish([item('A',1)]);
+ assert.deepEqual(remaining(),[0,1]);
+ const rows=db.tables.Inventory_Ledger.rows.map(e=>e.data).filter(r=>r.Movement_Group_ID==='G2');
+ assert.deepEqual(Array.from(rows,r=>r.Qty_Delta),[-4,-4,4,-1,1]);
+ const after=snapshot();
+ assert.equal(finish([item('A',1)]).deduplicated,true);
+ assert.equal(snapshot(),after);
+ let commits=0;
+ ctx.Sheets={Spreadsheets:{batchUpdate:({requests})=>{assert.ok(requests.length);commits++}}};
+ ctx.commitDb_(db);
+ assert.equal(commits,1);
+});
+test('full consumption allows zero returns and no extra return rows',()=>{
+ const {db,run,item,remaining}=fixture();
+ const all=[item('A',5),item('B',5)];
+ run('issue',1,all);
+ run('finishReturn',2,all,{output:'C',qty:5,returns:[]});
+ assert.deepEqual(remaining(),[0,0]);
+ assert.equal(db.tables.Inventory_Ledger.rows.filter(e=>e.data.Movement_Group_ID==='G2').length,3);
 });

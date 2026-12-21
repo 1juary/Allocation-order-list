@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.4';
+const SCHEMA_VERSION = '2.5';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -1637,6 +1637,32 @@ function recordProduction_(db,p){
   patchDbCells_(db,'Order_Master',entry,{...plan.order,Record_Version:Number(p.version)+1,Updated_At:nowIso_(),Updated_By:ACTOR});
   return {group:p.group};
 }
+// A matching kit suggests consumption only. It never becomes the stocked output.
+function finishRecipe(data,lines,output){
+  const recipes=new Map(), ids=new Set(lines.map(x=>x.line.Item_ID));
+  for(const r of data.BOM_Recipe||[]){
+    if(r.Supply_Mode==='SUPPLIER'||String(r.Is_Optional).toLowerCase()==='true')continue;
+    if(!recipes.has(r.Parent_Item_ID))recipes.set(r.Parent_Item_ID,new Map());
+    const parts=recipes.get(r.Parent_Item_ID);
+    parts.set(r.Child_Item_ID,(parts.get(r.Child_Item_ID)||0)+Number(r.Qty_Per_Unit));
+  }
+  const kits=data.Item_Master.filter(i=>{
+    const parts=recipes.get(i.Item_ID);
+    return i.Item_Type==='KIT'&&i.Status!=='Deprecated'&&parts?.size===ids.size&&[...ids].every(k=>parts.has(k));
+  });
+  const kit=kits.length===1?kits[0]:null;
+  const own=recipes.get(output);
+  const parts=own||recipes.get(kit?.Item_ID)||new Map();
+  const stock=new Map();
+  for(const x of lines)stock.set(x.line.Item_ID,(stock.get(x.line.Item_ID)||0)+x.left);
+  let max=Infinity;
+  for(const [id,n] of parts){
+    if(!Number.isSafeInteger(n)||n<=0)return {parts:new Map(),max:0};
+    max=Math.min(max,Math.floor((stock.get(id)||0)/n));
+  }
+  return {parts,max:parts.size?max:0,kit:own?null:kit};
+}
+
 // Shared with Code.gs. Production balances belong to one order line and lot.
 function productionLines(data,order){
   const loc=order.Production_Location||'产线仓';
@@ -1666,6 +1692,21 @@ function planProduction(data,p,group){
   check(group&&/^\d{4}-\d\d-\d\d$/.test(p.date)&&Number.isFinite(Date.parse(p.date))&&new Date(p.date).toISOString().startsWith(p.date),'请检查业务日期');
   const lines=productionLines(data,o);
   check(lines.length&&lines.every(x=>x.issued===Number(x.line.Fulfilled_Qty||0)&&x.left>=0),'领用记录不一致，请先核对');
+  if(p.op==='finishReturn'){
+    check(Array.isArray(p.returns),'缺少本次退料明细');
+    const plan=planProduction(data,{...p,op:'finish'},group);
+    const {parts}=finishRecipe(data,lines,p.output);
+    for(const [id,per] of parts){
+      const used=-plan.rows.filter(r=>r.Movement_Type==='603_PROD_USE'&&r.Item_ID===id).reduce((sum,r)=>sum+r.Qty_Delta,0);
+      check(used>=per*Number(p.qty),id+' 耗料不足，请按最新配方重新计算');
+    }
+    if(p.returns.length){
+      const staged={...data,Inventory_Ledger:data.Inventory_Ledger.concat(plan.rows)};
+      const back=planProduction(staged,{...p,op:'return',items:p.returns},group);
+      plan.rows.push(...back.rows);
+    }
+    return plan;
+  }
   const rows=[],updates=[],taken=new Map(),seen=new Set();
   function move(type,item,qty,place,tag,line=''){
     rows.push({Movement_Type:type,Item_ID:item,Lot_Spec_Tag:tag,Qty_Delta:qty,Location_Holder:place,

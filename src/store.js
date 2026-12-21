@@ -736,6 +736,7 @@ export function createStore(onChange, options = {}) {
       (payload.order?.Order_Category==='PRODUCTION'||prev?.Order_Category==='PRODUCTION'));
     if(production){
       if(state.mode==='live'&&!(Number(state.schemaVersion)>=2.4))throw Error('请先部署 GAS 2.4 并刷新');
+      if(state.mode==='live'&&action==='recordProduction'&&payload.op==='finishReturn'&&!(Number(state.schemaVersion)>=2.5))throw Error('合并完工退料需要 GAS 2.5，请更新后刷新');
       if(action==='recordProduction')planProduction(state.data,payload,'preview');
       else{
         if(prev&&(!['INTERNAL','PRODUCTION'].includes(prev.Order_Category)||prev.Status!=='Open'||payload.order.Order_Category!=='PRODUCTION'))throw Error('仅待执行内部单可转产线单，领料后请使用生产管理');

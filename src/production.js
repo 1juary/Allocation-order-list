@@ -1,3 +1,4 @@
+import {finishRecipe} from './finish.js';
 // Shared with Code.gs. Production balances belong to one order line and lot.
 export function productionLines(data,order){
   const loc=order.Production_Location||'产线仓';
@@ -27,6 +28,21 @@ export function planProduction(data,p,group){
   check(group&&/^\d{4}-\d\d-\d\d$/.test(p.date)&&Number.isFinite(Date.parse(p.date))&&new Date(p.date).toISOString().startsWith(p.date),'请检查业务日期');
   const lines=productionLines(data,o);
   check(lines.length&&lines.every(x=>x.issued===Number(x.line.Fulfilled_Qty||0)&&x.left>=0),'领用记录不一致，请先核对');
+  if(p.op==='finishReturn'){
+    check(Array.isArray(p.returns),'缺少本次退料明细');
+    const plan=planProduction(data,{...p,op:'finish'},group);
+    const {parts}=finishRecipe(data,lines,p.output);
+    for(const [id,per] of parts){
+      const used=-plan.rows.filter(r=>r.Movement_Type==='603_PROD_USE'&&r.Item_ID===id).reduce((sum,r)=>sum+r.Qty_Delta,0);
+      check(used>=per*Number(p.qty),id+' 耗料不足，请按最新配方重新计算');
+    }
+    if(p.returns.length){
+      const staged={...data,Inventory_Ledger:data.Inventory_Ledger.concat(plan.rows)};
+      const back=planProduction(staged,{...p,op:'return',items:p.returns},group);
+      plan.rows.push(...back.rows);
+    }
+    return plan;
+  }
   const rows=[],updates=[],taken=new Map(),seen=new Set();
   function move(type,item,qty,place,tag,line=''){
     rows.push({Movement_Type:type,Item_ID:item,Lot_Spec_Tag:tag,Qty_Delta:qty,Location_Holder:place,
