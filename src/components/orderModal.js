@@ -227,9 +227,27 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       <div class="field">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
           <span>物料明细 *</span>
-          <div style="display:flex;gap:0.35rem;">
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            <button type="button" id="btn-toggle-ord-kit" class="ghost-btn sm">📦 引入材料包</button>
             <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">＋ 快速建新料号</button>
             <button type="button" id="btn-add-order-line" class="sm">＋ 添加一行物料</button>
+          </div>
+        </div>
+        <div id="ord-kit-box" class="contact-box" hidden style="margin-top:0.3rem;">
+          <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
+            <span class="micro-label muted" style="white-space:nowrap;">📦 按材料包一键展开子料</span>
+            <select id="ord-kit-select" style="flex:1;min-width:200px;height:2rem;font-size:12px;">
+              <option value="">选择材料包 / 套件...</option>
+              ${(() => {
+                const counts = new Map();
+                for (const b of (data.BOM_Recipe || [])) counts.set(b.Parent_Item_ID, (counts.get(b.Parent_Item_ID) || 0) + 1);
+                return (data.Item_Master || []).filter(i => counts.has(i.Item_ID))
+                  .map(k => `<option value="${escapeHtml(k.Item_ID)}">${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)} 项子料)</option>`).join('');
+              })()}
+            </select>
+            <input id="ord-kit-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:62px;height:2rem;font-size:12px;">
+            <button type="button" class="primary sm" id="btn-apply-ord-kit" style="height:2rem;">展开填入</button>
+            <button type="button" class="ghost-btn sm" id="btn-cancel-ord-kit">收起 ✕</button>
           </div>
         </div>
         <div id="inline-item-box" class="contact-box" hidden style="margin-top:0.3rem;">
@@ -397,6 +415,52 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   form.querySelector('#btn-cancel-inline-partner')?.addEventListener('click', () => {
     inlinePartnerBox.hidden = true;
     syncPartnerRequired();
+  });
+
+  // 按材料包一键递归展开填入订单明细行
+  const ordKitBox = form.querySelector('#ord-kit-box');
+  form.querySelector('#btn-toggle-ord-kit')?.addEventListener('click', () => {
+    if (ordKitBox) ordKitBox.hidden = !ordKitBox.hidden;
+  });
+  form.querySelector('#btn-cancel-ord-kit')?.addEventListener('click', () => {
+    if (ordKitBox) ordKitBox.hidden = true;
+  });
+  form.querySelector('#btn-apply-ord-kit')?.addEventListener('click', () => {
+    const kitId = form.querySelector('#ord-kit-select')?.value || '';
+    const sets = Math.max(1, parseNum(form.querySelector('#ord-kit-sets')?.value || 1));
+    if (!kitId) return;
+    const allRecipes = data.BOM_Recipe || [];
+    const qtyByItem = new Map();
+    const expandRecursive = (pid, mult, visited) => {
+      if (visited.has(pid)) return;
+      const nextVisited = new Set(visited);
+      nextVisited.add(pid);
+      const children = allRecipes.filter(b => b.Parent_Item_ID === pid);
+      for (const ch of children) {
+        const subQty = Math.max(1, parseNum(ch.Qty_Per_Unit || 1)) * mult;
+        const hasSub = allRecipes.some(b => b.Parent_Item_ID === ch.Child_Item_ID);
+        if (hasSub && !nextVisited.has(ch.Child_Item_ID)) {
+          expandRecursive(ch.Child_Item_ID, subQty, nextVisited);
+        } else {
+          qtyByItem.set(ch.Child_Item_ID, (qtyByItem.get(ch.Child_Item_ID) || 0) + subQty);
+        }
+      }
+    };
+    expandRecursive(kitId, sets, new Set());
+    if (!qtyByItem.size) return;
+    const invMap = computeInventoryModel(data, 'ALL').byItemMap;
+    const fallbackDate = plannedInput?.value || '';
+    const html = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
+      renderOrderLineInputRow(data, { Item_ID: itemId, Requested_Qty: qty, Planned_Date: fallbackDate }, invMap, fallbackDate)
+    ).join('');
+    // 若当前仅剩 1 条空白默认行且未填规格，直接替换；否则追加到末尾
+    const curRows = linesWrap.querySelectorAll('.order-line-row');
+    if (curRows.length === 1 && !curRows[0].dataset.lineId && !curRows[0].querySelector('.ol-spec')?.value.trim()) {
+      linesWrap.innerHTML = html;
+    } else {
+      linesWrap.insertAdjacentHTML('beforeend', html);
+    }
+    if (ordKitBox) ordKitBox.hidden = true;
   });
 
   // 行内快捷新建料号并自动注入当前单据明细下拉框

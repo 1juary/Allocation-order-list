@@ -309,3 +309,12 @@ dialog .callout,.optional-group,.insp-meta-box {background:var(--bg-elevated);bo
   .panel .panel-controls {max-width:100%}
 }
 
+
+/* 新建/编辑订单弹窗加宽，确保料号下拉框完整展示 */
+dialog.center-modal:has(#new-order-form) {
+  width: min(980px, calc(100vw - 2rem)) !important;
+  max-width: 980px !important;
+}
+.order-line-row {
+  grid-template-columns: minmax(320px, 2.4fr) minmax(160px, 1.1fr) 72px 136px 28px !important;
+}
