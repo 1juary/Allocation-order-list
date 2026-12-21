@@ -400,13 +400,28 @@ function bindActionDrawerForm(tab, container, dlg) {
         return;
       }
       const isAssy = tab === 'assembly';
-      expandTargetWrap.innerHTML = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
+      const rowsHtml = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
         isAssy
           ? renderAssyComponentRow(store.state.data, { Item_ID: itemId, Lot_Spec_Tag: '', Qty: qty })
           : renderParcelItemRow(store.state.data, { Item_ID: itemId, Qty: qty })
       ).join('');
+      // 清除未选料的空白占位行后追加（支持连续导入多个材料包不覆盖！）
+      expandTargetWrap.querySelectorAll('.parcel-item-row, .bom-edit-row').forEach(r => {
+        const sel = r.querySelector('select');
+        if (sel && !sel.value) r.remove();
+      });
+      expandTargetWrap.insertAdjacentHTML('beforeend', rowsHtml);
       const kitName = (store.state.data.Item_Master || []).find(i => i.Item_ID === kitId)?.Item_Name || kitId;
-      toast(`已按「${kitName}」×${sets} 展开 ${qtyByItem.size} 项子物料`, 'success');
+      toast(`已追加展开「${kitName}」×${sets}（${qtyByItem.size} 项子物料）`, 'success');
+    });
+  }
+  const clearDrawerBtn = form.querySelector('#btn-clear-drawer-rows');
+  if (clearDrawerBtn && expandTargetWrap) {
+    clearDrawerBtn.addEventListener('click', () => {
+      expandTargetWrap.innerHTML = tab === 'assembly'
+        ? ''
+        : renderParcelItemRow(store.state.data, { Qty: 1 });
+      toast('已清空当前明细行', 'info');
     });
   }
 

@@ -231,6 +231,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             <button type="button" id="btn-toggle-ord-kit" class="ghost-btn sm">📦 引入材料包</button>
             <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">＋ 快速建新料号</button>
             <button type="button" id="btn-add-order-line" class="sm">＋ 添加一行物料</button>
+            <button type="button" id="btn-clear-ord-lines" class="ghost-btn sm" style="color:var(--terracotta);" title="清空全部物料明细行">🗑 清空物料</button>
           </div>
         </div>
         <div id="ord-kit-box" class="contact-box" hidden style="margin-top:0.3rem;">
@@ -305,7 +306,9 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
 
 export function renderOrderLineInputRow(data, line = {}, invMap = null, fallbackDate = '') {
   const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
-  const itemOpts = (data.Item_Master || []).map(i => {
+  const hasItem = Boolean(line.Item_ID);
+  const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料（未选不计入） —</option>`;
+  const itemOpts = placeholderOpt + (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
     const onHand = entry ? entry.localQty : 0;
     const atp = entry ? entry.atpQty : 0;
@@ -321,7 +324,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
     <div class="bom-edit-row order-line-row"
          data-line-id="${escapeHtml(line.Order_Line_ID || '')}"
          data-fulfilled="${escapeHtml(line.Fulfilled_Qty ?? 0)}">
-      <select class="ol-item" required>${itemOpts}</select>
+      <select class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
       <input class="ol-date" type="date" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
@@ -453,14 +456,40 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const html = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
       renderOrderLineInputRow(data, { Item_ID: itemId, Requested_Qty: qty, Planned_Date: fallbackDate }, invMap, fallbackDate)
     ).join('');
-    // 若当前仅剩 1 条空白默认行且未填规格，直接替换；否则追加到末尾
-    const curRows = linesWrap.querySelectorAll('.order-line-row');
-    if (curRows.length === 1 && !curRows[0].dataset.lineId && !curRows[0].querySelector('.ol-spec')?.value.trim()) {
-      linesWrap.innerHTML = html;
-    } else {
-      linesWrap.insertAdjacentHTML('beforeend', html);
-    }
+    // 移除空白占位行后追加（不覆盖已有真实物料，支持连续导入多个材料包！）
+    linesWrap.querySelectorAll('.order-line-row').forEach(r => {
+      if (!r.dataset.lineId && !r.querySelector('.ol-item')?.value) r.remove();
+    });
+    linesWrap.insertAdjacentHTML('beforeend', html);
     if (ordKitBox) ordKitBox.hidden = true;
+  });
+
+  // 一键清空未执行的物料明细行（重置为 1 条空白占位行）
+  form.querySelector('#btn-clear-ord-lines')?.addEventListener('click', () => {
+    linesWrap.querySelectorAll('.order-line-row').forEach(row => {
+      if (parseNum(row.dataset.fulfilled || 0) > 0) return;
+      if (row.dataset.lineId) {
+        removedPersistedLines.push({
+          Order_Line_ID: row.dataset.lineId,
+          Item_ID: row.querySelector('.ol-item')?.value || '',
+          Spec_Variant: row.querySelector('.ol-spec')?.value.trim() || '',
+          Requested_Qty: Math.max(1, parseNum(row.querySelector('.ol-qty')?.value || 1)),
+          Fulfilled_Qty: 0,
+          Planned_Date: row.querySelector('.ol-date')?.value || plannedInput?.value || '',
+          Line_Status: 'Cancelled'
+        });
+      }
+      row.remove();
+    });
+    if (!linesWrap.querySelector('.order-line-row')) {
+      linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
+    }
+  });
+
+  linesWrap.addEventListener('change', e => {
+    if (e.target.classList.contains('ol-item')) {
+      e.target.classList.toggle('is-placeholder', !e.target.value);
+    }
   });
 
   // 行内快捷新建料号并自动注入当前单据明细下拉框
@@ -575,20 +604,21 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   linesWrap.addEventListener('click', e => {
     const delBtn = e.target.closest('.btn-del-ol-row');
     if (delBtn && !delBtn.disabled) {
-      if (linesWrap.querySelectorAll('.order-line-row').length > 1) {
-        const row = delBtn.closest('.order-line-row');
-        if (row.dataset.lineId && parseNum(row.dataset.fulfilled || 0) === 0) {
-          removedPersistedLines.push({
-            Order_Line_ID: row.dataset.lineId,
-            Item_ID: row.querySelector('.ol-item').value,
-            Spec_Variant: row.querySelector('.ol-spec').value.trim(),
-            Requested_Qty: Math.max(1, parseNum(row.querySelector('.ol-qty').value)),
-            Fulfilled_Qty: 0,
-            Planned_Date: row.querySelector('.ol-date')?.value || plannedInput?.value || '',
-            Line_Status: 'Cancelled'
-          });
-        }
-        row.remove();
+      const row = delBtn.closest('.order-line-row');
+      if (row.dataset.lineId && parseNum(row.dataset.fulfilled || 0) === 0) {
+        removedPersistedLines.push({
+          Order_Line_ID: row.dataset.lineId,
+          Item_ID: row.querySelector('.ol-item').value,
+          Spec_Variant: row.querySelector('.ol-spec').value.trim(),
+          Requested_Qty: Math.max(1, parseNum(row.querySelector('.ol-qty').value)),
+          Fulfilled_Qty: 0,
+          Planned_Date: row.querySelector('.ol-date')?.value || plannedInput?.value || '',
+          Line_Status: 'Cancelled'
+        });
+      }
+      row.remove();
+      if (!linesWrap.querySelector('.order-line-row')) {
+        linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
       }
     }
   });
@@ -599,19 +629,25 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const catMeta = ORDER_CATEGORY_META[d.Order_Category] || ORDER_CATEGORY_META.RD_SAMPLE;
     const plannedDate = d.Planned_Date || defaultPlannedDateFor(d.Order_Category);
 
-    const activeLines = Array.from(linesWrap.querySelectorAll('.order-line-row')).map(row => {
-      const req = Math.max(1, parseNum(row.querySelector('.ol-qty').value));
-      const ful = parseNum(row.dataset.fulfilled || 0);
-      return {
-        ...(row.dataset.lineId ? { Order_Line_ID: row.dataset.lineId } : {}),
-        Item_ID: row.querySelector('.ol-item').value,
-        Spec_Variant: row.querySelector('.ol-spec').value.trim(),
-        Requested_Qty: req,
-        Fulfilled_Qty: ful,
-        Planned_Date: row.querySelector('.ol-date')?.value || plannedDate,
-        Line_Status: d.Status === 'Cancelled' ? 'Cancelled' : (ful >= req ? 'Done' : (ful > 0 ? 'Partial' : 'Open'))
-      };
-    });
+    const activeLines = Array.from(linesWrap.querySelectorAll('.order-line-row'))
+      .filter(row => Boolean(row.querySelector('.ol-item')?.value))
+      .map(row => {
+        const req = Math.max(1, parseNum(row.querySelector('.ol-qty').value));
+        const ful = parseNum(row.dataset.fulfilled || 0);
+        return {
+          ...(row.dataset.lineId ? { Order_Line_ID: row.dataset.lineId } : {}),
+          Item_ID: row.querySelector('.ol-item').value,
+          Spec_Variant: row.querySelector('.ol-spec').value.trim(),
+          Requested_Qty: req,
+          Fulfilled_Qty: ful,
+          Planned_Date: row.querySelector('.ol-date')?.value || plannedDate,
+          Line_Status: d.Status === 'Cancelled' ? 'Cancelled' : (ful >= req ? 'Done' : (ful > 0 ? 'Partial' : 'Open'))
+        };
+      });
+    if (!activeLines.length && d.Status !== 'Cancelled') {
+      linesWrap.querySelector('.ol-item')?.focus();
+      return false;
+    }
     const lines = [...activeLines, ...removedPersistedLines];
 
     const inlinePartner = (inlinePartnerBox && !inlinePartnerBox.hidden && ipName?.value.trim()) ? {

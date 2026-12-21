@@ -318,3 +318,8 @@ dialog.center-modal:has(#new-order-form) {
 .order-line-row {
   grid-template-columns: minmax(320px, 2.4fr) minmax(160px, 1.1fr) 72px 136px 28px !important;
 }
+
+select.is-placeholder {
+  color: var(--ink-muted) !important;
+  opacity: 0.72;
+}

@@ -54,7 +54,8 @@ function renderKitExpandBar(data) {
         ${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${escapeHtml(k.Item_Name)} (${parentCounts.get(k.Item_ID)} 项子料)</option>`).join('')}
       </select>
       <input id="kit-expand-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:58px;height:1.95rem;font-size:12px;">
-      <button type="button" class="sm" id="btn-expand-kit-rows">展开填入</button>
+      <button type="button" class="sm" id="btn-expand-kit-rows">追加展开</button>
+      <button type="button" class="ghost-btn sm" id="btn-clear-drawer-rows" style="color:var(--terracotta);" title="清空全部明细行">🗑 清空</button>
     </div>
   `;
 }
