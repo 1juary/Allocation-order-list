@@ -279,6 +279,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <span>消耗子料清单（自动按 BOM 带出，可现场改批次或增减）</span>
             <button type="button" id="btn-add-assy-row" class="sm">＋ 增加子料</button>
           </div>
+          ${renderKitExpandBar(data)}
           <div id="assy-rows-wrap" style="margin-top:0.35rem;"></div>
         </div>
         <label class="field">

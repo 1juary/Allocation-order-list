@@ -366,9 +366,10 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
   }
 
-  // 材料包一键递归展开填入收/发多行明细（支持多层嵌套材料包自动展平为底层散料）
+  // 材料包一键递归展开填入（收料/发货/组装三页统一支持，自动展平多层嵌套材料包为底层散料）
   const expandKitBtn = form.querySelector('#btn-expand-kit-rows');
-  if (expandKitBtn && parcelWrap) {
+  const expandTargetWrap = form.querySelector('#parcel-lines-wrap') || form.querySelector('#assy-rows-wrap');
+  if (expandKitBtn && expandTargetWrap) {
     expandKitBtn.addEventListener('click', () => {
       const kitId = form.querySelector('#kit-expand-select')?.value || '';
       const sets = Math.max(1, parseNum(form.querySelector('#kit-expand-sets')?.value || 1));
@@ -398,8 +399,11 @@ function bindActionDrawerForm(tab, container, dlg) {
         toast('该材料包下暂无子物料配方', 'info');
         return;
       }
-      parcelWrap.innerHTML = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
-        renderParcelItemRow(store.state.data, { Item_ID: itemId, Qty: qty })
+      const isAssy = tab === 'assembly';
+      expandTargetWrap.innerHTML = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
+        isAssy
+          ? renderAssyComponentRow(store.state.data, { Item_ID: itemId, Lot_Spec_Tag: '', Qty: qty })
+          : renderParcelItemRow(store.state.data, { Item_ID: itemId, Qty: qty })
       ).join('');
       const kitName = (store.state.data.Item_Master || []).find(i => i.Item_ID === kitId)?.Item_Name || kitId;
       toast(`已按「${kitName}」×${sets} 展开 ${qtyByItem.size} 项子物料`, 'success');
@@ -1337,6 +1341,24 @@ function init() {
       saveBomTreeOrder([]);
       renderShell();
       toast('已恢复 BOM 卡片默认排序', 'info');
+      return;
+    }
+
+    const cloneKitBtn = e.target.closest('[data-clone-kit]');
+    if (cloneKitBtn) {
+      e.stopPropagation();
+      const srcId = cloneKitBtn.dataset.cloneKit;
+      const srcItem = (store.state.data.Item_Master || []).find(i => i.Item_ID === srcId);
+      if (srcItem) {
+        const srcBom = (store.state.data.BOM_Recipe || [])
+          .filter(b => b.Parent_Item_ID === srcId)
+          .map(({ Recipe_ID: _r, Parent_Item_ID: _p, ...rest }) => rest);
+        openItemModal({
+          cloneFromItem: srcItem,
+          defaultType: srcItem.Item_Type || 'KIT',
+          initialBomLines: srcBom
+        });
+      }
       return;
     }
 

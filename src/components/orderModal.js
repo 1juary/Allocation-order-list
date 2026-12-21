@@ -622,14 +622,15 @@ export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
 
 export function renderNewItemFormHtml(data, options = {}) {
   const editItem = options.editItem || null;
+  const cloneSrc = !editItem ? (options.cloneFromItem || null) : null;
   const existingBom = editItem
     ? (data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === editItem.Item_ID)
     : (options.initialBomLines || []);
   const scopes = extractProjectScopes(data);
-  const activeType = editItem?.Item_Type || options.defaultType || 'SEMI';
+  const activeType = editItem?.Item_Type || cloneSrc?.Item_Type || options.defaultType || 'SEMI';
   const isFocus = editItem
     ? (editItem.Is_Key_Focus === true || String(editItem.Is_Key_Focus).toUpperCase() === 'TRUE')
-    : true;
+    : (activeType === 'KIT' ? false : true);
   const activeStatus = editItem?.Status || 'Active';
 
   let canArchive = false;
@@ -647,7 +648,7 @@ export function renderNewItemFormHtml(data, options = {}) {
       <div class="form-grid">
         <label class="field">
           <span>标准物料名称 (启用态唯一) *</span>
-          <input name="Item_Name" id="new-item-name" value="${escapeHtml(editItem?.Item_Name || '')}" placeholder="建议：系列 + 形态 + 世代" required>
+          <input name="Item_Name" id="new-item-name" value="${escapeHtml(editItem?.Item_Name || (cloneSrc ? `${cloneSrc.Item_Name} (副本)` : ''))}" placeholder="建议：系列 + 形态 + 世代" required>
           <small id="dup-name-warn" style="color:var(--terracotta)" hidden></small>
         </label>
         <label class="field">
@@ -657,7 +658,7 @@ export function renderNewItemFormHtml(data, options = {}) {
       </div>
       <label class="field">
         <span>别名搜索词 / 跨项目共用料号（斜杠分隔）</span>
-        <input name="Alias_Names" value="${escapeHtml(editItem?.Alias_Names || '')}" placeholder="用于支持多名称与跨项目旧料号秒搜">
+        <input name="Alias_Names" value="${escapeHtml(editItem?.Alias_Names || cloneSrc?.Alias_Names || '')}" placeholder="用于支持多名称与跨项目旧料号秒搜">
       </label>
       <div class="form-grid">
         <label class="field">
@@ -672,13 +673,13 @@ export function renderNewItemFormHtml(data, options = {}) {
         </label>
         <label class="field">
           <span>计量单位 *</span>
-          <input name="Unit" id="item-unit-input" value="${escapeHtml(editItem?.Unit || (activeType === 'FG' ? '套' : 'pcs'))}" required>
+          <input name="Unit" id="item-unit-input" value="${escapeHtml(editItem?.Unit || cloneSrc?.Unit || (activeType === 'FG' || activeType === 'KIT' ? '套' : 'pcs'))}" required>
         </label>
       </div>
       <div class="form-grid">
         <label class="field">
           <span>归属项目代号</span>
-          <input name="Project_Code" list="item-proj-list" value="${escapeHtml(editItem?.Project_Code || scopes[0] || 'Common')}" ${!editItem?.Project_Code ? 'data-auto-default="true"' : ''}>
+          <input name="Project_Code" list="item-proj-list" value="${escapeHtml(editItem?.Project_Code || cloneSrc?.Project_Code || scopes[0] || 'Common')}" ${!editItem?.Project_Code && !cloneSrc?.Project_Code ? 'data-auto-default="true"' : ''}>
           <datalist id="item-proj-list">${scopes.map(s => `<option value="${escapeHtml(s)}">`).join('')}</datalist>
         </label>
         <label class="field">
@@ -723,7 +724,7 @@ export function renderNewItemFormHtml(data, options = {}) {
 
       <label class="field">
         <span>备注说明</span>
-        <textarea name="Notes" placeholder="记录适用项目、芯片方案、推荐配置批次等">${escapeHtml(editItem?.Notes || '')}</textarea>
+        <textarea name="Notes" placeholder="记录适用项目、芯片方案、推荐配置批次等">${escapeHtml(editItem?.Notes || cloneSrc?.Notes || '')}</textarea>
       </label>
       <div class="dialog-actions">
         ${editItem ? `

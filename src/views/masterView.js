@@ -74,7 +74,10 @@ function renderBomTree(recipes, itemsById, invMap) {
           </div>
           ${edge
             ? `<span class="bom-qty-badge mono">×${escapeHtml(edge.Qty_Per_Unit)} ${escapeHtml(it.Unit || 'pcs')}</span>`
-            : `<button type="button" class="row-action-btn" data-kit="${escapeHtml(itemId)}" style="padding:0.1rem 0.42rem;font-size:11px;">编辑 (${subRecipes.length})</button>`}
+            : `<div style="display:inline-flex;gap:0.25rem;">
+                <button type="button" class="row-action-btn" data-clone-kit="${escapeHtml(itemId)}" title="复制此材料包/BOM 配方，修改后另存为新项" style="padding:0.1rem 0.42rem;font-size:11px;">复制</button>
+                <button type="button" class="row-action-btn" data-kit="${escapeHtml(itemId)}" style="padding:0.1rem 0.42rem;font-size:11px;">编辑 (${subRecipes.length})</button>
+              </div>`}
         </div>
         <div class="bom-card-name">
           <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}" title="${escapeHtml(it.Item_Name || itemId)}">
