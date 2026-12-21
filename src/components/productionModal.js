@@ -1,3 +1,4 @@
+import {finishRecipe,allocateFinish} from '../finish.js';
 import {escapeHtml as h} from '../model.js';
 import {businessDate} from '../dispatch.js';
 import {productionLines,planProduction} from '../production.js';
@@ -5,7 +6,7 @@ import {printSheet} from './deliveryNoteModal.js';
 import {lockFormOnce} from '../submitLock.js';
 
 const labels={issue:'登记领料',finish:'生产完工',return:'余料退仓',loss:'登记损耗',close:'生产结案'};
-export function openProduction(store,open,toast,id){
+export function openProduction(store,open,toast,id,next=null){
   const data=store.state.data, order=data.Order_Master.find(o=>o.Order_ID===id);
   if(order?.Order_Category!=='PRODUCTION')return;
   const lines=productionLines(data,order), loc=order.Production_Location||'产线仓';
@@ -26,10 +27,10 @@ export function openProduction(store,open,toast,id){
       <div class="form-grid"><label class="field">业务<select name="op">${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="field">业务日期<input type="date" name="date" required value="${businessDate()}"></label></div>
       <div data-output hidden class="form-grid"><label class="field">完工入主仓<select name="output" data-lookup="item"><option value="">选择半成品或成品</option>${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${h(i.Item_ID)}" ${i.Item_ID===order.Output_Item_ID?'selected':''}>${name(i.Item_ID)}</option>`).join('')}</select></label>
-      <label class="field">产出数量<input name="qty" type="number" min="1" step="1" value="1"></label>
+      <label class="field">产出数量<input name="qty" required type="number" min="1" step="1" value="1"></label>
       <label class="field">产出批次<input name="tag" data-suggest="tag" value="标准版"></label>
-      <button type="button" data-bom>按 BOM 填入耗料</button></div>
-      <div class="callout" data-help></div><div data-lines></div>
+      <button type="button" data-bom>按配方重新计算</button></div>
+      <div class="callout" data-help></div><div data-lines></div><div class="callout" data-plan aria-live="polite" hidden></div>
       <label class="field">备注 / 损耗或提前结案原因<input name="notes"></label>
       <output aria-live="polite"></output>
       <div class="dialog-actions"><button type="button" data-fill>恢复最大可领量</button>
@@ -53,7 +54,16 @@ export function openProduction(store,open,toast,id){
     const form=q('form'),f=form.elements,out=q('output'),op=f.namedItem('op');
     const inputs=()=>[...form.querySelectorAll('[data-take]')];
     const fields=()=>Object.fromEntries(new FormData(form));
+    const qty=f.namedItem('qty'),product=f.namedItem('output'),summary=q('[data-plan]');
+    const recipe=()=>finishRecipe(data,lines,product.value);
+    if(next)f.namedItem('date').value=next.date;
+    for(const option of op.options){
+      option.disabled=option.value==='issue'?lines.every(x=>x.issued>=Number(x.line.Requested_Qty)):
+        option.value==='close'?left||!lines.some(x=>x.issued):!left;
+    }
+    let editedQty=false;
     function draw(){
+      summary.hidden=true;
       const issue=op.value==='issue',finish=op.value==='finish',closing=op.value==='close';
       q('[data-output]').hidden=!finish;
       for(const el of q('[data-output]').querySelectorAll('input,select'))el.disabled=!finish;
@@ -70,6 +80,19 @@ export function openProduction(store,open,toast,id){
           <input type="number" data-take="${i}" data-tag="${h(tag)}" min="0" step="1" max="${issue?Math.min(remaining,n):n}" placeholder="本次数量"></label>`).join('');
       }).join('')||'<p>暂无可操作的物料</p>';
       if(issue)fillAvailable();
+      if(finish){
+        const match=recipe();
+        if(!editedQty&&match.max)qty.value=match.max;
+        recalc();
+      }
+      if(op.value==='return'){
+        q('[data-help]').textContent='按已入账的产线余额预填，未确认的完工不扣料。按实际完好数量下调，填 0 跳过。少退部分留在产线，损坏请另行登记损耗。';
+        for(const el of inputs()){
+          el.value=el.max;
+          el.setAttribute('aria-label','本次退仓');
+        }
+        showReturn();
+      }
     }
     function payload(){
       return {...fields(),version:order.Record_Version||1,order:id,items:inputs().filter(el=>Number(el.value)!==0).map(el=>({
@@ -85,31 +108,85 @@ export function openProduction(store,open,toast,id){
       }
     }
     q('[data-fill]').onclick=fillAvailable;
-    q('[data-bom]').onclick=()=>{
-      const p=fields(),need=new Map();
-      for(const r of data.BOM_Recipe.filter(r=>r.Parent_Item_ID===p.output&&r.Supply_Mode!=='SUPPLIER'&&String(r.Is_Optional).toLowerCase()!=='true')){
-        need.set(r.Child_Item_ID,(need.get(r.Child_Item_ID)||0)+Number(r.Qty_Per_Unit)*Number(p.qty));
-      }
-      if(!need.size){out.textContent='无可用必选配方，请手填实际耗料';return}
+    const batches=()=>inputs().map(el=>({id:lines[+el.dataset.take].line.Item_ID,stock:Number(el.max)}));
+    function showReturn(){
+      const rest=inputs().filter(el=>Number(el.value)<Number(el.max));
+      summary.hidden=false;
+      summary.textContent=rest.length?'退仓后仍在产线：'+rest.map(el=>items.get(lines[+el.dataset.take].line.Item_ID)?.Item_Name+' × '+(Number(el.max)-Number(el.value))).join('、')+'。如有损坏，请登记损耗。':'确认后，以上余料将全部退回主仓。';
+    }
+    function recalc(){
+      if(op.value!=='finish')return;
+      const {parts}=recipe();
+      const count=Number(qty.value);
+      const {rows}=allocateFinish(parts,Number.isSafeInteger(count)&&count>0?count:0,batches());
+      inputs().forEach((el,i)=>{
+        el.value=rows[i].used;
+        el.setAttribute('aria-label','本次耗料');
+      });
+      preview();
+    }
+    function preview(){
+      const {parts,max,kit}=recipe(),count=Number(qty.value);
+      const remaining=new Map([...parts].map(([k,n])=>[k,n*count]));
+      let any=false;
       for(const el of inputs()){
-        const id=lines[+el.dataset.take].line.Item_ID,n=need.get(id)||0;
-        const take=Math.min(n,+el.max);el.value=take||'';need.set(id,n-take);
+        const item=lines[+el.dataset.take].line.Item_ID;
+        const used=Number(el.value),left=Number(el.max)-used;
+        remaining.set(item,(remaining.get(item)||0)-used);
+        any ||= left>0;
+        const label=el.closest('label').querySelector('small');
+        label.textContent='批次 '+el.dataset.tag+' · 产线 '+el.max+' · 耗料 '+used+' · '+(left<0?'超出余量':'可退 '+left);
       }
-      const missing=[...need].filter(([,n])=>n>0);
-      out.textContent=missing.length?'未配齐，请先补料或核实实际用量：'+missing.map(([id,n])=>id+' 缺 '+n).join('、'):'已按当前必选配方填入，请核对实际用量';
+      const missing=[...remaining].filter(([,n])=>n>0);
+      const error=!Number.isSafeInteger(count)||count<1?'请填写正整数产出数量':missing.length?'耗料不足：'+missing.map(([k,n])=>(items.get(k)?.Item_Name||k)+' 缺 '+n).join('、'):'';
+      qty.setCustomValidity(error);
+      const source=kit?'建议按材料包「'+kit.Item_Name+'」计算，请确认适用于所选产出':parts.size?'按所选产出的 BOM 计算':'没有匹配的必选配方，请逐项填写实际耗料';
+      q('[data-help]').textContent=source+(parts.size?' · 最多可组 '+max+' 套。':'。')+' 右侧填写本次耗料。';
+      summary.hidden=false;
+      summary.textContent=error||(!product.value?'请选择实际入库的半成品或成品。':(any?'确认完工后进入余料退仓，可逐项下调或保留在产线。':'本次完工后无余料，无需退仓。'));
+      q('[type=submit]').textContent=any?'确认完工，核对余料':'确认完工入库';
+      out.textContent='';
+    }
+    q('[data-bom]').onclick=recalc;
+    qty.oninput=()=>{editedQty=true;recalc()};
+    product.onchange=()=>{
+      const {max}=recipe();
+      if(!editedQty&&max)qty.value=max;
+      recalc();
+    };
+    q('[data-lines]').oninput=()=>{
+      if(op.value==='finish')preview();
+      if(op.value==='return')showReturn();
     };
     q('[data-print]').onclick=()=>{
       try{const p=payload(),plan=planProduction(data,p,'draft');print(plan.rows.filter(r=>r.Location_Holder===loc),op.value==='issue',p.date,true)}
       catch(e){out.textContent=e.message}
     };
-    op.onchange=draw;
+    let previous=op.value;
+    op.onchange=()=>{
+      if(previous==='finish'&&op.value==='return'&&product.value&&!window.confirm('当前完工尚未入账。直接退料会按完工前的库存计算，确定放弃本次完工填写吗？')){
+        op.value=previous;return;
+      }
+      previous=op.value;
+      draw();
+    };
     if(lines.every(x=>x.issued===+x.line.Requested_Qty))op.value=left?'finish':'close';
+    if(next&&left)op.value='return';
+    previous=op.value;
     draw();
     lockFormOnce(form,async(_,requestId)=>{
       try{
         const p=payload();
         planProduction(data,p,'preview');
         await store.mutate('recordProduction',p,labels[p.op],{requestId});
+        if(p.op==='finish'){
+          const latest=store.state.data,updated=latest.Order_Master.find(o=>o.Order_ID===id);
+          if(updated&&Number(updated.Record_Version)===Number(p.version)+1&&productionLines(latest,updated).some(x=>x.left>0)){
+            toast('完工已入库，请核对余料。关闭窗口可保留在产线。','success');
+            openProduction(store,open,toast,id,{date:p.date});
+            return true;
+          }
+        }
         dlg.close();toast(labels[p.op]+'成功','success');return true;
       }catch(e){out.textContent=e.message;return false}
     });
