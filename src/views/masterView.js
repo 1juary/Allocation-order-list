@@ -60,14 +60,15 @@ function renderBomTree(recipes, itemsById, invMap) {
 
     const opt = edge && (edge.Is_Optional === true || String(edge.Is_Optional).toUpperCase() === 'TRUE');
     const typeCode = it.Item_Type || '';
+    const isKit = typeCode === 'KIT';
     const isRoot = !edge;
 
     const cardHtml = `
-      <div class="bom-card ${isRoot ? 'is-root' : ''}" data-type="${escapeHtml(typeCode)}">
+      <div class="bom-card ${isRoot ? 'is-root' : ''} ${isKit ? 'is-kit-card' : ''}" data-type="${escapeHtml(typeCode)}">
         <div class="bom-card-top">
           <div style="display:flex;align-items:center;gap:0.3rem;min-width:0;">
             ${isRoot ? `<span class="partner-drag-handle" title="按住拖动可交换 BOM 卡片位置" aria-hidden="true">⋮⋮</span>` : ''}
-            ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${escapeHtml(typeCode)}</span>` : ''}
+            ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${isKit ? '📦 材料包 KIT' : escapeHtml(typeCode)}</span>` : ''}
             ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
             ${edge && edge.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
           </div>
@@ -83,7 +84,9 @@ function renderBomTree(recipes, itemsById, invMap) {
         <div class="bom-card-pn muted" title="${escapeHtml(it.Alias_Names || it.Part_Number || itemId)}">${escapeHtml(it.Alias_Names || it.Part_Number || '—')}</div>
         <div class="bom-card-foot mono">
           ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : `<span></span>`}
-          <span class="bom-card-stock">在库 <strong>${qtyOnHand}</strong></span>
+          ${isKit
+            ? `<span class="bom-kit-badge">虚拟包 · 收发可展开</span>`
+            : `<span class="bom-card-stock">在库 <strong>${qtyOnHand}</strong></span>`}
         </div>
       </div>
     `;
@@ -101,11 +104,14 @@ function renderBomTree(recipes, itemsById, invMap) {
     return `<div class="bom-vnode is-leaf"><div class="bom-vnode-self">${cardHtml}</div></div>`;
   };
 
-  return `<div class="bom-tree-wrap">${roots.map(rid => `
-    <div class="bom-tree-canvas" draggable="true" data-bom-root="${escapeHtml(rid)}">
-      ${renderBranch(rid, null, new Set())}
-    </div>
-  `).join('')}</div>`;
+  return `<div class="bom-tree-wrap">${roots.map(rid => {
+    const isKitRoot = itemsById[rid]?.Item_Type === 'KIT';
+    return `
+      <div class="bom-tree-canvas ${isKitRoot ? 'is-kit-canvas' : ''}" draggable="true" data-bom-root="${escapeHtml(rid)}">
+        ${renderBranch(rid, null, new Set())}
+      </div>
+    `;
+  }).join('')}</div>`;
 }
 
 export function renderMasterView(data, state) {
@@ -114,12 +120,20 @@ export function renderMasterView(data, state) {
   const { itemsById, bomByParent } = buildIndex(data);
   const inv = computeInventoryModel(data, 'ALL');
 
-  const items = (data.Item_Master || []).filter(it => {
+  const masterKind = state.filters.masterKind || 'ALL';
+  const scopedItems = (data.Item_Master || []).filter(it => {
     if (scope !== 'ALL' && !matchesScope(it.Project_Code, scope)) return false;
     if (q) {
       const hay = `${it.Item_ID} ${it.Part_Number || ''} ${it.Item_Name} ${it.Alias_Names || ''} ${it.Project_Code || ''} ${it.Notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
+    return true;
+  });
+  const kitCount = scopedItems.filter(it => it.Item_Type === 'KIT').length;
+  const realCount = scopedItems.length - kitCount;
+  const items = scopedItems.filter(it => {
+    if (masterKind === 'KIT') return it.Item_Type === 'KIT';
+    if (masterKind === 'REAL') return it.Item_Type !== 'KIT';
     return true;
   });
 
@@ -135,6 +149,11 @@ export function renderMasterView(data, state) {
         <div class="panel-title-wrap">
           <span class="section-chip">ITEM-MASTER</span>
           <h2>物料目录 (${items.length})</h2>
+          <div class="pill-bar" role="group" aria-label="物料与材料包筛选">
+            <button type="button" data-master-kind="ALL" aria-pressed="${masterKind === 'ALL'}">全部 (${scopedItems.length})</button>
+            <button type="button" data-master-kind="REAL" aria-pressed="${masterKind === 'REAL'}">真实物料 (${realCount})</button>
+            <button type="button" data-master-kind="KIT" aria-pressed="${masterKind === 'KIT'}">📦 材料包 (${kitCount})</button>
+          </div>
         </div>
         <div class="panel-controls">
           <input id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
@@ -164,8 +183,9 @@ export function renderMasterView(data, state) {
               const isFocus = it.Is_Key_Focus === true || String(it.Is_Key_Focus).toUpperCase() === 'TRUE';
               const isDeprecated = it.Status === 'Deprecated';
               const isSelected = state.inspected?.kind === 'item' && state.inspected?.id === it.Item_ID;
+              const isKit = it.Item_Type === 'KIT';
               return `
-                <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''}"
+                <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''} ${isKit ? 'is-kit-row' : ''}"
                     data-inspect-kind="item"
                     data-inspect-id="${escapeHtml(it.Item_ID)}"
                     data-selected="${isSelected}">
@@ -174,14 +194,18 @@ export function renderMasterView(data, state) {
                     <div style="font-size:11px;">${escapeHtml(it.Item_ID)}</div>
                   </td>
                   <td>
-                    <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
+                    <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                      ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">📦 材料包</span>` : ''}
+                      <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
+                    </div>
                     ${it.Alias_Names ? `<div class="muted" style="font-size:11.5px;">别名: ${escapeHtml(it.Alias_Names)}</div>` : ''}
                   </td>
                   <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
                   <td class="mono muted">${escapeHtml(it.Project_Code || 'Common')}</td>
                   <td class="mono">
-                    <strong>${stock ? stock.totalQty : 0}</strong> <span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>
-                    ${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}
+                    ${isKit
+                      ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`
+                      : `<strong>${stock ? stock.totalQty : 0}</strong> <span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}`}
                   </td>
                   <td class="mono muted">
                     <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : '＋ 配置'}</button>

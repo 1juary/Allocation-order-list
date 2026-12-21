@@ -1429,3 +1429,29 @@ input[data-auto-default="true"] {
   padding: 0.02rem 0.28rem;
   border-radius: 4px;
 }
+
+/* ==================== 真实成品 BOM vs 虚拟材料包 (KIT) 视觉区分 ==================== */
+
+tr.is-kit-row {
+  background: rgba(124, 58, 237, 0.03);
+}
+tr.is-kit-row td:first-child {
+  box-shadow: inset 3px 0 0 #7c3aed;
+}
+.bom-tree-canvas.is-kit-canvas {
+  background: #faf7ff;
+  border: 1.5px dashed #c4b5fd;
+}
+.bom-card.is-kit-card {
+  border-style: dashed;
+  border-left-style: solid;
+  background: #ffffff;
+}
+.bom-kit-badge {
+  font-size: 11px;
+  color: #6d28d9;
+  background: rgba(124, 58, 237, 0.08);
+  padding: 0.06rem 0.42rem;
+  border-radius: 4px;
+  font-weight: 500;
+}

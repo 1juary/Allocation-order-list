@@ -1340,6 +1340,13 @@ function init() {
       return;
     }
 
+    const masterKindBtn = e.target.closest('[data-master-kind]');
+    if (masterKindBtn) {
+      store.state.filters.masterKind = masterKindBtn.dataset.masterKind;
+      renderShell();
+      return;
+    }
+
     const bomViewBtn = e.target.closest('[data-bom-view]');
     if (bomViewBtn) {
       store.state.filters.bomView = bomViewBtn.dataset.bomView;
