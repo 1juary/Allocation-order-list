@@ -248,6 +248,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
                 <option value="SEMI" selected>半成品 / 模组 (SEMI)</option>
                 <option value="FG">组装成品 (FG)</option>
                 <option value="DEV_KIT">开发套件 (DEV_KIT)</option>
+                <option value="KIT">虚拟材料包 / 套件模板 (KIT)</option>
               </select>
             </label>
             <div style="display:flex;gap:0.45rem;align-items:flex-end;">
@@ -666,6 +667,7 @@ export function renderNewItemFormHtml(data, options = {}) {
             <option value="SEMI" ${activeType === 'SEMI' ? 'selected' : ''}>半成品 / 核心模组 (SEMI)</option>
             <option value="RAW" ${activeType === 'RAW' ? 'selected' : ''}>原材料 / 散料辅料 (RAW)</option>
             <option value="DEV_KIT" ${activeType === 'DEV_KIT' ? 'selected' : ''}>开发板 / 测试套件 (DEV_KIT)</option>
+            <option value="KIT" ${activeType === 'KIT' ? 'selected' : ''}>虚拟材料包 / 套件模板 (KIT · 仅用于 BOM 与展开)</option>
           </select>
         </label>
         <label class="field">

@@ -1334,6 +1334,7 @@ input[data-auto-default="true"] {
 .bom-card[data-type="FG"] { border-left-color: var(--cobalt); }
 .bom-card[data-type="SEMI"] { border-left-color: var(--sage); }
 .bom-card[data-type="RAW"] { border-left-color: var(--amber); }
+.bom-card[data-type="KIT"] { border-left-color: #7c3aed; }
 .bom-card.is-root {
   width: 100%;
   min-width: 248px;
@@ -1407,6 +1408,10 @@ input[data-auto-default="true"] {
 .bom-type-pill[data-type="RAW"] {
   background: rgba(163, 93, 8, 0.11);
   color: var(--amber);
+}
+.bom-type-pill[data-type="KIT"] {
+  background: rgba(124, 58, 237, 0.11);
+  color: #6d28d9;
 }
 .bom-qty-badge {
   font-size: 11px;

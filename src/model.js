@@ -82,7 +82,8 @@ export const ITEM_TYPE_META = {
   FG: { label: '成品 FG', tone: 'cobalt', order: 1 },
   SEMI: { label: '半成品/模组 SEMI', tone: 'sage', order: 2 },
   RAW: { label: '散料/原材 RAW', tone: 'amber', order: 3 },
-  DEV_KIT: { label: '开发板/治具 KIT', tone: 'carbon', order: 4 }
+  DEV_KIT: { label: '开发板/治具 DEV_KIT', tone: 'carbon', order: 4 },
+  KIT: { label: '虚拟材料包 KIT', tone: 'signal', order: 5, isPhantom: true }
 };
 
 export function parseNum(val) {
