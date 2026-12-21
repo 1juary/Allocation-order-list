@@ -417,7 +417,7 @@ test('S0 + D1-D5: refresh fingerprint freeze, ATP/inbound/reserved calculation, 
   assert.ok(dashHtml.includes('data-kpi-action="alert"'));
   assert.ok(dashHtml.includes('TODAY-QUEUE'));
   assert.ok(dashHtml.includes('holder-subbar'));
-  assert.ok(dashHtml.includes('⚙组装'));
+  assert.ok(dashHtml.includes('data-quick-assy-item') && dashHtml.includes('组装'));
   assert.ok(dashHtml.includes('data-pulse-win="14d"'));
 
   const collapsedHtml = renderDashboardView(data, {

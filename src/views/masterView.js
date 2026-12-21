@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import {
   buildIndex,
   computeInventoryModel,
@@ -67,8 +68,8 @@ function renderBomTree(recipes, itemsById, invMap) {
       <div class="bom-card ${isRoot ? 'is-root' : ''} ${isKit ? 'is-kit-card' : ''}" data-type="${escapeHtml(typeCode)}">
         <div class="bom-card-top">
           <div style="display:flex;align-items:center;gap:0.3rem;min-width:0;">
-            ${isRoot ? `<span class="partner-drag-handle" title="按住拖动可交换 BOM 卡片位置" aria-hidden="true">⋮⋮</span>` : ''}
-            ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${isKit ? '📦 材料包 KIT' : escapeHtml(typeCode)}</span>` : ''}
+            ${isRoot ? `<span class="partner-drag-handle" title="按住拖动可交换 BOM 卡片位置" aria-hidden="true">${icon('grip')}</span>` : ''}
+            ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${isKit ? `${icon('kit')} 材料包 KIT` : escapeHtml(typeCode)}</span>` : ''}
             ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
             ${edge && edge.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
           </div>
@@ -155,14 +156,14 @@ export function renderMasterView(data, state) {
           <div class="pill-bar" role="group" aria-label="物料与材料包筛选">
             <button type="button" data-master-kind="ALL" aria-pressed="${masterKind === 'ALL'}">全部 (${scopedItems.length})</button>
             <button type="button" data-master-kind="REAL" aria-pressed="${masterKind === 'REAL'}">真实物料 (${realCount})</button>
-            <button type="button" data-master-kind="KIT" aria-pressed="${masterKind === 'KIT'}">📦 材料包 (${kitCount})</button>
+            <button type="button" data-master-kind="KIT" aria-pressed="${masterKind === 'KIT'}">${icon('kit')} 材料包 (${kitCount})</button>
           </div>
         </div>
         <div class="panel-controls">
           <input id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
           <button type="button" id="btn-add-bom">配置 BOM</button>
-          <button type="button" id="btn-add-kit">📦 新建材料包</button>
-          <button type="button" id="btn-add-item" class="primary">新建料号</button>
+          <button type="button" id="btn-add-kit">${icon('kit')} 新建材料包</button>
+          <button type="button" id="btn-add-item" class="primary">${icon('plus')} 新建料号</button>
         </div>
       </header>
       <div class="table-scroll">
@@ -199,7 +200,7 @@ export function renderMasterView(data, state) {
                   </td>
                   <td>
                     <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
-                      ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">📦 材料包</span>` : ''}
+                      ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
                       <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
                     </div>
                     ${it.Alias_Names ? `<div class="muted" style="font-size:11.5px;">别名: ${escapeHtml(it.Alias_Names)}</div>` : ''}
@@ -212,7 +213,7 @@ export function renderMasterView(data, state) {
                       : `<strong>${stock ? stock.totalQty : 0}</strong> <span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}`}
                   </td>
                   <td class="mono muted">
-                    <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : '＋ 配置'}</button>
+                    <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : `${icon('plus')} 配置`}</button>
                   </td>
                   <td style="max-width:14rem;">
                     <span class="status-inline" data-state="${isDeprecated ? 'deprecated' : 'active'}">

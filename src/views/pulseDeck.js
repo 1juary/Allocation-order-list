@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import {
   buildIndex,
   escapeHtml,
@@ -104,7 +105,7 @@ export function renderPulseDeck(data, state) {
             <span class="mono muted" style="font-size:11.5px;">(${winFilter === '14d' ? '近14天' : winFilter === '30d' ? '近30天' : '全周期'} · ${events.length} 条记录)</span>
           </div>
           <div class="panel-controls">
-            <button type="button" class="sm" id="btn-toggle-pulse" aria-expanded="false">展开脉搏图 ▾</button>
+            <button type="button" class="sm" id="btn-toggle-pulse" aria-expanded="false">展开脉搏图 ${icon('chevronDown')}</button>
           </div>
         </header>
       </section>
@@ -128,7 +129,7 @@ export function renderPulseDeck(data, state) {
               <span class="filter-group-label">事件</span>
               <div class="pill-bar">${filterButtons}</div>
             </div>
-            <button type="button" class="ghost-btn sm" id="btn-toggle-pulse" aria-expanded="true">收起 ▴</button>
+            <button type="button" class="ghost-btn sm" id="btn-toggle-pulse" aria-expanded="true">收起 ${icon('chevronUp')}</button>
           </div>
         </header>
         <div class="panel-body"><p class="muted">当前时间窗与筛选条件下暂无流转脉搏（可切换至「全部」查看早期历史）。</p></div>
@@ -154,8 +155,8 @@ export function renderPulseDeck(data, state) {
     const x = xOf(ms);
     const label = new Date(ms).toISOString().slice(5, 10);
     return `
-      <line x1="${x}" y1="${topPad - 8}" x2="${x}" y2="${height - 18}" stroke="rgba(24,23,20,0.08)" stroke-dasharray="3 3"/>
-      <text x="${x}" y="${height - 4}" text-anchor="middle" fill="#66635D" font-size="10.5" font-family="JetBrains Mono, monospace">${label}</text>
+      <line x1="${x}" y1="${topPad - 8}" x2="${x}" y2="${height - 18}" stroke="#E1E6EF" stroke-dasharray="3 3"/>
+      <text x="${x}" y="${height - 4}" text-anchor="middle" fill="#5F6368" font-size="10.5" font-family="JetBrains Mono, monospace">${label}</text>
     `;
   }).join('');
 
@@ -172,13 +173,13 @@ export function renderPulseDeck(data, state) {
 
       let shape = '';
       if (ev.group === 'assy') {
-        shape = `<polygon points="${cx},${y - 6.5} ${cx + 6.5},${y} ${cx},${y + 6.5} ${cx - 6.5},${y}" fill="#F2CF4D" stroke="#181714" stroke-width="1.25"/>`;
+        shape = `<polygon points="${cx},${y - 6.5} ${cx + 6.5},${y} ${cx},${y + 6.5} ${cx - 6.5},${y}" fill="#7627BB" stroke="#FFFFFF" stroke-width="1.25"/>`;
       } else if (ev.group === 'move' || ev.group === 'adjust') {
-        shape = `<rect x="${cx - 4.8}" y="${y - 4.8}" width="9.6" height="9.6" rx="2" fill="#C2781A" stroke="#FDFCF9" stroke-width="1.2"/>`;
+        shape = `<rect x="${cx - 4.8}" y="${y - 4.8}" width="9.6" height="9.6" rx="2" fill="#E37400" stroke="#FFFFFF" stroke-width="1.2"/>`;
       } else if (ev.group === 'out') {
-        shape = `<circle cx="${cx}" cy="${y}" r="5.5" fill="#345DA8" stroke="#FDFCF9" stroke-width="1.25"/>`;
+        shape = `<circle cx="${cx}" cy="${y}" r="5.5" fill="#0B57D0" stroke="#FFFFFF" stroke-width="1.25"/>`;
       } else {
-        shape = `<circle cx="${cx}" cy="${y}" r="5.5" fill="#39694F" stroke="#FDFCF9" stroke-width="1.25"/>`;
+        shape = `<circle cx="${cx}" cy="${y}" r="5.5" fill="#188038" stroke="#FFFFFF" stroke-width="1.25"/>`;
       }
 
       return `
@@ -194,8 +195,8 @@ export function renderPulseDeck(data, state) {
 
     return `
       <g>
-        <line x1="${leftPad}" y1="${y}" x2="${width - rightPad}" y2="${y}" stroke="rgba(24,23,20,0.13)" stroke-width="1"/>
-        <text x="14" y="${y + 4}" fill="#272622" font-size="12" font-weight="600" font-family="JetBrains Mono, Noto Sans SC, sans-serif">${escapeHtml(lane)}</text>
+        <line x1="${leftPad}" y1="${y}" x2="${width - rightPad}" y2="${y}" stroke="#DCE3EE" stroke-width="1"/>
+        <text x="14" y="${y + 4}" fill="#1F1F1F" font-size="12" font-weight="600" font-family="JetBrains Mono, Noto Sans SC, sans-serif">${escapeHtml(lane)}</text>
         ${nodes}
       </g>
     `;
@@ -217,7 +218,7 @@ export function renderPulseDeck(data, state) {
             <span class="filter-group-label">事件</span>
             <div class="pill-bar">${filterButtons}</div>
           </div>
-          <button type="button" class="ghost-btn sm" id="btn-toggle-pulse" aria-expanded="true" title="折叠脉搏图以扩大库存视野">收起 ▴</button>
+          <button type="button" class="ghost-btn sm" id="btn-toggle-pulse" aria-expanded="true" title="折叠脉搏图以扩大库存视野">收起 ${icon('chevronUp')}</button>
         </div>
       </header>
       <div class="pulse-canvas">
@@ -228,10 +229,10 @@ export function renderPulseDeck(data, state) {
       </div>
       <footer class="pulse-foot">
         <div class="legend-list">
-          <span class="legend-item"><span class="legend-swatch" style="background:#39694F;border-radius:50%"></span>来料 / 退回</span>
-          <span class="legend-item"><span class="legend-swatch" style="background:#F2CF4D;border:1px solid #181714;transform:rotate(45deg)"></span>组装完工</span>
-          <span class="legend-item"><span class="legend-swatch" style="background:#345DA8;border-radius:50%"></span>发货出库</span>
-          <span class="legend-item"><span class="legend-swatch" style="background:#C2781A"></span>内部调拨</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#188038;border-radius:50%"></span>来料 / 退回</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#7627BB;transform:rotate(45deg)"></span>组装完工</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#0B57D0;border-radius:50%"></span>发货出库</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#E37400"></span>内部调拨</span>
         </div>
         <span class="mono">当前窗口 ${events.length} 个脉冲（点击圆点可溯源）</span>
       </footer>

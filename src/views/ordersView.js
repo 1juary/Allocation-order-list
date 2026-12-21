@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {pending,purchases} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
@@ -198,7 +199,7 @@ export function renderOrdersView(data, state) {
   const drillBanner = DRILLDOWN_LABELS[catFilter] ? `
     <div class="summary-strip" style="justify-content:space-between;">
       <span><strong>${escapeHtml(DRILLDOWN_LABELS[catFilter])}</strong> · 共 ${visibleEntries.length} 笔</span>
-      <button type="button" class="ghost-btn sm" id="btn-reset-orders-filter">重置筛选 ✕</button>
+      <button type="button" class="ghost-btn sm" id="btn-reset-orders-filter">重置筛选 ${icon('close')}</button>
     </div>
   ` : '';
 
@@ -224,12 +225,12 @@ export function renderOrdersView(data, state) {
   const canSelect = dnKind === 'in' ? pending : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
   const label = dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
   const generate = catFilter === 'INTERNAL'
-    ? '<button type="button" id="btn-dn-toggle-mode" data-kind="move">📋 生成移交单</button>'
+    ? `<button type="button" id="btn-dn-toggle-mode" data-kind="move">${icon('doc')} 生成移交单</button>`
     : catFilter === 'ALL'
       ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option></select>'
       : [...purchases, 'INBOUND_OPEN'].includes(catFilter)
-        ? '<button type="button" id="btn-dn-toggle-mode" data-kind="in">生成催交单</button>'
-        : '<button type="button" id="btn-dn-toggle-mode">生成出货单</button>';
+        ? `<button type="button" id="btn-dn-toggle-mode" data-kind="in">${icon('doc')} 生成催交单</button>`
+        : `<button type="button" id="btn-dn-toggle-mode">${icon('doc')} 生成出货单</button>`;
   const available = new Set(visibleEntries.flatMap(({o,lines})=>lines.filter(l=>canSelect(o,l)).map(l=>l.Order_Line_ID)));
   const dnMode = Boolean(state.filters.dnSelectMode) && !board;
   const dnSelectedSet = new Set(Array.isArray(state.filters.dnSelectedLines) ? state.filters.dnSelectedLines : []);
@@ -247,12 +248,12 @@ export function renderOrdersView(data, state) {
           <div class="dn-select-bar">
             <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
             ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
-            <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>📋 预览${label} (${dnSelectedSet.size})</button>
+            <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>${icon('doc')} 预览${label} (${dnSelectedSet.size})</button>
             ${dnSelectedSet.size > 0 ? `<button type="button" class="ghost-btn sm" id="btn-dn-clear">清空</button>` : ''}
             <button type="button" class="ghost-btn sm" id="btn-dn-toggle-mode">退出勾选</button>
           </div>
         ` : generate) : ''}
-        <button type="button" class="primary" data-create-order>新建单据</button>
+        <button type="button" class="primary" data-create-order>${icon('plus')} 新建单据</button>
       </div>
     </div>
     <section class="panel order-register">

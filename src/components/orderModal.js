@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import {
   computeInventoryModel,
@@ -108,14 +109,14 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <div class="field">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span id="ord-partner-label" style="font-weight:600;font-size:12.5px;">${escapeHtml(meta.partnerLabel)} *</span>
-            <button type="button" class="ghost-btn sm" id="btn-toggle-inline-partner" style="padding:0.1rem 0.4rem;">＋ 新伙伴</button>
+            <button type="button" class="ghost-btn sm" id="btn-toggle-inline-partner" style="padding:0.1rem 0.4rem;">${icon('plus')} 新伙伴</button>
           </div>
           <select name="Partner_ID" id="ord-partner-select" required>${partnerOpts}</select>
         </div>
         <div class="field" id="ord-contact-wrap" ${hideContact ? 'hidden' : ''}>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span id="ord-contact-label" style="font-weight:600;font-size:12.5px;">收件 / 对接联系人 ${meta.requireContact ? '*' : ''}</span>
-            <button type="button" class="ghost-btn sm" id="btn-toggle-inline-contact" style="padding:0.1rem 0.4rem;">＋ 新收件人</button>
+            <button type="button" class="ghost-btn sm" id="btn-toggle-inline-contact" style="padding:0.1rem 0.4rem;">${icon('plus')} 新收件人</button>
           </div>
           <select name="Contact_ID" id="ord-contact-select" ${!hideContact && meta.requireContact ? 'required' : ''}>${contactOpts}</select>
         </div>
@@ -125,7 +126,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       <div id="inline-partner-box" class="contact-box" hidden>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span class="micro-label">NEW PARTNER · 自动建档并绑定本单</span>
-          <button type="button" class="ghost-btn sm" id="btn-cancel-inline-partner">使用已有伙伴 ✕</button>
+          <button type="button" class="ghost-btn sm" id="btn-cancel-inline-partner">使用已有伙伴 ${icon('close')}</button>
         </div>
         <div class="form-grid">
           <label class="field"><span>新公司 / 机构名称 *</span><input id="ip-name" placeholder="如 某智能科技 / 新加工厂"></label>
@@ -144,7 +145,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       <div id="inline-contact-box" class="contact-box" hidden>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span class="micro-label">NEW RECIPIENT · 自动存入当前伙伴地址簿</span>
-          <button type="button" class="ghost-btn sm" id="btn-cancel-inline-contact">使用已有联系人 ✕</button>
+          <button type="button" class="ghost-btn sm" id="btn-cancel-inline-contact">使用已有联系人 ${icon('close')}</button>
         </div>
         <div class="form-grid">
           <label class="field"><span>新收件人姓名 *</span><input id="ic-name" placeholder="如 王工"></label>
@@ -228,15 +229,15 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
           <span>物料明细 *</span>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-            <button type="button" id="btn-toggle-ord-kit" class="ghost-btn sm">📦 引入材料包</button>
-            <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">＋ 快速建新料号</button>
-            <button type="button" id="btn-add-order-line" class="sm">＋ 添加一行物料</button>
-            <button type="button" id="btn-clear-ord-lines" class="ghost-btn sm" style="color:var(--terracotta);" title="清空全部物料明细行">🗑 清空物料</button>
+            <button type="button" id="btn-toggle-ord-kit" class="ghost-btn sm">${icon('kit')} 引入材料包</button>
+            <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">${icon('plus')} 快速建新料号</button>
+            <button type="button" id="btn-add-order-line" class="sm">${icon('plus')} 添加一行物料</button>
+            <button type="button" id="btn-clear-ord-lines" class="ghost-btn sm" style="color:var(--terracotta);" title="清空全部物料明细行">${icon('trash')} 清空物料</button>
           </div>
         </div>
         <div id="ord-kit-box" class="contact-box" hidden style="margin-top:0.3rem;">
           <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
-            <span class="micro-label muted" style="white-space:nowrap;">📦 按材料包一键展开子料</span>
+            <span class="micro-label muted" style="white-space:nowrap;display:inline-flex;align-items:center;gap:0.25rem;">${icon('kit')} 按材料包一键展开子料</span>
             <select id="ord-kit-select" style="flex:1;min-width:200px;height:2rem;font-size:12px;">
               <option value="">选择材料包 / 套件...</option>
               ${(() => {
@@ -248,13 +249,13 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             </select>
             <input id="ord-kit-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:62px;height:2rem;font-size:12px;">
             <button type="button" class="primary sm" id="btn-apply-ord-kit" style="height:2rem;">展开填入</button>
-            <button type="button" class="ghost-btn sm" id="btn-cancel-ord-kit">收起 ✕</button>
+            <button type="button" class="ghost-btn sm" id="btn-cancel-ord-kit">收起 ${icon('close')}</button>
           </div>
         </div>
         <div id="inline-item-box" class="contact-box" hidden style="margin-top:0.3rem;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span class="micro-label">QUICK NEW ITEM · 立即写入物料主数据并加入明细行</span>
-            <button type="button" class="ghost-btn sm" id="btn-cancel-inline-item">收起 ✕</button>
+            <button type="button" class="ghost-btn sm" id="btn-cancel-inline-item">收起 ${icon('close')}</button>
           </div>
           <div class="form-grid">
             <label class="field"><span>新物料标准名称 *</span><input id="ii-name" placeholder="如 新型测试转接板 V1"></label>
@@ -328,7 +329,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
       <input class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
       <input class="ol-date" type="date" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
-      <button type="button" class="ghost-btn sm btn-del-ol-row" ${hasFulfilled ? 'disabled title="已有收发流水，不可移除"' : 'title="移除"'}>✕</button>
+      <button type="button" class="ghost-btn sm btn-del-ol-row" ${hasFulfilled ? 'disabled title="已有收发流水，不可移除"' : 'title="移除"'}>${icon('close')}</button>
     </div>
   `;
 }
@@ -715,7 +716,7 @@ export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
       </select>
       <select class="ib-supply" title="供料方式"><option value="COMPANY">我司供料</option><option value="SUPPLIER" ${bomRow.Supply_Mode === 'SUPPLIER' ? 'selected' : ''}>供应商自备</option></select>
       <input class="ib-notes" placeholder="配置备注 (选填)" value="${escapeHtml(bomRow.Notes || '')}">
-      <button type="button" class="ghost-btn sm btn-del-item-bom-row" title="移除此子料">✕</button>
+      <button type="button" class="ghost-btn sm btn-del-item-bom-row" title="移除此子料">${icon('close')}</button>
     </div>
   `;
 }
@@ -801,9 +802,9 @@ export function renderNewItemFormHtml(data, options = {}) {
           </div>
         </div>
       ` : ''}
-      <label class="check-banner" style="border-color:rgba(124,58,237,0.28);background:rgba(124,58,237,0.04);">
+      <label class="check-banner" style="border-color:#C4B5FD;background:#F6F2FF;">
         <input type="checkbox" id="item-is-kit-toggle" ${activeType === 'KIT' ? 'checked' : ''}>
-        <span><strong style="color:#6d28d9;">📦 登记为虚拟材料包 (KIT)</strong>：仅用于 BOM 复用与收/发/组装一键展开，不计实际库存、不触发缺料预警。</span>
+        <span><strong style="color:#681DA8;display:inline-flex;align-items:center;gap:0.25rem;vertical-align:bottom;">${icon('kit')} 登记为虚拟材料包 (KIT)</strong>：仅用于 BOM 复用与收/发/组装一键展开，不计实际库存、不触发缺料预警。</span>
       </label>
       <label class="check-banner">
         <input type="checkbox" name="Is_Key_Focus" id="item-key-focus-cb" value="1" ${isFocus ? 'checked' : ''}>
@@ -823,10 +824,10 @@ export function renderNewItemFormHtml(data, options = {}) {
               for (const b of (data.BOM_Recipe || [])) counts.set(b.Parent_Item_ID, (counts.get(b.Parent_Item_ID) || 0) + 1);
               const kits = (data.Item_Master || []).filter(i => counts.has(i.Item_ID) && i.Item_ID !== editItem?.Item_ID);
               if (!kits.length) return '';
-              return `<select id="item-bom-kit-select" style="height:1.9rem;font-size:12px;max-width:190px;"><option value="">📦 选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
+              return `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select id="item-bom-kit-select" style="height:1.9rem;font-size:12px;max-width:190px;"><option value="">选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select></span><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
             })()}
-            <button type="button" class="sm" id="btn-add-item-bom-row">＋ 添加组成子料</button>
-            <button type="button" class="ghost-btn sm" id="btn-clear-item-bom-rows" style="color:var(--terracotta);">🗑 清空</button>
+            <button type="button" class="sm" id="btn-add-item-bom-row">${icon('plus')} 添加组成子料</button>
+            <button type="button" class="ghost-btn sm" id="btn-clear-item-bom-rows" style="color:var(--terracotta);">${icon('trash')} 清空</button>
           </div>
         </div>
         <div id="item-bom-rows-wrap" style="display:grid;gap:0.42rem;margin-top:0.25rem;">
@@ -863,7 +864,7 @@ export function bindItemDupGuard(modalBody, data, excludeItemId = '') {
   input.addEventListener('input', () => {
     const dup = findDuplicateActiveItemName(data.Item_Master, input.value, excludeItemId);
     if (dup) {
-      warn.textContent = `⚠️ 已存在同名启用物料：${dup.Item_Name} (${dup.Item_ID})，请区分世代或直接用批次标签`;
+      warn.textContent = `重名提示：已存在同名启用物料 ${dup.Item_Name} (${dup.Item_ID})，请区分世代或直接用批次标签`;
       warn.hidden = false;
       if (btn) btn.disabled = true;
     } else {
@@ -993,12 +994,12 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
     const seen = new Set();
     for (const b of bomRows) {
       if (editId && b.Child_Item_ID === editId) {
-        bomWarn.textContent = '⚠️ BOM 子料不能选择当前父项物料自身';
+        bomWarn.textContent = '校验提示：BOM 子料不能选择当前父项物料自身';
         bomWarn.hidden = false;
         return false;
       }
       if (seen.has(b.Child_Item_ID)) {
-        bomWarn.textContent = '⚠️ 同一物料的 BOM 中存在重复子料，请合并数量或移除重复行';
+        bomWarn.textContent = '校验提示：同一物料的 BOM 中存在重复子料，请合并数量或移除重复行';
         bomWarn.hidden = false;
         return false;
       }

@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { escapeHtml as h } from '../model.js';
 import { businessDate, dispatchTotals } from '../dispatch.js';
 import { printSheet } from './deliveryNoteModal.js';
@@ -126,8 +127,8 @@ export function openHandoverNote(store, open, toast, ids) {
       <select aria-label="接收方分组" data-group>
         ${groups.map((rows, i) => `<option value="${i}">${i + 1}/${groups.length}　${h(rows[0].target)}${rows[0].dri ? ' · ' + h(rows[0].dri) : ''} · ${rows.length} 项</option>`).join('')}
       </select>
-      <button type="button" data-copy>📋 复制交接清单</button>
-      <button type="button" class="primary" data-print>🖨 打印移交单 / PDF</button>
+      <button type="button" data-copy>${icon('copy')} 复制交接清单</button>
+      <button type="button" class="primary" data-print>${icon('print')} 打印移交单 / PDF</button>
     </div>
     <label class="field">内部交接通知文本（微信 / 飞书可直接粘贴，支持临时编辑）<textarea rows="5"></textarea></label>
     <div class="dn-stage"></div>

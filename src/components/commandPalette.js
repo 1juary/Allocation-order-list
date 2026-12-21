@@ -1,23 +1,25 @@
+import { icon } from '../icons.js';
 import { escapeHtml } from '../model.js';
 
 export function buildCommandEntries(data) {
   const entries = [
-    { kind: 'cmd', id: 'new-order', title: '＋ 新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 5 类动态防呆建单弹窗' },
-    { kind: 'cmd', id: 'new-item', title: '＋ 新建物料主数据 / 组装成品 (含多行 BOM)', sub: 'ACTION · 一站式创建散料、模组及多子料组装配方' },
-    { kind: 'cmd', id: 'act-inbound', title: '＋ 快捷收料入库 (101/102/103)', sub: 'ACTION · 采购到货、自由零采或客户退回' },
-    { kind: 'cmd', id: 'act-outbound', title: '↗ 快捷发货出库 (201)', sub: 'ACTION · 订单发货与无源直发防呆补录' },
-    { kind: 'cmd', id: 'act-assembly', title: '⚙ 一键组装加工 (301+302)', sub: 'ACTION · 按 BOM 成对扣减子料并产出成品' },
-    { kind: 'route', id: 'dashboard', title: '跳转：总览驾驶舱 & 脉搏图', sub: 'NAVIGATION · #dashboard' },
-    { kind: 'route', id: 'orders', title: '跳转：需求与订单中心', sub: 'NAVIGATION · #orders' },
-    { kind: 'route', id: 'partners', title: '跳转：客户与伙伴 CRM', sub: 'NAVIGATION · #partners' },
-    { kind: 'route', id: 'ledger', title: '跳转：全链路追溯流水', sub: 'NAVIGATION · #ledger' },
-    { kind: 'route', id: 'master', title: '跳转：料号与 BOM 主数据', sub: 'NAVIGATION · #master' }
+    { kind: 'cmd', id: 'new-order', icon: 'plus', title: '新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 5 类动态防呆建单弹窗' },
+    { kind: 'cmd', id: 'new-item', icon: 'plus', title: '新建物料主数据 / 组装成品 (含多行 BOM)', sub: 'ACTION · 一站式创建散料、模组及多子料组装配方' },
+    { kind: 'cmd', id: 'act-inbound', icon: 'inbound', title: '快捷收料入库 (101/102/103)', sub: 'ACTION · 采购到货、自由零采或客户退回' },
+    { kind: 'cmd', id: 'act-outbound', icon: 'outbound', title: '快捷发货出库 (201)', sub: 'ACTION · 订单发货与无源直发防呆补录' },
+    { kind: 'cmd', id: 'act-assembly', icon: 'assy', title: '一键组装加工 (301+302)', sub: 'ACTION · 按 BOM 成对扣减子料并产出成品' },
+    { kind: 'route', id: 'dashboard', icon: 'dashboard', title: '跳转：总览驾驶舱 & 脉搏图', sub: 'NAVIGATION · #dashboard' },
+    { kind: 'route', id: 'orders', icon: 'orders', title: '跳转：需求与订单中心', sub: 'NAVIGATION · #orders' },
+    { kind: 'route', id: 'partners', icon: 'partners', title: '跳转：客户与伙伴 CRM', sub: 'NAVIGATION · #partners' },
+    { kind: 'route', id: 'ledger', icon: 'ledger', title: '跳转：全链路追溯流水', sub: 'NAVIGATION · #ledger' },
+    { kind: 'route', id: 'master', icon: 'master', title: '跳转：料号与 BOM 主数据', sub: 'NAVIGATION · #master' }
   ];
 
   for (const it of (data.Item_Master || [])) {
     entries.push({
       kind: 'inspect',
       inspectKind: 'item',
+      icon: it.Item_Type === 'KIT' ? 'kit' : 'master',
       id: it.Item_ID,
       title: `物料：${it.Item_Name}`,
       sub: `${it.Part_Number || it.Item_ID} · ${it.Project_Code || ''} ${it.Alias_Names ? '· ' + it.Alias_Names : ''}`
@@ -28,6 +30,7 @@ export function buildCommandEntries(data) {
     entries.push({
       kind: 'inspect',
       inspectKind: 'shipment',
+      icon: 'outbound',
       id: shp.Shipment_ID,
       title: `包裹：${shp.Tracking_No || shp.Shipment_ID} (${shp.Carrier || '物流'})`,
       sub: `${shp.Ship_Date} · ${shp.Direction} · ${shp.Notes || ''}`
@@ -41,6 +44,7 @@ export function buildCommandEntries(data) {
       entries.push({
         kind: 'inspect',
         inspectKind: 'assembly',
+        icon: 'assy',
         id: r.Assembly_Batch_ID,
         title: `组装批次：${r.Assembly_Batch_ID}`,
         sub: `${r.Txn_Date} · ${r.Notes || '组装耗料与成品树'}`
@@ -52,6 +56,7 @@ export function buildCommandEntries(data) {
     entries.push({
       kind: 'inspect',
       inspectKind: 'order',
+      icon: 'orders',
       id: ord.Order_ID,
       title: `单据：${ord.Order_ID} [${ord.Order_Category}]`,
       sub: `${ord.External_Order_No || ''} · ${ord.Purpose_Background || ''}`
@@ -62,6 +67,7 @@ export function buildCommandEntries(data) {
     entries.push({
       kind: 'inspect',
       inspectKind: 'partner',
+      icon: 'partners',
       id: p.Partner_ID,
       title: `伙伴：${p.Partner_Name}`,
       sub: `${p.Partner_Type} · ${p.Category || ''} · DRI: ${p.Our_Account_DRI || ''}`
@@ -82,7 +88,7 @@ export function renderCommandResults(entries, query = '') {
       data-cmd-kind="${escapeHtml(e.kind)}"
       data-cmd-id="${escapeHtml(e.id)}"
       data-cmd-inspect="${escapeHtml(e.inspectKind || '')}">
-      <span><strong>${escapeHtml(e.title)}</strong></span>
+      <span style="display:inline-flex;align-items:center;gap:0.5rem;">${icon(e.icon || 'doc')}<strong>${escapeHtml(e.title)}</strong></span>
       <span class="mono muted" style="font-size:11px;max-width:15rem;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(e.sub)}</span>
     </button>
   `).join('');

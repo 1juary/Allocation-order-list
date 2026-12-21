@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import {escapeHtml as h} from '../model.js';
 import {businessDate,dispatchTotals} from '../dispatch.js';
 import {printSheet} from './deliveryNoteModal.js';
@@ -61,7 +62,7 @@ export function openReminder(store,open,toast,ids){
   open('SUPPLIER','物料交期确认单 · 仅预览，不发送',`<div id="dispatch-editor">
     <div class="dn-toolbar"><select aria-label="供应商" data-company>${groups.map((rows,i)=>`<option value="${i}">${i+1}/${groups.length}　${h(rows[0].company)} · ${rows.length} 项</option>`).join('')}</select>
     <select aria-label="提醒语气" data-tone><option>日常确认</option><option>加急催交</option><option>逾期跟进</option></select>
-    <button type="button" data-copy>复制消息</button><button type="button" class="primary" data-print>打印本单 / PDF</button></div>
+    <button type="button" data-copy>${icon('copy')} 复制消息</button><button type="button" class="primary" data-print>${icon('print')} 打印本单 / PDF</button></div>
     <label class="field">微信 / 飞书消息 · 可编辑，关闭后不保留<textarea rows="6"></textarea></label>
     <div class="dn-stage"></div></div>`,body=>{
     const q=s=>body.querySelector(s), company=q('[data-company]'),tone=q('[data-tone]'),box=q('textarea');

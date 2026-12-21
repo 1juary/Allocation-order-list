@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { escapeHtml } from '../model.js';
 
 export const PARTNER_ORDER_KEY = 'allocation_partner_order_v1';
@@ -84,8 +85,8 @@ export function renderPartnersView(data, state) {
         <div class="panel-controls">
           <input id="partners-q" type="search" placeholder="公司、联系人、电话或地址" value="${escapeHtml(state.filters.partnerQuery || '')}">
           ${customOrder.length ? `<button type="button" class="ghost-btn sm" id="btn-reset-partner-order" title="恢复默认创建顺序">重置本机排序</button>` : ''}
-          <button type="button" id="btn-add-contact">＋ 添加联系人</button>
-          <button type="button" id="btn-add-partner" class="primary">＋ 新建伙伴</button>
+          <button type="button" id="btn-add-contact">${icon('plus')} 添加联系人</button>
+          <button type="button" id="btn-add-partner" class="primary">${icon('plus')} 新建伙伴</button>
         </div>
       </header>
       <div class="panel-body">
@@ -102,7 +103,7 @@ export function renderPartnersView(data, state) {
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.6rem;">
                   <div>
                     <div class="mono muted" style="font-size:11px;display:flex;align-items:center;gap:0.35rem;">
-                      <button type="button" draggable="true" class="partner-drag-handle" title="本浏览器排序 · 拖动或按方向键移动" aria-label="调整伙伴顺序，按方向键移动">⋮⋮</button>
+                      <button type="button" draggable="true" class="partner-drag-handle" title="本浏览器排序 · 拖动或按方向键移动" aria-label="调整伙伴顺序，按方向键移动">${icon('grip')}</button>
                       <span>${escapeHtml(p.Partner_ID)} · ${escapeHtml(p.Category || '未分类')}</span>
                     </div>
                     <h3 style="font-size:1.02rem;margin-top:0.1rem;">${escapeHtml(p.Partner_Name)}</h3>
@@ -116,7 +117,7 @@ export function renderPartnersView(data, state) {
                 <div class="contact-box">
                   <div style="display:flex;justify-content:space-between;align-items:center;">
                     <span class="micro-label muted">联系人 (${contacts.length})</span>
-                    <button type="button" class="ghost-btn sm" data-add-contact-for="${escapeHtml(p.Partner_ID)}">＋ 联系人</button>
+                    <button type="button" class="ghost-btn sm" data-add-contact-for="${escapeHtml(p.Partner_ID)}">${icon('plus')} 联系人</button>
                   </div>
                   ${contacts.length ? contacts.map(c => {
                     const copyStr = `${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`.trim();
@@ -144,8 +145,8 @@ export function renderPartnersView(data, state) {
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:0.45rem;border-top:1px solid var(--border-hairline);font-size:12px;">
                   <span class="mono muted">单据 <strong>${orders.length}</strong>${openOrders ? ` (待办 ${openOrders})` : ''} · 包裹 <strong>${shipments.length}</strong></span>
                   <div style="display:flex;gap:0.32rem;">
-                    <button type="button" class="sm" data-edit-partner="${escapeHtml(p.Partner_ID)}">✎ 编辑</button>
-                    <button type="button" class="sm" data-inspect-kind="partner" data-inspect-id="${escapeHtml(p.Partner_ID)}">检视档案 →</button>
+                    <button type="button" class="sm" data-edit-partner="${escapeHtml(p.Partner_ID)}">${icon('edit')} 编辑</button>
+                    <button type="button" class="sm" data-inspect-kind="partner" data-inspect-id="${escapeHtml(p.Partner_ID)}">检视档案 ${icon('arrowRight')}</button>
                   </div>
                 </div>
               </article>

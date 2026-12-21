@@ -66,7 +66,7 @@
 .table-scroll {max-width:100%}
 th {font-size:12px;letter-spacing:0}
 td {line-height:1.55}
-tbody tr:hover {background-color:#f5f3ee}
+tbody tr:hover {background-color:#F1F5FB}
 dialog .drawer-head {padding:16px 20px;background:var(--bg-paper)}
 dialog .field {min-width:0;gap:5px}
 dialog .field > :is(input,select,textarea) {min-width:0;max-width:100%}
@@ -107,7 +107,7 @@ dialog .field > :is(input,select,textarea) {min-width:0;max-width:100%}
 /* Keep fulfillment actions in reach when the ledger scrolls. */
 .orders-table .orders-col-actions {position:sticky;right:0;z-index:1;border-left:1px solid var(--border-hairline)}
 .orders-table td.orders-col-actions {background:var(--bg-paper)}
-.orders-table tr:hover td.orders-col-actions {background:#f5f3ee}
+.orders-table tr:hover td.orders-col-actions {background:#F1F5FB}
 .orders-col-purpose,.orders-col-partner,.po-badge {overflow-wrap:anywhere}
 @media (max-width:1500px) {
   .orders-table :is(th,td) {padding:12px 9px}

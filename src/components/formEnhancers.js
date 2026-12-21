@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { escapeHtml } from '../model.js';
 
 /**
@@ -73,7 +74,7 @@ export function bindItemFuzzySuggest(root, data, opts = {}) {
     box.hidden = false;
     box.innerHTML = `
       <div class="fuzzy-suggest-head">
-        <span>🔍 库内相似物料（仅查重参考，命中 ${matches.length} 项）</span>
+        <span style="display:inline-flex;align-items:center;gap:0.3rem;">${icon('search')} 库内相似物料（仅查重参考，命中 ${matches.length} 项）</span>
         <button type="button" class="ghost-btn sm" data-fuzzy-close>收起</button>
       </div>
       <div class="fuzzy-suggest-list">
@@ -169,7 +170,7 @@ export function enhanceComboInputs(root) {
     toggleBtn.tabIndex = -1;
     toggleBtn.title = '展开全部可选项';
     toggleBtn.setAttribute('aria-label', '展开全部可选项');
-    toggleBtn.textContent = '▾';
+    toggleBtn.innerHTML = icon('chevronDown');
     wrap.appendChild(toggleBtn);
 
     const menu = document.createElement('div');
@@ -182,7 +183,7 @@ export function enhanceComboInputs(root) {
       menu.innerHTML = options.map(opt => `
         <button type="button" class="combo-opt ${opt === cur ? 'is-active' : ''}" data-combo-val="${escapeHtml(opt)}">
           <span>${escapeHtml(opt)}</span>
-          ${opt === cur ? '<span class="combo-check">✓</span>' : ''}
+          ${opt === cur ? `<span class="combo-check">${icon('check')}</span>` : ''}
         </button>
       `).join('');
     };

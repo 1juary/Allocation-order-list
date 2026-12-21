@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import {
   buildPendingActionQueue,
   computeDashboardMetrics,
@@ -36,13 +37,13 @@ function renderAllocationStrip(entry) {
   const pills = [];
   if (entry.reservedQty > 0) {
     if (entry.atpQty < 0) {
-      pills.push(`<span class="supply-pill is-shortage mono">⚠ 缺口 ${entry.atpQty} · 待发占用 ${entry.reservedQty}</span>`);
+      pills.push(`<span class="supply-pill is-shortage mono">${icon('warn')} 缺口 ${entry.atpQty} · 待发占用 ${entry.reservedQty}</span>`);
     } else {
       pills.push(`<span class="supply-pill is-reserved mono">可分配 ${entry.atpQty} · 待发 -${entry.reservedQty}</span>`);
     }
   }
   if (entry.inboundQty > 0) {
-    pills.push(`<span class="supply-pill is-inbound mono">↗ 采购在途 +${entry.inboundQty}</span>`);
+    pills.push(`<span class="supply-pill is-inbound mono">${icon('outbound')} 采购在途 +${entry.inboundQty}</span>`);
   }
   return `<div class="supply-strip">${pills.join('')}</div>`;
 }
@@ -58,7 +59,7 @@ function renderPendingQueuePanel(queue, byItemMap) {
           <h2>待收发 <span class="queue-total">${queue.length}</span></h2>
           ${queue.length > 6 ? '<span class="muted">显示前 6 项</span>' : ''}
         </div>
-        ${queue.length > 6 ? `<a href="#orders" class="mono muted" style="font-size:12px;">查看全部 ${queue.length} 项 →</a>` : ''}
+        ${queue.length > 6 ? `<a href="#orders" class="mono muted" style="font-size:12px;display:inline-flex;align-items:center;gap:0.25rem;">查看全部 ${queue.length} 项 ${icon('arrowRight')}</a>` : ''}
       </header>
       <div class="pending-queue-grid">
         ${topItems.map(item => {
@@ -95,8 +96,8 @@ function renderPendingQueuePanel(queue, byItemMap) {
               </div>
               <div>
                 ${isOut
-                  ? `<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(item.orderLineId)}">↗ 发货</button>`
-                  : `<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(item.orderLineId)}">＋ 收货</button>`}
+                  ? `<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(item.orderLineId)}">${icon('outbound')} 发货</button>`
+                  : `<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(item.orderLineId)}">${icon('plus')} 收货</button>`}
               </div>
             </div>
           `;
@@ -203,27 +204,27 @@ export function renderDashboardView(data, state) {
   return `
     <section class="metrics-row" aria-label="核心运营指标（点击可下钻筛选）">
       <button type="button" class="metric-tile is-interactive" data-kpi-action="focus" aria-pressed="${stockScope === 'focus' && locFilter === 'ALL'}">
-        <span class="m-label"><span>重点物料</span><span class="micro-label muted">FOCUS ▾</span></span>
+        <span class="m-label"><span>重点物料</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">FOCUS ${icon('chevronDown')}</span></span>
         <strong class="m-value">${m.keyCount}</strong>
         <span class="m-sub">目录共 ${m.inventory.items.length} 种物料</span>
       </button>
       <button type="button" class="metric-tile is-interactive ${m.criticalCount > 0 ? 'is-alert' : ''}" data-kpi-action="alert" aria-pressed="${stockScope === 'alert'}">
-        <span class="m-label"><span>库存预警</span><span class="micro-label">${m.criticalCount > 0 ? 'CRITICAL ▾' : (m.lowOnlyCount > 0 ? 'WATCH ▾' : 'HEALTHY')}</span></span>
+        <span class="m-label"><span>库存预警</span><span class="micro-label" style="display:inline-flex;align-items:center;gap:2px;">${m.criticalCount > 0 ? `CRITICAL ${icon('chevronDown')}` : (m.lowOnlyCount > 0 ? `WATCH ${icon('chevronDown')}` : 'HEALTHY')}</span></span>
         <strong class="m-value" style="color:${m.criticalCount > 0 ? 'var(--terracotta)' : (m.lowOnlyCount > 0 ? 'var(--amber)' : 'var(--ink-primary)')}">${m.lowCount}</strong>
         <span class="m-sub">缺料/负库 ${m.criticalCount} · 偏低 ${m.lowOnlyCount}</span>
       </button>
       <button type="button" class="metric-tile is-interactive" data-kpi-action="outbound">
-        <span class="m-label"><span>待发货单据</span><span class="micro-label muted">OUTBOUND →</span></span>
+        <span class="m-label"><span>待发货单据</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">OUTBOUND ${icon('arrowRight')}</span></span>
         <strong class="m-value">${m.openOutboundCount}</strong>
         <span class="m-sub">${m.overdueOutboundCount > 0 ? `<span class="alert-text" data-level="overdue">含逾期 ${m.overdueOutboundCount} 笔 · 点击处理</span>` : '暂无逾期发货'}</span>
       </button>
       <button type="button" class="metric-tile is-interactive" data-kpi-action="inbound">
-        <span class="m-label"><span>待收货单据</span><span class="micro-label muted">INBOUND →</span></span>
+        <span class="m-label"><span>待收货单据</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">INBOUND ${icon('arrowRight')}</span></span>
         <strong class="m-value">${m.openInboundCount}</strong>
         <span class="m-sub">采购与委外加工</span>
       </button>
       <button type="button" class="metric-tile is-interactive" data-kpi-action="receivable">
-        <span class="m-label"><span>正式单待回款</span><span class="micro-label muted">${m.orderCompletionPct}% DONE →</span></span>
+        <span class="m-label"><span>正式单待回款</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">${m.orderCompletionPct}% DONE ${icon('arrowRight')}</span></span>
         <strong class="m-value">¥${m.pendingReceivable.toLocaleString('zh-CN')}</strong>
         <span class="m-sub">已完结 ${m.doneOrders}/${m.totalOrders} 笔</span>
       </button>
@@ -256,7 +257,7 @@ export function renderDashboardView(data, state) {
               <button type="button" data-stock-view="table" aria-pressed="${viewMode === 'table'}">台账表</button>
             </div>
           </div>
-          <button type="button" class="sm" data-open-new-item="dashboard">＋ 新建料号 / BOM</button>
+          <button type="button" class="sm" data-open-new-item="dashboard">${icon('plus')} 新建料号 / BOM</button>
         </div>
       </header>
 
@@ -322,9 +323,9 @@ export function renderDashboardView(data, state) {
                           : escapeHtml(entry.lastTxnDate || '—')}
                       </span>
                       <div style="display:flex;gap:0.28rem;">
-                        ${entry.hasBom ? `<button type="button" class="row-action-btn" data-quick-assy-item="${escapeHtml(entry.Item_ID)}">⚙组装</button>` : ''}
-                        <button type="button" class="row-action-btn" data-quick-in-item="${escapeHtml(entry.Item_ID)}">＋收料</button>
-                        <button type="button" class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}" data-quick-out-tag="${escapeHtml(entry.lots[0]?.tag || '')}">↗发货</button>
+                        ${entry.hasBom ? `<button type="button" class="row-action-btn" data-quick-assy-item="${escapeHtml(entry.Item_ID)}">${icon('assy')}组装</button>` : ''}
+                        <button type="button" class="row-action-btn" data-quick-in-item="${escapeHtml(entry.Item_ID)}">${icon('plus')}收料</button>
+                        <button type="button" class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}" data-quick-out-tag="${escapeHtml(entry.lots[0]?.tag || '')}">${icon('outbound')}发货</button>
                       </div>
                     </div>
                   </article>

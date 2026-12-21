@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import {escapeHtml as h,computeInventoryModel} from '../model.js';
 import {businessDate,dispatchRows,dispatchTotals,groupDispatch} from '../dispatch.js';
 import {createRequestId} from '../submitLock.js';
@@ -62,7 +63,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null) {
         ${locked?'':`<div class="dn-qty">${d.rows.map((r,i)=>`<label><span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div>
         <details class="optional-group" ${!d.recipient||!d.address?'open':''}><summary>收件信息、备注与签字</summary><div class="form-grid">${Object.keys(fields).map(k=>`<label class="field">${fields[k]}<input maxlength="180" data-field="${k}" value="${h(d[k])}"></label>`).join('')}</div></details>`}
         <div class="dn-toolbar"><select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>
-        <button data-copy>复制本单</button><button class="primary" data-print>打印 / PDF</button>
+        <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>
         ${locked?'':live?'<button data-archive>确认归档取号</button>':'<small>草稿预览 · 正式归档需连接 GAS 2.2</small>'}</div>
         <output aria-live="polite"></output><div class="dn-stage"></div>`;
       const q=s=>container.querySelector(s);

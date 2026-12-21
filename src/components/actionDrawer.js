@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import { buildIndex, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
 
@@ -22,7 +23,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null) {
       <select class="pi-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input class="pi-tag" placeholder="批次标签 (如 标准版)" value="${escapeHtml(row.Lot_Spec_Tag || '')}">
       <input class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量">
-      <button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">✕</button>
+      <button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>
     </div>
   `;
 }
@@ -58,15 +59,15 @@ function renderKitExpandBar(data) {
   const kits = (data.Item_Master || []).filter(i => parentCounts.has(i.Item_ID));
   if (!kits.length) return '';
   return `
-    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;padding:0.45rem 0.6rem;background:#f8f7f3;border:1px solid var(--border-hairline);border-radius:6px;margin-top:0.3rem;">
-      <span class="micro-label muted" style="white-space:nowrap;">📦 材料包展开</span>
+    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;padding:0.45rem 0.6rem;background:#F4F7FC;border:1px solid var(--border-hairline);border-radius:6px;margin-top:0.3rem;">
+      <span class="micro-label muted" style="white-space:nowrap;display:inline-flex;align-items:center;gap:0.25rem;">${icon('kit')} 材料包展开</span>
       <select id="kit-expand-select" style="flex:1;min-width:160px;height:1.95rem;font-size:12px;">
         <option value="">选择材料包 / 套件一键展开全部子料...</option>
         ${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${escapeHtml(k.Item_Name)} (${parentCounts.get(k.Item_ID)} 项子料)</option>`).join('')}
       </select>
       <input id="kit-expand-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:58px;height:1.95rem;font-size:12px;">
       <button type="button" class="sm" id="btn-expand-kit-rows">追加展开</button>
-      <button type="button" class="ghost-btn sm" id="btn-clear-drawer-rows" style="color:var(--terracotta);" title="清空全部明细行">🗑 清空</button>
+      <button type="button" class="ghost-btn sm" id="btn-clear-drawer-rows" style="color:var(--terracotta);" title="清空全部明细行">${icon('trash')} 清空</button>
     </div>
   `;
 }
@@ -121,8 +122,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;flex-wrap:wrap;">
             <span>入库明细 *</span>
             <div style="display:flex;gap:0.35rem;">
-              <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">＋ 新建未建档料号</button>
-              <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
+              <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">${icon('plus')} 新建未建档料号</button>
+              <button type="button" class="sm" id="btn-add-parcel-row">${icon('plus')} 同包裹添加物料</button>
             </div>
           </div>
           ${renderKitExpandBar(data)}
@@ -196,8 +197,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;flex-wrap:wrap;">
             <span>发货明细 *</span>
             <div style="display:flex;gap:0.35rem;">
-              <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">＋ 新建未建档料号</button>
-              <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
+              <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">${icon('plus')} 新建未建档料号</button>
+              <button type="button" class="sm" id="btn-add-parcel-row">${icon('plus')} 同包裹添加物料</button>
             </div>
           </div>
           ${renderKitExpandBar(data)}
@@ -289,7 +290,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <div class="field">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span>消耗子料清单（自动按 BOM 带出，可现场改批次或增减）</span>
-            <button type="button" id="btn-add-assy-row" class="sm">＋ 增加子料</button>
+            <button type="button" id="btn-add-assy-row" class="sm">${icon('plus')} 增加子料</button>
           </div>
           ${renderKitExpandBar(data)}
           <div id="assy-rows-wrap" style="margin-top:0.35rem;"></div>
@@ -401,7 +402,7 @@ export function renderAssyComponentRow(data, comp = {}) {
       <select class="comp-item ${!hasItem ? 'is-placeholder' : ''}">${opts}</select>
       <input class="comp-tag" placeholder="扣减批次标签" value="${escapeHtml(comp.Lot_Spec_Tag || '')}">
       <input class="comp-qty" type="number" min="1" step="1" value="${escapeHtml(comp.Qty || 1)}">
-      <button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">✕</button>
+      <button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">${icon('close')}</button>
     </div>
   `;
 }

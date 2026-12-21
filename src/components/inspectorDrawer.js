@@ -1,3 +1,4 @@
+import { icon } from '../icons.js';
 import { warehouseBalance } from '../dispatch.js';
 import {
   buildProvenance,
@@ -112,10 +113,10 @@ export function renderInspectorContent(data, kind, id) {
           </div>
 
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-            <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">＋ 收此料入库</button>
-            <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">↗ 发此料出库</button>
-            ${(item.Item_Type === 'FG' || bomChildren.length) ? `<button type="button" class="primary sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">⚙ 组装此成品</button>` : ''}
-            <button type="button" class="sm" data-edit-item="${escapeHtml(item.Item_ID)}">✎ 编辑物料 / BOM</button>
+            <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">${icon('plus')} 收此料入库</button>
+            <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">${icon('outbound')} 发此料出库</button>
+            ${(item.Item_Type === 'FG' || bomChildren.length) ? `<button type="button" class="primary sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">${icon('assy')} 组装此成品</button>` : ''}
+            <button type="button" class="sm" data-edit-item="${escapeHtml(item.Item_ID)}">${icon('edit')} 编辑物料 / BOM</button>
           </div>
         </div>
 
@@ -144,7 +145,7 @@ export function renderInspectorContent(data, kind, id) {
           <div class="insp-section">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <span class="micro-label muted">组成与用途</span>
-              <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? '✎ 修改 BOM 子料' : '＋ 配置组装子料 (BOM)'}</button>
+              <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? `${icon('edit')} 修改 BOM 子料` : `${icon('plus')} 配置组装子料 (BOM)`}</button>
             </div>
             ${(bomChildren.length || usedInParents.length) ? `
               <ul class="trace-list">
@@ -229,12 +230,12 @@ export function renderInspectorContent(data, kind, id) {
               <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>
               ${order.Order_Category === 'SUBCONTRACT' ? `<button type="button" class="sm primary" data-sub-order="${escapeHtml(order.Order_ID)}">委外管理</button>` : ''}
               ${order.Order_Category === 'RD_SAMPLE' && order.Status !== 'Cancelled'
-                ? `<button type="button" class="sm primary" data-convert-order="${escapeHtml(order.Order_ID)}">↗ 转为正式订单</button>`
+                ? `<button type="button" class="sm primary" data-convert-order="${escapeHtml(order.Order_ID)}">${icon('outbound')} 转为正式订单</button>`
                 : ''}
               ${openLines.length > 1
                 ? (isInbound
-                    ? `<button type="button" class="sage sm" data-exec-order-in="${escapeHtml(order.Order_ID)}">＋ 整单批量收货 (${openLines.length})</button>`
-                    : `<button type="button" class="cobalt sm" data-exec-order-out="${escapeHtml(order.Order_ID)}">↗ 整单批量发货 (${openLines.length})</button>`)
+                    ? `<button type="button" class="sage sm" data-exec-order-in="${escapeHtml(order.Order_ID)}">${icon('plus')} 整单批量收货 (${openLines.length})</button>`
+                    : `<button type="button" class="cobalt sm" data-exec-order-out="${escapeHtml(order.Order_ID)}">${icon('outbound')} 整单批量发货 (${openLines.length})</button>`)
                 : ''}
               ${order.Status !== 'Done' && order.Status !== 'Cancelled'
                 ? `<button type="button" class="ghost-btn sm" data-cancel-order="${escapeHtml(order.Order_ID)}">取消单据</button>`
@@ -257,7 +258,7 @@ export function renderInspectorContent(data, kind, id) {
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <span class="micro-label muted">开票与结算</span>
               ${!order.Actual_Payment_Date && order.Status !== 'Cancelled'
-                ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">✓ 记今日回款结清</button>`
+                ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">${icon('check')} 记今日回款结清</button>`
                 : `<span class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(order.Actual_Payment_Date || '')}</span>`}
             </div>
             <form class="form-grid" data-quick-comm-form="${escapeHtml(order.Order_ID)}" style="margin-top:0.25rem;">
@@ -362,7 +363,7 @@ export function renderInspectorContent(data, kind, id) {
             <div style="display:flex;gap:0.35rem;">
               ${shipment.Direction==='OUTBOUND' && packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT') ? `<button type="button" class="sm" data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打实际出库单</button>`:''}
               ${!isDelivered
-                ? `<button type="button" class="primary sm" data-deliver-shipment="${escapeHtml(shipment.Shipment_ID)}">✓ 标记已签收</button>`
+                ? `<button type="button" class="primary sm" data-deliver-shipment="${escapeHtml(shipment.Shipment_ID)}">${icon('check')} 标记已签收</button>`
                 : ''}
               ${!packingRows.length
                 ? `<button type="button" class="ghost-btn sm" style="color:var(--terracotta)" data-archive-shipment="${escapeHtml(shipment.Shipment_ID)}">归档空包裹</button>`
@@ -489,8 +490,8 @@ export function renderInspectorContent(data, kind, id) {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
           <span class="tag">${escapeHtml(partner.Partner_Type)} · ${escapeHtml(partner.Category || '未分类')}</span>
           <div style="display:flex;gap:0.35rem;">
-            <button type="button" class="sm" data-edit-partner="${escapeHtml(partner.Partner_ID)}">✎ 编辑伙伴档案</button>
-            <button type="button" class="sm" data-add-contact-for="${escapeHtml(partner.Partner_ID)}">＋ 新增联系人</button>
+            <button type="button" class="sm" data-edit-partner="${escapeHtml(partner.Partner_ID)}">${icon('edit')} 编辑伙伴档案</button>
+            <button type="button" class="sm" data-add-contact-for="${escapeHtml(partner.Partner_ID)}">${icon('plus')} 新增联系人</button>
           </div>
         </div>
         <dl class="kv-grid">

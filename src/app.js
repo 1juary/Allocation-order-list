@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js';
 import {pending,openReminder} from './components/reminder.js';
 import { recipeLines } from './bom.js';
@@ -40,7 +41,7 @@ const ROUTES = {
   master: ['TRACE & MASTER', '料号与 BOM', renderMasterView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v4';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v5';
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
@@ -947,7 +948,7 @@ function init() {
   const rail = document.getElementById('rail-toggle');
   function setRail(compact) {
     document.body.classList.toggle('rail-mini',compact);
-    rail.textContent = compact ? '›' : '‹';
+    rail.innerHTML = compact ? icon('chevronRight') : icon('chevronLeft');
     rail.title = compact ? '展开导航' : '收起导航';
     rail.setAttribute('aria-label',rail.title);
     rail.setAttribute('aria-expanded',String(!compact));
