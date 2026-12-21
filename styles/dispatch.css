@@ -49,3 +49,9 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
   .dn-table tbody tr:last-child,.dn-table {break-after:avoid}
 }
 
+
+@media print {
+  @page issue {size:A4 portrait;margin:0}
+  #dispatch-print:has(.issue-a4) {page:issue}
+  #dispatch-print .issue-a4 img {display:block;width:210mm;height:296.9mm}
+}

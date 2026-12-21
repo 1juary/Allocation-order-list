@@ -1,5 +1,5 @@
 import {escapeHtml as h} from '../model.js';
-import {businessDate} from '../dispatch.js';
+import {businessDate,dispatchTotals} from '../dispatch.js';
 import {printSheet} from './deliveryNoteModal.js';
 
 export function issueNotes(data,o){
@@ -63,7 +63,7 @@ export function openIssueNote(data,open,ids){
     };
     print.onclick=async()=>{
       const container=document.createElement('div');
-      container.innerHTML=pages.map(c=>`<section class="dn-sheet"><img style="width:100%;display:block" src="${c.toDataURL('image/jpeg',.96)}"></section>`).join('');
+      container.innerHTML=pages.map(c=>`<section class="dn-sheet issue-a4"><img style="width:100%;display:block" src="${c.toDataURL('image/jpeg',.96)}"></section>`).join('');
       await Promise.all([...container.querySelectorAll('img')].map(img=>img.decode()));
       printSheet(container);
     };
@@ -72,62 +72,137 @@ export function openIssueNote(data,open,ids){
 
 // Lay out once so the preview, download and printed sheets use identical Chinese glyphs.
 function renderPages(o,note){
-  const pages=[],widths=[42,142,214,134,66,54,94];
-  let ctx,y;
-  function font(size,bold=false){ctx.font=(bold?'600 ':'')+size+'px "Microsoft YaHei", "PingFang SC", sans-serif'}
-  function lines(value,width){
-    const result=[];let line='';
-    for(const ch of String(value||'—')){
-      if(ch==='\n'||ctx.measureText(line+ch).width>width){result.push(line);line=''}
-      if(ch!=='\n')line+=ch;
-    }
-    return [...result,line];
+  // A4 at 100 layout units per inch. Keep 12 mm margins inside the image.
+  const pages=[],widths=[52,115,276,165,122],x=48,w=730;
+  const canvas=()=>{const c=document.createElement('canvas');c.width=1652;c.height=2336;c.style.cssText='width:100%;box-shadow:0 2px 8px #1523321a';return c};
+  let ctx=canvas().getContext('2d'),y;
+  const font=(size,bold)=>{ctx.font=(bold?'600 ':'')+size+'px "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif'};
+  function text(str,left,top,size=15,bold=false,align='left',limit=w,color='#222'){
+    font(size,bold);ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';
+    ctx.fillText(String(str||'—'),left,top,limit);
   }
-  function cells(parts,height,head=false){
-    let x=40;
-    if(head){ctx.fillStyle='#e8eff8';ctx.fillRect(x,y,746,height)}
-    ctx.fillStyle='#12263d';ctx.strokeStyle='#8594a6';
-    parts.forEach((part,i)=>{
-      ctx.strokeRect(x,y,widths[i],height);
-      part.forEach((s,k)=>ctx.fillText(s,x+7,y+height/2+(k-(part.length-1)/2)*19,widths[i]-14));
-      x+=widths[i];
+  function rule(top,left=x,right=x+w,weight=1,color='#555'){
+    ctx.fillStyle=color;ctx.fillRect(left,top,right-left,weight);
+  }
+  function wrap(value,width,size){
+    font(size,false);
+    const result=[];let part='';
+    for(const ch of String(value||'—').replaceAll('\r','')){
+      if(ch==='\n'||ctx.measureText(part+ch).width>width){result.push(part);part=''}
+      if(ch!=='\n')part+=ch;
+    }
+    return [...result,part];
+  }
+  function cell(left,width,height,shade){
+    if(shade){ctx.fillStyle='#eee';ctx.fillRect(left,y,width,height)}
+    ctx.strokeStyle='#575757';ctx.lineWidth=1;ctx.strokeRect(left,y,width,height);
+  }
+  function header(){
+    const c=pages.length?canvas():ctx.canvas;
+    pages.push(c);ctx=c.getContext('2d');ctx.scale(2,2);
+    ctx.fillStyle='white';ctx.fillRect(0,0,826,1168);
+    ctx.save();ctx.translate(126,82);ctx.rotate(-Math.PI/30);
+    ctx.strokeStyle='#b52c28';ctx.lineWidth=2;ctx.strokeRect(-75,-20,150,40);
+    ctx.lineWidth=1;ctx.strokeRect(-71,-16,142,32);
+    text('仅供内部参考',0,0,18,true,'center',130,'#b52c28');ctx.restore();
+    text('生 产 领 料 单',413,80,29,true,'center');
+    text(note.planned?'待领计划':note.key?'分批领料':'实领汇总',778,68,16,true,'right');
+    text('制单日期  '+businessDate(),778,94,14,false,'right');
+    rule(120,x,x+w,2,'#222');
+    text('单号  ·  '+o.Order_ID,x,144,15,true);
+
+    const meta=(label,value,l,t)=>{
+      text(label,l,t,14,false,'left',70,'#555');
+      text(value,l+80,t,15,false,'left',265);
+    };
+    meta('发料仓位','主仓库',x,180);meta('领料仓位',o.Production_Location||'产线仓',428,180);
+    meta('项目 / 阶段',[o.Project_ID,o.Stage].filter(Boolean).join(' / '),x,210);
+    meta('负责人',o.Our_DRI,428,210);
+    y=240;
+  }
+  function tableHead(){
+    cell(x,w,32,true);
+    text([o.Project_ID,o.Order_ID,note.title].filter(Boolean).join('   ·   '),413,y+16,15,true,'center',710);
+    y+=32;
+    let l=x;
+    ['序号',note.planned?'计划日期':'领料日期','物料名称 / 料号',note.planned?'规格':'批次',note.planned?'待领数量':'实领数量'].forEach((label,k)=>{
+      cell(l,widths[k],34,true);text(label,l+widths[k]/2,y+17,15,true,'center');l+=widths[k];
     });
-    y+=height;
+    y+=34;
   }
-  function start(continued=false){
-    const c=document.createElement('canvas');c.width=1652;c.height=2336;c.style.width='100%';pages.push(c);
-    ctx=c.getContext('2d');ctx.scale(2,2);ctx.fillStyle='white';ctx.fillRect(0,0,826,1168);ctx.fillStyle='#12263d';ctx.textBaseline='middle';
-    font(27,true);ctx.fillText('生产领料单',40,62);
-    font(16,true);ctx.fillText(note.title,245,62,305);ctx.fillText(o.Order_ID,560,62,225);
-    ctx.fillRect(40,90,746,2);font(15);
-    ctx.fillText('项目  '+(o.Project_ID||'—')+'    阶段  '+(o.Stage||'—')+'    负责人  '+(o.Our_DRI||'—'),40,119,500);
-    ctx.fillText('制单日期  '+businessDate(),583,119);
-    ctx.fillText('主仓库  →  '+(o.Production_Location||'产线仓'),40,150,310);
-    ctx.fillText(note.key?'领料批次  '+note.key:note.planned?'按待领数量备料，未登记出库':'按实际领用数量列示，不扣减后续退料',360,150,426);
-    y=180;
-    if(continued)return;
-    if(pages.length===1){
-      for(const s of lines('用途  '+(o.Purpose_Background||'—'),740)){
-        if(y>940){start(true)}
-        ctx.fillText(s,40,y);y+=21;
-      }
-      y+=12;
-    }
-    font(14,true);cells(['序号','料号','物料名称',note.planned?'规格':'批次',note.planned?'待领':'实领','单位',note.planned?'计划日期':'领料日期'].map(x=>[x]),37,true);font(14);
+  const total=rows=>dispatchTotals(rows.map(r=>({qty:Number(r[3]),unit:r[4]})));
+  function footer(rows,last){
+    const top=y+28;
+    text((last?'全单合计':'本页小计')+'  ·  '+total(last?note.rows:rows),x,top,16,true,'left',710);
+    text(note.planned?'按待领数量备料，本单尚未登记出库。':'按实际领料数量列示，后续退料另计。',x,top+31,14,false,'left',w,'#555');
+    text('备注',x,top+72,15);
+    rule(top+81,100,778,1,'#888');
+    ['仓库发料','仓管核对','产线签收'].forEach((label,i)=>{
+      const l=x+i*252;
+      text(label,l,top+139,15,true);
+      rule(top+149,l+74,l+226);
+    });
   }
-  start();
-  note.rows.forEach((row,i)=>{
-    const parts=[i+1,...row].map((v,k)=>lines(v,widths[k]-14));
-    while(parts.some(a=>a.length)){
-      const count=Math.min(36,Math.max(...parts.map(a=>a.length))),height=count*19+19;
-      if(y+height>1030)start();
-      cells(parts.map(a=>a.splice(0,count)),height);
+  header();
+  const desc=wrap(o.Purpose_Background,644,15);
+  if(note.key)desc.push(...wrap('领料批次  '+note.key,644,15));
+  desc.forEach((s,i)=>{
+    if(y>1040)header();
+    if(!i)text('用途',x,y,14,false,'left',72,'#555');
+    text(s,x+80,y,15,false,'left',644);y+=21;
+  });
+  y+=9;
+  const rows=[];
+  note.rows.forEach((r,i)=>{
+    const material=[...wrap(r[1],254,15).map(t=>[t,15]),...wrap(r[0],254,13).map(t=>[t,13])];
+    const spec=wrap(r[2],145,14);
+    while(material.length||spec.length){
+      const first=material.splice(0,28),second=spec.splice(0,28);
+      rows.push({r,i,first,second,end:!material.length&&!spec.length,height:Math.max(2,first.length,second.length)*19+14});
     }
   });
-  pages.forEach((page,i)=>{
-    ctx=page.getContext('2d');font(15);
-    ctx.fillText('仓库发料签字 ______________      产线领料签字 ______________      日期 ______________',40,1080,746);
-    font(13);ctx.fillText('第 '+(i+1)+' / '+pages.length+' 页',700,1122);
+  const bottom=927;
+  // Use denser spacing only when it saves a page.
+  const pageCount=padding=>{
+    let end=y+66,count=1;
+    for(const row of rows){
+      const height=row.height-14+padding;
+      if(end+height>bottom){count++;end=306}
+      end+=height;
+    }
+    return count;
+  };
+  const target=pageCount(4);
+  const padding=[14,10,8,6,4].find(p=>pageCount(p)===target);
+  for(const row of rows)row.height+=padding-14;
+  if(y+66+rows[0].height>bottom)header();
+  tableHead();
+  let batch=[];
+  rows.forEach(({r,i,first,second,end,height},index)=>{
+    // Keep the last two normal rows together instead of leaving a single orphan.
+    const reserve=index===rows.length-2&&height+rows[index+1].height<=bottom-306?rows[index+1].height:0;
+    if(y+height>bottom||(batch.length>1&&y+height+reserve>bottom)){
+      footer(batch,false);header();tableHead();batch=[];
+    }
+    let l=x;
+    widths.forEach((width,k)=>{
+      cell(l,width,height,false);
+      const mid=y+height/2;
+      if(k===0)text(i+1,l+width/2,mid,14,false,'center',width-8);
+      if(k===1)text(r[5],l+width/2,mid,14,false,'center',width-10);
+      if(k===2)first.forEach(([s,size],j)=>text(s,l+10,mid+(j-(first.length-1)/2)*19,size,false,'left',width-20,size===13?'#555':'#222'));
+      if(k===3)second.forEach((s,j)=>text(s,l+10,mid+(j-(second.length-1)/2)*19,14,false,'left',width-20));
+      if(k===4&&end)text(r[3]+' '+r[4],l+width/2,mid,16,true,'center',width-14);
+      l+=width;
+    });
+    y+=height;
+    if(end)batch.push(r);
+  });
+  footer(batch,true);
+  pages.forEach((c,i)=>{
+    ctx=c.getContext('2d');
+
+    text('第 '+(i+1)+' / '+pages.length+' 页',778,144,14,false,'right');
   });
   return pages;
 }
