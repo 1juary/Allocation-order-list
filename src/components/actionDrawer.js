@@ -7,7 +7,9 @@ function todayStr() {
 
 export function renderParcelItemRow(data, row = {}, invMap = null) {
   const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
-  const itemOpts = (data.Item_Master || []).map(i => {
+  const hasItem = Boolean(row.Item_ID);
+  const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料（未选不计入） —</option>`;
+  const itemOpts = placeholderOpt + (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
     const onHand = entry ? entry.localQty : 0;
     return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)}) · 在库${onHand}</option>`;
@@ -17,7 +19,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null) {
     <div class="bom-edit-row parcel-item-row"
          data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
-      <select class="pi-item" required>${itemOpts}</select>
+      <select class="pi-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input class="pi-tag" placeholder="批次标签 (如 标准版)" value="${escapeHtml(row.Lot_Spec_Tag || '')}">
       <input class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量">
       <button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">✕</button>
@@ -30,12 +32,21 @@ function resolveInitialParcelRows(data, prefill) {
     return prefill.Items;
   }
   return [{
-    Item_ID: prefill.Item_ID || data.Item_Master?.[0]?.Item_ID || '',
+    Item_ID: prefill.Item_ID || '',
     Lot_Spec_Tag: prefill.Lot_Spec_Tag || '',
     Qty: prefill.Qty || 1,
     Ref_Order_ID: prefill.Ref_Order_ID || '',
     Ref_Order_Line_ID: prefill.Ref_Order_Line_ID || ''
   }];
+}
+
+function renderHolderDatalist(data) {
+  const set = new Set(['主仓库', '实验室']);
+  for (const r of (data?.Inventory_Ledger || [])) {
+    const loc = String(r.Location_Holder || '').trim();
+    if (loc) set.add(loc);
+  }
+  return `<datalist id="holder-list">${Array.from(set).map(v => `<option value="${escapeHtml(v)}">`).join('')}</datalist>`;
 }
 
 function renderKitExpandBar(data) {
@@ -148,7 +159,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <button type="submit" class="sage">确认收料入库</button>
         </div>
       </form>
-      <datalist id="holder-list"><option value="主仓库"><option value="实验室"></datalist>
+      ${renderHolderDatalist(data)}
     `;
   }
 
@@ -242,7 +253,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <button type="submit" class="cobalt">确认发货并扣库</button>
         </div>
       </form>
-      <datalist id="holder-list"><option value="主仓库"><option value="实验室"></datalist>
+      ${renderHolderDatalist(data)}
     `;
   }
 
@@ -375,17 +386,19 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <button type="submit" class="primary">提交台账凭证</button>
       </div>
     </form>
-    <datalist id="holder-list"><option value="主仓库"><option value="实验室"></datalist>
+    ${renderHolderDatalist(data)}
   `;
 }
 
 export function renderAssyComponentRow(data, comp = {}) {
-  const opts = (data.Item_Master || []).map(i =>
+  const hasItem = Boolean(comp.Item_ID);
+  const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择耗料（未选不计入） —</option>`;
+  const opts = placeholderOpt + (data.Item_Master || []).map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${comp.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)}</option>`
   ).join('');
   return `
     <div class="bom-edit-row">
-      <select class="comp-item">${opts}</select>
+      <select class="comp-item ${!hasItem ? 'is-placeholder' : ''}">${opts}</select>
       <input class="comp-tag" placeholder="扣减批次标签" value="${escapeHtml(comp.Lot_Spec_Tag || '')}">
       <input class="comp-qty" type="number" min="1" step="1" value="${escapeHtml(comp.Qty || 1)}">
       <button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">✕</button>

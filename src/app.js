@@ -326,6 +326,12 @@ function bindActionDrawerForm(tab, container, dlg) {
   const form = container.querySelector('#action-drawer-form');
   if (!form) return;
 
+  form.addEventListener('change', e => {
+    if (e.target.classList.contains('pi-item') || e.target.classList.contains('comp-item')) {
+      e.target.classList.toggle('is-placeholder', !e.target.value);
+    }
+  });
+
   // O4: 收料与发货支持一票多料（动态增删包裹明细行 & 选单据整单自动带出未完结行）
   if (tab === 'inbound' || tab === 'outbound') {
     const parcelWrap = form.querySelector('#parcel-lines-wrap');

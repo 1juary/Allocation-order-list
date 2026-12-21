@@ -813,7 +813,17 @@ export function renderNewItemFormHtml(data, options = {}) {
             <span class="micro-label">BOM RECIPE · 组成该物料的子件配方（支持多物料组装）</span>
             <div class="muted" style="font-size:11.5px;">当本物料由多个散料/板卡组装而成时，在此一键配置全部子件及单套定额（无需分多次建 BOM）</div>
           </div>
-          <button type="button" class="sm" id="btn-add-item-bom-row">＋ 添加组成子料</button>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+            ${(() => {
+              const counts = new Map();
+              for (const b of (data.BOM_Recipe || [])) counts.set(b.Parent_Item_ID, (counts.get(b.Parent_Item_ID) || 0) + 1);
+              const kits = (data.Item_Master || []).filter(i => counts.has(i.Item_ID) && i.Item_ID !== editItem?.Item_ID);
+              if (!kits.length) return '';
+              return `<select id="item-bom-kit-select" style="height:1.9rem;font-size:12px;max-width:190px;"><option value="">📦 选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
+            })()}
+            <button type="button" class="sm" id="btn-add-item-bom-row">＋ 添加组成子料</button>
+            <button type="button" class="ghost-btn sm" id="btn-clear-item-bom-rows" style="color:var(--terracotta);">🗑 清空</button>
+          </div>
         </div>
         <div id="item-bom-rows-wrap" style="display:grid;gap:0.42rem;margin-top:0.25rem;">
           ${existingBom.map(b => renderItemBomInputRow(data, b, editItem?.Item_ID || '')).join('')}
@@ -888,6 +898,29 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
       else if (typeSel.value !== 'FG' && unitInput.value === '套') unitInput.value = 'pcs';
     });
   }
+
+  form.querySelector('#btn-item-bom-import-kit')?.addEventListener('click', () => {
+    const kitId = form.querySelector('#item-bom-kit-select')?.value || '';
+    if (!kitId) return;
+    const kitLines = (data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === kitId && b.Child_Item_ID !== editId);
+    const existingChildren = new Set(Array.from(bomWrap.querySelectorAll('.ib-child')).map(s => s.value));
+    for (const kl of kitLines) {
+      if (existingChildren.has(kl.Child_Item_ID)) continue;
+      bomWrap.insertAdjacentHTML('beforeend', renderItemBomInputRow(data, {
+        Child_Item_ID: kl.Child_Item_ID,
+        Qty_Per_Unit: kl.Qty_Per_Unit,
+        Is_Optional: kl.Is_Optional,
+        Notes: kl.Notes
+      }, editId));
+      existingChildren.add(kl.Child_Item_ID);
+    }
+    syncEmptyHint();
+  });
+
+  form.querySelector('#btn-clear-item-bom-rows')?.addEventListener('click', () => {
+    bomWrap.innerHTML = '';
+    syncEmptyHint();
+  });
 
   form.querySelector('#btn-add-item-bom-row')?.addEventListener('click', () => {
     if (!(data.Item_Master || []).filter(i => i.Item_ID !== editId).length) {

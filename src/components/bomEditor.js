@@ -10,12 +10,16 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   const label=id=>byId.get(id)?.Item_Name || id;
   const code=id=>[id,byId.get(id)?.Part_Number].filter(Boolean).join(' · ');
   const describe=r=>[r.Qty_Per_Unit+' '+(byId.get(r.Child_Item_ID)?.Unit||'pcs'),r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',r.Is_Optional?'可选':'必选',r.Notes].filter(Boolean).join(' · ');
+  const kitParents=catalog.filter(i=>data.BOM_Recipe.some(b=>b.Parent_Item_ID===i.Item_ID));
   let parent=initial, before=recipeLines(data,parent), rows=structuredClone(before), picker=null,review=false, multiSel=new Set();
   const dirty=()=>changes(before,rows).length>0;
   open('BOM','配置 BOM',`<form id="bom-kit" class="form-stack">
     <div class="kit-top"><button type="button" data-pick="parent"></button>
-    <div style="display:flex;gap:0.4rem;">
-      <button type="button" data-pick="importKit" title="将某个材料包/套件的全部子料一键追加导入当前配方">📦 导入材料包</button>
+    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+      ${kitParents.length ? `<select id="bom-quick-kit" aria-label="快捷导入材料包" style="height:2rem;font-size:12px;max-width:210px;">
+        <option value="">📦 快捷选材料包追加...</option>
+        ${kitParents.map(k=>`<option value="${h(k.Item_ID)}">${k.Item_Type==='KIT'?'[材料包] ':''}${h(k.Item_Name)} (${data.BOM_Recipe.filter(b=>b.Parent_Item_ID===k.Item_ID).length}项)</option>`).join('')}
+      </select><button type="button" class="sm" id="btn-bom-quick-import">追加导入</button>` : ''}
       <button type="button" data-pick="copy">复制其他 BOM</button>
     </div></div>
     <section class="kit-picker" hidden>
@@ -25,7 +29,10 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     <div class="kit-content">
       <div class="kit-grid kit-head"><span>子物料 / 料号</span><span>单套用量</span><span>供料方式</span><span>属性</span><span>备注</span><span>本地可用</span></div>
       <div class="kit-lines"></div>
-      <button type="button" data-pick="add">＋ 添加子物料</button>
+      <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+        <button type="button" data-pick="add">＋ 添加子物料（支持多选）</button>
+        <button type="button" class="ghost-btn sm" id="btn-bom-clear-all" style="color:var(--terracotta);">🗑 清空全部子料</button>
+      </div>
       <div class="kit-count"></div>
     </div>
     <div class="kit-review" hidden></div>
@@ -77,7 +84,11 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       q('.kit-top').inert=false;q('[data-back]').textContent='取消';submit.textContent='预览变更';
       q('[data-pick=parent]').innerHTML=parent?`<strong>${h(label(parent))}</strong><small>${h(code(parent))} · ${h(byId.get(parent)?.Project_Code)}　切换 ▾</small>`:'选择父项成品 / 模组 ▾';
       q('[data-pick=copy]').disabled=!parent;
-      const impBtn=q('[data-pick=importKit]');if(impBtn)impBtn.disabled=!parent;
+      const qkSel=q('#bom-quick-kit'), qkBtn=q('#btn-bom-quick-import');
+      if(qkSel)qkSel.disabled=!parent;
+      if(qkBtn)qkBtn.disabled=!parent;
+      const clrBtn=q('#btn-bom-clear-all');
+      if(clrBtn)clrBtn.disabled=!rows.length;
       q('.kit-lines').innerHTML=rows.map((r,i)=>`<div class="kit-grid" data-index="${i}">
         <button class="kit-child" type="button" data-pick="${i}"><strong>${h(label(r.Child_Item_ID))}</strong><small>${h(code(r.Child_Item_ID))} ▾</small></button>
         <input aria-label="单套用量" type="number" min="1" step="1" required value="${h(r.Qty_Per_Unit)}" data-key="Qty_Per_Unit">
@@ -116,6 +127,31 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         return;
       }
       if(remove!=null){rows.splice(Number(remove),1);draw();return}
+      if(btn.id==='btn-bom-clear-all'){
+        if(!rows.length)return;
+        rows=[];
+        draw();
+        return;
+      }
+      if(btn.id==='btn-bom-quick-import'){
+        const kitId=q('#bom-quick-kit')?.value||'';
+        if(!kitId){out.textContent='请先在下拉框中选择一个材料包';return}
+        if(kitId===parent){out.textContent='不能导入父项自身';return}
+        try{
+          const kitLines=copyRecipe(data,kitId,parent);
+          const next=rows.slice();
+          let added=0;
+          for(const kl of kitLines){
+            if(kl.Child_Item_ID===parent)continue;
+            if(!next.some(r=>r.Child_Item_ID===kl.Child_Item_ID)){next.push(kl);added+=1}
+          }
+          validateRecipe(parent,next,data.BOM_Recipe);
+          rows=next;
+          draw();
+          if(added===0)out.textContent='该材料包中的子料已全部存在于当前配方中';
+        }catch(err){out.textContent=err.message}
+        return;
+      }
       if(btn.id==='btn-kit-multi-confirm'){
         if(!multiSel.size)return;
         try{
