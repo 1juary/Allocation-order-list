@@ -21,12 +21,12 @@ export function bindSubcontract(store, open, toast) {
     const date = businessDate();
     open('SUBCONTRACT · ' + id, '委外管理 · ' + (partner?.Partner_Name || order.Partner_ID), `
       <form class="form-stack" id="sub-form">
-        <label class="field">加工成品与交付进度<select name="line" required>${lines.map(l=>option(l.Order_Line_ID,name(l.Item_ID)+' · '+(l.Spec_Variant||'标准版')+' · '+(l.Fulfilled_Qty||0)+' / '+l.Requested_Qty)).join('')}</select></label>
+        <label class="field">加工成品与交付进度<select data-lookup="line" name="line" required>${lines.map(l=>option(l.Order_Line_ID,name(l.Item_ID)+' · '+(l.Spec_Variant||'标准版')+' · '+(l.Fulfilled_Qty||0)+' / '+l.Requested_Qty)).join('')}</select></label>
         <div class="callout" id="sub-stock" style="white-space:pre-line"></div>
         <label class="field">业务<select name="op"><option value="send">委外发料</option><option value="receive">合格收货并核销原料</option><option value="return">余料退回</option><option value="loss">登记损耗</option></select></label>
-        <label class="field">我司原料<select name="item"></select></label>
-        <label class="field">发料规格<input name="tag" value="标准版"></label>
-        <label class="field">本地库位<input name="location" value="主仓库" required></label>
+        <label class="field">我司原料<select data-lookup="item" name="item"></select></label>
+        <label class="field">发料规格<input data-suggest="tag" name="tag" value="标准版"></label>
+        <label class="field">本地库位<input data-suggest="location" name="location" value="主仓库" required></label>
         <label class="field">本次数量<input name="qty" type="number" min="1" step="1" required></label>
         <label class="field">业务日期<input name="date" type="date" value="${date}" required></label>
         <label class="field">快递单号（选填）<input name="tracking"></label>

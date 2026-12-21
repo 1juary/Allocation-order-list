@@ -1,13 +1,20 @@
 import { icon } from '../icons.js';
-import { escapeHtml } from '../model.js';
+import {matches,orderText} from '../search.js';
+import { escapeHtml, buildIndex } from '../model.js';
 
 export function buildCommandEntries(data) {
+  const idx=buildIndex(data);
   const entries = [
-    { kind: 'cmd', id: 'new-order', icon: 'plus', title: '新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 5 类动态防呆建单弹窗' },
+    { kind: 'cmd', id: 'new-order', icon: 'plus', title: '新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 6 类动态防呆建单弹窗' },
     { kind: 'cmd', id: 'new-item', icon: 'plus', title: '新建物料主数据 / 组装成品 (含多行 BOM)', sub: 'ACTION · 一站式创建散料、模组及多子料组装配方' },
     { kind: 'cmd', id: 'act-inbound', icon: 'inbound', title: '快捷收料入库 (101/102/103)', sub: 'ACTION · 采购到货、自由零采或客户退回' },
     { kind: 'cmd', id: 'act-outbound', icon: 'outbound', title: '快捷发货出库 (201)', sub: 'ACTION · 订单发货与无源直发防呆补录' },
     { kind: 'cmd', id: 'act-assembly', icon: 'assy', title: '一键组装加工 (301+302)', sub: 'ACTION · 按 BOM 成对扣减子料并产出成品' },
+    { kind:'cmd',id:'act-transfer',icon:'ledger',title:'调拨 / 盘点',sub:'内部领用、库存调整' },
+    { kind:'cmd',id:'new-kit',icon:'kit',title:'新建材料包 KIT',sub:'复用物料组合' },
+    { kind:'cmd',id:'new-bom',icon:'master',title:'配置 BOM',sub:'多选子料、复制配方' },
+    { kind:'cmd',id:'new-partner',icon:'partners',title:'新建伙伴',sub:'客户、供应商' },
+    { kind:'cmd',id:'new-contact',icon:'partners',title:'新建联系人',sub:'伙伴地址簿' },
     { kind: 'route', id: 'dashboard', icon: 'dashboard', title: '跳转：总览驾驶舱 & 脉搏图', sub: 'NAVIGATION · #dashboard' },
     { kind: 'route', id: 'orders', icon: 'orders', title: '跳转：需求与订单中心', sub: 'NAVIGATION · #orders' },
     { kind: 'route', id: 'partners', icon: 'partners', title: '跳转：客户与伙伴 CRM', sub: 'NAVIGATION · #partners' },
@@ -58,6 +65,7 @@ export function buildCommandEntries(data) {
       inspectKind: 'order',
       icon: 'orders',
       id: ord.Order_ID,
+      keywords:orderText(ord,idx),
       title: `单据：${ord.Order_ID} [${ord.Order_Category}]`,
       sub: `${ord.External_Order_No || ''} · ${ord.Purpose_Background || ''}`
     });
@@ -74,12 +82,18 @@ export function buildCommandEntries(data) {
     });
   }
 
+  for(const c of data.Contact_Master||[]){
+    const p=idx.partnersById[c.Partner_ID];
+    if(p)entries.push({kind:'inspect',inspectKind:'partner',icon:'partners',id:p.Partner_ID,
+      title:'联系人：'+c.Contact_Name+' · '+p.Partner_Name,
+      sub:[c.Role_Title,c.Phone].filter(Boolean).join(' · '),keywords:c.Shipping_Address});
+  }
   return entries;
 }
 
 export function renderCommandResults(entries, query = '') {
   const q = query.trim().toLowerCase();
-  const matched = entries.filter(e => !q || `${e.title} ${e.sub}`.toLowerCase().includes(q)).slice(0, 18);
+  const matched = entries.filter(e => !q || matches([e.id,e.title,e.sub,e.keywords].join(' '),q)).slice(0, q ? 80 : 18);
   if (!matched.length) {
     return `<p class="muted" style="padding:0.75rem;">未找到与「${escapeHtml(query)}」匹配的物料、单号或命令。</p>`;
   }

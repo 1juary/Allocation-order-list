@@ -401,7 +401,7 @@ export function renderInspectorContent(data, kind, id) {
             </label>
             <label class="field" style="grid-column:1 / -1;">
               <span>收件地址快照</span>
-              <input name="Shipping_Address_Snapshot" value="${escapeHtml(shipment.Shipping_Address_Snapshot || '')}" placeholder="收件人及地址快照">
+              <input data-suggest="address" data-partner="${escapeHtml(shipment.Partner_ID || '')}" name="Shipping_Address_Snapshot" value="${escapeHtml(shipment.Shipping_Address_Snapshot || '')}" placeholder="收件人及地址快照">
             </label>
             <label class="field" style="grid-column:1 / -1;">
               <span>包裹备注</span>

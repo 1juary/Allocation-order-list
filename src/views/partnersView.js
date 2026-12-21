@@ -1,3 +1,4 @@
+import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import { escapeHtml } from '../model.js';
 
@@ -54,9 +55,9 @@ export function renderPartnersView(data, state) {
   const partners = (data.Partner_Master || []).filter(p => {
     if (typeFilter !== 'ALL' && p.Partner_Type !== typeFilter) return false;
     if (q) {
-      const cText = (contactsByPartner[p.Partner_ID] || []).map(c => `${c.Contact_Name} ${c.Phone} ${c.Shipping_Address}`).join(' ');
+      const cText = (contactsByPartner[p.Partner_ID] || []).map(c => `${c.Contact_Name} ${c.Role_Title || ''} ${c.Phone} ${c.Shipping_Address}`).join(' ');
       const hay = `${p.Partner_ID} ${p.Partner_Name} ${p.Category || ''} ${p.Our_Account_DRI || ''} ${p.Notes || ''} ${cText}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!matches(hay,q)) return false;
     }
     return true;
   }).sort((a, b) => {
@@ -83,7 +84,8 @@ export function renderPartnersView(data, state) {
           <div class="pill-bar" role="group" aria-label="伙伴角色筛选">${typePills}</div>
         </div>
         <div class="panel-controls">
-          <input id="partners-q" type="search" placeholder="公司、联系人、电话或地址" value="${escapeHtml(state.filters.partnerQuery || '')}">
+          <input data-suggest="" autocomplete="off" id="partners-q" type="search" placeholder="公司、联系人、电话或地址" value="${escapeHtml(state.filters.partnerQuery || '')}">
+          ${q||typeFilter!=='ALL' ? '<button type="button" data-reset-page="partners">重置筛选</button>' : ''}
           ${customOrder.length ? `<button type="button" class="ghost-btn sm" id="btn-reset-partner-order" title="恢复默认创建顺序">重置本机排序</button>` : ''}
           <button type="button" id="btn-add-contact">${icon('plus')} 添加联系人</button>
           <button type="button" id="btn-add-partner" class="primary">${icon('plus')} 新建伙伴</button>

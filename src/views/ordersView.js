@@ -1,3 +1,4 @@
+import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {pending,purchases} from '../components/reminder.js';
@@ -79,7 +80,8 @@ export function renderOrdersView(data, state) {
   const sortDir = state.filters.orderSortDir || 'asc';
   const q = (state.filters.orderQuery || '').trim().toLowerCase();
 
-  const { itemsById, partnersById, contactsById, linesByOrder } = buildIndex(data);
+  const idx=buildIndex(data);
+  const { itemsById, partnersById, contactsById, linesByOrder } = idx;
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
 
   const scopedOrders = filterOrdersByScope(data, scope).map(o => {
@@ -134,13 +136,7 @@ export function renderOrdersView(data, state) {
     }
 
     // 3) 搜索关键词
-    if (q) {
-      const ptn = partnersById[o.Partner_ID];
-      const cnt = contactsById[o.Contact_ID];
-      const lineStr = lines.map(l => `${itemsById[l.Item_ID]?.Item_Name || ''} ${l.Spec_Variant || ''}`).join(' ');
-      const hay = `${o.Order_ID} ${o.External_Order_No || ''} ${o.Project_ID || ''} ${o.Our_DRI || ''} ${o.Purpose_Background || ''} ${ptn?.Partner_Name || ''} ${cnt?.Contact_Name || ''} ${lineStr}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
+    if (q && !matches(orderText(o,idx),q)) return false;
     return true;
   });
 
@@ -199,7 +195,7 @@ export function renderOrdersView(data, state) {
   const drillBanner = DRILLDOWN_LABELS[catFilter] ? `
     <div class="summary-strip" style="justify-content:space-between;">
       <span><strong>${escapeHtml(DRILLDOWN_LABELS[catFilter])}</strong> · 共 ${visibleEntries.length} 笔</span>
-      <button type="button" class="ghost-btn sm" id="btn-reset-orders-filter">重置筛选 ${icon('close')}</button>
+      <button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选 ${icon('close')}</button>
     </div>
   ` : '';
 
@@ -270,8 +266,8 @@ export function renderOrdersView(data, state) {
             <span class="filter-group-label">状态</span>
             <div class="pill-bar">${statusPills}</div>
           </div>
-          <input aria-label="检索单据" id="orders-q" type="search" placeholder="单号、外部 PO、伙伴或物料..." value="${escapeHtml(state.filters.orderQuery || '')}">
-          ${hasActiveFilter ? `<button type="button" class="ghost-btn sm" id="btn-reset-orders-filter">重置筛选</button>` : ''}
+          <input data-suggest="" autocomplete="off" aria-label="检索单据" id="orders-q" type="search" placeholder="单号、PO、伙伴、料号或别名" value="${escapeHtml(state.filters.orderQuery || '')}">
+          ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
         </div>
       </header>
       ${drillBanner}

@@ -1,3 +1,4 @@
+import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
 import {
   buildIndex,
@@ -129,7 +130,7 @@ export function renderMasterView(data, state) {
     if (scope !== 'ALL' && !matchesScope(it.Project_Code, scope)) return false;
     if (q) {
       const hay = `${it.Item_ID} ${it.Part_Number || ''} ${it.Item_Name} ${it.Alias_Names || ''} ${it.Project_Code || ''} ${it.Notes || ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!matches(hay,q)) return false;
     }
     return true;
   });
@@ -141,11 +142,29 @@ export function renderMasterView(data, state) {
     return true;
   });
 
-  const recipes = (data.BOM_Recipe || []).filter(b => {
+  let recipes = (data.BOM_Recipe || []).filter(b => {
     if (scope === 'ALL') return true;
     const parent = itemsById[b.Parent_Item_ID];
     return parent && matchesScope(parent.Project_Code, scope);
   });
+
+  // Keep every sibling for matching assemblies so a filtered tree never
+  // suggests a partial recipe. Include ancestors when a nested child matches.
+  if(q||masterKind!=='ALL'){
+    const ids=new Set(items.map(i=>i.Item_ID));
+    if(q&&masterKind==='ALL'){
+      for(const r of recipes)if(matches(itemText(itemsById[r.Child_Item_ID]),q))ids.add(r.Child_Item_ID);
+    }
+    const parents=new Map(), children=new Map();
+    for(const {Parent_Item_ID:p,Child_Item_ID:c} of recipes){
+      if(!parents.has(c))parents.set(c,[]);
+      if(!children.has(p))children.set(p,[]);
+      parents.get(c).push(p); children.get(p).push(c);
+    }
+    if(q)for(const id of ids)for(const p of parents.get(id)||[])ids.add(p);
+    for(const id of ids)for(const c of children.get(id)||[])ids.add(c);
+    recipes=recipes.filter(r=>ids.has(r.Parent_Item_ID));
+  }
 
   return `
     <section class="panel">
@@ -160,7 +179,8 @@ export function renderMasterView(data, state) {
           </div>
         </div>
         <div class="panel-controls">
-          <input id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
+          <input data-suggest="" autocomplete="off" id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
+          ${q||masterKind!=='ALL' ? '<button type="button" data-reset-page="master">重置筛选</button>' : ''}
           <button type="button" id="btn-add-bom">配置 BOM</button>
           <button type="button" id="btn-add-kit">${icon('kit')} 新建材料包</button>
           <button type="button" id="btn-add-item" class="primary">${icon('plus')} 新建料号</button>

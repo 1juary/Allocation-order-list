@@ -1,3 +1,4 @@
+import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import {
   buildPendingActionQueue,
@@ -164,8 +165,8 @@ export function renderDashboardView(data, state) {
 
     // 3) 关键词检索
     if (q) {
-      const hay = `${entry.item.Item_ID} ${entry.item.Part_Number || ''} ${entry.item.Item_Name} ${entry.item.Alias_Names || ''} ${entry.lots.map(l => l.tag + ' ' + locationName(l.loc) + ' ' + l.loc).join(' ')}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      const hay = `${entry.item.Project_Code || ''} ${entry.item.Item_ID} ${entry.item.Part_Number || ''} ${entry.item.Item_Name} ${entry.item.Alias_Names || ''} ${entry.lots.map(l => l.tag + ' ' + locationName(l.loc) + ' ' + l.loc).join(' ')}`.toLowerCase();
+      if (!matches(hay,q)) return false;
     }
     return true;
   });
@@ -249,7 +250,8 @@ export function renderDashboardView(data, state) {
           </div>
         </div>
         <div class="panel-controls">
-          <input id="dash-stock-q" type="search" placeholder="料号、别名、批次或保管人" value="${escapeHtml(state.filters.stockQuery || '')}">
+          <input data-suggest="" autocomplete="off" id="dash-stock-q" type="search" placeholder="料号、别名、批次或保管人" value="${escapeHtml(state.filters.stockQuery || '')}">
+          ${q||locFilter!=='ALL'||stockScope!=='focus' ? '<button type="button" data-reset-page="dashboard">重置筛选</button>' : ''}
           <div class="filter-group" data-accent="secondary" role="group" aria-label="视图模式">
             <span class="filter-group-label">视图</span>
             <div class="pill-bar">

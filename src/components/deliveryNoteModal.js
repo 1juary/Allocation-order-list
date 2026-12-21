@@ -59,9 +59,9 @@ export function openDelivery(store,open,toast,ids,historyDoc=null) {
       const d=docs[index], locked=historyDoc||d.archived;
       container.innerHTML=`
         ${docs.length>1?`<label class="field">按单位和收件资料拆为 ${docs.length} 张，请逐张核对
-        <select id="dn-group">${docs.map((x,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}. ${h(x.company)} · ${h(x.recipient||'待补收件人')} · ${x.rows.length} 项</option>`).join('')}</select></label>`:''}
+        <select data-lookup="group" id="dn-group">${docs.map((x,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}. ${h(x.company)} · ${h(x.recipient||'待补收件人')} · ${x.rows.length} 项</option>`).join('')}</select></label>`:''}
         ${locked?'':`<div class="dn-qty">${d.rows.map((r,i)=>`<label><span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div>
-        <details class="optional-group" ${!d.recipient||!d.address?'open':''}><summary>收件信息、备注与签字</summary><div class="form-grid">${Object.keys(fields).map(k=>`<label class="field">${fields[k]}<input maxlength="180" data-field="${k}" value="${h(d[k])}"></label>`).join('')}</div></details>`}
+        <details class="optional-group" ${!d.recipient||!d.address?'open':''}><summary>收件信息、备注与签字</summary><div class="form-grid">${Object.keys(fields).map(k=>`<label class="field">${fields[k]}<input ${['checker','dri','sign'].includes(k)?'data-suggest="dri"':k==='project'?'data-suggest="project"':''} maxlength="180"  data-field="${k}" value="${h(d[k])}"></label>`).join('')}</div></details>`}
         <div class="dn-toolbar"><select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>
         <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>
         ${locked?'':live?'<button data-archive>确认归档取号</button>':'<small>草稿预览 · 正式归档需连接 GAS 2.2</small>'}</div>

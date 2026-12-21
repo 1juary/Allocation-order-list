@@ -1,3 +1,4 @@
+import {matches} from '../search.js';
 import {
   buildIndex,
   escapeHtml,
@@ -27,8 +28,8 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Ledger_ID} ${r.Related_Ledger_ID || ''} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Related_Ledger_ID || ''} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      if (!matches(hay,q)) return false;
     }
     return true;
   });
@@ -60,7 +61,8 @@ export function renderLedgerView(data, state) {
           <div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div>
         </div>
         <div class="panel-controls">
-          <input id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
+          <input data-suggest="" autocomplete="off" id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
+          ${q||grp!=='all' ? '<button type="button" data-reset-page="ledger">重置筛选</button>' : ''}
         </div>
       </header>
 

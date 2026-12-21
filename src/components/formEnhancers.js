@@ -19,7 +19,7 @@ export function findFuzzyItems(items = [], query = '', excludeItemId = '', limit
     const name = String(it.Item_Name || '').toLowerCase();
     const pn = String(it.Part_Number || '').toLowerCase();
     const alias = String(it.Alias_Names || '').toLowerCase();
-    const hay = `${name} ${pn} ${alias}`;
+    const hay = `${name} ${pn} ${alias} ${it.Item_ID} ${it.Project_Code}`.toLowerCase();
 
     let score = 0;
     if (name === q || (pn && pn === q)) score += 120;
@@ -138,95 +138,4 @@ export function bindItemFuzzySuggest(root, data, opts = {}) {
       if (target) opts.onEditExisting(target);
     }
   });
-}
-
-/**
- * 将容器内所有 <input list="..."> 升级为「有内容也可随时展开全量选项 + 默认值灰态」的组合输入框
- */
-export function enhanceComboInputs(root) {
-  if (!root) return;
-  const inputs = Array.from(root.querySelectorAll('input[list]'));
-  for (const input of inputs) {
-    if (input.dataset.comboEnhanced === '1') continue;
-    const listId = input.getAttribute('list');
-    const dl = listId ? root.querySelector(`#${CSS.escape ? CSS.escape(listId) : listId}`) : null;
-    const options = dl
-      ? Array.from(dl.querySelectorAll('option')).map(o => o.value).filter(Boolean)
-      : [];
-    if (!options.length) continue;
-
-    input.dataset.comboEnhanced = '1';
-    input.removeAttribute('list');
-    input.setAttribute('autocomplete', 'off');
-
-    const wrap = document.createElement('div');
-    wrap.className = 'combo-wrap';
-    input.parentNode.insertBefore(wrap, input);
-    wrap.appendChild(input);
-
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'combo-toggle';
-    toggleBtn.tabIndex = -1;
-    toggleBtn.title = '展开全部可选项';
-    toggleBtn.setAttribute('aria-label', '展开全部可选项');
-    toggleBtn.innerHTML = icon('chevronDown');
-    wrap.appendChild(toggleBtn);
-
-    const menu = document.createElement('div');
-    menu.className = 'combo-menu';
-    menu.hidden = true;
-    wrap.appendChild(menu);
-
-    const renderMenu = () => {
-      const cur = String(input.value || '').trim();
-      menu.innerHTML = options.map(opt => `
-        <button type="button" class="combo-opt ${opt === cur ? 'is-active' : ''}" data-combo-val="${escapeHtml(opt)}">
-          <span>${escapeHtml(opt)}</span>
-          ${opt === cur ? `<span class="combo-check">${icon('check')}</span>` : ''}
-        </button>
-      `).join('');
-    };
-
-    const openMenu = () => {
-      // 关闭同容器其他已展开的组合下拉
-      root.querySelectorAll('.combo-menu').forEach(m => { if (m !== menu) m.hidden = true; });
-      renderMenu();
-      menu.hidden = false;
-    };
-    const closeMenu = () => { menu.hidden = true; };
-
-    input.addEventListener('focus', () => {
-      openMenu();
-    });
-    input.addEventListener('click', () => {
-      openMenu();
-    });
-    input.addEventListener('input', () => {
-      input.removeAttribute('data-auto-default');
-      if (!menu.hidden) renderMenu();
-    });
-    toggleBtn.addEventListener('mousedown', e => {
-      e.preventDefault();
-      if (menu.hidden) {
-        input.focus();
-        openMenu();
-      } else {
-        closeMenu();
-      }
-    });
-    menu.addEventListener('mousedown', e => {
-      const btn = e.target.closest('[data-combo-val]');
-      if (!btn) return;
-      e.preventDefault();
-      input.value = btn.dataset.comboVal;
-      input.removeAttribute('data-auto-default');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      closeMenu();
-    });
-    input.addEventListener('blur', () => {
-      setTimeout(closeMenu, 140);
-    });
-  }
 }

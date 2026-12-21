@@ -124,7 +124,7 @@ export function openHandoverNote(store, open, toast, ids) {
 
   open('INTERNAL HANDOVER', '内部物料移交单 · 可打印 PDF', `<div id="dispatch-editor">
     <div class="dn-toolbar">
-      <select aria-label="接收方分组" data-group>
+      <select data-lookup="group" aria-label="接收方分组" data-group>
         ${groups.map((rows, i) => `<option value="${i}">${i + 1}/${groups.length}　${h(rows[0].target)}${rows[0].dri ? ' · ' + h(rows[0].dri) : ''} · ${rows.length} 项</option>`).join('')}
       </select>
       <button type="button" data-copy>${icon('copy')} 复制交接清单</button>

@@ -1,3 +1,4 @@
+import {matches} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js';
 import {pending,openReminder} from './components/reminder.js';
@@ -5,7 +6,7 @@ import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js';
-import { enhanceComboInputs } from './components/formEnhancers.js';
+import { installLookups, bindListKeys } from './components/lookup.js';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
@@ -41,7 +42,7 @@ const ROUTES = {
   master: ['TRACE & MASTER', '料号与 BOM', renderMasterView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v5';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v6';
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
@@ -58,6 +59,8 @@ const store = createStore((_, meta = {}) => {
     }
   }
 });
+
+installLookups(()=>store.state);
 
 function toast(msg, kind = 'info') {
   const el = document.createElement('div');
@@ -318,7 +321,6 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   const body = document.getElementById('drawer-body');
   body.innerHTML = renderActionDrawer(tab, store.state.data, prefill);
   body.scrollTop = 0;
-  enhanceComboInputs(body);
   bindActionDrawerForm(tab, body, dlg);
   openDrawerWithSingleSlide(dlg, hadInspOpen);
 }
@@ -346,6 +348,9 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
 
     const ordSel = form.querySelector(tab === 'inbound' ? '#in-order-select' : '#out-order-select');
+    form.querySelector('#out-partner-id')?.addEventListener('change',()=>{
+      form.querySelector('#out-addr').value='';
+    });
     ordSel?.addEventListener('change', () => {
       const oid = ordSel.value;
       if (!oid) return;
@@ -367,9 +372,9 @@ function bindActionDrawerForm(tab, container, dlg) {
         if (ptnField) ptnField.value = ord.Partner_ID;
       }
       if (tab === 'outbound') {
-        const cnt = ord?.Contact_ID ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID) : null;
+        const cnt = ord?.Contact_ID ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID && c.Partner_ID === ord.Partner_ID) : null;
         const addrField = form.querySelector('#out-addr');
-        if (addrField && cnt?.Shipping_Address) addrField.value = cnt.Shipping_Address;
+        if (addrField) addrField.value = cnt?.Partner_ID===ord?.Partner_ID ? (cnt?.Shipping_Address||'') : '';
       }
     });
   }
@@ -701,9 +706,9 @@ function openPartnerModal(editPartner = null) {
             ].map(([v, lbl]) => `<option value="${v}" ${(editPartner?.Partner_Type || 'Customer') === v ? 'selected' : ''}>${lbl}</option>`).join('')}
           </select>
         </label>
-        <label class="field"><span>业务分类</span><input name="Category" value="${escapeHtml(editPartner?.Category || '')}" placeholder="如 整机客户 / 模组代工厂 / 研发方案商"></label>
+        <label class="field"><span>业务分类</span><input data-suggest="category" name="Category" value="${escapeHtml(editPartner?.Category || '')}" placeholder="如 整机客户 / 模组代工厂 / 研发方案商"></label>
       </div>
-      <label class="field"><span>我司对接负责人 (DRI)</span><input name="Our_Account_DRI" value="${escapeHtml(editPartner?.Our_Account_DRI || '')}" placeholder="姓名"></label>
+      <label class="field"><span>我司对接负责人 (DRI)</span><input data-suggest="dri" name="Our_Account_DRI" value="${escapeHtml(editPartner?.Our_Account_DRI || '')}" placeholder="姓名"></label>
       <label class="field"><span>合作背景与往来备注</span><textarea name="Notes">${escapeHtml(editPartner?.Notes || '')}</textarea></label>
       <div class="dialog-actions">
         ${editPartner ? `
@@ -769,10 +774,10 @@ function openContactModal(defaultPartnerId = '', editContact = null) {
     editContact ? `编辑联系人地址簿 · ${editContact.Contact_Name}` : '添加联系人与常用收件地址',
     `
     <form class="form-stack">
-      <label class="field"><span>所属伙伴公司 *</span><select name="Partner_ID" required>${partnerOpts}</select></label>
+      <label class="field"><span>所属伙伴公司 *</span><select data-lookup="partner" name="Partner_ID" required>${partnerOpts}</select></label>
       <div class="form-grid">
         <label class="field"><span>联系人姓名 *</span><input name="Contact_Name" value="${escapeHtml(editContact?.Contact_Name || '')}" required></label>
-        <label class="field"><span>部门与岗位</span><input name="Role_Title" value="${escapeHtml(editContact?.Role_Title || '')}" placeholder="如 硬件研发组"></label>
+        <label class="field"><span>部门与岗位</span><input data-suggest="role" name="Role_Title" value="${escapeHtml(editContact?.Role_Title || '')}" placeholder="如 硬件研发组"></label>
       </div>
       <label class="field"><span>联系电话</span><input name="Phone" value="${escapeHtml(editContact?.Phone || '')}" placeholder="手机或座机"></label>
       <label class="field"><span>详细收件地址 *</span><textarea name="Shipping_Address" required>${escapeHtml(editContact?.Shipping_Address || '')}</textarea></label>
@@ -832,8 +837,8 @@ function openEditLedgerMetaModal(row) {
       <p class="callout">为确保库存勾稽可审计，本窗口仅修正<strong>批次标签、来源渠道与备注说明</strong>；若数量或物料录错，请使用「红字冲销」生成对冲流水。</p>
       <div class="muted mono" style="font-size:12px;">${escapeHtml(row.Txn_Date)} · ${escapeHtml(it?.Item_Name || row.Item_ID)} · 数量变动: <strong>${parseNum(row.Qty_Delta) > 0 ? '+' + parseNum(row.Qty_Delta) : parseNum(row.Qty_Delta)}</strong></div>
       <div class="form-grid">
-        <label class="field"><span>批次标签 (Lot_Spec_Tag) *</span><input name="Lot_Spec_Tag" value="${escapeHtml(row.Lot_Spec_Tag || '标准版')}" required></label>
-        <label class="field"><span>来源渠道 (Source_Channel)</span><input name="Source_Channel" value="${escapeHtml(row.Source_Channel || '')}"></label>
+        <label class="field"><span>批次标签 (Lot_Spec_Tag) *</span><input data-suggest="tag" data-item-id="${escapeHtml(row.Item_ID)}" name="Lot_Spec_Tag" value="${escapeHtml(row.Lot_Spec_Tag || '标准版')}" required></label>
+        <label class="field"><span>来源渠道 (Source_Channel)</span><input data-suggest="source" name="Source_Channel" value="${escapeHtml(row.Source_Channel || '')}"></label>
       </div>
       <label class="field"><span>备注说明 (Notes)</span><textarea name="Notes">${escapeHtml(row.Notes || '')}</textarea></label>
       <div class="dialog-actions"><button type="submit" class="primary">保存凭证备注修正</button></div>
@@ -919,6 +924,7 @@ function openCommandPalette() {
   input.oninput = () => {
     results.innerHTML = renderCommandResults(entries, input.value);
   };
+  bindListKeys(input,results,'[data-cmd-kind]');
   if (!dlg.open) dlg.showModal();
   input.focus();
 }
@@ -1247,12 +1253,19 @@ function init() {
       return;
     }
 
-    if (e.target.closest('#btn-reset-orders-filter')) {
-      store.state.filters.orderCategory = 'ALL';
-      store.state.filters.orderStatus = 'ALL';
-      store.state.filters.orderSortField = 'smart';
-      store.state.filters.orderSortDir = 'asc';
-      store.state.filters.orderQuery = '';
+    const reset=e.target.closest('[data-reset-page]');
+    if(reset){
+      const defaults={
+        orders:{orderCategory:'ALL',orderStatus:'ALL',orderSortField:'smart',orderSortDir:'asc',orderQuery:''},
+        dashboard:{stockQuery:'',stockScope:'focus',location:'ALL'},
+        ledger:{ledgerQuery:'',ledgerGroup:'all'},
+        partners:{partnerQuery:'',partnerType:'ALL'},
+        master:{masterQuery:'',masterKind:'ALL'}
+      };
+      clearTimeout(searchDebounceTimer);
+      const search=document.querySelector('#app-main input[data-suggest]');
+      if(search)search.value='';
+      Object.assign(store.state.filters,defaults[reset.dataset.resetPage]);
       renderShell();
       return;
     }
@@ -1414,8 +1427,26 @@ function init() {
     }
     if(e.target.closest('#dn-history')){
       const list=[...(store.state.data.Delivery_Note||[])].reverse();
-      openCenterModal('HISTORY','出货单归档',list.length?list.map(n=>
-        `<p><button data-dn-saved="${escapeHtml(n.Note_ID)}">${escapeHtml(n.Note_ID)}</button> · ${escapeHtml(store.state.data.Partner_Master.find(p=>p.Partner_ID===n.Partner_ID)?.Partner_Name||n.Partner_ID)}</p>`).join(''):'<p>暂无归档。正式取号需连接 GAS 2.2。已发货包裹可从库存流水补打。</p>');
+      const rows=list.map(n=>{
+        let doc={};
+        try{doc=JSON.parse(n.Document_JSON)||{}}catch{/* Keep older entries accessible by ID. */}
+        const company=doc.company||store.state.data.Partner_Master.find(p=>p.Partner_ID===n.Partner_ID)?.Partner_Name||n.Partner_ID;
+        const label=[company,doc.date,doc.po].filter(Boolean).join(' · ');
+        const text=[n.Note_ID,label,doc.recipient,...(Array.isArray(doc.rows)?doc.rows:[]).map(r=>[r?.order,r?.name,r?.part].join(' '))].join(' ');
+        return {id:n.Note_ID,label,text};
+      });
+      openCenterModal('HISTORY','出货单归档',rows.length?
+        '<input type="search" aria-label="搜索出货单" placeholder="单号、公司、日期、PO、收件人或物料"><div class="history-results"></div>':
+        '<p>暂无归档。正式取号需连接 GAS 2.2。已发货包裹可从库存流水补打。</p>',body=>{
+        if(!rows.length)return;
+        const search=body.querySelector('input'), results=body.querySelector('.history-results');
+        search.oninput=()=>{
+          results.innerHTML=rows.filter(r=>matches(r.text,search.value)).map(r=>
+            `<p><button data-dn-saved="${escapeHtml(r.id)}">${escapeHtml(r.id)}</button> · ${escapeHtml(r.label)}</p>`).join('')||'<p>未找到匹配的出货单</p>';
+        };
+        bindListKeys(search,results,'[data-dn-saved]');
+        search.oninput();
+      });
       return;
     }
     const savedNote=e.target.closest('[data-dn-saved],[data-reprint-shipment]');
@@ -1494,7 +1525,7 @@ function init() {
       e.stopPropagation();
       const oid = batchOutBtn.dataset.execOrderOut;
       const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
-      const cnt = ord ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID) : null;
+      const cnt = ord ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID && c.Partner_ID === ord.Partner_ID) : null;
       const openLines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
       openActionDrawer('outbound', {
         Ref_Order_ID: oid,
@@ -1575,7 +1606,7 @@ function init() {
       e.stopPropagation();
       const line = (store.state.data.Order_Line || []).find(l => l.Order_Line_ID === execOut.dataset.execOut);
       const ord = line ? (store.state.data.Order_Master || []).find(o => o.Order_ID === line.Order_ID) : null;
-      const cnt = ord ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID) : null;
+      const cnt = ord ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID && c.Partner_ID === ord.Partner_ID) : null;
       openActionDrawer('outbound', {
         Ref_Order_Line_ID: line?.Order_Line_ID || '',
         Ref_Order_ID: line?.Order_ID || '',
@@ -1736,6 +1767,16 @@ function init() {
         openNewOrderModal('RD_SAMPLE');
       } else if (id === 'new-item') {
         openItemModal();
+      } else if (id === 'new-kit') {
+        openItemModal({defaultType:'KIT'});
+      } else if (id === 'new-bom') {
+        openRecipeEditor(store,openCenterModal,toast,'');
+      } else if (id === 'new-partner') {
+        openPartnerModal();
+      } else if (id === 'new-contact') {
+        openContactModal();
+      } else if (id === 'act-transfer') {
+        openActionDrawer('transfer');
       } else if (id === 'act-inbound') {
         openActionDrawer('inbound');
       } else if (id === 'act-outbound') {

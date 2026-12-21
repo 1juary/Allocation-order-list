@@ -9,7 +9,7 @@ import {
   parseNum
 } from '../model.js';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
-import { bindItemFuzzySuggest, enhanceComboInputs } from './formEnhancers.js';
+import { bindItemFuzzySuggest } from './formEnhancers.js';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -96,10 +96,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
         <label class="field">
           <span>归属项目 *</span>
-          <input name="Project_ID" list="project-scope-list" value="${escapeHtml(srcOrd?.Project_ID || scopes[0] || 'Project-Alpha')}" ${!srcOrd?.Project_ID ? 'data-auto-default="true"' : ''} required>
-          <datalist id="project-scope-list">
-            ${scopes.map(s => `<option value="${escapeHtml(s)}">`).join('')}
-          </datalist>
+          <input data-suggest="project" name="Project_ID" value="${escapeHtml(srcOrd?.Project_ID || scopes[0] || 'Project-Alpha')}" ${!srcOrd?.Project_ID ? 'data-auto-default="true"' : ''} required>
         </label>
       </div>
 
@@ -111,14 +108,14 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             <span id="ord-partner-label" style="font-weight:600;font-size:12.5px;">${escapeHtml(meta.partnerLabel)} *</span>
             <button type="button" class="ghost-btn sm" id="btn-toggle-inline-partner" style="padding:0.1rem 0.4rem;">${icon('plus')} 新伙伴</button>
           </div>
-          <select name="Partner_ID" id="ord-partner-select" required>${partnerOpts}</select>
+          <select data-lookup="partner" name="Partner_ID" id="ord-partner-select" required>${partnerOpts}</select>
         </div>
         <div class="field" id="ord-contact-wrap" ${hideContact ? 'hidden' : ''}>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span id="ord-contact-label" style="font-weight:600;font-size:12.5px;">收件 / 对接联系人 ${meta.requireContact ? '*' : ''}</span>
             <button type="button" class="ghost-btn sm" id="btn-toggle-inline-contact" style="padding:0.1rem 0.4rem;">${icon('plus')} 新收件人</button>
           </div>
-          <select name="Contact_ID" id="ord-contact-select" ${!hideContact && meta.requireContact ? 'required' : ''}>${contactOpts}</select>
+          <select data-lookup="contact" name="Contact_ID" id="ord-contact-select" ${!hideContact && meta.requireContact ? 'required' : ''}>${contactOpts}</select>
         </div>
       </div>
 
@@ -138,7 +135,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             </select>
           </label>
         </div>
-        <label class="field"><span>业务分类 / 备注</span><input id="ip-cat" placeholder="如 整机客户 / 电商打样 / 方案合作方"></label>
+        <label class="field"><span>业务分类 / 备注</span><input data-suggest="category" id="ip-cat" placeholder="如 整机客户 / 电商打样 / 方案合作方"></label>
       </div>
 
       <!-- O6: 弹窗内快捷新建联系人面板（无需跳去 CRM 页重填） -->
@@ -157,7 +154,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       <div class="form-grid">
         <label class="field">
           <span>我司负责人 *</span>
-          <input name="Our_DRI" value="${escapeHtml(srcOrd?.Our_DRI || '')}" placeholder="填写负责人或领用人姓名" required>
+          <input data-suggest="dri" name="Our_DRI" value="${escapeHtml(srcOrd?.Our_DRI || '')}" placeholder="填写负责人或领用人姓名" required>
         </label>
         <label class="field">
           <span>计划交付 / 期望到货日 *</span>
@@ -231,14 +228,14 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
             <button type="button" id="btn-toggle-ord-kit" class="ghost-btn sm">${icon('kit')} 引入材料包</button>
             <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">${icon('plus')} 快速建新料号</button>
-            <button type="button" id="btn-add-order-line" class="sm">${icon('plus')} 添加一行物料</button>
+            <button type="button" class="sm" data-pick-many=".ol-item">批量选择</button> <button type="button" id="btn-add-order-line" class="sm">${icon('plus')} 添加一行物料</button>
             <button type="button" id="btn-clear-ord-lines" class="ghost-btn sm" style="color:var(--terracotta);" title="清空全部物料明细行">${icon('trash')} 清空物料</button>
           </div>
         </div>
         <div id="ord-kit-box" class="contact-box" hidden style="margin-top:0.3rem;">
           <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;">
             <span class="micro-label muted" style="white-space:nowrap;display:inline-flex;align-items:center;gap:0.25rem;">${icon('kit')} 按材料包一键展开子料</span>
-            <select id="ord-kit-select" style="flex:1;min-width:200px;height:2rem;font-size:12px;">
+            <select data-lookup="item" id="ord-kit-select" style="flex:1;min-width:200px;height:2rem;font-size:12px;">
               <option value="">选择材料包 / 套件...</option>
               ${(() => {
                 const counts = new Map();
@@ -272,7 +269,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
               </select>
             </label>
             <div style="display:flex;gap:0.45rem;align-items:flex-end;">
-              <label class="field" style="flex:1;"><span>单位</span><input id="ii-unit" value="pcs"></label>
+              <label class="field" style="flex:1;"><span>单位</span><input data-suggest="unit" id="ii-unit" value="pcs"></label>
               <button type="button" class="primary sm" id="btn-save-inline-item" style="height:2.2rem;">确认建料并填入</button>
             </div>
           </div>
@@ -325,8 +322,8 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
     <div class="bom-edit-row order-line-row"
          data-line-id="${escapeHtml(line.Order_Line_ID || '')}"
          data-fulfilled="${escapeHtml(line.Fulfilled_Qty ?? 0)}">
-      <select class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
-      <input class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
+      <select data-lookup="item" class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
+      <input data-suggest="spec" class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
       <input class="ol-date" type="date" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
       <button type="button" class="ghost-btn sm btn-del-ol-row" ${hasFulfilled ? 'disabled title="已有收发流水，不可移除"' : 'title="移除"'}>${icon('close')}</button>
@@ -337,7 +334,6 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
 export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {}) {
   const form = modalBody.querySelector('#new-order-form');
   if (!form) return;
-  enhanceComboInputs(modalBody);
   bindItemFuzzySuggest(modalBody, data, {
     nameInput: form.querySelector('#ii-name'),
     pnInput: form.querySelector('#ii-partno')
@@ -700,6 +696,10 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   }, { busyText: '正在写入台账...' });
 }
 
+export function importedChild({Child_Item_ID,Qty_Per_Unit,Supply_Mode,Is_Optional,Notes}) {
+  return {Child_Item_ID,Qty_Per_Unit,Supply_Mode,Is_Optional,Notes};
+}
+
 export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
   const candidates = (data.Item_Master || []).filter(i => i.Item_ID !== excludeParentId);
   const opts = '<option value="">选择子料</option>' + candidates.map(i =>
@@ -708,7 +708,7 @@ export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
   const isOpt = bomRow.Is_Optional === true || String(bomRow.Is_Optional).toUpperCase() === 'TRUE';
   return `
     <div class="item-bom-row" data-recipe-id="${escapeHtml(bomRow.Recipe_ID || '')}">
-      <select class="ib-child" required>${opts}</select>
+      <select data-lookup="item" class="ib-child" required>${opts}</select>
       <input class="ib-qty" type="number" min="1" step="1" value="${escapeHtml(bomRow.Qty_Per_Unit || 1)}" title="单套消耗定额" required>
       <select class="ib-opt" title="必选或选配">
         <option value="false" ${!isOpt ? 'selected' : ''}>必选件</option>
@@ -774,14 +774,13 @@ export function renderNewItemFormHtml(data, options = {}) {
         </label>
         <label class="field">
           <span>计量单位 *</span>
-          <input name="Unit" id="item-unit-input" value="${escapeHtml(editItem?.Unit || cloneSrc?.Unit || (activeType === 'FG' || activeType === 'KIT' ? '套' : 'pcs'))}" required>
+          <input data-suggest="unit" name="Unit" id="item-unit-input" value="${escapeHtml(editItem?.Unit || cloneSrc?.Unit || (activeType === 'FG' || activeType === 'KIT' ? '套' : 'pcs'))}" required>
         </label>
       </div>
       <div class="form-grid">
         <label class="field">
           <span>归属项目代号</span>
-          <input name="Project_Code" list="item-proj-list" value="${escapeHtml(editItem?.Project_Code || cloneSrc?.Project_Code || scopes[0] || 'Common')}" ${!editItem?.Project_Code && !cloneSrc?.Project_Code ? 'data-auto-default="true"' : ''}>
-          <datalist id="item-proj-list">${scopes.map(s => `<option value="${escapeHtml(s)}">`).join('')}</datalist>
+          <input data-suggest="project" name="Project_Code" value="${escapeHtml(editItem?.Project_Code || cloneSrc?.Project_Code || scopes[0] || 'Common')}" ${!editItem?.Project_Code && !cloneSrc?.Project_Code ? 'data-auto-default="true"' : ''}>
         </label>
         <label class="field">
           <span>安全库存预警阈值</span>
@@ -824,9 +823,9 @@ export function renderNewItemFormHtml(data, options = {}) {
               for (const b of (data.BOM_Recipe || [])) counts.set(b.Parent_Item_ID, (counts.get(b.Parent_Item_ID) || 0) + 1);
               const kits = (data.Item_Master || []).filter(i => counts.has(i.Item_ID) && i.Item_ID !== editItem?.Item_ID);
               if (!kits.length) return '';
-              return `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select id="item-bom-kit-select" style="height:1.9rem;font-size:12px;max-width:190px;"><option value="">选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select></span><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
+              return `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="item-bom-kit-select" style="height:1.9rem;font-size:12px;max-width:190px;"><option value="">选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select></span><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
             })()}
-            <button type="button" class="sm" id="btn-add-item-bom-row">${icon('plus')} 添加组成子料</button>
+            <button type="button" class="sm" data-pick-many=".ib-child">批量选择</button> <button type="button" class="sm" id="btn-add-item-bom-row">${icon('plus')} 添加组成子料</button>
             <button type="button" class="ghost-btn sm" id="btn-clear-item-bom-rows" style="color:var(--terracotta);">${icon('trash')} 清空</button>
           </div>
         </div>
@@ -879,7 +878,6 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
   if (!form) return;
   const editId = form.dataset.editItemId || '';
   bindItemDupGuard(modalBody, data, editId);
-  enhanceComboInputs(modalBody);
   bindItemFuzzySuggest(modalBody, data, {
     excludeItemId: editId,
     onEditExisting: typeof options.onEditExisting === 'function' ? options.onEditExisting : null
@@ -929,12 +927,7 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
     const existingChildren = new Set(Array.from(bomWrap.querySelectorAll('.ib-child')).map(s => s.value));
     for (const kl of kitLines) {
       if (existingChildren.has(kl.Child_Item_ID)) continue;
-      bomWrap.insertAdjacentHTML('beforeend', renderItemBomInputRow(data, {
-        Child_Item_ID: kl.Child_Item_ID,
-        Qty_Per_Unit: kl.Qty_Per_Unit,
-        Is_Optional: kl.Is_Optional,
-        Notes: kl.Notes
-      }, editId));
+      bomWrap.insertAdjacentHTML('beforeend', renderItemBomInputRow(data, importedChild(kl), editId));
       existingChildren.add(kl.Child_Item_ID);
     }
     syncEmptyHint();

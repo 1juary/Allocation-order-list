@@ -99,6 +99,8 @@ function morphNode(fromNode, toNode) {
   // 同步属性
   const fromAttrs = Array.from(fromNode.attributes);
   for (const attr of fromAttrs) {
+    if (fromNode.getAttribute('aria-controls')==='lookup-results' &&
+        ['role','aria-expanded','aria-controls','aria-activedescendant','aria-autocomplete'].includes(attr.name)) continue;
     if (!toNode.hasAttribute(attr.name)) {
       fromNode.removeAttribute(attr.name);
     }

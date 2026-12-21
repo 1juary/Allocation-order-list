@@ -1,3 +1,5 @@
+import {bindListKeys} from './lookup.js';
+import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
 import {escapeHtml as h,computeInventoryModel} from '../model.js';
 import {changes,copyRecipe,kitCount,recipeLines,validateRecipe} from '../bom.js';
@@ -17,7 +19,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   open('BOM','配置 BOM',`<form id="bom-kit" class="form-stack">
     <div class="kit-top"><button type="button" data-pick="parent"></button>
     <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
-      ${kitParents.length ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select id="bom-quick-kit" aria-label="快捷导入材料包" style="height:2rem;font-size:12px;max-width:210px;">
+      ${kitParents.length ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="bom-quick-kit" aria-label="快捷导入材料包" style="height:2rem;font-size:12px;max-width:210px;">
         <option value="">快捷选材料包追加...</option>
         ${kitParents.map(k=>`<option value="${h(k.Item_ID)}">${k.Item_Type==='KIT'?'[材料包] ':''}${h(k.Item_Name)} (${data.BOM_Recipe.filter(b=>b.Parent_Item_ID===k.Item_ID).length}项)</option>`).join('')}
       </select></span><button type="button" class="sm" id="btn-bom-quick-import">追加导入</button>` : ''}
@@ -54,7 +56,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         const id=i.Item_ID;
         if((picker==='copy'||picker==='importKit') && (id===parent||!data.BOM_Recipe.some(b=>b.Parent_Item_ID===id)))return false;
         if(!['copy','importKit','parent'].includes(picker) && (id===parent || rows.some(r=>r.Child_Item_ID===id) || i.Status==='Deprecated'))return false;
-        return [id,i.Item_Name,i.Alias_Names,i.Part_Number,i.Project_Code].join(' ').toLowerCase().includes(term);
+        return matches(itemText(i),term);
       });
       q('.kit-options').innerHTML=items.map(i=>{
         const picked=isMulti && multiSel.has(i.Item_ID);
@@ -107,7 +109,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       rows[Number(el.closest('[data-index]').dataset.index)][k]=k==='Qty_Per_Unit'?Number(el.value):k==='Is_Optional'?el.value==='1':el.value;
       out.textContent='';summary();
     };
-    search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();q('[data-choice]')?.click()}};
+    bindListKeys(search,q('.kit-options'),'[data-choice]');
     function cancel(e){
       if(!dlg.contains(form)){unbind();return}
       if(form.inert){e.preventDefault();return}
