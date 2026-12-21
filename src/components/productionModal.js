@@ -32,7 +32,7 @@ export function openProduction(store,open,toast,id){
       <div class="callout" data-help></div><div data-lines></div>
       <label class="field">备注 / 损耗或提前结案原因<input name="notes"></label>
       <output aria-live="polite"></output>
-      <div class="dialog-actions"><button type="button" data-fill>填入可领数量</button>
+      <div class="dialog-actions"><button type="button" data-fill>恢复最大可领量</button>
         <button type="button" data-print>打印草稿 / PDF</button><button class="primary" type="submit">确认登记</button></div>
     </form>`}</div>`,(body,dlg)=>{
     const q=s=>body.querySelector(s);
@@ -60,7 +60,7 @@ export function openProduction(store,open,toast,id){
       q('[data-fill]').hidden=!issue;q('[data-print]').hidden=!['return','issue'].includes(op.value);
       q('[type=submit]').textContent='确认'+labels[op.value];
       out.textContent='';
-      q('[data-help]').textContent=({issue:'主仓转至产线。可分批领取，留空跳过。',return:'仅退回本单剩余物料，可逐行填写，不要求整套。',loss:'仅从本单产线余额扣减，请填写损耗原因。',finish:'核对实际耗料，确认后从产线扣减，并将产出记入主仓。',close:left?'仍有产线余料，请先完工、退仓或登记损耗。':'结案后不可继续领料。未领齐请填写结案原因。'})[op.value];
+      q('[data-help]').textContent=({issue:'已按本单待领量和主仓库存预填，可改小数量或清空跳过。',return:'仅退回本单剩余物料，可逐行填写，不要求整套。',loss:'仅从本单产线余额扣减，请填写损耗原因。',finish:'核对实际耗料，确认后从产线扣减，并将产出记入主仓。',close:left?'仍有产线余料，请先完工、退仓或登记损耗。':'结案后不可继续领料。未领齐请填写结案原因。'})[op.value];
       q('[data-lines]').innerHTML=closing?'':lines.map((x,i)=>{
         const remaining=Number(x.line.Requested_Qty)-x.issued;
         if(issue?!remaining:!x.left)return '';
@@ -69,20 +69,22 @@ export function openProduction(store,open,toast,id){
         return lots.map(([tag,n])=>`<label class="prod-row"><span>${name(x.line.Item_ID)} · ${h(x.line.Spec_Variant||'')}<small>批次 ${h(tag)} · ${issue?'主仓 '+n+' / 待领 '+remaining:'产线剩余 '+n} ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></span>
           <input type="number" data-take="${i}" data-tag="${h(tag)}" min="0" step="1" max="${issue?Math.min(remaining,n):n}" placeholder="本次数量"></label>`).join('');
       }).join('')||'<p>暂无可操作的物料</p>';
+      if(issue)fillAvailable();
     }
     function payload(){
       return {...fields(),version:order.Record_Version||1,order:id,items:inputs().filter(el=>Number(el.value)!==0).map(el=>({
         line:lines[+el.dataset.take].line.Order_Line_ID,qty:+el.value,tag:el.dataset.tag
       }))};
     }
-    q('[data-fill]').onclick=()=>{
+    function fillAvailable(){
       const need=lines.map(x=>Number(x.line.Requested_Qty)-x.issued),used=new Map();
       for(const el of inputs()){
         const i=+el.dataset.take,x=lines[i],key=JSON.stringify([x.line.Item_ID,el.dataset.tag]);
-        const qty=Math.min(need[i],x.stock.get(el.dataset.tag)-(used.get(key)||0));
+        const qty=Math.max(0,Math.floor(Math.min(need[i],x.stock.get(el.dataset.tag)-(used.get(key)||0))));
         el.value=qty||'';need[i]-=qty;used.set(key,(used.get(key)||0)+qty);
       }
-    };
+    }
+    q('[data-fill]').onclick=fillAvailable;
     q('[data-bom]').onclick=()=>{
       const p=fields(),need=new Map();
       for(const r of data.BOM_Recipe.filter(r=>r.Parent_Item_ID===p.output&&r.Supply_Mode!=='SUPPLIER'&&String(r.Is_Optional).toLowerCase()!=='true')){
