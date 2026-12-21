@@ -9,6 +9,11 @@ export const MOVEMENT_META = {
   '102_FREE_IN': { label: '102 零采/送样', short: '零采/送样', tone: 'sage', group: 'in' },
   '103_RETURN_IN': { label: '103 客户退回', short: '退回入库', tone: 'cobalt', group: 'in' },
   '201_DIRECT_OUT': { label: '201 发货出库', short: '发货出库', tone: 'cobalt', group: 'out' },
+  '601_PROD_ISSUE': {label:'601 生产领料',short:'生产领料',tone:'amber',group:'move'},
+  '602_PROD_RETURN': {label:'602 生产退仓',short:'生产退仓',tone:'sage',group:'move'},
+  '603_PROD_USE': {label:'603 生产耗料',short:'生产耗料',tone:'amber',group:'assy'},
+  '604_PROD_IN': {label:'604 完工入库',short:'完工入库',tone:'sage',group:'assy'},
+  '605_PROD_LOSS': {label:'605 生产损耗',short:'生产损耗',tone:'amber',group:'assy'},
   '202_INTERNAL_MOVE': { label: '202 内部调拨', short: '内部调拨', tone: 'amber', group: 'move' },
   '301_ASSY_CONSUME': { label: '301 组装耗料', short: '组装耗料', tone: 'signal', group: 'assy' },
   '302_ASSY_PRODUCE': { label: '302 组装产出', short: '组装产出', tone: 'signal', group: 'assy' },
@@ -64,6 +69,11 @@ export const ORDER_CATEGORY_META = {
     requireContact: false,
     showCommercial: false,
     partnerLabel: '采购渠道 / 店铺'
+  },
+  PRODUCTION: {
+    code:'PRODUCTION',label:'产线领料单',dir:'INTERNAL',tone:'amber',partnerLabel:'生产部门',
+    hint:'计划领料不扣库存。登记领料后转到产线，生产完工时从产线扣料，余料可单独退仓。',
+    requireExtNo:false,requireContact:false,showCommercial:false
   },
   INTERNAL: {
     label: '内部领用单',
@@ -312,7 +322,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
   for (const row of (data?.Inventory_Ledger || [])) {
     const delta = parseNum(row.Qty_Delta);
     ledgerCounts.set(row.Item_ID, (ledgerCounts.get(row.Item_ID) || 0) + 1);
-    if (!row.Custodian_Partner_ID) globalTotals.set(row.Item_ID, (globalTotals.get(row.Item_ID) || 0) + delta);
+    if (!row.Custodian_Partner_ID && (row.Location_Holder||"主仓库").trim()==="主仓库") globalTotals.set(row.Item_ID, (globalTotals.get(row.Item_ID) || 0) + delta);
 
     const item = itemsById[row.Item_ID];
     if (scope !== 'ALL' && item && !matchesScope(item.Project_Code, scope)) continue;
@@ -392,7 +402,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
     const inboundQty = inboundByItem.get(g.Item_ID) || 0;
     const reservedQty = reservedByItem.get(g.Item_ID) || 0;
     const localQty = globalTotals.get(g.Item_ID) || 0;
-    const externalQty = g.totalQty - localQty;
+    const externalQty = g.lots.filter(l=>l.loc.startsWith('委外仓·')).reduce((n,l)=>n+l.qty,0);
     const atpQty = localQty - reservedQty;
 
     // D5: 计算带 BOM 成品/半成品按当前子件库存最多可齐套组装的套数

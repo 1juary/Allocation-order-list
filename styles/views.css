@@ -1174,6 +1174,10 @@ input[data-suggest] {
 }
 @media print { .lookup-popup:popover-open {display:none} }
 
+#production-form [data-lines] {display:grid;gap:6px;max-height:34vh;overflow:auto}
+.prod-row {display:grid;grid-template-columns:1fr 110px;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--border-hairline);border-radius:8px}
+.prod-row small {display:block;color:var(--ink-secondary)}
+#production-form [hidden] {display:none}
 .multi-pick[open] {display:flex;flex-direction:column;gap:12px;width:min(540px,94vw);max-height:80dvh;padding:18px}
 .multi-pick header,.multi-pick footer {display:flex;align-items:center;justify-content:space-between}
 .multi-list {overflow:auto;overscroll-behavior:contain;min-height:48px}

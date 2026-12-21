@@ -5,7 +5,7 @@ import { escapeHtml, buildIndex } from '../model.js';
 export function buildCommandEntries(data) {
   const idx=buildIndex(data);
   const entries = [
-    { kind: 'cmd', id: 'new-order', icon: 'plus', title: '新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 6 类动态防呆建单弹窗' },
+    { kind: 'cmd', id: 'new-order', icon: 'plus', title: '新建需求 / 正式订单 / 采购单', sub: 'ACTION · 打开 7 类动态防呆建单弹窗' },
     { kind: 'cmd', id: 'new-item', icon: 'plus', title: '新建物料主数据 / 组装成品 (含多行 BOM)', sub: 'ACTION · 一站式创建散料、模组及多子料组装配方' },
     { kind: 'cmd', id: 'act-inbound', icon: 'inbound', title: '快捷收料入库 (101/102/103)', sub: 'ACTION · 采购到货、自由零采或客户退回' },
     { kind: 'cmd', id: 'act-outbound', icon: 'outbound', title: '快捷发货出库 (201)', sub: 'ACTION · 订单发货与无源直发防呆补录' },

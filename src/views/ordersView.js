@@ -176,6 +176,7 @@ export function renderOrdersView(data, state) {
     ['SUBCONTRACT', `委外加工 (${counts.SUBCONTRACT || 0})`],
     ['PO_SUPPLIER', `供应商采购 (${counts.PO_SUPPLIER || 0})`],
     ['PO_ADHOC', `自由零采 (${counts.PO_ADHOC || 0})`],
+    ['PRODUCTION', `产线领料 (${counts.PRODUCTION||0})`],
     ['INTERNAL', `内部领用 (${counts.INTERNAL || 0})`]
   ].map(([k, label]) =>
     `<button type="button" data-order-cat="${k}" aria-pressed="${catFilter === k}">${label}</button>`
@@ -220,7 +221,7 @@ export function renderOrdersView(data, state) {
   const dnKind = state.filters.dnKind || 'out';
   const canSelect = dnKind === 'in' ? pending : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
   const label = dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
-  const generate = catFilter === 'INTERNAL'
+  const generate = catFilter==='PRODUCTION'?'':catFilter === 'INTERNAL'
     ? `<button type="button" id="btn-dn-toggle-mode" data-kind="move">${icon('doc')} 生成移交单</button>`
     : catFilter === 'ALL'
       ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option></select>'
@@ -341,7 +342,7 @@ export function renderOrdersView(data, state) {
                   </td>
                   <td class="orders-col-partner">
                     <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
-                      ${escapeHtml(ptn?.Partner_Name || o.Partner_ID || '内部流转')}
+                      ${escapeHtml(o.Production_Location || ptn?.Partner_Name || o.Partner_ID || '内部流转')}
                     </button>
                     <div class="orders-meta-line mono muted">
                       <span class="nowrap-seg">${escapeHtml(o.Project_ID || '—')}</span>
@@ -410,7 +411,7 @@ export function renderOrdersView(data, state) {
                     </div>
                   </td>
                   <td class="orders-col-purpose">
-                    <div>${escapeHtml(o.Purpose_Background || '—')}</div>
+                    <div>${o.Order_Category==='PRODUCTION'?`<strong>${escapeHtml(o.Production_Status||'待领料')}</strong> · `:''}${escapeHtml(o.Purpose_Background || '—')}</div>
                     ${o.External_Order_No ? `<div><span class="po-badge mono">PO · ${escapeHtml(o.External_Order_No)}</span></div>` : ''}
                   </td>
                   <td class="orders-col-comm">
@@ -430,7 +431,7 @@ export function renderOrdersView(data, state) {
                   </td>
                   <td class="orders-col-actions">
                     <div class="orders-actions-wrap">
-                      ${o.Order_Category === 'SUBCONTRACT'
+                      ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category === 'SUBCONTRACT'
                         ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`
                         : !alert.isClosed && openLines.length > 0
                         ? (openLines.length > 1
@@ -445,7 +446,7 @@ export function renderOrdersView(data, state) {
                                     ? `<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(openLines[0].Order_Line_ID)}">登记到货</button>`
                                     : `<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(openLines[0].Order_Line_ID)}">发起发货</button>`)))
                         : ''}
-                      <button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">编辑</button>
+                      <button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">${o.Order_Category==='PRODUCTION'&&o.Status!=='Open'?'详情':'编辑'}</button>
                       ${o.Order_Category === 'RD_SAMPLE' && statusRaw !== 'Cancelled'
                         ? `<button type="button" class="row-action-btn" data-convert-order="${escapeHtml(o.Order_ID)}" title="转化为正式商业订单">转正式</button>`
                         : ''}

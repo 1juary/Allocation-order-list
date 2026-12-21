@@ -1,3 +1,4 @@
+import {openProduction} from './components/productionModal.js';
 import {matches} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js';
@@ -1151,7 +1152,7 @@ function init() {
       const act = kpiBtn.dataset.kpiAction;
       if (act === 'focus') {
         store.state.filters.stockScope = 'focus';
-        store.state.filters.location = 'ALL';
+        store.state.filters.location = '主仓库';
         store.state.filters.stockQuery = '';
         renderShell();
       } else if (act === 'alert') {
@@ -1207,6 +1208,7 @@ function init() {
     const locPill = e.target.closest('[data-loc-pill]');
     if (locPill) {
       store.state.filters.location = locPill.dataset.locPill;
+      store.state.filters.stockScope='all';
       renderShell();
       return;
     }
@@ -1218,7 +1220,7 @@ function init() {
       return;
     }
 
-    if (e.target.closest('[data-create-order]')) { openNewOrderModal('RD_SAMPLE'); return; }
+    if (e.target.closest('[data-create-order]')) { openNewOrderModal(store.state.filters.orderCategory==='PRODUCTION'?'PRODUCTION':'RD_SAMPLE'); return; }
     const choice = e.target.closest('[data-order-view]');
     if (choice) {
       document.getElementById('inspector-drawer').close();
@@ -1257,7 +1259,7 @@ function init() {
     if(reset){
       const defaults={
         orders:{orderCategory:'ALL',orderStatus:'ALL',orderSortField:'smart',orderSortDir:'asc',orderQuery:''},
-        dashboard:{stockQuery:'',stockScope:'focus',location:'ALL'},
+        dashboard:{stockQuery:'',stockScope:'focus',location:'主仓库'},
         ledger:{ledgerQuery:'',ledgerGroup:'all'},
         partners:{partnerQuery:'',partnerType:'ALL'},
         master:{masterQuery:'',masterKind:'ALL'}
@@ -1271,11 +1273,14 @@ function init() {
     }
 
     // O1: 编辑单据 / 研发需求转正式单 / 取消单据 / 一键记今日回款结清
+    const production=e.target.closest('[data-production]');
+    if(production){openProduction(store,openCenterModal,toast,production.dataset.production);return}
     const editOrdBtn = e.target.closest('[data-edit-order]');
     if (editOrdBtn) {
       e.stopPropagation();
       const oid = editOrdBtn.dataset.editOrder;
       const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      if(ord?.Order_Category==='PRODUCTION'&&ord.Status!=='Open'){openProduction(store,openCenterModal,toast,oid);return}
       if (ord) {
         const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid);
         openNewOrderModal(ord.Order_Category, { editOrder: { order: ord, lines } });
@@ -1288,6 +1293,7 @@ function init() {
       e.stopPropagation();
       const oid = convOrdBtn.dataset.convertOrder;
       const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      if(ord?.Order_Category==='PRODUCTION'&&ord.Status!=='Open'){openProduction(store,openCenterModal,toast,oid);return}
       if (ord) {
         const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid);
         openNewOrderModal('SO_FORMAL', { convertFrom: { order: ord, lines } });

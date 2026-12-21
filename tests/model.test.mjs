@@ -416,8 +416,11 @@ test('S0 + D1-D5: refresh fingerprint freeze, ATP/inbound/reserved calculation, 
   });
   assert.ok(dashHtml.includes('data-kpi-action="alert"'));
   assert.ok(dashHtml.includes('TODAY-QUEUE'));
-  assert.ok(dashHtml.includes('holder-subbar'));
-  assert.ok(dashHtml.includes('data-quick-assy-item') && dashHtml.includes('组装'));
+  assert.equal(fg.localQty,2);
+  assert.equal(fg.totalQty,3);
+  assert.ok(!dashHtml.includes('实验室(赵工) (1)'));
+  const mainHtml=renderDashboardView(data,{scope:'ALL',filters:{stockScope:'all',location:'主仓库'}});
+  assert.ok(mainHtml.includes('data-quick-assy-item') && mainHtml.includes('组装'));
   assert.ok(dashHtml.includes('data-pulse-win="14d"'));
 
   const collapsedHtml = renderDashboardView(data, {
@@ -499,7 +502,7 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   assert.equal(updatedOrd1.Invoice_Status, 'Paid');
   assert.equal(updatedOrd1.Actual_Payment_Date, '2026-12-13');
 
-  // O4 & O5: Create a 2-line outbound order covering assemblable FG (ITM-001 req 5: 3 on-hand + 6 assemblable) and shortage item (ITM-003 req 10: 6 on-hand -> short 4)
+  // O4 & O5: Create a 2-line outbound order covering assemblable FG (ITM-001 req 5: 2 in main + 6 assemblable) and shortage item (ITM-003 req 10: 6 on-hand -> short 4)
   await store.mutate('saveOrder', {
     order: {
       Order_ID: 'ORD-TEST-MULTI',
@@ -530,7 +533,7 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   assert.ok(activeOrdersHtml.includes('data-order-sort="amount"'));
   assert.ok(!activeOrdersHtml.includes('data-inspect-id="ORD-202612-001"')); // Done order hidden in ACTIVE filter
   assert.ok(activeOrdersHtml.includes('现货充足(7)')); // ORD-202612-002 ITM-004 (7 on hand >= 3 remaining)
-  assert.ok(activeOrdersHtml.includes('现存3·可组6套')); // ORD-TEST-MULTI line 1 (ITM-001)
+  assert.ok(activeOrdersHtml.includes('现存2·可组6套')); // ORD-TEST-MULTI line 1 (ITM-001)
   assert.ok(activeOrdersHtml.includes('现存6·缺4')); // ORD-TEST-MULTI line 2 (ITM-003)
   assert.ok(activeOrdersHtml.includes('批量发货(2)'));
   assert.ok(activeOrdersHtml.includes('data-exec-out="OL-TM-1"'));

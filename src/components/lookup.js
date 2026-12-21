@@ -71,7 +71,7 @@ export function installLookups(getState) {
     const strict=field.tagName==='SELECT', page=field.type==='search';
     const row=field.closest('.bom-edit-row');
     const itemId=field.dataset.itemId||row?.querySelector('.ol-item,.pi-item,.comp-item')?.value||
-      (!row&&field.form?.querySelector('#assy-parent-id,#tr-item-id,select[name=item]')?.value)||'';
+      (!row&&field.form?.querySelector('#assy-parent-id,#tr-item-id,select[name=item],select[name=output]')?.value)||'';
     const rows=strict?optionRows(field.dataset.lookup,field.options,data):
       suggestions(field.dataset.suggest||field.id,data,itemId,scope,
         field.dataset.partner||field.form?.querySelector('#out-partner-id')?.value);

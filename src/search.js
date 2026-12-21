@@ -63,7 +63,8 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId=''){
     case 'unit':['pcs','套','台','件',...data.Item_Master.map(i=>i.Unit)].forEach(v=>add(v));break;
     case 'location':
       add('主仓库');add('实验室');
-      ledger.filter(r=>!r.Custodian_Partner_ID).forEach(r=>add(r.Location_Holder));break;
+      (data.Location_Master||[]).filter(r=>r.Location_Type!=='PRODUCTION'&&String(r.Enabled).toLowerCase()==='true').forEach(r=>add(r.Location_Name));
+      ledger.filter(r=>!r.Custodian_Partner_ID&&!String(r.Location_Holder).startsWith('产线仓')).forEach(r=>add(r.Location_Holder));break;
     case 'dri':orders.forEach(o=>add(o.Our_DRI));partners.forEach(p=>add(p.Our_Account_DRI));break;
     case 'category':partners.forEach(p=>add(p.Category));break;
     case 'role':data.Contact_Master.forEach(c=>add(c.Role_Title));break;

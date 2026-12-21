@@ -24,11 +24,11 @@ export function renderLedgerView(data, state) {
   const scopedRows = sortLedgerDesc(filterLedgerByScope(data, scope));
   const visibleRows = scopedRows.filter(r => {
     const meta = MOVEMENT_META[r.Movement_Type];
-    if (grp !== 'all' && (/^50[1-5]_/.test(r.Movement_Type) ? grp !== 'sub' : meta?.group !== grp)) return false;
+    if (grp !== 'all' && (/^60[1-5]_/.test(r.Movement_Type) ? grp !== 'prod' : /^50[1-5]_/.test(r.Movement_Type) ? grp !== 'sub' : meta?.group !== grp)) return false;
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Related_Ledger_ID || ''} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -43,7 +43,7 @@ export function renderLedgerView(data, state) {
   }
 
   const groupPills = [
-    ['all', '全部流水'], ['sub','委外加工'],
+    ['all', '全部流水'], ['sub','委外加工'],['prod','生产领用'],
     ['in', '入库 / 退回'],
     ['out', '发货出库'],
     ['assy', '组装耗产'],
@@ -144,7 +144,7 @@ export function renderLedgerView(data, state) {
                   </td>
                   <td>
                     <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
-                      ${/^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(r.Ref_Order_ID)}">委外管理</button>` : `
+                      ${/^60[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-production="${escapeHtml(r.Ref_Order_ID)}">生产管理</button>` : /^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(r.Ref_Order_ID)}">委外管理</button>` : `
                       <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="修正备注、来源或批次标签">改备注</button>
                       ${!isReversed
                         ? `<button type="button" class="row-action-btn" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}" title="生成反向红字冲销凭证并回退单据进度">冲销</button>`

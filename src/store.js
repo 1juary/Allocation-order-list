@@ -1,3 +1,4 @@
+import {planProduction} from './production.js';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
@@ -99,7 +100,7 @@ export function createStore(onChange, options = {}) {
     filters: {
       stockScope: 'focus',
       stockView: 'cards',
-      location: 'ALL',
+      location: '主仓库',
       stockQuery: '',
       pulseGroup: 'all',
       pulseWindow: '30d',
@@ -114,7 +115,7 @@ export function createStore(onChange, options = {}) {
       ledgerGroup: 'all',
       ledgerQuery: '',
       masterQuery: '',
-      ...(savedUi.filters || {}),dnSelectMode:false,dnSelectedLines:[]
+      ...(savedUi.filters || {}),location:savedUi.filters?.warehouseV2?savedUi.filters.location:'主仓库',warehouseV2:true,dnSelectMode:false,dnSelectedLines:[]
     }
   };
 
@@ -211,6 +212,18 @@ export function createStore(onChange, options = {}) {
   function applyLocalMutation(action, payload) {
     const today = businessDate();
 
+    if(action==='recordProduction'){
+      const d=state.data, o=d.Order_Master.find(o=>o.Order_ID===payload.order);
+      if(!o||Number(o.Record_Version||1)!==Number(payload.version))throw Error('请刷新生产单');
+      const plan=planProduction(d,payload,createRequestId('PROD'));
+      for(const row of plan.rows){
+        row.Ledger_ID=nextLocalSeqId(d.Inventory_Ledger,'Ledger_ID','LED');
+        d.Inventory_Ledger.push(row);
+      }
+      for(const u of plan.updates)Object.assign(d.Order_Line.find(l=>l.Order_Line_ID===u.id),u.patch);
+      Object.assign(o,plan.order,{Record_Version:Number(payload.version)+1});
+      return plan;
+    }
     if (action === 'recordSubcontract') {
       const data = state.data;
       const ledger = planSubcontract(data, payload, createRequestId('SUB'));
@@ -718,6 +731,20 @@ export function createStore(onChange, options = {}) {
         mutOpts={...mutOpts,optimistic:false};
       }
     }
+    const prev=action==='saveOrder'?state.data.Order_Master.find(o=>o.Order_ID===payload.order?.Order_ID):null;
+    const production=action==='recordProduction'||(action==='saveOrder'&&
+      (payload.order?.Order_Category==='PRODUCTION'||prev?.Order_Category==='PRODUCTION'));
+    if(production){
+      if(state.mode==='live'&&!(Number(state.schemaVersion)>=2.4))throw Error('请先部署 GAS 2.4 并刷新');
+      if(action==='recordProduction')planProduction(state.data,payload,'preview');
+      else{
+        if(prev&&(!['INTERNAL','PRODUCTION'].includes(prev.Order_Category)||prev.Status!=='Open'||payload.order.Order_Category!=='PRODUCTION'))throw Error('仅待执行内部单可转产线单，领料后请使用生产管理');
+        if(payload.lines?.some(l=>state.data.Item_Master.find(i=>i.Item_ID===l.Item_ID)?.Item_Type==='KIT'))throw Error('请先将材料包展开为真实物料');
+      }
+      mutOpts={...mutOpts,optimistic:false};
+    }
+    if(!production&&[payload.Location_Holder,payload.From_Location,payload.To_Location,payload.location].some(v=>String(v||'').trim().startsWith('产线仓')))throw Error('请通过生产管理操作产线仓');
+    if(['reverseLedgerEntry','updateLedgerMeta'].includes(action)&&state.data.Inventory_Ledger.some(r=>r.Ledger_ID===payload.Ledger_ID&&/^60[1-5]_/.test(r.Movement_Type)))throw Error('生产流水不可单独修改或冲销');
     const subOrder = action === 'saveOrder' && (payload.order?.Order_Category === 'SUBCONTRACT' ||
       state.data.Order_Master.some(o => o.Order_ID === payload.order?.Order_ID && o.Order_Category === 'SUBCONTRACT'));
     if(action==='archiveNote' || subOrder || action==='recordSubcontract'){
@@ -779,7 +806,7 @@ export function createStore(onChange, options = {}) {
           pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
           state.syncing = pendingBgSyncCount > 0;
           const msg = err?.message || String(err || '同步失败');
-          if ((batchBom && payload.item?.Item_ID) || action === 'recordSubcontract' || subOrder || action==='archiveNote') {
+          if (production || (batchBom && payload.item?.Item_ID) || action === 'recordSubcontract' || subOrder || action==='archiveNote') {
             notify();
             throw err; // Never enqueue uncertain inventory mutations against a different database.
           }

@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.3';
+const SCHEMA_VERSION = '2.4';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -38,7 +38,8 @@ const TABLES = {
     'Order_ID', 'Order_Category', 'Project_ID', 'Partner_ID', 'Contact_ID', 'Our_DRI',
     'Stage', 'External_Order_No', 'Attachment_URL', 'Purpose_Background', 'Status',
     'Invoice_Status', 'Invoice_No', 'Expected_Payment_Date', 'Actual_Payment_Date', 'Payment_Amount',
-    'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived'
+    'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived',
+    'Production_Location','Output_Item_ID','Production_Status','Closed_Date'
   ],
   Order_Line: [
     'Order_Line_ID', 'Order_ID', 'Item_ID', 'Spec_Variant', 'Requested_Qty',
@@ -52,8 +53,9 @@ const TABLES = {
   Inventory_Ledger: [
     'Ledger_ID', 'Txn_Date', 'Movement_Type', 'Item_ID', 'Lot_Spec_Tag', 'Qty_Delta',
     'Location_Holder', 'Ref_Order_ID', 'Ref_Order_Line_ID', 'Shipment_ID',
-    'Assembly_Batch_ID', 'Unit_Cost', 'Source_Channel', 'Notes', 'Created_At', 'Created_By', 'Custodian_Partner_ID', 'Related_Ledger_ID'
+    'Assembly_Batch_ID', 'Unit_Cost', 'Source_Channel', 'Notes', 'Created_At', 'Created_By', 'Custodian_Partner_ID', 'Related_Ledger_ID','Movement_Group_ID'
   ],
+  Location_Master:['Location_ID','Location_Name','Location_Type','Is_Available','Enabled'],
   Subcontract_BOM: ['Order_Line_ID','Item_ID','Recipe_JSON','Created_At'],
   Delivery_Note: ['Note_ID','Request_ID','Partner_ID','Print_Date','Document_JSON','Created_At'],
   Viewer_Access: [
@@ -154,6 +156,7 @@ function dispatch_(req) {
     recordOutbound: recordOutbound_,
     archiveNote: archiveNote_,
     recordSubcontract: recordSubcontract_,
+    recordProduction: recordProduction_,
     recordAssembly: recordAssembly_,
     recordTransferOrAdjust: recordTransferOrAdjust_,
     updateLedgerMeta: updateLedgerMeta_,
@@ -186,6 +189,7 @@ function dispatch_(req) {
     const db = openDb_(sheetId);
     if (req.action === 'archiveNote') p.requestId=reqId;
     if (req.action === 'recordSubcontract') p.batch = 'SUB-' + (reqId || Utilities.getUuid());
+    if (req.action === 'recordProduction') p.group='PROD-'+(reqId||Utilities.getUuid());
     const result = handler(db, p);
     commitDb_(db);
 
@@ -566,24 +570,29 @@ function deleteDbRows_(db, tableName, entriesToDelete) {
   });
 }
 
-function appendDbLedgerRows_(db, rows) {
+function appendDbLedgerRows_(db, rows, production=false) {
   const tbl = db.tables.Inventory_Ledger;
   if (!tbl || (db.useApi && tbl.sheetId === undefined)) {
     fail_('MISSING_SHEET', '缺少 Inventory_Ledger 工作表');
   }
   // Normal stock actions cannot consume supplier custody or impersonate a subcontract entry.
   const balance = new Map();
-  const custody = new Set();
-  for (const {data:r} of tbl.rows) {
-    if (r.Custodian_Partner_ID) custody.add(r.Item_ID);
-    else balance.set(r.Item_ID,(balance.get(r.Item_ID)||0)+Number(r.Qty_Delta));
+  const stockKey=r=>JSON.stringify([r.Item_ID,r.Location_Holder||'主仓库',r.Lot_Spec_Tag||'标准版']);
+  for(const {data:r} of tbl.rows)if(!r.Custodian_Partner_ID){
+    const key=stockKey(r);
+    balance.set(key,(balance.get(key)||0)+Number(r.Qty_Delta));
   }
   for (const r of rows) {
+    if(!production && (String(r.Location_Holder||'').trim().startsWith('产线仓') || /^60[1-5]_/.test(r.Movement_Type) ||
+        db.tables.Order_Master?.byId.get(r.Ref_Order_ID)?.data.Order_Category==='PRODUCTION' ||
+        db.tables.Order_Master?.byId.get(db.tables.Order_Line?.byId.get(r.Ref_Order_Line_ID)?.data.Order_ID)?.data.Order_Category==='PRODUCTION'))
+      fail_('INVALID_INPUT','请通过生产管理操作产线库存');
     if (r.Custodian_Partner_ID) continue;
     if (String(r.Location_Holder||'').startsWith('委外仓·')) fail_('INVALID_INPUT','请通过委外管理操作代管仓');
-    const n = (balance.get(r.Item_ID)||0) + Number(r.Qty_Delta);
-    if (custody.has(r.Item_ID) && n < 0 && r.Qty_Delta < 0) fail_('INVALID_INPUT','本地库存不足，不可扣用委外物料');
-    balance.set(r.Item_ID,n);
+    const key=stockKey(r);
+    const n=(balance.get(key)||0)+Number(r.Qty_Delta);
+    if(n<0 && r.Qty_Delta<0) fail_('INVALID_INPUT','当前仓位对应批次库存不足：'+r.Item_ID);
+    balance.set(key,n);
   }
   const headers = tbl.headers;
   const now = nowIso_();
@@ -609,6 +618,7 @@ function appendDbLedgerRows_(db, rows) {
       Unit_Cost: r.Unit_Cost || '',
       Custodian_Partner_ID: r.Custodian_Partner_ID || '',
       Related_Ledger_ID: r.Related_Ledger_ID || '',
+      Movement_Group_ID:r.Movement_Group_ID||'',
       Source_Channel: r.Source_Channel || '',
       Notes: r.Notes || '',
       Created_At: now,
@@ -923,6 +933,19 @@ function saveOrder_(db, p) {
     Order_ID: existingId || nextOrderIdDb_(db)
   };
   const old = db.tables.Order_Master.byId.get(existingId)?.data;
+  if(old?.Order_Category==='PRODUCTION' || orderRec.Order_Category==='PRODUCTION'){
+    if(!db.useApi)fail_('INVALID_INPUT','生产业务需要 Sheets API');
+    if(old && (orderRec.Order_Category!=='PRODUCTION'||!['INTERNAL','PRODUCTION'].includes(old.Order_Category)||
+      old.Status!=='Open'||db.tables.Inventory_Ledger.rows.some(e=>e.data.Ref_Order_ID===existingId&&/^60/.test(e.data.Movement_Type))||
+      db.tables.Order_Line.rows.some(e=>e.data.Order_ID===existingId&&Number(e.data.Fulfilled_Qty))))
+      fail_('INVALID_INPUT','仅未执行内部单可转生产单，领料后请走生产管理');
+    const loc=orderRec.Production_Location||'产线仓';
+    if(!validProductionLocation_(db,loc))fail_('INVALID_INPUT','请选择启用的产线仓');
+    if((p.lines||[]).some(l=>Number(l.Fulfilled_Qty||0)||l.Line_Status==='Done'||db.tables.Item_Master.byId.get(l.Item_ID)?.data.Item_Type==='KIT'))
+      fail_('INVALID_INPUT','请使用实际物料，生产进度由领料流水计算');
+    Object.assign(orderRec,{Production_Location:loc,Production_Status:'待领料',Closed_Date:'',Partner_ID:'',Contact_ID:'',
+      Status:orderRec.Status==='Cancelled'?'Cancelled':'Open'});
+  }
   if (old && old.Order_Category !== orderRec.Order_Category && [old.Order_Category,orderRec.Order_Category].includes('SUBCONTRACT'))
     fail_('INVALID_INPUT','请单独创建委外加工单，不可切换原单类型');
   if (orderRec.Order_Category === 'SUBCONTRACT' && !orderRec.Partner_ID) fail_('INVALID_INPUT','请选择加工商');
@@ -957,6 +980,8 @@ function saveOrder_(db, p) {
       nextOlNum += 1;
       lid = 'OL-' + pad3_(nextOlNum);
     }
+    const originalLine=db.tables.Order_Line.byId.get(lid)?.data;
+    if(originalLine && originalLine.Order_ID!==savedOrder.Order_ID)fail_('INVALID_INPUT','明细不属于此单');
     if (savedOrder.Order_Category === 'SUBCONTRACT' && line.Line_Status !== 'Cancelled') {
       if (!db.useApi) fail_('INVALID_INPUT','冻结配方需要 Sheets API');
       const previous = db.tables.Order_Line.byId.get(lid)?.data;
@@ -1182,9 +1207,15 @@ function recordTransferOrAdjust_(db, p) {
   const rows = [];
   if (p.Movement_Type === '202_INTERNAL_MOVE') {
     const absQty = Math.abs(qty);
+    const from=String(p.From_Location||'主仓库').trim(),to=String(p.To_Location||'实验室').trim();
+    const balance=db.tables.Inventory_Ledger.rows.reduce((n,{data:r})=>n+(
+      r.Item_ID===p.Item_ID && (r.Location_Holder||'主仓库')===from && (r.Lot_Spec_Tag||'标准版')===(p.Lot_Spec_Tag||'标准版')?Number(r.Qty_Delta):0),0);
+    if(!from||!to||from===to||!Number.isSafeInteger(absQty)||balance<absQty)fail_('INVALID_INPUT','请核对调拨仓位和批次可用量');
+    p.From_Location=from;p.To_Location=to;
+    const moveId='MOVE-'+Utilities.getUuid();
     rows.push({
       Txn_Date: txnDate,
-      Movement_Type: '202_INTERNAL_MOVE',
+      Movement_Type: '202_INTERNAL_MOVE', Movement_Group_ID:moveId,
       Item_ID: p.Item_ID,
       Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
       Qty_Delta: -absQty,
@@ -1196,7 +1227,7 @@ function recordTransferOrAdjust_(db, p) {
     });
     rows.push({
       Txn_Date: txnDate,
-      Movement_Type: '202_INTERNAL_MOVE',
+      Movement_Type: '202_INTERNAL_MOVE', Movement_Group_ID:moveId,
       Item_ID: p.Item_ID,
       Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
       Qty_Delta: absQty,
@@ -1227,6 +1258,7 @@ function updateLedgerMeta_(db, p) {
   if (!p.Ledger_ID) fail_('INVALID_INPUT', '缺少 Ledger_ID');
   const entry = db.tables.Inventory_Ledger.byId.get(String(p.Ledger_ID));
   if (!entry) fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);
+  if (/^60[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','生产凭证不可单独修改');
   if (/^50[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','委外流水不可单独修改');
   const patch = {};
   if (p.Lot_Spec_Tag !== undefined) patch.Lot_Spec_Tag = String(p.Lot_Spec_Tag || '标准版').trim() || '标准版';
@@ -1243,6 +1275,7 @@ function reverseLedgerEntry_(db, p) {
   if (tIdx < 0) fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);
   const targetEntry = allEntries[tIdx];
   const target = targetEntry.data;
+  if (/^60[1-5]_/.test(target.Movement_Type)) fail_('INVALID_INPUT','生产凭证不可单独冲销');
   if (/^50[1-5]_/.test(target.Movement_Type)) fail_('INVALID_INPUT','委外流水不可单独冲销');
   if (String(target.Notes || '').indexOf('[已冲销]') >= 0 || String(target.Source_Channel || '').indexOf('红字冲销') >= 0) {
     fail_('ALREADY_REVERSED', '该流水已被冲销或本身即为冲销凭证，请勿重复操作');
@@ -1252,15 +1285,19 @@ function reverseLedgerEntry_(db, p) {
   if (target.Assembly_Batch_ID) {
     group = allEntries.filter(e => String(e.data.Assembly_Batch_ID) === String(target.Assembly_Batch_ID));
   } else if (target.Movement_Type === '202_INTERNAL_MOVE') {
-    const candidates = [allEntries[tIdx - 1], allEntries[tIdx + 1]].filter(Boolean);
-    const mate = candidates.find(c =>
+    const candidates = target.Movement_Group_ID
+      ? allEntries.filter(e=>e.data.Movement_Group_ID===target.Movement_Group_ID)
+      : [allEntries[tIdx - 1], allEntries[tIdx + 1]].filter(Boolean);
+    const mates = candidates.filter(c =>
+      c.data.Ref_Order_Line_ID===target.Ref_Order_Line_ID && c.data.Lot_Spec_Tag===target.Lot_Spec_Tag &&
       c.data.Movement_Type === '202_INTERNAL_MOVE' &&
       String(c.data.Item_ID) === String(target.Item_ID) &&
       String(c.data.Txn_Date) === String(target.Txn_Date) &&
       Number(c.data.Qty_Delta) === -Number(target.Qty_Delta) &&
       String(c.data.Notes || '').indexOf('[已冲销]') < 0
     );
-    if (mate) group = [targetEntry, mate];
+    if(mates.length!==1)fail_('INVALID_INPUT','无法唯一确定调拨配对，请核查原流水');
+    group=[targetEntry,mates[0]];
   }
 
   const reasonText = p.Reason ? (' · 原因: ' + String(p.Reason).trim()) : '';
@@ -1582,4 +1619,98 @@ function recipeLines(data,parent) {
     Recipe_ID:b.Recipe_ID,Child_Item_ID:b.Child_Item_ID,Qty_Per_Unit:Number(b.Qty_Per_Unit),
     Is_Optional:String(b.Is_Optional).toLowerCase()==='true',Supply_Mode:b.Supply_Mode||'COMPANY',Notes:b.Notes||''
   }));
+}
+
+function validProductionLocation_(db,loc){
+  return String(loc).startsWith('产线仓') && !loc.includes('实验室') &&
+    db.tables.Location_Master.rows.some(({data:r})=>r.Location_Name===loc&&r.Location_Type==='PRODUCTION'&&String(r.Enabled).toLowerCase()==='true');
+}
+function recordProduction_(db,p){
+  if(!db.useApi)fail_('INVALID_INPUT','生产操作需要 Sheets API');
+  const entry=db.tables.Order_Master.byId.get(p.order);
+  if(!entry||!validProductionLocation_(db,entry.data.Production_Location))fail_('INVALID_INPUT','请核对生产仓位');
+  if(db.tables.Inventory_Ledger.rows.some(e=>e.data.Movement_Group_ID===p.group))return {deduplicated:true};
+  if(Number(p.version)!==Number(entry.data.Record_Version))fail_('INVALID_INPUT','订单已更新，请刷新后重试');
+  const plan=planProduction(exportDbSnapshot_(db).data,p,p.group);
+  if(plan.rows.length)appendDbLedgerRows_(db,plan.rows,true);
+  for(const u of plan.updates)patchDbCells_(db,'Order_Line',db.tables.Order_Line.byId.get(u.id),u.patch);
+  patchDbCells_(db,'Order_Master',entry,{...plan.order,Record_Version:Number(p.version)+1,Updated_At:nowIso_(),Updated_By:ACTOR});
+  return {group:p.group};
+}
+// Shared with Code.gs. Production balances belong to one order line and lot.
+function productionLines(data,order){
+  const loc=order.Production_Location||'产线仓';
+  const ledger=data.Inventory_Ledger;
+  return data.Order_Line.filter(l=>l.Order_ID===order.Order_ID&&l.Line_Status!=='Cancelled').map(l=>{
+    const history=ledger.filter(r=>r.Ref_Order_ID===order.Order_ID&&r.Ref_Order_Line_ID===l.Order_Line_ID&&r.Location_Holder===loc);
+    const sum=code=>history.filter(r=>r.Movement_Type.startsWith(code)).reduce((n,r)=>n+Number(r.Qty_Delta),0);
+    const issued=sum('601'),returned=-sum('602'),used=-sum('603'),lost=-sum('605');
+    const lots=new Map();
+    for(const r of history)lots.set(r.Lot_Spec_Tag,(lots.get(r.Lot_Spec_Tag)||0)+Number(r.Qty_Delta));
+    const stock=new Map();
+    for(const r of ledger)if(r.Item_ID===l.Item_ID&&(r.Location_Holder||'主仓库')==='主仓库'&&!r.Custodian_Partner_ID){
+      const tag=r.Lot_Spec_Tag||'标准版';
+      stock.set(tag,(stock.get(tag)||0)+Number(r.Qty_Delta));
+    }
+    return {line:l,stock,lots,issued,returned,used,lost,left:issued-returned-used-lost};
+  });
+}
+
+function planProduction(data,p,group){
+  const check=(v,msg)=>{if(!v)throw Error(msg)};
+  const valid=n=>Number.isSafeInteger(n)&&n>0;
+  const o=data.Order_Master.find(x=>x.Order_ID===p.order);
+  check(o?.Order_Category==='PRODUCTION'&&!['Cancelled','Done'].includes(o.Status),'生产单已关闭或不存在');
+  const loc=o.Production_Location||'产线仓';
+  check(loc.startsWith('产线仓')&&!loc.includes('实验室'),'产线仓位异常');
+  check(group&&/^\d{4}-\d\d-\d\d$/.test(p.date)&&Number.isFinite(Date.parse(p.date))&&new Date(p.date).toISOString().startsWith(p.date),'请检查业务日期');
+  const lines=productionLines(data,o);
+  check(lines.length&&lines.every(x=>x.issued===Number(x.line.Fulfilled_Qty||0)&&x.left>=0),'领用记录不一致，请先核对');
+  const rows=[],updates=[],taken=new Map(),seen=new Set();
+  function move(type,item,qty,place,tag,line=''){
+    rows.push({Movement_Type:type,Item_ID:item,Lot_Spec_Tag:tag,Qty_Delta:qty,Location_Holder:place,
+      Movement_Group_ID:group,Ref_Order_ID:o.Order_ID,Ref_Order_Line_ID:line,Txn_Date:p.date,
+      Source_Channel:'生产管理',Notes:String(p.notes||'').trim()});
+  }
+  const items=p.items||[];
+  check(['issue','return','finish','loss','close'].includes(p.op),'未知生产业务');
+  if(p.op==='close'){
+    check(!items.length&&lines.some(x=>x.issued)&&lines.every(x=>!x.left),'请先领料并处理全部产线余料');
+    check(lines.every(x=>x.issued===Number(x.line.Requested_Qty))||String(p.notes||'').trim(),'未领齐结案请注明原因');
+    return {rows,updates,order:{Status:'Done',Production_Status:'已结案',Closed_Date:p.date,
+      Purpose_Background:[o.Purpose_Background,p.notes?'结案说明：'+p.notes:''].filter(Boolean).join('\n')}};
+  }
+  check(items.length,'请填写本次物料数量');
+  if(p.op==='loss')check(String(p.notes||'').trim(),'请填写损耗原因');
+  for(const item of items){
+    const x=lines.find(r=>r.line.Order_Line_ID===item.line);
+    const qty=Number(item.qty),tag=String(item.tag||'标准版').trim();
+    check(x&&valid(qty)&&tag,'明细或数量无效');
+    const id=x.line.Item_ID;
+    const key=JSON.stringify([item.line,tag]);
+    check(!seen.has(key),'同一明细同一批次请合并数量');seen.add(key);
+    const add=(type,n,place)=>move(type,id,n,place,tag,item.line);
+    if(p.op==='issue'){
+      const stockKey=JSON.stringify([id,tag]);
+      const n=(taken.get(stockKey)||0)+qty;taken.set(stockKey,n);
+      check(n<=(x.stock.get(tag)||0),id+' 主仓对应批次库存不足');
+      x.issued+=qty;
+      check(x.issued<=Number(x.line.Requested_Qty),id+' 超过待领数量');
+      add('601_PROD_ISSUE',-qty,'主仓库');add('601_PROD_ISSUE',qty,loc);
+    }else{
+      check(qty<=(x.lots.get(tag)||0),id+' 超过本单本批次产线余量');
+      if(p.op==='return'){add('602_PROD_RETURN',-qty,loc);add('602_PROD_RETURN',qty,'主仓库')}
+      else add(p.op==='finish'?'603_PROD_USE':'605_PROD_LOSS',-qty,loc);
+    }
+  }
+  if(p.op==='finish'){
+    const output=data.Item_Master.find(i=>i.Item_ID===p.output);
+    check(output&&['FG','SEMI'].includes(output.Item_Type)&&output.Status!=='Deprecated'&&valid(Number(p.qty)),'请选择有效的半成品或成品及数量');
+    check(!rows.some(r=>r.Item_ID===p.output),'产出物料不能与本次耗料相同');
+    move('604_PROD_IN',p.output,Number(p.qty),'主仓库',String(p.tag||'').trim()||'标准版');
+  }
+  if(p.op==='issue')for(const x of lines)if(x.issued!==Number(x.line.Fulfilled_Qty||0)){
+    updates.push({id:x.line.Order_Line_ID,patch:{Fulfilled_Qty:x.issued,Line_Status:x.issued===Number(x.line.Requested_Qty)?'Done':'Partial'}});
+  }
+  return {rows,updates,order:{Status:'Partial',Production_Status:lines.every(x=>x.issued===Number(x.line.Requested_Qty))?'已领齐':'部分领料'}};
 }

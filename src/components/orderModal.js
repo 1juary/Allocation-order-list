@@ -76,7 +76,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     ? `${srcOrd?.Purpose_Background || ''}（由研发需求 ${srcOrd?.Order_ID} 转化）`.trim()
     : (srcOrd?.Purpose_Background || '');
 
-  const hideContact = activeCat === 'PO_ADHOC' || activeCat === 'INTERNAL';
+  const hideContact = activeCat === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(activeCat);
 
   return `
     <form id="new-order-form" class="form-stack"
@@ -100,6 +100,12 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
       </div>
 
+      <div class="form-grid" id="prod-fields" hidden>
+        <label class="field">目标产线<select name="Production_Location">
+        ${[...new Set(['产线仓',...(data.Location_Master||[]).filter(r=>r.Location_Type==='PRODUCTION'&&String(r.Enabled).toLowerCase()==='true').map(r=>r.Location_Name)])].map(loc=>`<option ${loc===srcOrd?.Production_Location?'selected':''}>${escapeHtml(loc)}</option>`).join('')}</select></label>
+        <label class="field">预计产出（可选）<select name="Output_Item_ID" data-lookup="item"><option value="">完工时指定</option>
+        ${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${escapeHtml(i.Item_ID)}" ${srcOrd?.Output_Item_ID===i.Item_ID?'selected':''}>${escapeHtml(i.Item_Name)}</option>`).join('')}</select></label>
+      </div>
       <p id="ord-cat-hint" class="callout">${escapeHtml(meta.hint)}</p>
 
       <div class="form-grid">
@@ -392,10 +398,23 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
 
   // 行内新建伙伴联动
+  function syncProduction(){
+    const prod=catSel.value==='PRODUCTION';
+    form.querySelector('#prod-fields').hidden=!prod;
+    ptnSel.closest('.form-grid').hidden=prod;
+    if(prod){
+      inlinePartnerBox.hidden=true;
+      inlineBox.hidden=true;
+      icName.required=icAddr.required=false;
+    }
+    const status=form.querySelector('[name=Status]');
+    if(status)status.closest('label').hidden=prod;
+    syncPartnerRequired();
+  }
   const syncPartnerRequired = () => {
     const usingNewPartner = Boolean(inlinePartnerBox && !inlinePartnerBox.hidden);
-    ptnSel.disabled = usingNewPartner;
-    ptnSel.required = !usingNewPartner;
+    ptnSel.disabled = usingNewPartner || catSel.value==='PRODUCTION';
+    ptnSel.required = !ptnSel.disabled;
     if (ipName) ipName.required = usingNewPartner;
   };
 
@@ -404,7 +423,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     syncPartnerRequired();
     // 新伙伴尚无历史联系人，若需收件人自动同步展开新收件人输入框
     const m = ORDER_CATEGORY_META[catSel.value] || ORDER_CATEGORY_META.RD_SAMPLE;
-    const hideContact = catSel.value === 'PO_ADHOC' || catSel.value === 'INTERNAL';
+    const hideContact = catSel.value === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(catSel.value);
     if (!hideContact && m.requireContact && inlineBox.hidden) {
       inlineBox.hidden = false;
       syncContactRequired();
@@ -552,7 +571,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   // O6: 弹窗内展开/收起「＋新收件人」
   const syncContactRequired = () => {
     const m = ORDER_CATEGORY_META[catSel.value] || ORDER_CATEGORY_META.RD_SAMPLE;
-    const hideContact = catSel.value === 'PO_ADHOC' || catSel.value === 'INTERNAL';
+    const hideContact = catSel.value === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(catSel.value);
     const usingInline = !hideContact && !inlineBox.hidden;
     cntSel.disabled = usingInline;
     cntSel.required = !hideContact && !usingInline && m.requireContact;
@@ -576,7 +595,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     hintEl.textContent = m.hint;
     ptnLabel.textContent = m.partnerLabel + ' *';
 
-    const hideContact = catSel.value === 'PO_ADHOC' || catSel.value === 'INTERNAL';
+    const hideContact = catSel.value === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(catSel.value);
     cntWrap.hidden = hideContact;
     if (hideContact) inlineBox.hidden = true;
     cntLabel.textContent = '收件 / 对接联系人' + (m.requireContact ? ' *' : '');
@@ -591,6 +610,8 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     syncContactRequired();
   });
 
+  catSel.addEventListener('change',syncProduction);
+  syncProduction();
   form.querySelector('#btn-add-order-line').addEventListener('click', () => {
     linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
     lastFocusedSpec = linesWrap.lastElementChild?.querySelector('.ol-spec') || lastFocusedSpec;
@@ -623,6 +644,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   lockFormOnce(form, async (_e, sessionReqId) => {
     const fd = new FormData(form);
     const d = Object.fromEntries(fd.entries());
+    if(d.Order_Category==='PRODUCTION')d.Status='Open';
     const catMeta = ORDER_CATEGORY_META[d.Order_Category] || ORDER_CATEGORY_META.RD_SAMPLE;
     const plannedDate = d.Planned_Date || defaultPlannedDateFor(d.Order_Category);
 
@@ -668,6 +690,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         Record_Version: parseNum(form.dataset.recordVersion || 1)
       } : {}),
       Order_Category: d.Order_Category,
+      ...(d.Order_Category==='PRODUCTION'?{Production_Location:d.Production_Location,Output_Item_ID:d.Output_Item_ID,Production_Status:'待领料'}:{}),
       Project_ID: d.Project_ID.trim(),
       Partner_ID: d.Partner_ID || '',
       Contact_ID: cntWrap.hidden ? '' : (d.Contact_ID || ''),

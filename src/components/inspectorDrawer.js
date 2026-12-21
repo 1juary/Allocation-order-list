@@ -69,7 +69,7 @@ export function renderInspectorContent(data, kind, id) {
             ${sevTagHtml}
           </div>
 
-          ${inv?.externalQty ? `<p>本地可用 ${inv.localQty} · 委外 ${inv.externalQty}</p>` : ''}
+          ${inv ? `<p>主仓可用 ${inv.localQty} · 委外 ${inv.externalQty}</p>` : ''}
           <div class="insp-stock-hero">
             <div class="insp-stock-primary">
               <span class="insp-stock-kicker">当前总库存</span>
@@ -187,11 +187,11 @@ export function renderInspectorContent(data, kind, id) {
                   </div>
                   <div style="text-align:right;">
                     <strong class="mono" style="color:${d >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${d > 0 ? '+' + d : d}</strong>
-                    ${r.Assembly_Batch_ID && !/^50[1-5]_/.test(r.Movement_Type) ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
+                    ${r.Assembly_Batch_ID && !/^[56]0[1-5]_/.test(r.Movement_Type) ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
                     ${r.Shipment_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(r.Shipment_ID)}</button></div>` : ''}
                     <div style="display:flex;gap:0.2rem;justify-content:flex-end;margin-top:0.15rem;">
-                      <button type="button" class="ghost-btn sm" ${/^50[1-5]_/.test(r.Movement_Type) ? 'hidden' : ''} data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
-                      ${!isRev && !/^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">冲销</button>` : ''}
+                      <button type="button" class="ghost-btn sm" ${/^[56]0[1-5]_/.test(r.Movement_Type) ? 'hidden' : ''} data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
+                      ${!isRev && !/^[56]0[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">冲销</button>` : ''}
                     </div>
                   </div>
                 </li>
@@ -228,16 +228,17 @@ export function renderInspectorContent(data, kind, id) {
             </div>
             <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
               <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>
+              ${order.Order_Category==='PRODUCTION'?`<button type="button" class="primary sm" data-production="${escapeHtml(order.Order_ID)}">生产管理</button>`:''}
               ${order.Order_Category === 'SUBCONTRACT' ? `<button type="button" class="sm primary" data-sub-order="${escapeHtml(order.Order_ID)}">委外管理</button>` : ''}
               ${order.Order_Category === 'RD_SAMPLE' && order.Status !== 'Cancelled'
                 ? `<button type="button" class="sm primary" data-convert-order="${escapeHtml(order.Order_ID)}">${icon('outbound')} 转为正式订单</button>`
                 : ''}
-              ${openLines.length > 1
+              ${cm.dir!=='INTERNAL' && openLines.length > 1
                 ? (isInbound
                     ? `<button type="button" class="sage sm" data-exec-order-in="${escapeHtml(order.Order_ID)}">${icon('plus')} 整单批量收货 (${openLines.length})</button>`
                     : `<button type="button" class="cobalt sm" data-exec-order-out="${escapeHtml(order.Order_ID)}">${icon('outbound')} 整单批量发货 (${openLines.length})</button>`)
                 : ''}
-              ${order.Status !== 'Done' && order.Status !== 'Cancelled'
+              ${(order.Order_Category!=='PRODUCTION'||order.Status==='Open') && order.Status !== 'Done' && order.Status !== 'Cancelled'
                 ? `<button type="button" class="ghost-btn sm" data-cancel-order="${escapeHtml(order.Order_ID)}">取消单据</button>`
                 : ''}
               ${order.Status === 'Cancelled'
@@ -246,7 +247,7 @@ export function renderInspectorContent(data, kind, id) {
             </div>
           </div>
           <dl class="kv-grid" style="margin-top:0.45rem;">
-            <dt>往来对象</dt><dd>${escapeHtml(ptn?.Partner_Name || '—')} ${cnt ? `(${escapeHtml(cnt.Contact_Name)} ${escapeHtml(cnt.Phone || '')})` : ''}</dd>
+            <dt>往来对象</dt><dd>${escapeHtml(order.Production_Location || ptn?.Partner_Name || '—')} ${cnt ? `(${escapeHtml(cnt.Contact_Name)} ${escapeHtml(cnt.Phone || '')})` : ''}</dd>
             <dt>我司 DRI</dt><dd>${escapeHtml(order.Our_DRI || '—')} ${order.Stage ? `· 阶段 ${escapeHtml(order.Stage)}` : ''}</dd>
             <dt>外部单号</dt><dd class="mono">${escapeHtml(order.External_Order_No || '—')}</dd>
             <dt>背景与用途</dt><dd>${escapeHtml(order.Purpose_Background || '—')}</dd>
@@ -312,7 +313,7 @@ export function renderInspectorContent(data, kind, id) {
                     <div><strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
                     <div class="mono muted" style="font-size:11.5px;">已执行 ${parseNum(l.Fulfilled_Qty)} / 需求 ${parseNum(l.Requested_Qty)} · 计划 ${escapeHtml(l.Planned_Date || '—')} ${readiness}</div>
                   </div>
-                  ${!done ? (isInbound
+                  ${!done && cm.dir==='INTERNAL' ? (order.Order_Category==='PRODUCTION'?'':`<button type="button" data-exec-move="${escapeHtml(l.Order_Line_ID)}">登记调拨</button>`) : !done ? (isInbound
                     ? `<button type="button" class="sage sm" data-exec-in="${escapeHtml(l.Order_Line_ID)}">登记到货</button>`
                     : `<button type="button" class="cobalt sm" data-exec-out="${escapeHtml(l.Order_Line_ID)}">继续发货</button>`
                   ) : `<span class="tag" data-tone="sage">${l.Line_Status === 'Cancelled' ? '已取消' : '已完结'}</span>`}

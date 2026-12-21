@@ -54,7 +54,7 @@ function renderBomTree(recipes, itemsById, invMap) {
   const renderBranch = (itemId, edge, visited) => {
     const it = itemsById[itemId] || {};
     const stock = invMap.get(itemId);
-    const qtyOnHand = stock ? stock.totalQty : 0;
+    const qtyOnHand = stock ? stock.localQty : 0;
     const subRecipes = childrenByParent.get(itemId) || [];
     const hasCycle = visited.has(itemId);
     const nextVisited = new Set(visited);
@@ -194,7 +194,7 @@ export function renderMasterView(data, state) {
               <th>标准名称与别名映射</th>
               <th>形态 / 单位</th>
               <th>归属项目</th>
-              <th>实时库存 / 安全阈值</th>
+              <th>主仓库存 / 安全阈值</th>
               <th>BOM 结构</th>
               <th>状态 / 备注</th>
               <th>操作</th>
@@ -230,7 +230,7 @@ export function renderMasterView(data, state) {
                   <td class="mono">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`
-                      : `<strong>${stock ? stock.totalQty : 0}</strong> <span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}`}
+                      : `<strong>${stock ? stock.localQty : 0}</strong> <span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}`}
                   </td>
                   <td class="mono muted">
                     <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : `${icon('plus')} 配置`}</button>
