@@ -366,6 +366,46 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
   }
 
+  // 材料包一键递归展开填入收/发多行明细（支持多层嵌套材料包自动展平为底层散料）
+  const expandKitBtn = form.querySelector('#btn-expand-kit-rows');
+  if (expandKitBtn && parcelWrap) {
+    expandKitBtn.addEventListener('click', () => {
+      const kitId = form.querySelector('#kit-expand-select')?.value || '';
+      const sets = Math.max(1, parseNum(form.querySelector('#kit-expand-sets')?.value || 1));
+      if (!kitId) {
+        toast('请先选择一个材料包 / 套件', 'info');
+        return;
+      }
+      const allRecipes = store.state.data.BOM_Recipe || [];
+      const qtyByItem = new Map();
+      const expandRecursive = (pid, mult, visited) => {
+        if (visited.has(pid)) return;
+        const nextVisited = new Set(visited);
+        nextVisited.add(pid);
+        const children = allRecipes.filter(b => b.Parent_Item_ID === pid);
+        for (const ch of children) {
+          const subQty = Math.max(1, parseNum(ch.Qty_Per_Unit || 1)) * mult;
+          const hasSub = allRecipes.some(b => b.Parent_Item_ID === ch.Child_Item_ID);
+          if (hasSub && !nextVisited.has(ch.Child_Item_ID)) {
+            expandRecursive(ch.Child_Item_ID, subQty, nextVisited);
+          } else {
+            qtyByItem.set(ch.Child_Item_ID, (qtyByItem.get(ch.Child_Item_ID) || 0) + subQty);
+          }
+        }
+      };
+      expandRecursive(kitId, sets, new Set());
+      if (!qtyByItem.size) {
+        toast('该材料包下暂无子物料配方', 'info');
+        return;
+      }
+      parcelWrap.innerHTML = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
+        renderParcelItemRow(store.state.data, { Item_ID: itemId, Qty: qty })
+      ).join('');
+      const kitName = (store.state.data.Item_Master || []).find(i => i.Item_ID === kitId)?.Item_Name || kitId;
+      toast(`已按「${kitName}」×${sets} 展开 ${qtyByItem.size} 项子物料`, 'success');
+    });
+  }
+
   if (tab === 'assembly') {
     const parentSel = form.querySelector('#assy-parent-id');
     const qtyInput = form.querySelector('#assy-qty');

@@ -10,13 +10,16 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   const label=id=>byId.get(id)?.Item_Name || id;
   const code=id=>[id,byId.get(id)?.Part_Number].filter(Boolean).join(' · ');
   const describe=r=>[r.Qty_Per_Unit+' '+(byId.get(r.Child_Item_ID)?.Unit||'pcs'),r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',r.Is_Optional?'可选':'必选',r.Notes].filter(Boolean).join(' · ');
-  let parent=initial, before=recipeLines(data,parent), rows=structuredClone(before), picker=null,review=false;
+  let parent=initial, before=recipeLines(data,parent), rows=structuredClone(before), picker=null,review=false, multiSel=new Set();
   const dirty=()=>changes(before,rows).length>0;
   open('BOM','配置 BOM',`<form id="bom-kit" class="form-stack">
     <div class="kit-top"><button type="button" data-pick="parent"></button>
-    <button type="button" data-pick="copy">复制其他 BOM</button></div>
+    <div style="display:flex;gap:0.4rem;">
+      <button type="button" data-pick="importKit" title="将某个材料包/套件的全部子料一键追加导入当前配方">📦 导入材料包</button>
+      <button type="button" data-pick="copy">复制其他 BOM</button>
+    </div></div>
     <section class="kit-picker" hidden>
-      <div><input type="search" aria-label="搜索物料" placeholder="搜索名称、料号、编号、项目或别名"><button type="button" data-dismiss>返回</button></div>
+      <div><input type="search" aria-label="搜索物料" placeholder="搜索名称、料号、编号、项目或别名"><button type="button" class="primary sm" id="btn-kit-multi-confirm" hidden>确认添加 (0)</button><button type="button" data-dismiss>返回</button></div>
       <div class="kit-options"></div>
     </section>
     <div class="kit-content">
@@ -36,18 +39,25 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     const submit=q('[type=submit]');
     function filter(){
       const term=search.value.trim().toLowerCase();
+      const isMulti=picker==='add';
+      const confirmBtn=q('#btn-kit-multi-confirm');
+      if(confirmBtn){confirmBtn.hidden=!isMulti;confirmBtn.disabled=multiSel.size===0;confirmBtn.textContent=`确认添加 (${multiSel.size})`}
       const items=catalog.filter(i=>{
         const id=i.Item_ID;
-        if(picker==='copy' && (id===parent||!data.BOM_Recipe.some(b=>b.Parent_Item_ID===id)))return false;
-        if(!['copy','parent'].includes(picker) && (id===parent || rows.some(r=>r.Child_Item_ID===id) || i.Status==='Deprecated'))return false;
+        if((picker==='copy'||picker==='importKit') && (id===parent||!data.BOM_Recipe.some(b=>b.Parent_Item_ID===id)))return false;
+        if(!['copy','importKit','parent'].includes(picker) && (id===parent || rows.some(r=>r.Child_Item_ID===id) || i.Status==='Deprecated'))return false;
         return [id,i.Item_Name,i.Alias_Names,i.Part_Number,i.Project_Code].join(' ').toLowerCase().includes(term);
       });
-      q('.kit-options').innerHTML=items.map(i=>`<button type="button" data-choice="${h(i.Item_ID)}"><span>${h(i.Item_Name)} ${i.Status==='Deprecated'?'（停用）':''}</span><small>${h(code(i.Item_ID))} · ${h(i.Project_Code)} · 本地 ${inv.get(i.Item_ID)?.localQty||0}</small></button>`).join('')||'<p>没有匹配的可选物料</p>';
+      q('.kit-options').innerHTML=items.map(i=>{
+        const picked=isMulti && multiSel.has(i.Item_ID);
+        const childCnt=(picker==='copy'||picker==='importKit') ? data.BOM_Recipe.filter(b=>b.Parent_Item_ID===i.Item_ID).length : 0;
+        return `<button type="button" data-choice="${h(i.Item_ID)}" style="${picked?'border-color:var(--cobalt);background:rgba(31,86,179,0.08);':''}"><span>${picked?'☑ ':''}${h(i.Item_Name)} ${i.Status==='Deprecated'?'（停用）':''}</span><small>${h(code(i.Item_ID))} · ${h(i.Project_Code)}${childCnt?` · 含 ${childCnt} 项子料`:` · 本地 ${inv.get(i.Item_ID)?.localQty||0}`}</small></button>`;
+      }).join('')||'<p>没有匹配的可选物料</p>';
     }
     function pick(key){
-      picker=key;panel.hidden=false;search.value='';
+      picker=key;multiSel.clear();panel.hidden=false;search.value='';
       q('.kit-content').hidden=true;submit.disabled=true;
-      search.placeholder=({parent:'选择父项 · 搜索名称、料号或项目',copy:'选择已有配方的来源物料'})[key]||'搜索子料 · 名称、编号、料号或别名';
+      search.placeholder=({parent:'选择父项 · 搜索名称、料号或项目',copy:'选择已有配方的来源物料（将替换当前草稿）',importKit:'选择材料包 / 套件（将其子料批量追加导入当前配方）',add:'多选子料 · 点击可勾选多个，点右侧「确认添加」批量加入'})[key]||'搜索子料 · 名称、编号、料号或别名';
       filter();search.focus();
     }
     function summary(){
@@ -67,6 +77,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       q('.kit-top').inert=false;q('[data-back]').textContent='取消';submit.textContent='预览变更';
       q('[data-pick=parent]').innerHTML=parent?`<strong>${h(label(parent))}</strong><small>${h(code(parent))} · ${h(byId.get(parent)?.Project_Code)}　切换 ▾</small>`:'选择父项成品 / 模组 ▾';
       q('[data-pick=copy]').disabled=!parent;
+      const impBtn=q('[data-pick=importKit]');if(impBtn)impBtn.disabled=!parent;
       q('.kit-lines').innerHTML=rows.map((r,i)=>`<div class="kit-grid" data-index="${i}">
         <button class="kit-child" type="button" data-pick="${i}"><strong>${h(label(r.Child_Item_ID))}</strong><small>${h(code(r.Child_Item_ID))} ▾</small></button>
         <input aria-label="单套用量" type="number" min="1" step="1" required value="${h(r.Qty_Per_Unit)}" data-key="Qty_Per_Unit">
@@ -105,6 +116,21 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         return;
       }
       if(remove!=null){rows.splice(Number(remove),1);draw();return}
+      if(btn.id==='btn-kit-multi-confirm'){
+        if(!multiSel.size)return;
+        try{
+          const next=rows.slice();
+          for(const id of multiSel){
+            if(!next.some(r=>r.Child_Item_ID===id)){
+              next.push({Child_Item_ID:id,Qty_Per_Unit:1,Is_Optional:false,Supply_Mode:'COMPANY',Notes:''});
+            }
+          }
+          validateRecipe(parent,next,data.BOM_Recipe);
+          rows=next;
+          draw();
+        }catch(err){out.textContent=err.message}
+        return;
+      }
       if(!choice)return;
       try{
         if(picker==='parent'){
@@ -115,10 +141,28 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
           const copied=copyRecipe(data,choice,parent);
           if(rows.length&&!confirm('用「'+label(choice)+'」的配方替换当前草稿？保存前不会写入。'))return;
           rows=copied;
+        }else if(picker==='importKit'){
+          const kitLines=copyRecipe(data,choice,parent);
+          const next=rows.slice();
+          let added=0;
+          for(const kl of kitLines){
+            if(kl.Child_Item_ID===parent)continue;
+            if(!next.some(r=>r.Child_Item_ID===kl.Child_Item_ID)){
+              next.push(kl);
+              added+=1;
+            }
+          }
+          validateRecipe(parent,next,data.BOM_Recipe);
+          rows=next;
+          if(added===0)out.textContent='该材料包中的子料已全部存在于当前配方中';
+        }else if(picker==='add'){
+          if(multiSel.has(choice))multiSel.delete(choice);
+          else multiSel.add(choice);
+          filter();
+          return;
         }else{
           const next=rows.slice();
-          if(picker==='add')next.push({Child_Item_ID:choice,Qty_Per_Unit:1,Is_Optional:false,Supply_Mode:'COMPANY',Notes:''});
-          else next[Number(picker)]={...next[Number(picker)],Child_Item_ID:choice};
+          next[Number(picker)]={...next[Number(picker)],Child_Item_ID:choice};
           validateRecipe(parent,next,data.BOM_Recipe);
           rows=next;
         }

@@ -38,6 +38,27 @@ function resolveInitialParcelRows(data, prefill) {
   }];
 }
 
+function renderKitExpandBar(data) {
+  const recipes = data.BOM_Recipe || [];
+  const parentCounts = new Map();
+  for (const r of recipes) {
+    parentCounts.set(r.Parent_Item_ID, (parentCounts.get(r.Parent_Item_ID) || 0) + 1);
+  }
+  const kits = (data.Item_Master || []).filter(i => parentCounts.has(i.Item_ID));
+  if (!kits.length) return '';
+  return `
+    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;padding:0.45rem 0.6rem;background:#f8f7f3;border:1px solid var(--border-hairline);border-radius:6px;margin-top:0.3rem;">
+      <span class="micro-label muted" style="white-space:nowrap;">📦 材料包展开</span>
+      <select id="kit-expand-select" style="flex:1;min-width:160px;height:1.95rem;font-size:12px;">
+        <option value="">选择材料包 / 套件一键展开全部子料...</option>
+        ${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${escapeHtml(k.Item_Name)} (${parentCounts.get(k.Item_ID)} 项子料)</option>`).join('')}
+      </select>
+      <input id="kit-expand-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:58px;height:1.95rem;font-size:12px;">
+      <button type="button" class="sm" id="btn-expand-kit-rows">展开填入</button>
+    </div>
+  `;
+}
+
 export function renderActionDrawer(tab, data, prefill = {}) {
   const { itemsById, partnersById, contactsById, linesByOrder } = buildIndex(data);
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
@@ -92,6 +113,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
             </div>
           </div>
+          ${renderKitExpandBar(data)}
           <div id="parcel-lines-wrap" style="margin-top:0.35rem;">
             ${parcelRows.map(r => renderParcelItemRow(data, r, invMap)).join('')}
           </div>
@@ -166,6 +188,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <button type="button" class="sm" id="btn-add-parcel-row">＋ 同包裹添加物料</button>
             </div>
           </div>
+          ${renderKitExpandBar(data)}
           <div id="parcel-lines-wrap" style="margin-top:0.35rem;">
             ${parcelRows.map(r => renderParcelItemRow(data, r, invMap)).join('')}
           </div>
