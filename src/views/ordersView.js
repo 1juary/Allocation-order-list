@@ -223,7 +223,9 @@ export function renderOrdersView(data, state) {
   const dnKind = state.filters.dnKind || 'out';
   const canSelect = dnKind === 'in' ? pending : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
   const label = dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
-  const generate = catFilter==='PRODUCTION'?'':catFilter === 'INTERNAL'
+  const issueIds=visibleEntries.filter(({o})=>o.Order_Category==='PRODUCTION').map(({o})=>o.Order_ID);
+  const issueButton=`<button type="button" data-issue-ids="${escapeHtml(JSON.stringify(issueIds))}" ${issueIds.length?'':'disabled'}>${icon('doc')} 领料单 PDF</button>`;
+  const generate = catFilter==='PRODUCTION'?issueButton:catFilter === 'INTERNAL'
     ? `<button type="button" id="btn-dn-toggle-mode" data-kind="move">${icon('doc')} 生成移交单</button>`
     : catFilter === 'ALL'
       ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option></select>'
@@ -251,7 +253,7 @@ export function renderOrdersView(data, state) {
             ${dnSelectedSet.size > 0 ? `<button type="button" class="ghost-btn sm" id="btn-dn-clear">清空</button>` : ''}
             <button type="button" class="ghost-btn sm" id="btn-dn-toggle-mode">退出勾选</button>
           </div>
-        ` : generate) : ''}
+        ` : generate) : (catFilter==='PRODUCTION'?issueButton:'')}
         <button type="button" class="primary" data-create-order>${icon('plus')} 新建单据</button>
       </div>
     </div>
@@ -435,7 +437,7 @@ export function renderOrdersView(data, state) {
                   </td>
                   <td class="orders-col-actions">
                     <div class="orders-actions-wrap">
-                      ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category === 'SUBCONTRACT'
+                      ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button><button type="button" class="row-action-btn" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:o.Order_Category === 'SUBCONTRACT'
                         ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`
                         : !alert.isClosed && openLines.length > 0
                         ? (openLines.length > 1

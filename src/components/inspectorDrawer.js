@@ -233,7 +233,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             </div>
             <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
               <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>
-              ${order.Order_Category==='PRODUCTION'?`<button type="button" class="primary sm" data-production="${escapeHtml(order.Order_ID)}">生产管理</button>`:''}
+              ${order.Order_Category==='PRODUCTION'?`<button type="button" class="primary sm" data-production="${escapeHtml(order.Order_ID)}">生产管理</button><button type="button" class="sm" data-issue-note="${escapeHtml(order.Order_ID)}">领料单 PDF</button>`:''}
               ${order.Order_Category === 'SUBCONTRACT' ? `<button type="button" class="sm primary" data-sub-order="${escapeHtml(order.Order_ID)}">委外管理</button>` : ''}
               ${order.Order_Category === 'RD_SAMPLE' && order.Status !== 'Cancelled'
                 ? `<button type="button" class="sm primary" data-convert-order="${escapeHtml(order.Order_ID)}">${icon('outbound')} 转为正式订单</button>`

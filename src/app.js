@@ -1,3 +1,4 @@
+import {openIssueNote} from './components/issueNote.js';
 import {openProduction} from './components/productionModal.js';
 import {matches} from './search.js';
 import { icon } from './icons.js';
@@ -1290,6 +1291,13 @@ function init() {
     }
 
     // O1: 编辑单据 / 研发需求转正式单 / 取消单据 / 一键记今日回款结清
+    const noteBtn=e.target.closest('[data-issue-note],[data-issue-ids]');
+    if(noteBtn){
+      e.stopPropagation();
+      const ids=noteBtn.dataset.issueNote?[noteBtn.dataset.issueNote]:JSON.parse(noteBtn.dataset.issueIds);
+      openIssueNote(store.state.data,openCenterModal,ids);
+      return;
+    }
     const production=e.target.closest('[data-production]');
     if(production){openProduction(store,openCenterModal,toast,production.dataset.production);return}
     const editOrdBtn = e.target.closest('[data-edit-order]');
