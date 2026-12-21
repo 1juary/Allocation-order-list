@@ -801,8 +801,12 @@ export function renderNewItemFormHtml(data, options = {}) {
           </div>
         </div>
       ` : ''}
+      <label class="check-banner" style="border-color:rgba(124,58,237,0.28);background:rgba(124,58,237,0.04);">
+        <input type="checkbox" id="item-is-kit-toggle" ${activeType === 'KIT' ? 'checked' : ''}>
+        <span><strong style="color:#6d28d9;">📦 登记为虚拟材料包 (KIT)</strong>：仅用于 BOM 复用与收/发/组装一键展开，不计实际库存、不触发缺料预警。</span>
+      </label>
       <label class="check-banner">
-        <input type="checkbox" name="Is_Key_Focus" value="1" ${isFocus ? 'checked' : ''}>
+        <input type="checkbox" name="Is_Key_Focus" id="item-key-focus-cb" value="1" ${isFocus ? 'checked' : ''}>
         <span><strong>纳入重点物料实时看板</strong>：在首页驾驶舱高亮监控库存水位与缺料预警。</span>
       </label>
 
@@ -882,9 +886,27 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
 
   const typeSel = form.querySelector('#item-type-select');
   const unitInput = form.querySelector('#item-unit-input');
+  const kitToggle = form.querySelector('#item-is-kit-toggle');
+  const focusCb = form.querySelector('#item-key-focus-cb');
   const bomWrap = form.querySelector('#item-bom-rows-wrap');
   const emptyHint = form.querySelector('#item-bom-empty-hint');
   const bomWarn = form.querySelector('#item-bom-warn');
+
+  if (kitToggle && typeSel) {
+    kitToggle.addEventListener('change', () => {
+      if (kitToggle.checked) {
+        typeSel.value = 'KIT';
+        if (unitInput && unitInput.value === 'pcs') unitInput.value = '套';
+        if (focusCb) focusCb.checked = false;
+      } else if (typeSel.value === 'KIT') {
+        typeSel.value = 'SEMI';
+      }
+    });
+    typeSel.addEventListener('change', () => {
+      kitToggle.checked = typeSel.value === 'KIT';
+      if (typeSel.value === 'KIT' && focusCb) focusCb.checked = false;
+    });
+  }
 
   const syncEmptyHint = () => {
     const count = bomWrap.querySelectorAll('.item-bom-row').length;

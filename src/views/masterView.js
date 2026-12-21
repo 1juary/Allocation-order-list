@@ -161,6 +161,7 @@ export function renderMasterView(data, state) {
         <div class="panel-controls">
           <input id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
           <button type="button" id="btn-add-bom">配置 BOM</button>
+          <button type="button" id="btn-add-kit">📦 新建材料包</button>
           <button type="button" id="btn-add-item" class="primary">新建料号</button>
         </div>
       </header>

@@ -1635,6 +1635,12 @@ function init() {
     }
 
     // Master / Partner / Ledger CRUD modals
+    if (e.target.closest('#btn-add-kit')) {
+      e.stopPropagation();
+      openItemModal({ defaultType: 'KIT' });
+      return;
+    }
+
     if (e.target.closest('#btn-add-item') || e.target.closest('[data-open-new-item]')) {
       e.stopPropagation();
       openItemModal();
