@@ -1,3 +1,4 @@
+import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
@@ -191,7 +192,8 @@ export function renderOrdersView(data, state) {
     `<button type="button" data-order-status="${k}" aria-pressed="${statusFilter === k}">${label}</button>`
   ).join('');
 
-  const hasActiveFilter = catFilter !== 'ALL' || statusFilter !== 'ALL' || Boolean(q) || sortField !== 'smart';
+  const place=state.filters.orderPlace||'主仓库';
+  const hasActiveFilter = place!=='主仓库'||catFilter !== 'ALL' || statusFilter !== 'ALL' || Boolean(q) || sortField !== 'smart';
 
   const drillBanner = DRILLDOWN_LABELS[catFilter] ? `
     <div class="summary-strip" style="justify-content:space-between;">
@@ -213,7 +215,7 @@ export function renderOrdersView(data, state) {
           <small class="mono">${escapeHtml(o.Order_ID)}</small>
           <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || o.Project_ID || '内部单据')}</strong>
           <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
-          <span>${escapeHtml(active.slice(0,2).map(l=>itemsById[l.Item_ID]?.Item_Name || l.Item_ID).join('、'))}${active.length>2?'…':''}</span>
+          <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
           <small>已完成 ${done} / ${active.length} 项 ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
         </button>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
@@ -267,7 +269,8 @@ export function renderOrdersView(data, state) {
             <span class="filter-group-label">状态</span>
             <div class="pill-bar">${statusPills}</div>
           </div>
-          <input data-suggest="" autocomplete="off" aria-label="检索单据" id="orders-q" type="search" placeholder="单号、PO、伙伴、料号或别名" value="${escapeHtml(state.filters.orderQuery || '')}">
+          ${placePicker(data,'orderPlace',place)}
+          <input data-suggest="" autocomplete="off" aria-label="检索单据"  id="orders-q" type="search" placeholder="单号、PO、伙伴、料号或别名" value="${escapeHtml(state.filters.orderQuery || '')}">
           ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
         </div>
       </header>
@@ -364,7 +367,8 @@ export function renderOrdersView(data, state) {
                         const ful = parseNum(l.Fulfilled_Qty);
                         const pct = req > 0 ? Math.min(100, Math.round((ful / req) * 100)) : 0;
                         const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
-                        const readinessHtml = renderLineReadinessHint(l, isOutbound, invMap);
+                        const readinessHtml = place==='主仓库'&&isOutbound ? renderLineReadinessHint(l,isOutbound,invMap) :
+                          `<span class="muted mono">${escapeHtml(placeName(place))} ${placeQty(invMap.get(l.Item_ID),place)}</span>`;
                         const lineDate = String(l.Planned_Date || '').trim();
                         const todayStr = businessDate();
                         const lineDateLevel = !lineOpen ? 'closed'

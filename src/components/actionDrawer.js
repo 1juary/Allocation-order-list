@@ -13,7 +13,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null) {
   const itemOpts = placeholderOpt + (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
     const onHand = entry ? entry.localQty : 0;
-    return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)}) · 在库${onHand}</option>`;
+    return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)}) · 主仓${onHand}</option>`;
   }).join('');
 
   return `
@@ -284,6 +284,10 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           ${renderKitExpandBar(data)}
           <div id="assy-rows-wrap" style="margin-top:0.35rem;"></div>
         </div>
+        <label class="field">
+          <span>组装仓位（扣料和入库）</span>
+          <select name="Location_Holder">${[...new Set(['主仓库','实验室',...(data.Inventory_Ledger||[]).filter(r=>!r.Custodian_Partner_ID).map(r=>r.Location_Holder).filter(l=>l&&!l.startsWith('委外仓·')&&!l.startsWith('产线仓'))])].map(l=>`<option>${escapeHtml(l)}</option>`).join('')}</select>
+        </label>
         <label class="field">
           <span>组装备注</span>
           <textarea name="Notes" placeholder="记录改版配置（如寄存器改地址）、组装人等"></textarea>

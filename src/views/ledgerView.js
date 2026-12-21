@@ -1,3 +1,4 @@
+import {matchesPlace,placePicker} from '../warehouse.js';
 import {matches} from '../search.js';
 import {
   buildIndex,
@@ -17,12 +18,14 @@ function movementStateKey(group) {
 
 export function renderLedgerView(data, state) {
   const scope = state.scope || 'ALL';
+  const place=state.filters.ledgerPlace||'主仓库';
   const grp = state.filters.ledgerGroup || 'all';
   const q = (state.filters.ledgerQuery || '').trim().toLowerCase();
   const { itemsById, shipmentsById } = buildIndex(data);
 
   const scopedRows = sortLedgerDesc(filterLedgerByScope(data, scope));
   const visibleRows = scopedRows.filter(r => {
+    if(!matchesPlace(r.Location_Holder,place))return false;
     const meta = MOVEMENT_META[r.Movement_Type];
     if (grp !== 'all' && (/^60[1-5]_/.test(r.Movement_Type) ? grp !== 'prod' : /^50[1-5]_/.test(r.Movement_Type) ? grp !== 'sub' : meta?.group !== grp)) return false;
     if (q) {
@@ -61,8 +64,8 @@ export function renderLedgerView(data, state) {
           <div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div>
         </div>
         <div class="panel-controls">
-          <input data-suggest="" autocomplete="off" id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
-          ${q||grp!=='all' ? '<button type="button" data-reset-page="ledger">重置筛选</button>' : ''}
+          ${placePicker(data,'ledgerPlace',place)}<input data-suggest="" autocomplete="off" id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
+          ${q||place!=='主仓库'||grp!=='all' ? '<button type="button" data-reset-page="ledger">重置筛选</button>' : ''}
         </div>
       </header>
 

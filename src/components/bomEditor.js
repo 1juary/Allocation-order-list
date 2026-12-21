@@ -1,3 +1,4 @@
+import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {bindListKeys} from './lookup.js';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
@@ -17,6 +18,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   let parent=initial, before=recipeLines(data,parent), rows=structuredClone(before), picker=null,review=false, multiSel=new Set();
   const dirty=()=>changes(before,rows).length>0;
   open('BOM','配置 BOM',`<form id="bom-kit" class="form-stack">
+    ${placePicker(data,'bom','主仓库')}
     <div class="kit-top"><button type="button" data-pick="parent"></button>
     <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
       ${kitParents.length ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="bom-quick-kit" aria-label="快捷导入材料包" style="height:2rem;font-size:12px;max-width:210px;">
@@ -30,7 +32,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       <div class="kit-options"></div>
     </section>
     <div class="kit-content">
-      <div class="kit-grid kit-head"><span>子物料 / 料号</span><span>单套用量</span><span>供料方式</span><span>属性</span><span>备注</span><span>本地可用</span></div>
+      <div class="kit-grid kit-head"><span>子物料 / 料号</span><span>单套用量</span><span>供料方式</span><span>属性</span><span>备注</span><span>仓位库存</span></div>
       <div class="kit-lines"></div>
       <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
         <button type="button" data-pick="add">${icon('plus')} 添加子物料（支持多选）</button>
@@ -47,6 +49,8 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     const form=body.querySelector('form'), q=s=>form.querySelector(s);
     const panel=q('.kit-picker'),search=q('input[type=search]'),out=q('output');
     const submit=q('[type=submit]');
+    let place='主仓库';
+    q('[data-warehouse]').onchange=e=>{place=e.target.value;summary();if(picker!==null)filter()};
     function filter(){
       const term=search.value.trim().toLowerCase();
       const isMulti=picker==='add';
@@ -61,7 +65,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       q('.kit-options').innerHTML=items.map(i=>{
         const picked=isMulti && multiSel.has(i.Item_ID);
         const childCnt=(picker==='copy'||picker==='importKit') ? data.BOM_Recipe.filter(b=>b.Parent_Item_ID===i.Item_ID).length : 0;
-        return `<button type="button" data-choice="${h(i.Item_ID)}" style="${picked?'border-color:var(--cobalt);background:var(--cobalt-soft);':''}"><span style="display:inline-flex;align-items:center;gap:0.28rem;">${picked?icon('check'):''}${h(i.Item_Name)} ${i.Status==='Deprecated'?'（停用）':''}</span><small>${h(code(i.Item_ID))} · ${h(i.Project_Code)}${childCnt?` · 含 ${childCnt} 项子料`:` · 本地 ${inv.get(i.Item_ID)?.localQty||0}`}</small></button>`;
+        return `<button type="button" data-choice="${h(i.Item_ID)}" style="${picked?'border-color:var(--cobalt);background:var(--cobalt-soft);':''}"><span style="display:inline-flex;align-items:center;gap:0.28rem;">${picked?icon('check'):''}${h(i.Item_Name)} ${i.Status==='Deprecated'?'（停用）':''}</span><small>${h(code(i.Item_ID))} · ${h(i.Project_Code)}${childCnt?` · 含 ${childCnt} 项子料`:` · ${h(placeName(place))} ${placeQty(inv.get(i.Item_ID),place)}`}</small></button>`;
       }).join('')||'<p>没有匹配的可选物料</p>';
     }
     function pick(key){
@@ -73,12 +77,12 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     function summary(){
       const count=rows.filter(r=>!r.Is_Optional).length;
       const n=kitCount(rows,inv);
-      q('.kit-count').textContent=rows.length+' 项子料 · '+count+' 必选 · '+(rows.length-count)+' 可选　｜　我司必选件可齐套 '+(n===null?'—':n+' 套');
+      q('.kit-count').textContent=rows.length+' 项子料 · '+count+' 必选 · '+(rows.length-count)+' 可选　｜　主仓必选件可齐套 '+(n===null?'—':n+' 套');
       submit.disabled=!parent || !dirty() || picker!==null;
       rows.forEach((r,i)=>{
         const stock=q('[data-index="'+i+'"] .kit-stock');
-        stock.textContent=r.Supply_Mode==='SUPPLIER'?'自备':String(inv.get(r.Child_Item_ID)?.localQty||0);
-        stock.classList.toggle('late',!r.Is_Optional && r.Supply_Mode!=='SUPPLIER' && Number(stock.textContent)<r.Qty_Per_Unit);
+        stock.textContent=r.Supply_Mode==='SUPPLIER'?'自备':String(placeQty(inv.get(r.Child_Item_ID),place));
+        stock.classList.toggle('late',place==='主仓库'&&!r.Is_Optional && r.Supply_Mode!=='SUPPLIER' && Number(stock.textContent)<r.Qty_Per_Unit);
       });
     }
     function draw(){

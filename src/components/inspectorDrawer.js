@@ -1,3 +1,4 @@
+import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
 import { icon } from '../icons.js';
 import { warehouseBalance } from '../dispatch.js';
 import {
@@ -10,7 +11,7 @@ import {
   parseNum
 } from '../model.js';
 
-export function renderInspectorContent(data, kind, id) {
+export function renderInspectorContent(data, kind, id,place='主仓库') {
   const prov = buildProvenance(data, kind, id);
   if (!prov) {
     return { kicker: 'INSPECTOR', title: '未找到记录', html: `<p class="muted">目标记录不存在或已被归档 (${escapeHtml(kind)}: ${escapeHtml(id)})。</p>` };
@@ -19,11 +20,13 @@ export function renderInspectorContent(data, kind, id) {
   const { idx } = prov;
 
   if (kind === 'item') {
-    const { item, itemLedger, bomChildren, usedInParents } = prov;
+    const { item, itemLedger:allLedger, bomChildren, usedInParents } = prov;
     const inv = computeInventoryModel(data, 'ALL').byItemMap.get(item.Item_ID);
     const tm = ITEM_TYPE_META[item.Item_Type] || { label: item.Item_Type, tone: 'carbon' };
     const unit = item.Unit || 'pcs';
-    const totalQty = inv ? inv.totalQty : 0;
+    const itemLedger=allLedger.filter(r=>matchesPlace(r.Location_Holder,place));
+    const lots=(inv?.lots||[]).filter(l=>matchesPlace(l.loc,place));
+    const totalQty=placeQty(inv,place);
     const localQty = inv?.localQty ?? totalQty;
     const safetyStock = parseNum(item.Safety_Stock ?? 0);
     const atpQty = inv ? inv.atpQty : totalQty;
@@ -66,38 +69,38 @@ export function renderInspectorContent(data, kind, id) {
               <span class="mono tag">${escapeHtml(item.Part_Number || '无正式料号')}</span>
               <span class="tag">项目 · ${escapeHtml(item.Project_Code || 'Common')}</span>
             </div>
-            ${sevTagHtml}
+            ${place==='主仓库'?sevTagHtml:''}
           </div>
 
-          ${inv ? `<p>主仓可用 ${inv.localQty} · 委外 ${inv.externalQty}</p>` : ''}
+          <div style="margin:.65rem 0">${placePicker(data,'drawer',place)}</div>
           <div class="insp-stock-hero">
             <div class="insp-stock-primary">
-              <span class="insp-stock-kicker">当前总库存</span>
-              <div class="insp-stock-big mono" style="color:${qtyColor}">
+              <span class="insp-stock-kicker">${escapeHtml(placeName(place))}库存</span>
+              <div class="insp-stock-big mono" style="color:${place==='主仓库'?qtyColor:'var(--ink-primary)'}">
                 <span>${totalQty}</span>
                 <small>${escapeHtml(unit)}</small>
               </div>
             </div>
             <div class="insp-stock-metrics">
               <div class="insp-stat-cell">
-                <span>安全阈值</span>
+                <span>主仓安全阈值</span>
                 <strong class="mono">${safetyStock} ${escapeHtml(unit)}</strong>
                 <small>${localQty > safetyStock ? `高于阈值 +${localQty - safetyStock}` : (safetyStock > 0 ? `距安全线 ${localQty - safetyStock}` : '未设下限')}</small>
               </div>
               <div class="insp-stat-cell">
-                <span>可自由分配</span>
+                <span>主仓可自由分配</span>
                 <strong class="mono" style="color:${atpColor}">${atpQty} ${escapeHtml(unit)}</strong>
                 <small title="${escapeHtml(allocSubText)}">${escapeHtml(allocSubText)}</small>
               </div>
               <div class="insp-stat-cell">
                 ${hasBom ? `
-                  <span>齐套可组装</span>
+                  <span>主仓齐套可组装</span>
                   <strong class="mono" style="color:${(inv?.assemblableQty || 0) > 0 ? 'var(--sage)' : 'var(--ink-muted)'}">${inv?.assemblableQty ?? 0} ${escapeHtml(unit)}</strong>
                   <small>按在库子件测算</small>
                 ` : `
                   <span>批次 / 最近异动</span>
-                  <strong class="mono">${inv?.lots?.length || 0} 个批次</strong>
-                  <small>${escapeHtml(inv?.lastTxnDate || '尚无流水')}</small>
+                  <strong class="mono">${lots.length || 0} 个批次</strong>
+                  <small>${escapeHtml(itemLedger[0]?.Txn_Date || '尚无流水')}</small>
                 `}
               </div>
             </div>
@@ -122,9 +125,9 @@ export function renderInspectorContent(data, kind, id) {
 
         <div class="insp-section">
           <span class="micro-label muted">批次与库位</span>
-          ${inv?.lots?.length ? `
+          ${lots.length ? `
             <div class="loc-ledger-list">
-              ${inv.lots.map(l => {
+              ${lots.map(l => {
                 const isMain = String(l.loc || '').includes('主仓库');
                 return `
                   <div class="loc-ledger-row">
@@ -196,7 +199,7 @@ export function renderInspectorContent(data, kind, id) {
                   </div>
                 </li>
               `;
-            }).join('') : `<li class="muted">暂无流水记录</li>`}
+            }).join('') : `<li class="muted">当前仓位暂无流水记录</li>`}
           </ul>
           ${itemLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${itemLedger.length-1} 条</button>` : ''}
         </div>
@@ -205,7 +208,9 @@ export function renderInspectorContent(data, kind, id) {
   }
 
   if (kind === 'order') {
-    const { order, lines, orderLedger } = prov;
+    const { order, lines } = prov;
+    const orderLedger=prov.orderLedger.filter(r=>matchesPlace(r.Location_Holder,place));
+    const title=({PRODUCTION:'生产领料记录',INTERNAL:'调拨记录',SUBCONTRACT:'委外加工记录',SO_FORMAL:'发货与包裹',PO_SUPPLIER:'到货记录',PO_ADHOC:'到货记录',RD_SAMPLE:'寄送记录'})[order.Order_Category]||'交付与包裹';
     const cm = ORDER_CATEGORY_META[order.Order_Category] || { label: order.Order_Category, tone: 'carbon', dir: 'OUTBOUND' };
     const ptn = idx.partnersById[order.Partner_ID];
     const cnt = idx.contactsById[order.Contact_ID];
@@ -299,7 +304,7 @@ export function renderInspectorContent(data, kind, id) {
               const rem = Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
               const invEntry = invMap.get(l.Item_ID);
               const onHand = invEntry ? invEntry.localQty : 0;
-              const readiness = (!done && isOutbound)
+              const readiness = place!=='主仓库'||!isOutbound ? `· ${escapeHtml(placeName(place))} ${placeQty(invEntry,place)}` : (!done && isOutbound)
                 ? (onHand >= rem
                     ? `<span style="color:var(--sage)">· 现货充足(${onHand})</span>`
                     : (invEntry?.hasBom && onHand + invEntry.assemblableQty >= rem
@@ -324,7 +329,7 @@ export function renderInspectorContent(data, kind, id) {
         </div>
 
         <div class="insp-section">
-          <span class="micro-label muted">交付与包裹 (${orderLedger.length})</span>
+          <span class="micro-label muted">${title} (${orderLedger.length})</span> ${placePicker(data,'drawer',place)}
           <ul class="trace-list trace-recent">
             ${orderLedger.length ? orderLedger.map(r => {
               const it = idx.itemsById[r.Item_ID];
@@ -334,7 +339,7 @@ export function renderInspectorContent(data, kind, id) {
                 <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}">
                   <div>
                     <div class="mono"><strong>${escapeHtml(r.Txn_Date)}</strong> · ${escapeHtml(it?.Item_Name || r.Item_ID)} (${d > 0 ? '+' + d : d})</div>
-                    <div class="mono muted" style="font-size:11.5px;">${shp ? `${escapeHtml(shp.Carrier)}: ${escapeHtml(shp.Tracking_No || shp.Shipment_ID)}` : escapeHtml(r.Notes || '')}</div>
+                    <div class="mono muted" style="font-size:11.5px;">${escapeHtml(r.Location_Holder||'主仓库')} · ${escapeHtml(MOVEMENT_META[r.Movement_Type]?.short||r.Movement_Type)} · ${shp ? `${escapeHtml(shp.Carrier)}: ${escapeHtml(shp.Tracking_No || shp.Shipment_ID)}` : escapeHtml(r.Notes || '')}</div>
                   </div>
                   ${r.Shipment_ID ? `<button type="button" class="sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">查看包裹</button>` : ''}
                 </li>

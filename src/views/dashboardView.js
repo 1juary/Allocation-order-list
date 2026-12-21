@@ -1,3 +1,4 @@
+import {matchesPlace as lotMatchesLocation} from '../warehouse.js';
 import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import {
@@ -108,18 +109,7 @@ function renderPendingQueuePanel(queue, byItemMap) {
   `;
 }
 
-function isPersonalHolder(loc) {
-  return Boolean(loc && !loc.startsWith('委外仓·') && loc !== '主仓库' && !loc.includes('实验室') && !loc.startsWith('产线仓'));
-}
-
-function lotMatchesLocation(loc, locFilter) {
-  if (locFilter === 'ALL') return true;
-  if (locFilter === 'PROD') return loc.startsWith('产线仓');
-  if (locFilter === 'SUB') return loc.startsWith('委外仓·');
-  if (locFilter === 'PERSONAL') return isPersonalHolder(loc);
-  if (locFilter === '实验室') return Boolean(loc && loc.includes('实验室'));
-  return loc === locFilter;
-}
+const isPersonalHolder=loc=>lotMatchesLocation(loc,'PERSONAL');
 
 export function renderDashboardView(data, state) {
   const scope = state.scope || 'ALL';

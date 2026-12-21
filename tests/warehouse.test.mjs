@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMockData} from '../src/mock.js';
+import {matchesPlace,placeQty,places} from '../src/warehouse.js';
+import {renderLedgerView} from '../src/views/ledgerView.js';
+import {renderInspectorContent} from '../src/components/inspectorDrawer.js';
+import {renderMasterView} from '../src/views/masterView.js';
+
+test('warehouse buckets partition lots, including laboratory aliases and supplier custody',()=>{
+  const lots=['主仓库','内部实验室','实验室','产线仓二','委外仓·A','保管人'].map((loc,i)=>({loc,qty:i+1}));
+  assert.deepEqual(places.map(([k])=>placeQty({lots},k)),[1,5,4,5,6,21]);
+  assert.ok(matchesPlace('内部实验室','exact:内部实验室'));
+  assert.ok(!matchesPlace('实验室','exact:内部实验室'));
+  assert.ok(matchesPlace('','主仓库'));
+});
+
+test('paired issues stay intact and filtered quantities agree in ledger, item, order and matrix',()=>{
+  const d=createMockData(),item=d.Item_Master[0].Item_ID,o=d.Order_Master[0];
+  o.Order_Category='PRODUCTION';
+  d.Inventory_Ledger=[7,-3,3].map((n,i)=>({Item_ID:item,Ledger_ID:'WH-'+i,Txn_Date:'2026-01-01',
+    Movement_Type:i?'601_PROD_ISSUE':'101_PO_IN',Location_Holder:i===2?'产线仓':'主仓库',Qty_Delta:n,
+    Lot_Spec_Tag:'T',Ref_Order_ID:i?o.Order_ID:''}));
+  const before=JSON.stringify(d);
+  for(const [place,qty,count,net] of [[undefined,4,1,'-3'],['PROD',3,1,'+3'],['ALL',7,2,'0']]){
+    const ledger=renderLedgerView(d,{filters:{ledgerPlace:place,ledgerGroup:'prod'}});
+    assert.ok(ledger.includes('净变动 <strong>'+net+'</strong>'));
+    assert.equal(ledger.includes('WH-1'),place!=='PROD');
+    assert.equal(ledger.includes('WH-2'),!!place);
+    const detail=renderInspectorContent(d,'item',item,place).html;
+    assert.ok(detail.includes('<span>'+qty+'</span>'));
+    assert.ok(detail.includes('库存流水 ('+(place==='PROD'?1:count+1)+')'));
+    assert.ok(renderInspectorContent(d,'order',o.Order_ID,place).html.includes('生产领料记录 ('+count+')'));
+  }
+  const matrix=renderMasterView(d,{filters:{masterMatrix:true},scope:'ALL'});
+  assert.ok(matrix.includes('data-stock-place="PROD">3</button>'));
+  assert.equal(JSON.stringify(d),before);
+});

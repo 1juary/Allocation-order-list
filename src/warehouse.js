@@ -1,0 +1,28 @@
+import {escapeHtml as h} from './model.js';
+
+export const places=[['主仓库','主仓库'],['实验室','实验室'],['PROD','产线仓'],['SUB','委外仓'],['PERSONAL','个人保管'],['ALL','全部仓位']];
+export function matchesPlace(value,place='主仓库'){
+  const loc=String(value||'').trim()||'主仓库';
+  if(place==='ALL')return true;
+  if(place.startsWith('exact:'))return loc===place.slice(6);
+  const group=loc==='主仓库'?loc:loc.startsWith('委外仓·')?'SUB':loc.startsWith('产线仓')?'PROD':loc.includes('实验室')?'实验室':'PERSONAL';
+  return group===place||(!places.some(([k])=>k===place)&&loc===place);
+}
+export function placeQty(entry,place){
+  return (entry?.lots||[]).reduce((n,l)=>n+(matchesPlace(l.loc,place)?l.qty:0),0);
+}
+export const placeName=p=>places.find(([k])=>k===p)?.[1]||p.replace(/^exact:/,'');
+export function placePicker(data,key,place){
+  const locs=[...new Set((data.Inventory_Ledger||[]).map(r=>String(r.Location_Holder||'').trim()).filter(l=>l&&l!=='主仓库'))];
+  const options=[...places,...locs.filter(l=>!['产线仓','实验室'].includes(l)||locs.some(x=>x!==l&&matchesPlace(x,l==='产线仓'?'PROD':'实验室'))).map(l=>['exact:'+l,'仅 '+l])];
+  if(!options.some(([k])=>k===place))options.push([place,placeName(place)]);
+  return `<label style="display:inline-flex;align-items:center;gap:.45rem;white-space:nowrap;font-size:13px">仓位<select style="width:auto;max-width:12rem;height:2.1rem;padding:0 1.5rem 0 .6rem" aria-label="查看仓位" data-warehouse="${key}">${options.map(([k,v])=>`<option value="${h(k)}" ${k===place?'selected':''}>${h(v)}</option>`).join('')}</select></label>`;
+}
+export function stockMatrix(items,map){
+  return `<div class="table-scroll"><table><thead><tr><th>物料 / 料号</th><th>单位</th>${places.map(([k,n])=>`<th style="text-align:right">${k==='ALL'?'合计':n}</th>`).join('')}</tr></thead>
+  <tbody>${items.filter(i=>i.Item_Type!=='KIT').map(i=>`<tr><td>${h(i.Item_Name)} <small class="muted">${h(i.Part_Number||i.Item_ID)}</small></td><td>${h(i.Unit||'')}</td>
+  ${places.map(([k,n])=>{
+    const qty=placeQty(map.get(i.Item_ID),k);
+    return `<td style="text-align:right"><button type="button" class="title-link mono" style="padding:.35rem .6rem;color:${qty<0?'var(--terracotta)':qty?'var(--cobalt)':'var(--ink-muted)'}" title="${h(i.Item_Name)} · 查看${n}流水" data-inspect-kind="item" data-inspect-id="${h(i.Item_ID)}" data-stock-place="${k}">${qty}</button></td>`;
+  }).join('')}</tr>`).join('')||'<tr><td colspan="8">没有匹配的实物物料</td></tr>'}</tbody></table></div>`;
+}

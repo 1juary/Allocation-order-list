@@ -134,6 +134,14 @@ function startDocument(kind){
   }
 }
 document.addEventListener('change',e=>{
+  const key=e.target.dataset.warehouse;
+  if(key==='drawer'&&store.state.inspected){
+    store.state.inspected.place=e.target.value;
+    renderShell();
+  }else if(['ledgerPlace','masterPlace','orderPlace'].includes(key)){
+    store.state.filters[key]=e.target.value;
+    renderShell();
+  }
   if(e.target.id==='dn-kind' && e.target.value) startDocument(e.target.value);
 });
 
@@ -215,7 +223,7 @@ function renderShell() {
   // 若右侧检视抽屉处于打开状态，同步原地更新抽屉数据
   const inspDlg = document.getElementById('inspector-drawer');
   if (inspDlg?.open && state.inspected && !state.initialLoading) {
-    const res = renderInspectorContent(state.data, state.inspected.kind, state.inspected.id);
+    const res = renderInspectorContent(state.data, state.inspected.kind, state.inspected.id,state.inspected.place);
     document.getElementById('inspector-kicker').textContent = res.kicker;
     document.getElementById('inspector-title').textContent = res.title;
     const container = document.getElementById('inspector-body');
@@ -288,11 +296,13 @@ function openDrawerWithSingleSlide(dlg, skipSlide = false) {
   }, { once: true });
 }
 
-function openInspector(kind, id) {
-  store.state.inspected = { kind, id };
+function openInspector(kind, id,place) {
+  const {filters:f,route}=store.state;
+  place ||= ({dashboard:f.location,ledger:f.ledgerPlace,master:f.masterPlace,orders:f.orderPlace})[route]||'主仓库';
+  store.state.inspected = { kind, id, place };
   syncSelectedRowHighlight();
 
-  const res = renderInspectorContent(store.state.data, kind, id);
+  const res = renderInspectorContent(store.state.data, kind, id,place);
   document.getElementById('inspector-kicker').textContent = res.kicker;
   document.getElementById('inspector-title').textContent = res.title;
   const body = document.getElementById('inspector-body');
@@ -1205,6 +1215,13 @@ function init() {
       return;
     }
 
+    if(e.target.closest('[data-matrix]')){
+      const f=store.state.filters;
+      f.masterMatrix=!f.masterMatrix;
+      if(f.masterMatrix){f.masterPreviousKind=f.masterKind;f.masterKind='REAL';f.masterPlace='主仓库'}
+      else f.masterKind=f.masterPreviousKind||'ALL';
+      renderShell();return;
+    }
     const locPill = e.target.closest('[data-loc-pill]');
     if (locPill) {
       store.state.filters.location = locPill.dataset.locPill;
@@ -1258,11 +1275,11 @@ function init() {
     const reset=e.target.closest('[data-reset-page]');
     if(reset){
       const defaults={
-        orders:{orderCategory:'ALL',orderStatus:'ALL',orderSortField:'smart',orderSortDir:'asc',orderQuery:''},
+        orders:{orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ALL',orderSortField:'smart',orderSortDir:'asc',orderQuery:''},
         dashboard:{stockQuery:'',stockScope:'focus',location:'主仓库'},
-        ledger:{ledgerQuery:'',ledgerGroup:'all'},
+        ledger:{ledgerPlace:'主仓库',ledgerQuery:'',ledgerGroup:'all'},
         partners:{partnerQuery:'',partnerType:'ALL'},
-        master:{masterQuery:'',masterKind:'ALL'}
+        master:{masterPlace:'主仓库',masterQuery:'',masterKind:'ALL'}
       };
       clearTimeout(searchDebounceTimer);
       const search=document.querySelector('#app-main input[data-suggest]');
@@ -1796,7 +1813,7 @@ function init() {
     // Inspector trigger (cards, rows, SVG pulse nodes, trace buttons)
     const insp = e.target.closest('[data-inspect-kind]');
     if (insp) {
-      openInspector(insp.dataset.inspectKind, insp.dataset.inspectId);
+      openInspector(insp.dataset.inspectKind, insp.dataset.inspectId,insp.dataset.stockPlace);
     }
   });
 
@@ -1842,7 +1859,7 @@ function init() {
       const insp = e.target.closest('.pulse-node[data-inspect-kind]');
       if (insp) {
         e.preventDefault();
-        openInspector(insp.dataset.inspectKind, insp.dataset.inspectId);
+        openInspector(insp.dataset.inspectKind, insp.dataset.inspectId,insp.dataset.stockPlace);
       }
     }
   });

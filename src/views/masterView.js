@@ -1,3 +1,4 @@
+import {placePicker,placeName,placeQty,stockMatrix} from '../warehouse.js';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
 import {
@@ -29,7 +30,7 @@ export function saveBomTreeOrder(ids) {
   } catch (_) {}
 }
 
-function renderBomTree(recipes, itemsById, invMap) {
+function renderBomTree(recipes, itemsById, invMap,place) {
   if (!recipes.length) return `<p class="muted" style="padding:0.5rem 0;">当前项目范围下暂无组装配方。</p>`;
   const childrenByParent = new Map();
   const childIdSet = new Set();
@@ -54,7 +55,7 @@ function renderBomTree(recipes, itemsById, invMap) {
   const renderBranch = (itemId, edge, visited) => {
     const it = itemsById[itemId] || {};
     const stock = invMap.get(itemId);
-    const qtyOnHand = stock ? stock.localQty : 0;
+    const qtyOnHand = placeQty(stock,place);
     const subRecipes = childrenByParent.get(itemId) || [];
     const hasCycle = visited.has(itemId);
     const nextVisited = new Set(visited);
@@ -91,7 +92,7 @@ function renderBomTree(recipes, itemsById, invMap) {
           ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : `<span></span>`}
           ${isKit
             ? `<span class="bom-kit-badge">虚拟包 · 收发可展开</span>`
-            : `<span class="bom-card-stock">在库 <strong>${qtyOnHand}</strong></span>`}
+            : `<span class="bom-card-stock">${escapeHtml(placeName(place))} <strong>${qtyOnHand}</strong></span>`}
         </div>
       </div>
     `;
@@ -134,6 +135,7 @@ export function renderMasterView(data, state) {
     }
     return true;
   });
+  const place=state.filters.masterPlace||'主仓库',matrix=state.filters.masterMatrix;
   const kitCount = scopedItems.filter(it => it.Item_Type === 'KIT').length;
   const realCount = scopedItems.length - kitCount;
   const items = scopedItems.filter(it => {
@@ -171,22 +173,24 @@ export function renderMasterView(data, state) {
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">ITEM-MASTER</span>
-          <h2>物料目录 (${items.length})</h2>
-          <div class="pill-bar" role="group" aria-label="物料与材料包筛选">
+          <h2>${matrix?'分仓库存':'物料目录'} (${matrix?items.filter(i=>i.Item_Type!=='KIT').length:items.length})</h2>
+          <button type="button" data-matrix aria-pressed="${!!matrix}">${matrix?'返回物料目录':'分仓库存'}</button>
+          <div class="pill-bar" ${matrix?'style="display:none"':''} role="group" aria-label="物料与材料包筛选" >
             <button type="button" data-master-kind="ALL" aria-pressed="${masterKind === 'ALL'}">全部 (${scopedItems.length})</button>
             <button type="button" data-master-kind="REAL" aria-pressed="${masterKind === 'REAL'}">真实物料 (${realCount})</button>
             <button type="button" data-master-kind="KIT" aria-pressed="${masterKind === 'KIT'}">${icon('kit')} 材料包 (${kitCount})</button>
           </div>
         </div>
         <div class="panel-controls">
+          ${matrix?'':placePicker(data,'masterPlace',place)}
           <input data-suggest="" autocomplete="off" id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
-          ${q||masterKind!=='ALL' ? '<button type="button" data-reset-page="master">重置筛选</button>' : ''}
+          ${q||place!=='主仓库'||(!matrix&&masterKind!=='ALL') ? '<button type="button" data-reset-page="master">重置筛选</button>' : ''}
           <button type="button" id="btn-add-bom">配置 BOM</button>
           <button type="button" id="btn-add-kit">${icon('kit')} 新建材料包</button>
           <button type="button" id="btn-add-item" class="primary">${icon('plus')} 新建料号</button>
         </div>
       </header>
-      <div class="table-scroll">
+      ${matrix?stockMatrix(items,inv.byItemMap):`      <div class="table-scroll">
         <table>
           <thead>
             <tr>
@@ -194,7 +198,7 @@ export function renderMasterView(data, state) {
               <th>标准名称与别名映射</th>
               <th>形态 / 单位</th>
               <th>归属项目</th>
-              <th>主仓库存 / 安全阈值</th>
+              <th>${place==='主仓库'?'主仓库存 / 安全阈值':escapeHtml(placeName(place))+'库存'}</th>
               <th>BOM 结构</th>
               <th>状态 / 备注</th>
               <th>操作</th>
@@ -230,7 +234,7 @@ export function renderMasterView(data, state) {
                   <td class="mono">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`
-                      : `<strong>${stock ? stock.localQty : 0}</strong> <span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}`}
+                      : `<strong>${placeQty(stock,place)}</strong> ${place==='主仓库'?`<span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>`:''}${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}`}
                   </td>
                   <td class="mono muted">
                     <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : `${icon('plus')} 配置`}</button>
@@ -251,6 +255,7 @@ export function renderMasterView(data, state) {
           </tbody>
         </table>
       </div>
+`}
     </section>
 
     <section class="panel">
@@ -270,7 +275,7 @@ export function renderMasterView(data, state) {
       </header>
       ${state.filters.bomView !== 'table' ? `
         <div class="panel-body">
-          ${renderBomTree(recipes, itemsById, inv.byItemMap)}
+          ${renderBomTree(recipes, itemsById, inv.byItemMap,place)}
         </div>
       ` : `
       <div class="table-scroll">
