@@ -1,6 +1,6 @@
 # Allocation Workbench — 数据库表结构设计原则与字段字典（Schema V2.5）
 
-本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **12 张底层数据表 + 2 张只读自动汇总视图（共 14 张工作表）** 的完整字段规范、业务移动类型（`101–605`）闭环逻辑、工作簿统一排版规范，以及每张表的 **脱敏样例数据**。
+本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **12 张底层数据表 + 2 张只读自动汇总视图（共 14 张工作表）** 的完整字段规范、业务移动类型（`101–605`）闭环逻辑、工作簿统一排版规范，以及部分业务样例。
 
 ---
 
@@ -11,7 +11,7 @@
    - **台账层（`Shipment_Header` + `Inventory_Ledger`）** 负责记录“实际收发数量、快递单号、批次规格、仓位与代管权属变化”。
    - 同一笔单据支持分批收发或分批领退（`Order_Line` 保持 1 行，每次收发在流水表追加记录并通过 `Ref_Order_Line_ID` 关联），同一票包裹支持一票多料（多条流水共享同一个 `Shipment_ID`）。
 
-2. **流水只追加、不覆盖（Immutable Ledger）与仓位权属隔离**
+2. **数量变动追加记账与仓位权属隔离**
    - `Inventory_Ledger` 是全系统唯一库存真相源。任何库存变动均以带移动类型（`Movement_Type`）的新行追加，**严禁手工直接覆盖历史数量**；录错时通过前端「红字冲销」生成带 `Related_Ledger_ID` 的反向冲正行，或使用 `401_ADJUST` 盘点调整。
    - 实时库存按 `[Item_ID, Location_Holder, Lot_Spec_Tag]` 三维切片实时聚合，并严格区分：
      - **本地可用仓位**（如 `主仓库`，参与自由分配 ATP 与安全库存预警）；
@@ -127,7 +127,7 @@
 | A | `Location_ID` | String (`LOC-xxx`) | 是 | 仓位主键 |
 | B | `Location_Name` | String | 是 | 仓位标准名称（与 `Inventory_Ledger.Location_Holder` 及 `Order_Master.Production_Location` 对应，产线仓以 `产线仓` 开头） |
 | C | `Location_Type` | Enum | 是 | `MAIN`（主仓库）/ `LAB`（实验室）/ `PRODUCTION`（产线在制仓）/ `SUBCONTRACT`（委外代管仓）/ `PERSONAL`（个人保管） |
-| D | `Is_Available` | Boolean | 是 | `TRUE` 表示计入可自由分配主仓可用库存；产线/实验室/委外等隔离仓填 `FALSE` |
+| D | `Is_Available` | Boolean | 是 | 仓位可用性标记。当前主仓库存按仓名计算，仅修改此标记不会改变汇总结果 |
 | E | `Enabled` | Boolean | 是 | `TRUE` 启用 / `FALSE` 停用（`recordProduction` 仅允许向 `Location_Type = PRODUCTION` 且 `Enabled = TRUE` 的仓位领料） |
 
 **默认样例数据**：
@@ -165,7 +165,7 @@
 | Q–V | 审计与版本字段 | — | 系统 | `Created_At`, `Created_By`, `Updated_At`, `Updated_By`, `Record_Version`, `Is_Archived` |
 | W | `Production_Location` | String | 条件 | `PRODUCTION` 专用：目标产线仓名称（如 `产线仓`，须在 `Location_Master` 中启用） |
 | X | `Output_Item_ID` | String | 否 | `PRODUCTION` 可选：预计完工入主仓的半成品/成品 `Item_ID` |
-| Y | `Production_Status` | String | 否 | `PRODUCTION` 生产进度标签：`待领料` / `部分领料` / `已领齐` / `生产中` / `已结案` |
+| Y | `Production_Status` | String | 否 | `PRODUCTION` 生产进度标签：`待领料` / `部分领料` / `已领齐` / `已结案` |
 | Z | `Closed_Date` | Date (`YYYY-MM-DD`) | 否 | `PRODUCTION` 工单结案日期 |
 
 **7 类 `Order_Category` 业务边界矩阵**：
@@ -280,26 +280,33 @@
 
 ---
 
-### 12. `Viewer_Access`（只读访问权限配置表 — 3 列 `A:C`）
-| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :---: | :--- | :--- | :---: | :--- |
-| A | `Google_Email` | String | 是 | 授权访问的邮箱标识 |
-| B | `Project_ID` | String | 是 | 允许查看的项目代号（`*` 表示全部项目） |
-| C | `Enabled` | Boolean | 是 | `TRUE` 启用 / `FALSE` 禁用 |
+### 12. `Viewer_Access`（预留访问配置）
 
----
+`Google_Email` 记录邮箱，`Project_ID` 指定项目，`Enabled` 表示配置是否启用。当前 GAS 声明了这张表，但没有按邮箱和项目过滤返回数据。不能依赖这些记录隔离项目，分享前需核实 Web 应用和表格本身的访问权限。
 
-## 五、只读自动汇总视图（Read-Only Formula Views — 2 张表）
+## 五、只读自动汇总视图
 
-> **注意**：两张看板均由第 4 行动态数组公式（`FILTER` + `MAP` + `XLOOKUP` / `SUMIFS`）实时联动生成，前 3 行冻结（第 1–2 行为 16 列通栏标题与提示横幅，第 3 行为字段表头），**严禁手工修改数值区**。
+两张视图均使用 A3:P3 表头和 A4:P4 公式。详见[逐列表头及公式](SHEET_SCHEMA.md)。
 
-1. **`View_Stock_Summary`（重点物料多仓位实时库存看板 — 16 列 `A:P`）**
-   - `A:K` 基础列：`Item_ID`, `Part_Number`, `Item_Name`, `Project_Code`, `Unit`, `Is_Key_Focus`, `Total_Stock`, `Main_Warehouse_Stock`, `External_Or_Lab_Stock`, `Safety_Stock`, `Stock_Alert`。
-   - `L:P` 仓位隔离列：`Subcontract_Stock`（委外代管）、`Local_Available`（本地可用库存）、`Lab_Stock`（实验室）、`Production_Stock`（产线在制）、`Personal_Stock`（个人保管）。
-   - `Stock_Alert`（第 K 列）基于 **`Local_Available <= Safety_Stock`** 判定（避免把委外代管或产线占用误算作可自由发货库存），并配置整列动态红/绿条件格式高亮。
-   - 网页还会逐仓位、逐批次检查负余额。仓位合计为负时提示「库存为负，需对账」，仅个别批次为负时提示「批次余额异常」。
-2. **`View_Order_Fulfillment`（单据明细交付追踪看板 — 16 列 `A:P`）**
-   - 字段：`Order_Line_ID`, `Order_ID`, `Order_Category`, `Project_ID`, `Partner_Name`（`PRODUCTION` 单自动显示 `Production_Location`）, `Contact_Name`, `Our_DRI`, `Item_Name`, `Spec_Variant`, `Requested_Qty`, `Fulfilled_Qty`, `Pending_Qty`, `Planned_Date`, `Line_Status`, `Invoice_Status`, `Purpose_Background`。
+### View_Stock_Summary
+
+每个非空物料 ID 对应一行，未按启用状态过滤。以下各列按物料汇总带正负号的流水数量。
+
+| 列 | 计算与解读 |
+|---|---|
+| G、H、I | G 为全部仓位，H 精确匹配「主仓库」，I 为 G − H。I 已包含非主仓库存，不能再叠加各分仓。 |
+| J、K、M | J 为安全库存，M 等于 H。重点物料在 M ≤ J 时预警。网页计算可自由分配量时另扣未关闭、未取消的正式订单与研发寄送需求，每行待发量最低取 0。 |
+| L | 流水 Q 列有非空文本的委外代管余额，按代管标记统计。 |
+| N、O | N 匹配名称包含「实验室」的仓位，O 匹配名称以「产线仓」开头的仓位。 |
+| P | 个人保管按 I − L − N − O 倒算。未识别仓位或分类重叠会影响结果，异常时应核对流水仓位与代管标记。 |
+
+主仓总量为正时，某个批次仍可能为负。请按相同物料、仓位和批次逐笔核对收发，避免用其他批次的正余额掩盖差异。
+
+### View_Order_Fulfillment
+
+以 `Order_Line` 的非空明细 ID 为准，包含已取消行。通过订单 ID 关联单头，再查联系人和往来单位。生产单 E 列直接读取单头 W 列的产线仓名。H 列按物料 ID 查名称。
+
+L 列待执行量直接计算 J 列需求量减 K 列已执行量，超额执行可出现负值。统计待办时应先筛选状态。生产单 K 列表示累计领料，核实完工数量应查看完工入库流水。
 
 ---
 
