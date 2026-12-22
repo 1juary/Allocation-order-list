@@ -81,7 +81,18 @@ export function openIssueNote(data,open,ids,selected){
         summary.textContent=invalid?'待领数量需为正整数且不超过待领余量。':'请勾选需要打印的单据。';return;
       }
       const colors=paper.value==='all'?Object.keys(copies):[paper.value];
-      for(const {o,note} of list)for(const color of colors)pages.push(...renderPages(o,note,color,fields.map(el=>el.value)));
+      const values=fields.map(el=>el.value);
+      for(const {o,note} of list)for(const color of colors){
+        for(const c of renderPages(o,note,color,values)){
+          const img=document.createElement('img');
+          img.alt=o.Order_ID+' · '+note.title+' · '+copies[color];
+          img.loading='lazy';img.width=c.width;img.height=c.height;
+          img.style.cssText=c.style.cssText+';height:auto';
+          img.src=c.toDataURL('image/jpeg',.96);
+          pages.push(img);
+          c.width=c.height=0;
+        }
+      }
       const count=new Set(list.map(d=>d.o.Order_ID)).size;
       filename='领料单_'+(list.length>1?count+'单_'+businessDate():list[0].o.Order_ID+'_'+list[0].note.title.replace(/[\\/:*?"<>|]/g,'-'));
       summary.textContent=`已选 ${count} 笔订单 · ${list.length} 张单据 · 共 ${pages.length} 页。待领与实领分开打印，不修改库存。`;
@@ -118,7 +129,7 @@ export function openIssueNote(data,open,ids,selected){
     };
     print.onclick=async()=>{
       const container=document.createElement('div');
-      container.innerHTML=pages.map(c=>`<section class="dn-sheet issue-a4"><img style="width:100%;display:block" src="${c.toDataURL('image/jpeg',.96)}"></section>`).join('');
+      container.innerHTML=pages.map(c=>`<section class="dn-sheet issue-a4"><img style="width:100%;display:block" src="${c.src}"></section>`).join('');
       await Promise.all([...container.querySelectorAll('img')].map(img=>img.decode()));
       printSheet(container);
     };
@@ -277,9 +288,9 @@ export function issuePdf(pages){
     const n=i*3+3,cmd='q 595 0 0 842 0 0 cm /Img Do Q';
     obj(n,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Img ${n+2} 0 R >> >> /Contents ${n+1} 0 R >>`);
     obj(n+1,`<< /Length ${cmd.length} >>\nstream\n${cmd}\nendstream`);
-    const bytes=Uint8Array.from(atob(c.toDataURL('image/jpeg',.96).split(',')[1]),ch=>ch.charCodeAt(0));
+    const bytes=Uint8Array.from(atob((c.src||c.toDataURL('image/jpeg',.96)).split(',')[1]),ch=>ch.charCodeAt(0));
     offsets[n+2]=size;
-    add(`${n+2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`);
+    add(`${n+2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${c.getAttribute?.('width')||c.width} /Height ${c.getAttribute?.('height')||c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`);
     add(bytes);add('\nendstream\nendobj\n');
   });
   const start=size;
