@@ -2,6 +2,7 @@ import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
 import { icon } from '../icons.js';
 import { warehouseBalance } from '../dispatch.js';
 import {
+  classifyStockSeverity,
   buildProvenance,
   computeInventoryModel,
   escapeHtml,
@@ -32,7 +33,9 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
     const atpQty = inv ? inv.atpQty : totalQty;
     const reservedQty = inv ? inv.reservedQty : 0;
     const inboundQty = inv ? inv.inboundQty : 0;
-    const sev = inv?.severity || { level: 'normal', label: '' };
+    const sev = place==='主仓库' ? inv?.severity || {level:'normal',label:''} :
+      classifyStockSeverity({totalQty,lots,isKey:false,safetyStock:0});
+    const deficits=lots.filter(l=>l.qty<0);
 
     const qtyColor = (sev.level === 'negative' || sev.level === 'stockout')
       ? 'var(--terracotta)'
@@ -69,14 +72,15 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
               <span class="mono tag">${escapeHtml(item.Part_Number || '无正式料号')}</span>
               <span class="tag">项目 · ${escapeHtml(item.Project_Code || 'Common')}</span>
             </div>
-            ${place==='主仓库'?sevTagHtml:''}
+            ${place==='主仓库'||deficits.length?sevTagHtml:''}
           </div>
 
           <div style="margin:.65rem 0">${placePicker(data,'drawer',place)}</div>
+          ${deficits.length?`<div class="callout">请核对以下批次的入库和扣料记录${deficits.map(l=>`<div><strong>${escapeHtml(l.loc)} · ${escapeHtml(l.tag)}　${l.qty} ${escapeHtml(unit)}</strong></div>`).join('')}</div>`:''}
           <div class="insp-stock-hero">
             <div class="insp-stock-primary">
               <span class="insp-stock-kicker">${escapeHtml(placeName(place))}库存</span>
-              <div class="insp-stock-big mono" style="color:${place==='主仓库'?qtyColor:'var(--ink-primary)'}">
+              <div class="insp-stock-big mono" style="color:${(place==='主仓库'&&!deficits.length)||totalQty<0?qtyColor:'var(--ink-primary)'}">
                 <span>${totalQty}</span>
                 <small>${escapeHtml(unit)}</small>
               </div>
@@ -134,7 +138,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                     <span class="loc-ledger-left">
                       <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                       <span class="loc-holder">${escapeHtml(l.loc)}</span>
-                      <span class="loc-tag-inline mono">备注：${escapeHtml(l.tag)}</span>
+                      <span class="loc-tag-inline mono">批次：${escapeHtml(l.tag)}</span>
                     </span>
                     <span class="loc-qty mono">${l.qty}</span>
                   </div>

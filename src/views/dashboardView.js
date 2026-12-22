@@ -2,6 +2,7 @@ import {matchesPlace as lotMatchesLocation} from '../warehouse.js';
 import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import {
+  classifyStockSeverity,
   buildPendingActionQueue,
   computeDashboardMetrics,
   escapeHtml,
@@ -140,7 +141,12 @@ export function renderDashboardView(data, state) {
   const scoped=m.inventory.items.map(entry=>{
     const lots=entry.lots.filter(l=>lotMatchesLocation(l.loc,locFilter));
     const displayed=lots.reduce((sum,l)=>sum+l.qty,0);
-    return {...entry,lots,displayed};
+    let severity=locFilter==='主仓库'?entry.severity:
+      classifyStockSeverity({totalQty:displayed,lots,isKey:false,safetyStock:0});
+    if(locFilter==='ALL'&&!severity.isAlert&&entry.severity.isAlert){
+      severity={...entry.severity,label:'主仓'+entry.severity.label};
+    }
+    return {...entry,lots,displayed,severity};
   }).filter(e=>['主仓库','ALL'].includes(locFilter)||e.lots.length);
   const inStock=e=>e.displayed>0||(['主仓库','ALL'].includes(locFilter)&&e.inboundQty>0);
   const visibleItems=scoped.filter(entry=>{
@@ -154,7 +160,7 @@ export function renderDashboardView(data, state) {
   });
   const stockScopePills = [
     ['focus', `重点关注 (${scoped.filter(e=>e.isKey||e.severity.isAlert).length})`],
-    ['alert', `主仓预警 (${scoped.filter(e=>e.severity.isAlert).length})`],
+    ['alert', `${locFilter==='主仓库'?'主仓预警':'仓位异常'} (${scoped.filter(e=>e.severity.isAlert).length})`],
     ['in_stock', `有货/在途 (${scoped.filter(inStock).length})`],
     ['all', `全量目录 (${scoped.length})`]
   ].map(([k,label])=>`<button type="button" data-stock-scope="${k}" aria-pressed="${stockScope===k}">${label}</button>`).join('');
@@ -264,7 +270,7 @@ export function renderDashboardView(data, state) {
                         <h3 title="${escapeHtml(entry.item.Item_Name)}">${escapeHtml(entry.item.Item_Name)}</h3>
                         <div class="stock-part-no mono muted" title="${escapeHtml(entry.item.Part_Number || entry.Item_ID)}">${escapeHtml(entry.item.Part_Number || entry.Item_ID)}</div>
                       </div>
-                      <div class="stock-num" style="color:${stockQtyColor(entry.severity)}">
+                      <div class="stock-num" style="color:${entry.displayed>=0&&entry.severity.level==='negative'?'var(--ink-primary)':stockQtyColor(entry.severity)}">
                         ${entry.displayed}
                         <small>${escapeHtml(entry.item.Unit || 'pcs')}</small>
                       </div>
@@ -353,7 +359,7 @@ export function renderDashboardView(data, state) {
                                 <span class="loc-ledger-left">
                                   <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                                   <span class="loc-holder">${escapeHtml(locationName(l.loc))}</span>
-                                  <span class="loc-tag-inline mono">备注：${escapeHtml(l.tag)}</span>
+                                  <span class="loc-tag-inline mono">批次：${escapeHtml(l.tag)}</span>
                                 </span>
                                 <span class="loc-qty mono">${l.qty}</span>
                               </div>
@@ -363,7 +369,7 @@ export function renderDashboardView(data, state) {
                       ` : '<span class="muted">—</span>'}
                     </td>
                     <td class="mono">
-                      <strong style="color:${stockQtyColor(entry.severity)}">${entry.displayed}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}
+                      <strong style="color:${entry.displayed>=0&&entry.severity.level==='negative'?'var(--ink-primary)':stockQtyColor(entry.severity)}">${entry.displayed}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}
                       <span class="muted">/ 主仓阈值 ${entry.safetyStock}</span>
                       ${renderSeverityBadge(entry.severity)}
                       ${entry.totalQty!==entry.localQty||locFilter!=='主仓库' ? `<div class="custody-summary">主仓 <b>${entry.localQty}</b> · 总持有 <b>${entry.totalQty}</b></div>` : ''}

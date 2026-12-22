@@ -1,278 +1,312 @@
-# Allocation Workbench — 数据库表结构设计原则与字段字典（V1.1）
+# Allocation Workbench — 数据库表结构设计原则与字段字典（Schema V2.5）
 
-本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **11 张底层数据表 + 2 张只读自动视图** 的字段规范，以及每张表的 **1–2 条脱敏默认样例数据**（可直接用于手工建表或核对初始化结果）。
+本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **12 张底层数据表 + 2 张只读自动汇总视图（共 14 张工作表）** 的完整字段规范、业务移动类型（`101–605`）闭环逻辑、工作簿统一排版规范，以及每张表的 **脱敏样例数据**。
 
 ---
 
 ## 一、数据库核心设计原则
 
 1. **单据与流水解耦（轻量化 SAP MM/SD/PP 模型）**
-   - **单据层（`Order_Master` + `Order_Line`）** 负责记录“为什么要发/收、发给谁、合同号与回款进度”；
-   - **台账层（`Shipment_Header` + `Inventory_Ledger`）** 负责记录“实际发/收了多少、快递单号、库位与保管人变化”。
-   - 同一笔订单支持分批发货（`Order_Line` 保持 1 行，每次收/发在 `Shipment_Header` + `Inventory_Ledger` 追加新行并通过 `Ref_Order_Line_ID` 关联），同一票包裹支持混装多款物料（多条 `Inventory_Ledger` 共享同一个 `Shipment_ID`）。
+   - **单据层（`Order_Master` + `Order_Line`）** 负责记录“需求来源、往来对象、逐行计划交期、合同开票与回款进度”；
+   - **台账层（`Shipment_Header` + `Inventory_Ledger`）** 负责记录“实际收发数量、快递单号、批次规格、仓位与代管权属变化”。
+   - 同一笔单据支持分批收发或分批领退（`Order_Line` 保持 1 行，每次收发在流水表追加记录并通过 `Ref_Order_Line_ID` 关联），同一票包裹支持一票多料（多条流水共享同一个 `Shipment_ID`）。
 
-2. **流水只追加、不覆盖（Immutable Ledger）**
-   - `Inventory_Ledger` 是全系统唯一库存真相源。任何库存变动都以带移动类型（`Movement_Type`）的新行追加，**严禁直接修改历史数量**；若录错则新增相反方向的冲正行或 `401_ADJUST` 盘点修正行。
-   - 实时库存由流水按 `Item_ID + Lot_Spec_Tag + Location_Holder` 实时聚合得出。
+2. **流水只追加、不覆盖（Immutable Ledger）与仓位权属隔离**
+   - `Inventory_Ledger` 是全系统唯一库存真相源。任何库存变动均以带移动类型（`Movement_Type`）的新行追加，**严禁手工直接覆盖历史数量**；录错时通过前端「红字冲销」生成带 `Related_Ledger_ID` 的反向冲正行，或使用 `401_ADJUST` 盘点调整。
+   - 实时库存按 `[Item_ID, Location_Holder, Lot_Spec_Tag]` 三维切片实时聚合，并严格区分：
+     - **本地可用仓位**（如 `主仓库`，参与自由分配 ATP 与安全库存预警）；
+     - **隔离在制 / 代管 / 借测仓位**（`产线仓*`、`委外仓·*`、`实验室*`、个人保管，不混入主仓自由可发余量）。
 
-3. **标准料号与研发微变体分离（「硬件可互换性」红线）**
-   - `Item_Master` 中：`Item_ID` 必须全局唯一；`Item_Name` 在启用态（`Active`）下必须唯一；`Part_Number` 允许为空（无正式料号的临时散料/3D 打样件）或共享统一采购主料号（将另一项目别名记入 `Alias_Names`）。
-   - **允许仅填 `Spec_Variant` / `Lot_Spec_Tag`（不建新料号）**：同一颗物理硬件，仅存在固件/寄存器地址配置（如 `Addr-A` / `Addr-B`）、工艺状态（如 `已校准` / `未校准`）或小批贴片微调。
-   - **必须新建 `Item_Master`（并更新 `BOM_Recipe`）**：PCB 改版导致引脚/结构不兼容（如 V01 → V02）、更换核心光学/芯片型号，或向供应商下单的采购料号不同、需独立核算安全库存。
+3. **标准料号、微变体批次与虚拟材料包（`KIT`）分离**
+   - `Item_Master` 中：`Item_ID` 全局唯一；启用态（`Active`）下 `Item_Name` 唯一；`Part_Number` 允许留空（临时散料/打样件）或跨项目共享并配合 `Alias_Names` 检索。
+   - **微变体走 `Spec_Variant` / `Lot_Spec_Tag`**：同一物理硬件仅固件/寄存器地址（如 `Addr-A` / `Addr-B`）或校准状态不同，不拆新料号；PCB 引脚/结构不兼容（如 V01 → V02）或独立核算安全库存时必须新建 `Item_Master`。
+   - **虚拟材料包走 `Item_Type = KIT`**：仅作为打包收发、建单、配 BOM 或产线完工耗料推算的「组合模板」，本身**不计物理库存、不产生 `KIT` 自身流水**，业务执行时自动递归展开为底层实物子件。
 
-4. **统一审计与并发乐观锁**
-   - 核心主表统一保留 `Created_At`、`Created_By`、`Updated_At`、`Updated_By`（默认 `WebWorkbench`）、`Record_Version`（防多人同时编辑覆盖）与 `Is_Archived`（软删除标记，`TRUE` 表示归档不展示）。
+4. **单次批处理原子事务、并发乐观锁与请求幂等**
+   - 后端启用 Google Sheets API v4（`Sheets` 服务）后，单次请求通过 `batchGet` 读入内存、完成余额与版本校验，再以单次 `batchUpdate` 原子提交所有表变更并直接回传最新全量快照（零二次往返）。
+   - 主表保留 `Created_At`、`Created_By`、`Updated_At`、`Updated_By`（默认 `WebWorkbench`）、`Record_Version`（乐观锁防并发覆盖）与 `Is_Archived`（软删除归档）；写接口配合 `LockService` 与 `requestId` 缓存实现幂等防重。
 
 5. **跨表主键规范**
-   - 所有主键采用可读前缀 + 序号/时间戳：`ITM-`（物料）、`PTN-` / `PRT-`（伙伴）、`CNT-`（联系人）、`BOM-`（配方）、`ORD-`（单据）、`ORL-` / `OL-`（单据行）、`SHP-`（物流单）、`LDG-` / `LED-`（流水）、`ASSY-`（组装批次）。
+   - 采用可读前缀 + 序号/日期流水：`ITM-`（物料）、`PRT-` / `PTN-`（伙伴）、`CNT-`（联系人）、`BOM-`（配方）、`LOC-`（仓位）、`ORD-`（单据）、`OL-` / `ORL-`（单据行）、`SHP-`（物流单）、`LED-` / `LDG-`（库存流水）、`ASSY-`（组装批次）、`SUB-`（委外事务批次）、`PROD-`（生产事务组）、`DN-`（归档出货通知单）。
 
 ---
 
-## 二、主数据层（Master Data — 4 张表）
+## 二、主数据与仓位层（Master Data — 5 张表）
 
-### 1. `Item_Master`（物料主数据表）
-**定位**：统一管理成品、半成品/模组、原材料/散料与开发板；解决别名混用与重点库存看板筛选。
+### 1. `Item_Master`（物料与虚拟材料包主数据表 — 17 列 `A:Q`）
+**定位**：统一管理成品、半成品/模组、原材料/散料、开发板治具及虚拟材料包模板。
 
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Item_ID` | String (`ITM-xxx`) | 是 | 系统主键，创建后不可修改 |
-| `Part_Number` | String | 否 | 公司规范料号（如 `PN-MOD-101`）；临时散料或组装成品暂无正式号可留空 |
-| `Item_Name` | String | 是 | 标准名称，启用态下保持唯一，建议按「系列 + 形态 + 世代」命名 |
-| `Alias_Names` | String | 否 | 斜杠或逗号分隔的日常俗称/跨项目共用号，用于前端模糊搜索 |
-| `Item_Type` | Enum | 是 | `FG`（成品）/ `SEMI`（半成品/模组）/ `RAW`（原材料/散料）/ `DEV_KIT`（开发板/治具） |
-| `Unit` | String | 是 | 计量单位：`pcs` / `套` / `根` / `台` |
-| `Project_Code` | String | 否 | 所属项目代号（如 `Project-Alpha`、`Project-Beta`），通用料填 `Common` |
-| `Is_Key_Focus` | Boolean | 是 | `TRUE` 表示进入总览页“重点物料实时库存看板”并参与安全库存预警 |
-| `Safety_Stock` | Number | 否 | 安全库存阈值，总余量 ≤ 该值时触发红色预警 |
-| `Status` | Enum | 是 | `Active`（启用）/ `Deprecated`（停用） |
-| `Notes` | String | 否 | 选型说明、常见微变体提示 |
-| 审计字段 | — | 系统 | `Created_At`, `Created_By`, `Updated_At`, `Updated_By`, `Record_Version`, `Is_Archived` |
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Item_ID` | String (`ITM-xxx`) | 是 | 系统主键，创建后不可修改 |
+| B | `Part_Number` | String | 否 | 规范料号（如 `PN-MOD-101`）；临时散料、成品或虚拟材料包可留空 |
+| C | `Item_Name` | String | 是 | 标准名称，启用态下全局唯一 |
+| D | `Alias_Names` | String | 否 | 斜杠或逗号分隔的常用别名/俗称，支持全站多词模糊搜索 |
+| E | `Item_Type` | Enum | 是 | `FG`（成品）/ `SEMI`（半成品/模组）/ `RAW`（原材料/散料）/ `DEV_KIT`（开发板/治具）/ `KIT`（虚拟材料包，不计物理库存） |
+| F | `Unit` | String | 是 | 计量单位：`pcs` / `套` / `根` / `台` 等 |
+| G | `Project_Code` | String | 否 | 归属项目代号（如 `Project-Alpha`），跨项目通用填 `Common` |
+| H | `Is_Key_Focus` | Boolean | 是 | `TRUE` 表示进入总览驾驶舱重点物料看板并参与安全库存预警（`KIT` 不参与） |
+| I | `Safety_Stock` | Number | 否 | 安全库存阈值，本地可用余量 ≤ 该值时触发预警 |
+| J | `Status` | Enum | 是 | `Active`（启用）/ `Deprecated`（停用） |
+| K | `Notes` | String | 否 | 选型说明、常见批次变体提示 |
+| L–Q | 审计与版本字段 | — | 系统 | `Created_At`, `Created_By`, `Updated_At`, `Updated_By`, `Record_Version`, `Is_Archived` |
 
 **默认样例数据（已脱敏）**：
 | Item_ID | Part_Number | Item_Name | Alias_Names | Item_Type | Unit | Project_Code | Is_Key_Focus | Safety_Stock | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
 | `ITM-001` | — | Alpha 智能终端整机（组装成品） | Alpha整机 / 终端成品 | `FG` | 套 | `Project-Alpha` | `TRUE` | `5` | `Active` | 由核心模组 + 接口板 + 外壳组装 |
 | `ITM-002` | `PN-SEN-101` | 核心传感模组 A1 | 传感板 / PN-SEN-102 | `SEMI` | pcs | `Project-Alpha` | `TRUE` | `10` | `Active` | 区分 Addr-A / Addr-B 配置批次 |
+| `ITM-010` | — | Alpha 联调线材与结构材料包 | Alpha结构包 | `KIT` | 套 | `Project-Alpha` | `FALSE` | `0` | `Active` | 虚拟材料包模板，展开为底层结构与线束子件 |
 
 ---
 
-### 2. `Partner_Master`（客户与供应商主数据表）
-**定位**：统一管理客户、供应商与双向伙伴；`Partner_Type` 仅表示商业定性，不限制实际物理收发方向。
+### 2. `Partner_Master`（客户与供应商主数据表 — 12 列 `A:L`）
+**定位**：统一管理客户、供应商、代工厂与内部关联对象。
 
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Partner_ID` | String (`PRT-xxx`) | 是 | 系统主键 |
-| `Partner_Name` | String | 是 | 公司/机构名称 |
-| `Partner_Type` | Enum | 是 | `Customer`（客户）/ `Supplier`（供应商）/ `Both`（双向）/ `Internal_Loc`（内部库位） |
-| `Category` | String | 否 | 业务分类：整机客户 / 核心代工厂 / 研发方案商 / 电商零采 / 内部库位 |
-| `Our_Account_DRI` | String | 否 | 我司商务或项目对接人 |
-| `Notes` | String | 否 | 合作背景与双向寄送说明 |
-| 审计字段 | — | 系统 | `Created_At` ~ `Is_Archived` |
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Partner_ID` | String (`PRT-xxx`) | 是 | 系统主键 |
+| B | `Partner_Name` | String | 是 | 公司、供应商或内部部门名称 |
+| C | `Partner_Type` | Enum | 是 | `Customer`（客户）/ `Supplier`（供应商）/ `Both`（双向伙伴）/ `Internal_Loc`（内部部门/库位） |
+| D | `Category` | String | 否 | 业务分类：整机客户 / 模组代工厂 / 研发方案商 / 电商零采 / 内部实验室 |
+| E | `Our_Account_DRI` | String | 否 | 我司商务或项目负责人 |
+| F | `Notes` | String | 否 | 合作背景与收发说明 |
+| G–L | 审计与版本字段 | — | 系统 | `Created_At`, `Created_By`, `Updated_At`, `Updated_By`, `Record_Version`, `Is_Archived` |
 
 **默认样例数据（已脱敏）**：
 | Partner_ID | Partner_Name | Partner_Type | Category | Our_Account_DRI | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `PRT-001` | 客户 X（智能装备） | `Customer` | 整机客户 | 张经理 | 核心正式订单客户，偶有样机退回调测 |
-| `PRT-002` | 供应商 Y（精密制造） | `Both` | 模组代工厂 | 李工 | 供货核心板卡，同时接收我司客供芯片与联调样件 |
+| `PRT-001` | 客户 X（智能装备） | `Customer` | 整机客户 | 张经理 | 核心正式订单客户 |
+| `PRT-002` | 供应商 Y（精密制造） | `Both` | 模组代工厂 | 李工 | 供货核心板卡并承接委外加工 |
 
 ---
 
-### 3. `Contact_Master`（联系人与常用地址簿）
-**定位**：沉淀高频收件人信息，发货时一键带出地址快照。
+### 3. `Contact_Master`（联系人与常用地址簿 — 14 列 `A:N`）
+**定位**：维护伙伴收件人与地址簿，支持单伙伴唯一默认联系人自动带出与跨伙伴地址隔离。
 
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Contact_ID` | String (`CNT-xxx`) | 是 | 系统主键 |
-| `Partner_ID` | String | 是 | 外键，关联 `Partner_Master.Partner_ID` |
-| `Contact_Name` | String | 是 | 收件人/对接人姓名 |
-| `Role_Title` | String | 否 | 部门与岗位（如 `研发部-硬件组`） |
-| `Phone` | String | 否 | 联系电话（纯文本格式防科学计数法） |
-| `Shipping_Address` | String | 是 | 完整收件地址 |
-| `Is_Default` | Boolean | 否 | 是否为该公司默认收件人 |
-| `Notes` | String | 否 | 签收要求或偏好 |
-| 审计字段 | — | 系统 | `Created_At` ~ `Is_Archived` |
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Contact_ID` | String (`CNT-xxx`) | 是 | 系统主键 |
+| B | `Partner_ID` | String | 是 | 外键，关联 `Partner_Master.Partner_ID` |
+| C | `Contact_Name` | String | 是 | 收件人/对接人姓名 |
+| D | `Role_Title` | String | 否 | 部门与岗位（如 `研发部-硬件组`） |
+| E | `Phone` | String | 否 | 联系电话（纯文本存储） |
+| F | `Shipping_Address` | String | 是 | 完整收件地址 |
+| G | `Is_Default` | Boolean | 否 | 是否为该伙伴默认联系人（保存时自动保证同伙伴内唯一） |
+| H | `Notes` | String | 否 | 签收要求或备注 |
+| I–N | 审计与版本字段 | — | 系统 | `Created_At` ~ `Is_Archived` |
+
+---
+
+### 4. `BOM_Recipe`（组装配方与材料包结构表 — 7 列 `A:G`）
+**定位**：维护成品/半成品（`FG / SEMI`）及虚拟材料包（`KIT`）的父子组成关系，内置直接与多层循环引用拦截。
+
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Recipe_ID` | String (`BOM-xxx`) | 是 | 系统主键 |
+| B | `Parent_Item_ID` | String | 是 | 父项成品/模组/虚拟材料包 ID（关联 `Item_Master`） |
+| C | `Child_Item_ID` | String | 是 | 子项物料或子材料包 ID（关联 `Item_Master`） |
+| D | `Qty_Per_Unit` | Number | 是 | 每 1 单位父项所需的子项用量 |
+| E | `Is_Optional` | Boolean | 否 | `TRUE` 为选配件（不计入强制齐套短板与委外自动核销），默认 `FALSE` |
+| F | `Notes` | String | 否 | 装配位置或推荐批次提示 |
+| G | `Supply_Mode` | Enum | 否 | `COMPANY`（我司供料，空值默认）/ `SUPPLIER`（委外供应商自备料，委外收货与本地齐套预估时不扣减我司库存） |
 
 **默认样例数据（已脱敏）**：
-| Contact_ID | Partner_ID | Contact_Name | Role_Title | Phone | Shipping_Address | Is_Default | Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- | :---: | :--- |
-| `CNT-001` | `PRT-001` | 王工 | 客户 X-研发 | `13800000001` | 示例市高新区科技园 A 座 301 室 | `TRUE` | 整机样机默认收件人 |
-| `CNT-002` | `PRT-002` | 赵主管 | 供应商 Y-厂务 | `13800000002` | 示例市制造产业园 B 区 2 号厂房 | `TRUE` | 客供料收发室 |
+| Recipe_ID | Parent_Item_ID | Child_Item_ID | Qty_Per_Unit | Is_Optional | Notes | Supply_Mode |
+| :--- | :--- | :--- | :---: | :---: | :--- | :--- |
+| `BOM-001` | `ITM-001` | `ITM-002` | `1` | `FALSE` | 核心传感模组 | `COMPANY` |
+| `BOM-002` | `ITM-001` | `ITM-006` | `1` | `FALSE` | 代工厂自备辅材外壳 | `SUPPLIER` |
 
 ---
 
-### 4. `BOM_Recipe`（轻量组装配方表）
-**定位**：维护成品与散料的默认组装关系；前端一键组装时自动拉出并允许研发阶段临时增减。
+### 5. `Location_Master`（标准仓位与产线仓主数据表 — 5 列 `A:E`，V2.4 新增）
+**定位**：定义系统受控仓位属性，支撑生产工单对合法启用态 `PRODUCTION` 产线仓的服务端强校验及可用库存口径划分。
 
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Recipe_ID` | String (`BOM-xxx`) | 是 | 系统主键 |
-| `Parent_Item_ID` | String | 是 | 成品/模组 ID（关联 `Item_Master`） |
-| `Child_Item_ID` | String | 是 | 消耗散料 ID（关联 `Item_Master`） |
-| `Qty_Per_Unit` | Number | 是 | 组装 1 套成品所需的该散料数量 |
-| `Is_Optional` | Boolean | 否 | 是否可选配料 |
-| `Notes` | String | 否 | 推荐版本提示（如 `默认选 Addr-A 配置`） |
-
-**默认样例数据（已脱敏）**：
-| Recipe_ID | Parent_Item_ID | Child_Item_ID | Qty_Per_Unit | Is_Optional | Notes |
-| :--- | :--- | :--- | :---: | :---: | :--- |
-| `BOM-001` | `ITM-001` | `ITM-002` | `1` | `FALSE` | 消耗 1 颗核心传感模组 A1 |
-| `BOM-002` | `ITM-001` | `ITM-003` | `1` | `FALSE` | 消耗 1 片接口转接板 V2 |
-
----
-
-## 三、单据与需求层（Orders & Requests — 2 张表）
-
-### 5. `Order_Master`（统一单据头表）
-**定位**：统一承载 5 类业务单据，兼顾仓库收发执行与商务开票回款追踪。
-
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Order_ID` | String (`ORD-xxx`) | 是 | 系统主键 |
-| `Order_Category` | Enum | 是 | `SO_FORMAL`（正式客户订单）/ `RD_SAMPLE`（研发寄送需求）/ `PO_SUPPLIER`（正式供应商采购单）/ `PO_ADHOC`（零星/电商自由采购）/ `INTERNAL`（内部领用） |
-| `Project_ID` | String | 否 | 关联项目（如 `Project-Alpha`、`Project-Beta`） |
-| `Partner_ID` | String | 否 | 关联客户/供应商/内部库位 |
-| `Contact_ID` | String | 否 | 默认收件联系人 |
-| `Our_DRI` | String | 否 | 我司负责人 |
-| `Stage` | Enum | 否 | 项目阶段：`R&D` / `EVT` / `DVT` / `PVT` / `MP` |
-| `External_Order_No` | String | 否 | 客户 PO 号、合同号或供应商采购单号 |
-| `Attachment_URL` | String | 否 | 合同/需求单附件链接 |
-| `Purpose_Background` | String | 否 | 研发背景、分配用途或紧急度说明 |
-| `Status` | Enum | 是 | `Open`（待执行）/ `Partial`（部分完成）/ `Done`（已完结）/ `Cancelled`（已取消） |
-| `Invoice_Status` | String | 否 | `Not_Required` / `Pending` / `Invoiced` / `Paid` |
-| `Invoice_No` | String | 否 | 发票号码 |
-| `Expected_Payment_Date` | Date (`YYYY-MM-DD`) | 否 | 预计回款/付款日期 |
-| `Actual_Payment_Date` | Date (`YYYY-MM-DD`) | 否 | 实际回款/付款日期（为空且有金额时计入待回款 KPI） |
-| `Payment_Amount` | Number | 否 | 单据金额（人民币元） |
-| 审计字段 | — | 系统 | `Created_At` ~ `Is_Archived` |
-
-**`Order_Category` 业务边界与前端条件必填规则（按「方向 + 性质」划分）**：
-
-| 业务场景（已脱敏） | `Order_Category` | 方向 | 适用说明 | 前端表单条件必填与显隐规则 |
-| :--- | :--- | :---: | :--- | :--- |
-| **客户下正式商业订单**（如项目 Alpha / Beta 正式采购） | `SO_FORMAL` | 发出 | 需严肃追踪合同号、交付进度、开票与回款 | **必填**：项目、客户、联系人、DRI、外部订单号；**展开**开票与回款区块 |
-| **研发非正式寄送需求**（寄给客户联调或寄给供应商测试） | `RD_SAMPLE` | 发出 | 只要是往外寄且不开票，无论对方是客户还是供应商均用此项 | **必填**：收件方、联系人、研发背景；**隐藏**合同号、开票与回款区块 |
-| **向供应商下正式采购单**（如核心模组/板卡/芯片采购） | `PO_SUPPLIER` | 收入 | 需追踪供应商 PO 号、分批到货进度与收票对账 | **必填**：供应商、DRI、采购单号；**隐藏**收件地址，保留金额与收票状态 |
-| **零星 / 电商自由采购**（如电商买外壳/线材、3D 打样件） | `PO_ADHOC` | 收入 | 与正式 PO 隔离；若需提前登记采购需求用 `PO_ADHOC`，若随买随到也可不建单，到货直接走 `102_FREE_IN` 入库 | **必填**：采购渠道/供应商、用途说明；**隐藏**合同号与开票回款区块 |
-| **内部实验室 / 同事领用** | `INTERNAL` | 内部 | 内部库位与保管人流转，不涉及外部快递与商务 | **必填**：领用人/位置、用途说明；**隐藏**外部收件与商务字段 |
-
-**默认样例数据（已脱敏）**：
-| Order_ID | Order_Category | Project_ID | Partner_ID | Contact_ID | Our_DRI | Stage | External_Order_No | Purpose_Background | Status | Invoice_Status | Payment_Amount |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| `ORD-202612-001` | `SO_FORMAL` | `Project-Alpha` | `PRT-001` | `CNT-001` | 张经理 | `DVT` | `SO-ALPHA-001` | 客户 X 正式采购 10 套 Alpha 终端整机 | `Done` | `Pending` | `35000` |
-| `ORD-202612-002` | `RD_SAMPLE` | `Project-Beta` | `PRT-002` | `CNT-002` | 李工 | `EVT` | — | 寄送传感模组样件供联调测试，先发 4 套 | `Partial` | `Not_Required` | `0` |
-
----
-
-### 6. `Order_Line`（单据明细行表）
-**定位**：记录单据下的具体物料、微变体要求与执行进度（支持一单多料、分批交付）。
-
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Order_Line_ID` | String (`OL-xxx`) | 是 | 系统主键 |
-| `Order_ID` | String | 是 | 外键，关联 `Order_Master.Order_ID` |
-| `Item_ID` | String | 是 | 外键，关联 `Item_Master.Item_ID` |
-| `Spec_Variant` | String | 否 | 要求的微变体规格（遵守硬件可互换性红线） |
-| `Requested_Qty` | Number | 是 | 需求/下单数量 |
-| `Fulfilled_Qty` | Number | 是 | 已收/已发数量（由出入库流水自动累加） |
-| `Planned_Date` | Date (`YYYY-MM-DD`) | 否 | 计划交付日期 |
-| `Line_Status` | Enum | 是 | `Open` / `Partial` / `Done` |
-| `Notes` | String | 否 | 变更记录（如 `需求由 1 追加至 2`） |
-
-**默认样例数据（已脱敏）**：
-| Order_Line_ID | Order_ID | Item_ID | Spec_Variant | Requested_Qty | Fulfilled_Qty | Planned_Date | Line_Status | Notes |
-| :--- | :--- | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| `OL-001` | `ORD-202612-001` | `ITM-001` | `标准组装版` | `10` | `10` | `2026-12-11` | `Done` | 已随快递发出 |
-| `OL-002` | `ORD-202612-002` | `ITM-002` | `Addr-A / 已校准` | `10` | `4` | `2026-12-18` | `Partial` | 剩余 6 颗待校准后补发 |
-
----
-
-## 四、核心台账层（Logistics & Inventory Ledger — 2 张表）
-
-### 7. `Shipment_Header`（物流/快递单头表）
-**定位**：独立管理每一票快递包裹（1 个 `Shipment_ID` 可关联多条 `Inventory_Ledger` 达成“一票多料”），并保留历史地址快照。
-
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Shipment_ID` | String (`SHP-xxx`) | 是 | 系统主键 |
-| `Direction` | Enum | 是 | `INBOUND`（收货）/ `OUTBOUND`（发货） |
-| `Carrier` | String | 是 | 物流方式：`顺丰` / `闪送` / `自提/面交` / `其他` |
-| `Tracking_No` | String | 否 | 快递单号（来料无单号可填 `IN-YYYYMMDD` 占位） |
-| `Ship_Date` | Date (`YYYY-MM-DD`) | 是 | 寄出或签收日期 |
-| `Partner_ID` | String | 否 | 关联公司 |
-| `Contact_ID` | String | 否 | 关联联系人 |
-| `Shipping_Address_Snapshot` | String | 否 | 发货时的地址文本快照 |
-| `Logistics_Status` | Enum | 是 | `Pending` / `In_Transit` / `Delivered` |
-| `Notes` | String | 否 | 包裹备注 |
-| 审计字段 | — | 系统 | `Created_At` ~ `Is_Archived` |
-
-**默认样例数据（已脱敏）**：
-| Shipment_ID | Direction | Carrier | Tracking_No | Ship_Date | Partner_ID | Contact_ID | Shipping_Address_Snapshot | Logistics_Status | Notes |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `SHP-001` | `INBOUND` | 顺丰 | `IN-SUP-1205` | `2026-12-05` | `PRT-002` | `CNT-002` | 主仓库 | `Delivered` | 供应商 Y 集中来料（含多款物料） |
-| `SHP-002` | `OUTBOUND` | 顺丰 | `TRK-20261211-01` | `2026-12-11` | `PRT-001` | `CNT-001` | 示例市高新区科技园 A 座 301 室 | `Delivered` | 发出 10 套 Alpha 终端整机 |
-
----
-
-### 8. `Inventory_Ledger`（库存流水总账 — 全系统核心）
-**定位**：借鉴 SAP MSEG 物料凭证，记录所有出入库、组装、调拨与盘点，**正数代表增加、负数代表减少**。
-
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Ledger_ID` | String (`LED-xxx`) | 是 | 系统主键 |
-| `Txn_Date` | Date (`YYYY-MM-DD`) | 是 | 业务发生日期 |
-| `Movement_Type` | Enum | 是 | `101_PO_IN` / `102_FREE_IN` / `103_RETURN_IN` / `201_DIRECT_OUT` / `202_INTERNAL_MOVE` / `301_ASSY_CONSUME` / `302_ASSY_PRODUCE` / `401_ADJUST` |
-| `Item_ID` | String | 是 | 关联 `Item_Master.Item_ID` |
-| `Lot_Spec_Tag` | String | 是 | 批次/微变体标签（位于第 E 列，无特殊变体填 `标准版`） |
-| `Qty_Delta` | Number | 是 | 纯数字格式（不带千分位文本逗号）：入库/完工/调入为 `+N`，出库/耗料/调出为 `-N` |
-| `Location_Holder` | String | 是 | 实物位置或保管人：`主仓库` / `实验室` / 个人姓名 |
-| `Ref_Order_ID` | String | 否 | 关联单据号 |
-| `Ref_Order_Line_ID` | String | 否 | 关联单据行号 |
-| `Shipment_ID` | String | 否 | 关联物流单号 |
-| `Assembly_Batch_ID` | String | 否 | 组装批次号（如 `ASSY-20261210-01`），串联 `301` 耗料与 `302` 成品 |
-| `Unit_Cost` | Number | 否 | 选填，采购单价 |
-| `Source_Channel` | String | 否 | 来源渠道（正式采购/电商零采/免费打样/客户退回/无源直发自动补录） |
-| `Notes` | String | 否 | 业务备注 |
-| `Created_At` / `Created_By` | — | 系统 | 写入时间戳与操作者 |
-
-**默认样例数据（已脱敏）**：
-| Ledger_ID | Txn_Date | Movement_Type | Item_ID | Lot_Spec_Tag | Qty_Delta | Location_Holder | Ref_Order_ID | Shipment_ID | Assembly_Batch_ID | Source_Channel | Notes |
-| :--- | :--- | :--- | :--- | :--- | :---: | :--- | :--- | :--- | :--- | :--- | :--- |
-| `LED-001` | `2026-12-05` | `101_PO_IN` | `ITM-002` | `Addr-A` | `20` | 主仓库 | `ORD-202612-003` | `SHP-001` | — | 供应商 Y | 首批到货 |
-| `LED-002` | `2026-12-11` | `201_DIRECT_OUT` | `ITM-001` | `标准组装版` | `-10` | 主仓库 | `ORD-202612-001` | `SHP-002` | — | 正式订单发货 | 客户 X 整机交付 |
-
----
-
-## 五、权限表与只读自动视图（3 张表/视图）
-
-### 9. `Viewer_Access`（只读访问权限表）
-| 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
-| :--- | :--- | :---: | :--- |
-| `Google_Email` | String | 是 | 授权查看的 Google 邮箱 |
-| `Project_ID` | String | 是 | 允许查看的项目 ID（填 `*` 表示全部项目） |
-| `Enabled` | Boolean | 是 | `TRUE` 启用 / `FALSE` 禁用 |
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Location_ID` | String (`LOC-xxx`) | 是 | 仓位主键 |
+| B | `Location_Name` | String | 是 | 仓位标准名称（与 `Inventory_Ledger.Location_Holder` 及 `Order_Master.Production_Location` 对应，产线仓以 `产线仓` 开头） |
+| C | `Location_Type` | Enum | 是 | `MAIN`（主仓库）/ `LAB`（实验室）/ `PRODUCTION`（产线在制仓）/ `SUBCONTRACT`（委外代管仓）/ `PERSONAL`（个人保管） |
+| D | `Is_Available` | Boolean | 是 | `TRUE` 表示计入可自由分配主仓可用库存；产线/实验室/委外等隔离仓填 `FALSE` |
+| E | `Enabled` | Boolean | 是 | `TRUE` 启用 / `FALSE` 停用（`recordProduction` 仅允许向 `Location_Type = PRODUCTION` 且 `Enabled = TRUE` 的仓位领料） |
 
 **默认样例数据**：
-| Google_Email | Project_ID | Enabled |
-| :--- | :--- | :---: |
-| `viewer@example.com` | `Project-Alpha` | `TRUE` |
+| Location_ID | Location_Name | Location_Type | Is_Available | Enabled |
+| :--- | :--- | :--- | :---: | :---: |
+| `LOC-001` | `主仓库` | `MAIN` | `TRUE` | `TRUE` |
+| `LOC-002` | `实验室` | `LAB` | `FALSE` | `TRUE` |
+| `LOC-003` | `产线仓` | `PRODUCTION` | `FALSE` | `TRUE` |
 
-### 10. 只读自动视图（切勿手工修改数值区）
-- **`View_Stock_Summary`**：实时联动 `Item_Master` 与 `Inventory_Ledger` 自动汇总各料号当前总库存。
-- **`View_Order_Fulfillment`**：自动汇总未归档单据的状态、开票情况与金额。
+---
 
-## 六、委外加工（GAS 2.2）
+## 三、单据、生产与快照层（Orders & Snapshots — 4 张表）
 
-在原有表尾追加 BOM_Recipe.G Supply_Mode（空值按 COMPANY，SUPPLIER 自备）和 Inventory_Ledger.Q Custodian_Partner_ID、R Related_Ledger_ID。保留原有列序。线上 View_Stock_Summary 的 L、M 为委外与本地库存，K 按 M 预警。外部及实验室库存 I 已包含委外量，不要重复相加。
+### 6. `Order_Master`（统一业务单据头表 — 26 列 `A:Z`）
+**定位**：统一承载 **7 类业务单据**，覆盖销售交付、研发寄样、采购入库、委外加工、产线领料生产与内部领用。
 
-1. 在 BOM 标明供应商自备件。创建 SUBCONTRACT 单，明细填加工成品。每个订单行独立核销，保存委外明细时冻结当时的配方，变更用料请另建明细。
-2. 从订单的委外管理按规格与本地库位发料。501 成对转移，正行作为发料来源。收货按登记顺序核销同一订单行的我司必选件（502），只对直接子件计算。503 增加成品并更新履约数量。选配件不自动核销。
-3. 504 成对退料，505 登记损耗并注明原因。已完成订单仍可处理余料。委外流水不可单行修改或冲销。历史普通出库不自动转委外。
-4. 首先更新原 GAS 项目的 Code.gs，启用 Sheets API v4，更新原 Web 应用部署至新版本，再发布静态站点。运行 node --test tests/*.test.mjs。线上委外操作等待服务端确认，网络中断先核对流水。前端和 GAS 的 planSubcontract 必须同步更新。
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Order_ID` | String (`ORD-xxx`) | 是 | 系统主键 |
+| B | `Order_Category` | Enum | 是 | `SO_FORMAL` / `RD_SAMPLE` / `PO_SUPPLIER` / `PO_ADHOC` / `SUBCONTRACT` / `PRODUCTION` / `INTERNAL` |
+| C | `Project_ID` | String | 否 | 归属项目代号（如 `Project-Alpha`） |
+| D | `Partner_ID` | String | 否 | 关联客户/供应商/内部对象（`PRODUCTION` 单以 `Production_Location` 为准） |
+| E | `Contact_ID` | String | 否 | 默认收件或对接联系人 |
+| F | `Our_DRI` | String | 否 | 我司负责人 / 领料负责人 |
+| G | `Stage` | Enum | 否 | 研发/量产阶段：`R&D` / `EVT` / `DVT` / `PVT` / `MP` |
+| H | `External_Order_No` | String | 否 | 客户 PO 号、合同号或供应商采购单号 |
+| I | `Attachment_URL` | String | 否 | 合同或需求单附件链接 |
+| J | `Purpose_Background` | String | 否 | 业务背景、分配用途或生产结案说明 |
+| K | `Status` | Enum | 是 | `Open`（待执行）/ `Partial`（部分交付/执行中）/ `Done`（已完结）/ `Cancelled`（已取消） |
+| L | `Invoice_Status` | Enum | 否 | `Not_Required` / `Pending` / `Invoiced` / `Paid` |
+| M | `Invoice_No` | String | 否 | 发票号码 |
+| N | `Expected_Payment_Date` | Date (`YYYY-MM-DD`) | 否 | 预计回款/付款日期 |
+| O | `Actual_Payment_Date` | Date (`YYYY-MM-DD`) | 否 | 实际回款/付款日期 |
+| P | `Payment_Amount` | Number | 否 | 单据金额（元） |
+| Q–V | 审计与版本字段 | — | 系统 | `Created_At`, `Created_By`, `Updated_At`, `Updated_By`, `Record_Version`, `Is_Archived` |
+| W | `Production_Location` | String | 条件 | `PRODUCTION` 专用：目标产线仓名称（如 `产线仓`，须在 `Location_Master` 中启用） |
+| X | `Output_Item_ID` | String | 否 | `PRODUCTION` 可选：预计完工入主仓的半成品/成品 `Item_ID` |
+| Y | `Production_Status` | String | 否 | `PRODUCTION` 生产进度标签：`待领料` / `部分领料` / `已领齐` / `生产中` / `已结案` |
+| Z | `Closed_Date` | Date (`YYYY-MM-DD`) | 否 | `PRODUCTION` 工单结案日期 |
 
-## 七、2.2 版本新增工作表
+**7 类 `Order_Category` 业务边界矩阵**：
 
-- Subcontract_BOM 按 Order_Line_ID 唯一保存 Item_ID、Recipe_JSON 和 Created_At。创建委外明细时写入一次。已有发料记录但没有快照的订单应先人工核对，不以最新配方回填。已冻结的行继续按原用量核销。
-- Delivery_Note 按 Note_ID 存储 Request_ID、Partner_ID、Print_Date、Document_JSON 和 Created_At。服务端加锁重新校验订单、收件人与数量，按上海日期分配序号。同一请求重试返回原记录。
-- 只允许未完成的正式客户订单、研发寄送生成出货通知。不同客户、收件人或地址拆开核对。无收件人时按订单拆分。草稿可编辑，归档后只读。三联打印各自起页。合计按单位分别计算。
-- 通知单不预占库存，也不会更新交付数量。同一需求在实际出库前仍可另开通知单，发货前应核对归档记录。补打实际出库单请从包裹详情进入，数量读取未冲销的 201 流水。
-- 旧版离线任务没有目标标识，只保留供人工核对，不自动重放。仅当 GAS 地址与表格 ID 都相符才允许重试。切换连接前等待同步完成。
+| 单据类型 | 名称 | 物流/库位方向 | 核心执行与核销方式 |
+| :--- | :--- | :---: | :--- |
+| `SO_FORMAL` | 正式客户订单 | 主仓 → 客户 | 支持出货通知单归档、`201_DIRECT_OUT` 分批发货、开票与回款追踪 |
+| `RD_SAMPLE` | 研发寄送需求 | 主仓 → 客户/伙伴 | 非商业寄样（免开票），后续若转商业购买可一键转为 `SO_FORMAL` |
+| `PO_SUPPLIER` | 供应商正式采购 | 供应商 → 主仓 | 追踪外部 PO、支持采购催交单打印与 `101_PO_IN` 分批收货入库 |
+| `PO_ADHOC` | 自由零采需求 | 电商/零采 → 主仓 | 零星辅料或打样采购需求，到货走 `101_PO_IN` 或 `102_FREE_IN` |
+| `SUBCONTRACT` | 委外加工单 | 本地仓 ⇄ 委外代管仓 → 主仓 | 保存时冻结 `Subcontract_BOM`；通过「委外管理」执行 `501` 发料、`502+503` 收货核销、`504` 退料、`505` 损耗 |
+| `PRODUCTION` | 产线领料生产单 | 主仓库 ⇄ 产线仓 → 主仓 | 支持打印领料单 PDF；通过「生产管理」执行 `601` 领料、`603+604(+602)` 完工入库及余料退仓、`605` 损耗与结案 |
+| `INTERNAL` | 内部领用单 | 主仓 → 实验室/个人 | 内部测试或同事借领，通过 `202_INTERNAL_MOVE` 调拨履约并可打印内部物料移交单 |
+
+---
+
+### 7. `Order_Line`（单据明细行表 — 9 列 `A:I`）
+**定位**：记录单据下的具体实物物料（导入 `KIT` 材料包时自动展开为实物子件明细）、规格要求、逐行独立交期与履约进度。
+
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Order_Line_ID` | String (`OL-xxx`) | 是 | 系统主键 |
+| B | `Order_ID` | String | 是 | 外键，关联 `Order_Master.Order_ID` |
+| C | `Item_ID` | String | 是 | 外键，关联 `Item_Master.Item_ID` |
+| D | `Spec_Variant` | String | 否 | 要求的批次/微变体规格 |
+| E | `Requested_Qty` | Number | 是 | 需求/下单/计划领料数量 |
+| F | `Fulfilled_Qty` | Number | 是 | 已收/已发/已领数量（由关联流水自动累加维护） |
+| G | `Planned_Date` | Date (`YYYY-MM-DD`) | 否 | 该明细行独立的计划交付/期望到货日期 |
+| H | `Line_Status` | Enum | 是 | `Open` / `Partial` / `Done` / `Cancelled` |
+| I | `Notes` | String | 否 | 行级备注 |
+
+---
+
+### 8. `Subcontract_BOM`（委外订单行配方冻结快照表 — 4 列 `A:D`）
+**定位**：创建委外加工明细行时一次性写入当时的子件配方快照，后续配方演进不影响在途委外单的原定核销比例。
+
+| 列序 | 字段名 | 类型 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Order_Line_ID` | String (`OL-xxx`) | 是 | 唯一键，对应委外单明细行 ID |
+| B | `Item_ID` | String (`ITM-xxx`) | 是 | 委外加工产出的目标父项物料 ID |
+| C | `Recipe_JSON` | JSON String | 是 | 冻结的子件用量、选配标记与 `Supply_Mode` 数组快照 |
+| D | `Created_At` | ISO Timestamp | 是 | 快照冻结时间 |
+
+---
+
+### 9. `Delivery_Note`（出货通知单服务端归档表 — 6 列 `A:F`）
+**定位**：为客户正式订单与研发寄送生成带上海时区当日顺序编号的正式归档出货通知单快照（幂等防重，不直接扣减库存）。
+
+| 列序 | 字段名 | 类型 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Note_ID` | String (`DN-YYYYMMDD-xx`) | 是 | 服务端加锁按上海日历日顺序分配的通知单编号 |
+| B | `Request_ID` | String | 是 | 前端请求幂等键，网络重试直接返回同一归档单 |
+| C | `Partner_ID` | String | 否 | 收货客户/伙伴 ID |
+| D | `Print_Date` | Date (`YYYY-MM-DD`) | 是 | 制单日期 |
+| E | `Document_JSON` | JSON String | 是 | 完整的三联出货单表头、收件快照与明细行内容（归档后只读可随时重打） |
+| F | `Created_At` | ISO Timestamp | 是 | 归档时间戳 |
+
+---
+
+## 四、核心物流、库存台账与权限层（Ledger & Access — 3 张表）
+
+### 10. `Shipment_Header`（物流/快递包裹单头表 — 16 列 `A:P`）
+**定位**：管理每一票收发包裹（支持一票多料与运单号后补录入），保留发货当时的收件地址快照及可基于未冲销 `201` 流水补打实际出库单。
+
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Shipment_ID` | String (`SHP-xxx`) | 是 | 系统主键 |
+| B | `Direction` | Enum | 是 | `INBOUND`（收货）/ `OUTBOUND`（发货） |
+| C | `Carrier` | String | 是 | 物流方式：`顺丰` / `跨越` / `闪送` / `自提/面交` / `其他` |
+| D | `Tracking_No` | String | 否 | 快递运单号（支持后续在包裹详情中回填或修正） |
+| E | `Ship_Date` | Date (`YYYY-MM-DD`) | 是 | 寄出或签收日期 |
+| F | `Partner_ID` | String | 否 | 往来公司 ID |
+| G | `Contact_ID` | String | 否 | 收件/寄件联系人 ID |
+| H | `Shipping_Address_Snapshot` | String | 否 | 发货当时的完整地址快照 |
+| I | `Logistics_Status` | Enum | 是 | `Pending` / `In_Transit` / `Delivered` |
+| J | `Notes` | String | 否 | 包裹备注 |
+| K–P | 审计与版本字段 | — | 系统 | `Created_At` ~ `Is_Archived` |
+
+---
+
+### 11. `Inventory_Ledger`（库存流水总账 — 19 列 `A:S`）
+**定位**：借鉴 SAP MSEG 物料凭证，承载全系统 **18 种细分移动类型**，正数增加、负数减少，服务端与前端双重执行 `[Item_ID, Location_Holder, Lot_Spec_Tag]` 批次级余额校验。
+
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Ledger_ID` | String (`LED-xxx`) | 是 | 系统主键 |
+| B | `Txn_Date` | Date (`YYYY-MM-DD`) | 是 | 业务发生日期 |
+| C | `Movement_Type` | Enum | 是 | 见下方「全量移动类型字典（`101–605`）」 |
+| D | `Item_ID` | String | 是 | 关联 `Item_Master.Item_ID`（严禁写入 `KIT` 虚拟材料包） |
+| E | `Lot_Spec_Tag` | String | 是 | 批次/微变体标签（扣库时前端自动带出在库真实批次并校验该批次可用余量） |
+| F | `Qty_Delta` | Number | 是 | 库存增减量：入库/调入/产出为 `+N`，出库/调出/耗用/损耗为 `-N` |
+| G | `Location_Holder` | String | 是 | 仓位或保管人：`主仓库` / `实验室` / `产线仓` / `委外仓·供应商名` / 个人姓名 |
+| H | `Ref_Order_ID` | String | 否 | 关联单据号 `Order_ID` |
+| I | `Ref_Order_Line_ID` | String | 否 | 关联单据明细行号 `Order_Line_ID` |
+| J | `Shipment_ID` | String | 否 | 关联包裹单号 `Shipment_ID` |
+| K | `Assembly_Batch_ID` | String | 否 | 组装或委外事务批次号（`ASSY-*` / `SUB-*`） |
+| L | `Unit_Cost` | Number | 否 | 选填，单位成本 |
+| M | `Source_Channel` | String | 否 | 业务来源渠道描述 |
+| N | `Notes` | String | 否 | 业务备注或红字冲销原因 |
+| O–P | `Created_At` / `Created_By` | — | 系统 | 写入时间戳与操作人 |
+| Q | `Custodian_Partner_ID` | String | 条件 | 委外代管专用：持有该批物料的委外供应商 `Partner_ID`（本地仓为空） |
+| R | `Related_Ledger_ID` | String | 条件 | 配对流水或红字冲销关联的原 `Ledger_ID` |
+| S | `Movement_Group_ID` | String | 条件 | 生产工单（`PROD-*`）或成组库存移动的原子事务组 ID，用于幂等去重与整批领/退料单补打 |
+
+**全量 `Movement_Type` 字典（18 类）**：
+- **入库（`10x`）**：`101_PO_IN`（关联采购单收货）、`102_FREE_IN`（无单自由入库 / 直发自动补齐）、`103_RETURN_IN`（客户或外部退回入库）。
+- **出库与调拨（`20x`）**：`201_DIRECT_OUT`（客户订单 / 研发寄送发货出库）、`202_INTERNAL_MOVE`（内部跨仓调拨，一负一正成对写入）。
+- **内部组装（`30x`）**：`301_ASSY_CONSUME`（组装消耗子件 `-N`）、`302_ASSY_PRODUCE`（组装产出父项 `+N`，共享 `Assembly_Batch_ID`）。
+- **盘点与冲销（`40x`）**：`401_ADJUST`（盘点盈亏修正，以及普通流水的红字冲销）。
+- **委外加工（`50x`）**：`501_SUB_SEND`（本地仓发往委外代管仓，一负一正成对转移）、`502_SUB_CONSUME`（委外收货按 FIFO 自动核销代管仓我司必选原料 `-N`）、`503_SUB_RECEIVE`（委外加工成品收货入本地仓 `+N`）、`504_SUB_RETURN`（委外余料退回本地仓，一负一正成对转移）、`505_SUB_LOSS`（委外代管原料报损 `-N`）。
+- **产线生产（`60x`）**：`601_PROD_ISSUE`（主仓库向产线仓按单领料，一负一正成对转移）、`602_PROD_RETURN`（产线余料退回主仓库，一负一正成对转移）、`603_PROD_USE`（生产完工扣减产线在制原料 `-N`）、`604_PROD_IN`（生产完工半成品/成品入主仓库 `+N`）、`605_PROD_LOSS`（产线在制物料损耗核销 `-N`）。
+
+---
+
+### 12. `Viewer_Access`（只读访问权限配置表 — 3 列 `A:C`）
+| 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
+| :---: | :--- | :--- | :---: | :--- |
+| A | `Google_Email` | String | 是 | 授权访问的邮箱标识 |
+| B | `Project_ID` | String | 是 | 允许查看的项目代号（`*` 表示全部项目） |
+| C | `Enabled` | Boolean | 是 | `TRUE` 启用 / `FALSE` 禁用 |
+
+---
+
+## 五、只读自动汇总视图（Read-Only Formula Views — 2 张表）
+
+> **注意**：两张看板均由第 4 行动态数组公式（`FILTER` + `MAP` + `XLOOKUP` / `SUMIFS`）实时联动生成，前 3 行冻结（第 1–2 行为 16 列通栏标题与提示横幅，第 3 行为字段表头），**严禁手工修改数值区**。
+
+1. **`View_Stock_Summary`（重点物料多仓位实时库存看板 — 16 列 `A:P`）**
+   - `A:K` 基础列：`Item_ID`, `Part_Number`, `Item_Name`, `Project_Code`, `Unit`, `Is_Key_Focus`, `Total_Stock`, `Main_Warehouse_Stock`, `External_Or_Lab_Stock`, `Safety_Stock`, `Stock_Alert`。
+   - `L:P` 仓位隔离列：`Subcontract_Stock`（委外代管）、`Local_Available`（本地可用库存）、`Lab_Stock`（实验室）、`Production_Stock`（产线在制）、`Personal_Stock`（个人保管）。
+   - `Stock_Alert`（第 K 列）基于 **`Local_Available <= Safety_Stock`** 判定（避免把委外代管或产线占用误算作可自由发货库存），并配置整列动态红/绿条件格式高亮。
+   - 网页还会逐仓位、逐批次检查负余额。仓位合计为负时提示「库存为负，需对账」，仅个别批次为负时提示「批次余额异常」。
+2. **`View_Order_Fulfillment`（单据明细交付追踪看板 — 16 列 `A:P`）**
+   - 字段：`Order_Line_ID`, `Order_ID`, `Order_Category`, `Project_ID`, `Partner_Name`（`PRODUCTION` 单自动显示 `Production_Location`）, `Contact_Name`, `Our_DRI`, `Item_Name`, `Spec_Variant`, `Requested_Qty`, `Fulfilled_Qty`, `Pending_Qty`, `Planned_Date`, `Line_Status`, `Invoice_Status`, `Purpose_Background`。
+
+---
+
+## 六、Google Sheets 工作簿排版与样式规范
+
+为保证人工查阅表格美观统一，且完全不影响 GAS `Sheets.Spreadsheets.batchUpdate (appendCells)` 的追加定位与性能，建议对工作簿的 **14 张工作表** 采用以下排版：
+
+1. **单条无边界（Open-Ended）整表斑马纹**：每张表仅保留 1 条直通工作表底部、覆盖全部最新列的 `BandedRange`（表头 `#3C4E80` 深靛蓝配 `Montserrat 10pt Bold` 白字，数据行 `#FFFFFF` 与 `#F4F7FD` 极浅冰蓝交替），新增行及扩容行自动落入表格底色。
+2. **工作簿级默认排版与空白行零残留元数据**：通过工作簿 `defaultFormat` 统一设定 `Roboto` 无衬线字体、垂直居中与内边距，不在数据行与下方空白行铺设单元格级下拉胶囊或硬编码边框，确保空白行零残留 `CellData`，降低追加写入时跳行的风险。
+3. **冻结与舒适行高**：12 张数据表统一首行冻结（表头 `36px`、数据行 `30px`）；2 张只读看板统一前 3 行冻结。

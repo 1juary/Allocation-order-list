@@ -156,7 +156,7 @@ const INDEX_CACHE = new WeakMap();
 const INV_MODEL_CACHE = new WeakMap();
 const METRICS_CACHE = new WeakMap();
 
-function dataCacheStamp(data) {
+function dataCacheStamp(data,includeBalances=false) {
   if (!data || typeof data !== 'object') return '';
   const im = data.Item_Master || [];
   const om = data.Order_Master || [];
@@ -171,6 +171,8 @@ function dataCacheStamp(data) {
   return [
     im.length, om.length, ol.length, lg.length, bm.length, pm.length, cm.length, sh.length,
     JSON.stringify(bm),
+    // Editing an earlier lot in place changes balances without appending a row.
+    includeBalances ? JSON.stringify(lg.map(r=>[r.Item_ID,r.Lot_Spec_Tag,r.Location_Holder,r.Qty_Delta,r.Custodian_Partner_ID,r.Txn_Date])) : '',
     lastLg?.Ledger_ID || '', lastLg?.Qty_Delta ?? '', lastLg?.Notes || '',
     lastOl?.Order_Line_ID || '', lastOl?.Fulfilled_Qty ?? '', lastOl?.Line_Status || '',
     om[0]?.Order_ID || '', om[0]?.Status || '', om[0]?.Record_Version ?? ''
@@ -203,7 +205,7 @@ export function buildIndex(data) {
 
 /**
  * UI-02 + D3 库存多级异常与建仓状态判定：
- * - negative:        账面总库存 < 0 或任一批次 < 0（浅红底 + 暗红字「负库存需对账」+ 3px 红左线）
+ * - negative:        账面总库存 < 0 或任一批次 < 0（区分仓位合计为负与单批次异常）
  * - stockout:        真实断货缺料：有待发需求(reservedQty > 0)或曾有流水消耗至0(ledgerCount > 0)，且总库存 <= 0
  * - low:             重点物料 0 < 总库存 <= 安全水位，或现货不足以覆盖待发占用(atpQty < 0)
  * - inbound_pending: 尚未入库但已有在途采购单(ledgerCount === 0 && totalQty === 0 && inboundQty > 0)
@@ -221,7 +223,7 @@ export function classifyStockSeverity({
 }) {
   const hasNegLot = lots.some(l => parseNum(l.qty) < 0);
   if (totalQty < 0 || hasNegLot) {
-    return { level: 'negative', label: '负库存需对账', rank: 0, isAlert: true, isCritical: true };
+    return { level: 'negative', label: totalQty < 0 ? '库存为负，需对账' : '批次余额异常', rank: 0, isAlert: true, isCritical: true };
   }
   if ((isKey || reservedQty > 0) && totalQty <= 0) {
     if (ledgerCount === 0 && reservedQty === 0) {
@@ -306,7 +308,7 @@ export function classifyOrderAlert(order, lines = [], todayStr = businessDate())
  * 2) byItem: 按 Item_ID 汇总总库存、批次分布、库位分布与安全库存预警状态
  */
 export function computeInventoryModel(data, scope = 'ALL') {
-  const stamp = dataCacheStamp(data);
+  const stamp = dataCacheStamp(data,true);
   if (data && typeof data === 'object') {
     const cached = INV_MODEL_CACHE.get(data);
     if (cached && cached.stamp === stamp && cached.byScope.has(scope)) {
@@ -418,7 +420,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
     }
 
     const severity = classifyStockSeverity({
-      ...g, totalQty: localQty,
+      ...g, totalQty: localQty, lots:g.lots.filter(l=>l.loc==='主仓库'),
       ledgerCount,
       reservedQty,
       inboundQty
@@ -476,7 +478,7 @@ export function filterLedgerByScope(data, scope = 'ALL') {
 }
 
 export function computeDashboardMetrics(data, scope = 'ALL') {
-  const stamp = dataCacheStamp(data);
+  const stamp = dataCacheStamp(data,true);
   if (data && typeof data === 'object') {
     const cached = METRICS_CACHE.get(data);
     if (cached && cached.stamp === stamp && cached.byScope.has(scope)) {
