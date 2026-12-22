@@ -1285,6 +1285,11 @@ function init() {
       return;
     }
 
+    if(e.target.closest('[data-stock-export]')){
+      import('./stockExport.js').then(({openStockExport})=>openStockExport(store.state))
+        .catch(err=>toast('无法打开库存导出，请刷新后重试 · '+err.message,'error'));
+      return;
+    }
     if(e.target.closest('[data-matrix]')){
       const f=store.state.filters;
       f.masterMatrix=!f.masterMatrix;

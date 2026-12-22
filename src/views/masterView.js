@@ -120,10 +120,9 @@ function renderBomTree(recipes, itemsById, invMap,place) {
   }).join('')}</div>`;
 }
 
-export function renderMasterView(data, state) {
+export function masterSelection(data, state) {
   const scope = state.scope || 'ALL';
   const q = (state.filters.masterQuery || '').trim().toLowerCase();
-  const { itemsById, bomByParent } = buildIndex(data);
   const inv = computeInventoryModel(data, 'ALL');
 
   const masterKind = state.filters.masterKind || 'ALL';
@@ -144,6 +143,12 @@ export function renderMasterView(data, state) {
     return true;
   });
 
+  return {scope,q,inv,masterKind,scopedItems,place,matrix,kitCount,realCount,items};
+}
+
+export function renderMasterView(data, state) {
+  const {scope,q,inv,masterKind,scopedItems,place,matrix,kitCount,realCount,items}=masterSelection(data,state);
+  const { itemsById, bomByParent } = buildIndex(data);
   let recipes = (data.BOM_Recipe || []).filter(b => {
     if (scope === 'ALL') return true;
     const parent = itemsById[b.Parent_Item_ID];
@@ -185,6 +190,7 @@ export function renderMasterView(data, state) {
           ${matrix?'':placePicker(data,'masterPlace',place)}
           <input data-suggest="" autocomplete="off" id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
           ${q||place!=='主仓库'||(!matrix&&masterKind!=='ALL') ? '<button type="button" data-reset-page="master">重置筛选</button>' : ''}
+          <button type="button" data-stock-export ${realCount&&masterKind!=='KIT'?'':'disabled title="当前没有可导出的实物物料"'}>导出库存 Excel</button>
           <button type="button" id="btn-add-bom">配置 BOM</button>
           <button type="button" id="btn-add-kit">${icon('kit')} 新建材料包</button>
           <button type="button" id="btn-add-item" class="primary">${icon('plus')} 新建料号</button>
