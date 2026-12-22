@@ -210,7 +210,7 @@ test('strict privacy check: tracked files contain zero internal project codename
   }
 });
 
-test('all 5 views, SVG pulse deck, drawers, modals, and command palette render cleanly without runtime errors', () => {
+test('all 5 views, drawers, modals, and command palette render cleanly without runtime errors', () => {
   const data = createMockData();
   const mockState = {
     scope: 'ALL',
@@ -230,7 +230,7 @@ test('all 5 views, SVG pulse deck, drawers, modals, and command palette render c
   };
 
   const dashHtml = renderDashboardView(data, mockState);
-  assert.ok(dashHtml.includes('PULSE-DECK'));
+  assert.ok(!dashHtml.includes('PULSE-DECK'));
   assert.ok(dashHtml.includes('<svg'));
   assert.ok(dashHtml.includes('LIVE-STOCK'));
 
@@ -409,7 +409,7 @@ test('S0 + D1-D5: refresh fingerprint freeze, ATP/inbound/reserved calculation, 
   assert.equal(pq[0].direction, 'OUTBOUND');
   assert.equal(pq[1].direction, 'INBOUND');
 
-  // D1, D4, D5 Dashboard markup checks (including PERSONAL holder subbar & collapsed pulse deck)
+  // D1, D4, D5 Dashboard markup checks (including PERSONAL holder subbar & legacy pulse preferences)
   const dashHtml = renderDashboardView(data, {
     scope: 'ALL',
     filters: { stockScope: 'focus', stockView: 'cards', location: 'PERSONAL', pulseGroup: 'all', pulseWindow: '14d', pulseCollapsed: false }
@@ -421,13 +421,13 @@ test('S0 + D1-D5: refresh fingerprint freeze, ATP/inbound/reserved calculation, 
   assert.ok(!dashHtml.includes('实验室(赵工) (1)'));
   const mainHtml=renderDashboardView(data,{scope:'ALL',filters:{stockScope:'all',location:'主仓库'}});
   assert.ok(mainHtml.includes('data-quick-assy-item') && mainHtml.includes('组装'));
-  assert.ok(dashHtml.includes('data-pulse-win="14d"'));
+  assert.ok(!dashHtml.includes('data-pulse-win'));
 
   const collapsedHtml = renderDashboardView(data, {
     scope: 'ALL',
     filters: { stockScope: 'in_stock', stockView: 'cards', location: 'ALL', pulseCollapsed: true }
   });
-  assert.ok(collapsedHtml.includes('展开脉搏图'));
+  assert.ok(!collapsedHtml.includes('展开脉搏图') && collapsedHtml.includes('live-stock-panel'));
 
   // D1 Orders drilldown filter check
   const drillOrdersHtml = renderOrdersView(data, {

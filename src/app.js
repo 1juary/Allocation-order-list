@@ -44,7 +44,7 @@ const ROUTES = {
   master: ['TRACE & MASTER', '料号与 BOM', renderMasterView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v6';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v7';
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
@@ -1202,26 +1202,6 @@ function init() {
       return;
     }
 
-    // D4: 脉搏图时间窗切换与一键折叠
-    const pulseWinBtn = e.target.closest('[data-pulse-win]');
-    if (pulseWinBtn) {
-      store.state.filters.pulseWindow = pulseWinBtn.dataset.pulseWin;
-      renderShell();
-      return;
-    }
-    if (e.target.closest('#btn-toggle-pulse')) {
-      store.state.filters.pulseCollapsed = !store.state.filters.pulseCollapsed;
-      renderShell();
-      return;
-    }
-
-    const pulseBtn = e.target.closest('[data-pulse-group]');
-    if (pulseBtn) {
-      store.state.filters.pulseGroup = pulseBtn.dataset.pulseGroup;
-      renderShell();
-      return;
-    }
-
     if(e.target.closest('[data-matrix]')){
       const f=store.state.filters;
       f.masterMatrix=!f.masterMatrix;
@@ -1834,7 +1814,7 @@ function init() {
       return;
     }
 
-    // Inspector trigger (cards, rows, SVG pulse nodes, trace buttons)
+    // Inspector trigger (cards, rows, trace buttons)
     const insp = e.target.closest('[data-inspect-kind]');
     if (insp) {
       openInspector(insp.dataset.inspectKind, insp.dataset.inspectId,insp.dataset.stockPlace);
@@ -1875,17 +1855,6 @@ function init() {
     if (!SEARCH_FILTER_MAP[e.target?.id]) return;
     if (isImeComposing || e.isComposing) return;
     applySearchInput(e.target);
-  });
-
-  // Keyboard support on SVG pulse nodes
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      const insp = e.target.closest('.pulse-node[data-inspect-kind]');
-      if (insp) {
-        e.preventDefault();
-        openInspector(insp.dataset.inspectKind, insp.dataset.inspectId,insp.dataset.stockPlace);
-      }
-    }
   });
 
   // O1 & 包裹检视抽屉内快捷保存表单（商务回款 / 物流运单与签收状态，带提交防连点锁）

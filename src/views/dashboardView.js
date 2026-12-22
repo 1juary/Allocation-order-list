@@ -7,7 +7,6 @@ import {
   escapeHtml,
   ITEM_TYPE_META
 } from '../model.js';
-import { renderPulseDeck } from './pulseDeck.js';
 
 function renderSeverityBadge(sev) {
   if (!sev || sev.level === 'normal') return '';
@@ -210,8 +209,6 @@ export function renderDashboardView(data, state) {
     </section>
 
     ${renderPendingQueuePanel(pendingQueue, m.inventory.byItemMap)}
-
-    ${renderPulseDeck(data, state)}
 
     <section class="panel" id="live-stock-panel">
       <header class="panel-head">
