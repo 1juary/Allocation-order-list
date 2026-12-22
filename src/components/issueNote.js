@@ -2,9 +2,9 @@ import {escapeHtml as h} from '../model.js';
 import {businessDate,dispatchTotals} from '../dispatch.js';
 import {printSheet} from './deliveryNoteModal.js';
 
-export function issueNotes(data,o){
+export function issueNotes(data,o,selected){
   const items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
-  const loc=o.Production_Location||'产线仓';
+
   const notes=[],groups=new Map();
   const row=(id,tag,n,date)=>{
     const i=items.get(id);
@@ -12,50 +12,105 @@ export function issueNotes(data,o){
   };
   const actual=[];
   for(const r of data.Inventory_Ledger){
-    if(r.Ref_Order_ID!==o.Order_ID||r.Movement_Type!=='601_PROD_ISSUE'||r.Location_Holder!==loc||Number(r.Qty_Delta)<=0)continue;
+    if(!isIssue(r,o))continue;
     const key=r.Movement_Group_ID||r.Ledger_ID;
     if(!groups.has(key))groups.set(key,[]);
+    if(selected&&!selected.has(r.Ref_Order_Line_ID))continue;
     const line=row(r.Item_ID,r.Lot_Spec_Tag,r.Qty_Delta,r.Txn_Date);
     groups.get(key).push(line);actual.push(line);
   }
   if(actual.length){
     notes.push({title:'实际领料汇总',rows:actual});
     let seq=0;
-    for(const [key,rows] of groups)notes.push({title:'第 '+(++seq)+' 批 · '+rows[0][5],key,rows});
+    for(const [key,rows] of groups){
+      seq++;
+      if(rows.length)notes.push({title:'第 '+seq+' 批 · '+rows[0][5],key,rows});
+    }
   }
   if(!['Done','Cancelled'].includes(o.Status)){
-    const pending=data.Order_Line.filter(l=>l.Order_ID===o.Order_ID&&l.Line_Status!=='Cancelled'&&+l.Requested_Qty>Number(l.Fulfilled_Qty||0));
+    const pending=data.Order_Line.filter(l=>l.Order_ID===o.Order_ID&&(!selected||selected.has(l.Order_Line_ID))&&l.Line_Status!=='Cancelled'&&+l.Requested_Qty>Number(l.Fulfilled_Qty||0));
     if(pending.length)notes.push({title:'待领计划（未出库）',planned:true,rows:pending.map(l=>row(l.Item_ID,l.Spec_Variant,+l.Requested_Qty-Number(l.Fulfilled_Qty||0),l.Planned_Date))});
   }
   return notes;
 }
 
-export function openIssueNote(data,open,ids){
-  const orders=ids.map(id=>data.Order_Master.find(o=>o.Order_ID===id&&o.Order_Category==='PRODUCTION')).filter(Boolean);
-  if(!orders.length)return;
-  open('产线领料','领料单 PDF',`<div id="dispatch-editor">
-    <div class="form-grid"><label class="field">领料单<select id="issue-order">${orders.map((o,i)=>`<option value="${i}">${h(o.Order_ID)} · ${h(o.Project_ID)} · ${h(o.Our_DRI)} · ${h(o.Purpose_Background||'')}</option>`).join('')}</select></label>
-    <label class="field">单据内容<select id="issue-kind"></select></label></div>
-    <div class="dialog-actions"><span class="muted spacer">仅生成单据，不修改库存</span><button type="button" data-paper-print>打印</button><button type="button" class="primary" data-pdf-save>下载 PDF</button></div>
-    <div data-paper-preview style="background:#e8edf3;padding:12px;display:grid;gap:14px"></div></div>`,body=>{
-    const q=s=>body.querySelector(s),order=q('#issue-order'),kind=q('#issue-kind'),stage=q('[data-paper-preview]');
-    const download=q('[data-pdf-save]'),print=q('[data-paper-print]');
-    let notes,pages,filename;
-    function draw(){
-      const o=orders[order.value],note=notes[kind.value];
-      download.disabled=print.disabled=!note;
-      if(!note){stage.textContent='当前单据没有可打印的领料记录。';return}
-      filename='领料单_'+o.Order_ID+'_'+note.title.replace(/[\\/:*?"<>|]/g,'-');
-      pages=renderPages(o,note);
-      stage.replaceChildren(...pages);
+export function issueEligibility(data){
+  const orders=new Map(data.Order_Master.map(o=>[o.Order_ID,o]));
+  const actual=new Set(data.Inventory_Ledger.filter(r=>isIssue(r,orders.get(r.Ref_Order_ID))).map(r=>r.Ref_Order_Line_ID));
+  return (o,l)=>o?.Order_Category==='PRODUCTION'&&l.Line_Status!=='Cancelled'&&
+    (actual.has(l.Order_Line_ID)||(!['Done','Cancelled'].includes(o.Status)&&Number(l.Requested_Qty)>Number(l.Fulfilled_Qty||0)));
+}
+function isIssue(r,o){
+  return o&&r.Ref_Order_ID===o.Order_ID&&r.Movement_Type==='601_PROD_ISSUE'&&r.Location_Holder===(o.Production_Location||'产线仓')&&Number(r.Qty_Delta)>0;
+}
+const copies={white:'存根联',pink:'仓库联',yellow:'产线联'};
+export function openIssueNote(data,open,ids,selected){
+  const docs=[];
+  for(const id of ids){
+    const o=data.Order_Master.find(x=>x.Order_ID===id&&x.Order_Category==='PRODUCTION');
+    if(!o)continue;
+    for(const note of issueNotes(data,o,selected)){
+      docs.push({o,note,checked:!note.key,limits:note.rows.map(r=>Number(r[3]))});
     }
-    order.onchange=()=>{
-      notes=issueNotes(data,orders[order.value]);
-      kind.innerHTML=notes.map((n,i)=>`<option value="${i}">${h(n.title)} · ${n.rows.length} 行</option>`).join('');
+  }
+  open('产线领料','核对领料单 · 打印 / PDF',`<div id="dispatch-editor">
+    <div class="dn-toolbar" style="position:static"><button data-set="all">全部计划及汇总</button><button data-set="plan">仅待领计划</button><button data-set="actual">仅实领汇总</button><button data-set="none">清空</button></div>
+    <div style="max-height:28vh;overflow:auto;padding:0 8px" data-issue-list>${docs.map(({o,note,limits},i)=>`
+      ${docs[i-1]?.o!==o?`<div style="padding:8px 0;border-top:1px solid var(--border-hairline)"><strong>${h(o.Order_ID)}</strong>　${h(o.Project_ID)} · ${h(o.Our_DRI)}　${h(o.Purpose_Background||'')}</div>`:''}
+      <label style="display:flex;align-items:center;gap:8px;padding:5px 0"><input type="checkbox" class="dn-check" data-paper-index="${i}">${h(note.title)} · ${note.rows.length} 行</label>
+      ${note.planned?`<details class="optional-group"><summary>调整本次待领数量</summary><div class="dn-qty">${note.rows.map((r,j)=>`<label><span>${h(r[1])} · ${h(r[2])} · 待领 ${limits[j]}</span><input data-plan-index="${i}" data-row="${j}" min="1" max="${limits[j]}" type="number" step="1" required value="${limits[j]}">${h(r[4])}</label>`).join('')}</div></details>`:''}`).join('')||'当前单据没有可打印的领料记录。'}</div>
+    <details class="optional-group"><summary>备注与签字（应用于本次所选单据）</summary><div class="form-grid">
+      ${['备注','仓库发料','仓管核对','产线签收'].map((label,i)=>`<label class="field">${label}<input data-paper-field="${i}" maxlength="${i?10:44}" placeholder="留空可手写" ${i?'data-suggest="dri"':''}></label>`).join('')}
+    </div></details>
+    <div class="dn-toolbar"><select aria-label="打印联次"  id="issue-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+    <button data-copy-issue>复制已选</button><button data-paper-print>打印</button><button class="primary" data-pdf-save>下载 PDF</button></div>
+    <div class="muted" data-issue-summary aria-live="polite"></div>
+    <div data-paper-preview style="background:#e8edf3;padding:12px;display:grid;gap:14px"></div></div>`,body=>{
+    const q=s=>body.querySelector(s),stage=q('[data-paper-preview]'),paper=q('#issue-paper');
+    const download=q('[data-pdf-save]'),print=q('[data-paper-print]'),copy=q('[data-copy-issue]'),summary=q('[data-issue-summary]');
+    let pages=[],filename;
+    const chosen=()=>docs.filter(d=>d.checked);
+    const fields=Array.from(body.querySelectorAll('[data-paper-field]'));
+    function draw(){
+      const list=chosen();
+      const invalid=Array.from(body.querySelectorAll('[data-plan-index]')).some(el=>docs[el.dataset.planIndex].checked&&!el.validity.valid);
+      download.disabled=print.disabled=copy.disabled=!list.length||invalid;
+      for(const el of body.querySelectorAll('[data-paper-index]'))el.checked=docs[el.dataset.paperIndex].checked;
+      stage.replaceChildren();pages=[];
+      if(invalid||!list.length){
+        summary.textContent=invalid?'待领数量需为正整数且不超过待领余量。':'请勾选需要打印的单据。';return;
+      }
+      const colors=paper.value==='all'?Object.keys(copies):[paper.value];
+      for(const {o,note} of list)for(const color of colors)pages.push(...renderPages(o,note,color,fields.map(el=>el.value)));
+      const count=new Set(list.map(d=>d.o.Order_ID)).size;
+      filename='领料单_'+(list.length>1?count+'单_'+businessDate():list[0].o.Order_ID+'_'+list[0].note.title.replace(/[\\/:*?"<>|]/g,'-'));
+      summary.textContent=`已选 ${count} 笔订单 · ${list.length} 张单据 · 共 ${pages.length} 页。待领与实领分开打印，不修改库存。`;
+      stage.append(...pages);
+    }
+    for(const btn of body.querySelectorAll('[data-set]'))btn.onclick=()=>{
+      const mode=btn.dataset.set;
+      for(const d of docs)d.checked=!d.note.key&&(mode==='all'||mode===(d.note.planned?'plan':'actual'));
       draw();
     };
-    kind.onchange=draw;
-    order.onchange();
+    for(const el of body.querySelectorAll('[data-paper-index]'))el.onchange=()=>{
+      const d=docs[el.dataset.paperIndex];d.checked=el.checked;
+      if(d.checked&&!d.note.planned)for(const other of docs){
+        if(other.o===d.o&&!other.note.planned&&Boolean(other.note.key)!==Boolean(d.note.key))other.checked=false;
+      }
+      draw();
+    };
+    for(const el of body.querySelectorAll('[data-plan-index]'))el.oninput=()=>{
+      const d=docs[el.dataset.planIndex];d.checked=true;d.note.rows[el.dataset.row][3]=el.value;draw();
+    };
+    copy.onclick=async()=>{
+      const text=chosen().map(({o,note})=>['生产领料单 · '+o.Order_ID+' · '+note.title,
+        [o.Project_ID,o.Our_DRI,'主仓库 → '+(o.Production_Location||'产线仓')].join(' · '),o.Purpose_Background,
+        ...note.rows.map(([part,name,tag,n,unit,date])=>[part,name,tag,n+' '+unit,date].join('\t'))].join('\n')).join('\n\n');
+      try{await navigator.clipboard.writeText(text);summary.textContent='已复制所选单据'}catch{summary.textContent='复制失败，请检查浏览器剪贴板权限'}
+    };
+    for(const el of fields)el.onchange=draw;
+    paper.onchange=draw;
+    draw();
     download.onclick=()=>{
       const url=URL.createObjectURL(issuePdf(pages));
       const a=document.createElement('a');a.href=url;a.download=filename+'.pdf';a.click();
@@ -71,7 +126,7 @@ export function openIssueNote(data,open,ids){
 }
 
 // Lay out once so the preview, download and printed sheets use identical Chinese glyphs.
-function renderPages(o,note){
+function renderPages(o,note,color='white',fields=[]){
   // A4 at 100 layout units per inch. Keep 12 mm margins inside the image.
   const pages=[],widths=[52,115,276,165,122],x=48,w=730;
   const canvas=()=>{const c=document.createElement('canvas');c.width=1652;c.height=2336;c.style.cssText='width:100%;box-shadow:0 2px 8px #1523321a';return c};
@@ -100,7 +155,7 @@ function renderPages(o,note){
   function header(){
     const c=pages.length?canvas():ctx.canvas;
     pages.push(c);ctx=c.getContext('2d');ctx.scale(2,2);
-    ctx.fillStyle='white';ctx.fillRect(0,0,826,1168);
+    ctx.fillStyle=({white:'#fff',pink:'#fff0f2',yellow:'#fff9de'})[color];ctx.fillRect(0,0,826,1168);
     ctx.save();ctx.translate(126,82);ctx.rotate(-Math.PI/30);
     ctx.strokeStyle='#b52c28';ctx.lineWidth=2;ctx.strokeRect(-75,-20,150,40);
     ctx.lineWidth=1;ctx.strokeRect(-71,-16,142,32);
@@ -136,10 +191,12 @@ function renderPages(o,note){
     text((last?'全单合计':'本页小计')+'  ·  '+total(last?note.rows:rows),x,top,16,true,'left',710);
     text(note.planned?'按待领数量备料，本单尚未登记出库。':'按实际领料数量列示，后续退料另计。',x,top+31,14,false,'left',w,'#555');
     text('备注',x,top+72,15);
+    if(fields[0])text(fields[0],106,top+70,14,false,'left',665);
     rule(top+81,100,778,1,'#888');
     ['仓库发料','仓管核对','产线签收'].forEach((label,i)=>{
       const l=x+i*252;
       text(label,l,top+139,15,true);
+      if(fields[i+1])text(fields[i+1],l+81,top+138,15,false,'left',140);
       rule(top+149,l+74,l+226);
     });
   }
@@ -202,7 +259,7 @@ function renderPages(o,note){
   pages.forEach((c,i)=>{
     ctx=c.getContext('2d');
 
-    text('第 '+(i+1)+' / '+pages.length+' 页',778,144,14,false,'right');
+    text(copies[color]+'   ·   第 '+(i+1)+' / '+pages.length+' 页',778,144,14,false,'right');
   });
   return pages;
 }

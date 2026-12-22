@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {issueNotes,issuePdf} from '../src/components/issueNote.js';
+import {issueNotes,issuePdf,issueEligibility} from '../src/components/issueNote.js';
 
 test('issue PDFs count only received production issues, preserve batches and separate pending demand',()=>{
  const o={Order_ID:'O',Status:'Partial'};
@@ -24,4 +24,22 @@ test('PDF cross-reference offsets include binary bytes on every page',async()=>{
  const pos=Number(s.match(/startxref\n(\d+)/)[1]);
  assert.equal(s.slice(pos,pos+4),'xref');
  s.slice(pos).split('\n').slice(3,11).forEach((line,i)=>assert.ok(s.slice(Number(line.slice(0,10))).startsWith((i+1)+' 0 obj')));
+});
+
+test('multi-order printing isolates selected lines and preserves original batch numbering',()=>{
+ const orders=['O1','O2'].map(Order_ID=>({Order_ID,Order_Category:'PRODUCTION',Status:'Partial'}));
+ const data={Item_Master:[],Order_Master:orders,Order_Line:[],Inventory_Ledger:[]};
+ for(const {Order_ID} of orders)for(const n of [1,2]){
+   const id=Order_ID+'-'+n;
+   data.Order_Line.push({Order_ID,Order_Line_ID:id,Item_ID:'A',Requested_Qty:6,Fulfilled_Qty:n});
+   data.Inventory_Ledger.push({Ref_Order_ID:Order_ID,Ref_Order_Line_ID:id,Item_ID:'A',Movement_Type:'601_PROD_ISSUE',Location_Holder:'产线仓',Qty_Delta:n,Movement_Group_ID:id});
+ }
+ const eligible=issueEligibility(data);
+ assert.ok(eligible(orders[0],data.Order_Line[0]));
+ assert.ok(!eligible({...orders[0],Order_Category:'SO_FORMAL'},data.Order_Line[0]));
+ const selected=new Set(['O1-2','O2-1']);
+ const notes=orders.map(o=>issueNotes(data,o,selected));
+ assert.deepEqual(notes.map(a=>a.map(n=>n.rows.map(r=>r[3]))),[[['2'],['2'],['4']],[['1'],['1'],['5']]]);
+ assert.match(notes[0][1].title,/第 2 批/);
+ assert.equal(issueNotes(data,orders[0],new Set(['O2-1'])).length,0);
 });

@@ -1,3 +1,4 @@
+import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
@@ -221,14 +222,14 @@ export function renderOrdersView(data, state) {
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
   const dnKind = state.filters.dnKind || 'out';
-  const canSelect = dnKind === 'in' ? pending : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
-  const label = dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
+  const canSelect = dnKind==='issue'?issueEligibility(data):dnKind === 'in' ? pending : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
+  const label = dnKind==='issue'?'领料单':dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
   const issueIds=visibleEntries.filter(({o})=>o.Order_Category==='PRODUCTION').map(({o})=>o.Order_ID);
-  const issueButton=`<button type="button" data-issue-ids="${escapeHtml(JSON.stringify(issueIds))}" ${issueIds.length?'':'disabled'}>${icon('doc')} 领料单 PDF</button>`;
+  const issueButton=`<button type="button" id="btn-dn-toggle-mode" data-kind="issue" ${issueIds.length?'':'disabled'}>${icon('doc')} 生成领料单</button>`;
   const generate = catFilter==='PRODUCTION'?issueButton:catFilter === 'INTERNAL'
     ? `<button type="button" id="btn-dn-toggle-mode" data-kind="move">${icon('doc')} 生成移交单</button>`
     : catFilter === 'ALL'
-      ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option></select>'
+      ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option><option value="issue">生成领料单</option></select>'
       : [...purchases, 'INBOUND_OPEN'].includes(catFilter)
         ? `<button type="button" id="btn-dn-toggle-mode" data-kind="in">${icon('doc')} 生成催交单</button>`
         : `<button type="button" id="btn-dn-toggle-mode">${icon('doc')} 生成出货单</button>`;
@@ -247,6 +248,7 @@ export function renderOrdersView(data, state) {
         <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
         ${!board ? (dnMode ? `
           <div class="dn-select-bar">
+            ${dnKind==='issue'?`<button type="button" id="dn-all-visible" ${available.size?'':'disabled'}>全选当前结果</button>`:''}
             <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
             ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
             <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>${icon('doc')} 预览${label} (${dnSelectedSet.size})</button>

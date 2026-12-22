@@ -1,4 +1,4 @@
-import {openIssueNote} from './components/issueNote.js';
+import {openIssueNote,issueEligibility} from './components/issueNote.js';
 import {openProduction} from './components/productionModal.js';
 import {matches} from './search.js';
 import { icon } from './icons.js';
@@ -124,9 +124,11 @@ function savePaintSnapshot() {
 
 function startDocument(kind){
   const f=store.state.filters;
+  if(kind==='issue'&&f.orderView==='board')f.orderView='table';
   f.dnKind=kind;
   f.dnSelectMode=true;
   f.dnSelectedLines=[];
+  f.dnScope=documentScope(f);
   renderShell();
   if(kind==='in'){
     f.dnSelectedLines=Array.from(document.querySelectorAll('[data-dn-toggle-line]'),el=>el.dataset.dnToggleLine);
@@ -146,9 +148,13 @@ document.addEventListener('change',e=>{
   if(e.target.id==='dn-kind' && e.target.value) startDocument(e.target.value);
 });
 
+function documentScope(f){
+  const base=[store.state.route,store.state.scope,f.orderCategory,f.orderView];
+  return JSON.stringify(f.dnKind==='issue'?base:[...base,f.orderStatus,f.orderQuery]);
+}
 function renderShell() {
   const f=store.state.filters;
-  const scope=JSON.stringify([store.state.route,store.state.scope,f.orderCategory,f.orderView,f.orderStatus,f.orderQuery]);
+  const scope=documentScope(f);
   if(f.dnScope!==scope){
     f.dnScope=scope;
     f.dnSelectMode=false;
@@ -1291,11 +1297,10 @@ function init() {
     }
 
     // O1: 编辑单据 / 研发需求转正式单 / 取消单据 / 一键记今日回款结清
-    const noteBtn=e.target.closest('[data-issue-note],[data-issue-ids]');
+    const noteBtn=e.target.closest('[data-issue-note]');
     if(noteBtn){
       e.stopPropagation();
-      const ids=noteBtn.dataset.issueNote?[noteBtn.dataset.issueNote]:JSON.parse(noteBtn.dataset.issueIds);
-      openIssueNote(store.state.data,openCenterModal,ids);
+      openIssueNote(store.state.data,openCenterModal,[noteBtn.dataset.issueNote]);
       return;
     }
     const production=e.target.closest('[data-production]');
@@ -1451,6 +1456,11 @@ function init() {
       return;
     }
 
+    if(e.target.closest('#dn-all-visible')){
+      const f=store.state.filters;
+      f.dnSelectedLines=[...new Set([...f.dnSelectedLines,...Array.from(document.querySelectorAll('[data-dn-toggle-line]'),el=>el.dataset.dnToggleLine)])];
+      renderShell();return;
+    }
     if(e.target.closest('#dn-clean')){
       const shown=new Set([...document.querySelectorAll('[data-dn-toggle-line]')].map(el=>el.dataset.dnToggleLine));
       store.state.filters.dnSelectedLines=store.state.filters.dnSelectedLines.filter(k=>shown.has(k));
@@ -1516,6 +1526,12 @@ function init() {
       }
       try {
         const k = store.state.filters.dnKind;
+        if(k==='issue'){
+          const selected=new Set(ids);
+          const orderIds=[...new Set(store.state.data.Order_Line.filter(l=>selected.has(l.Order_Line_ID)).map(l=>l.Order_ID))];
+          openIssueNote(store.state.data,openCenterModal,orderIds,selected);
+          return;
+        }
         const opener = k === 'in' ? openReminder : (k === 'move' ? openHandoverNote : openDelivery);
         opener(store, openCenterModal, toast, ids);
       }
@@ -1540,7 +1556,7 @@ function init() {
       e.stopPropagation();
       const oid = dnOrderCheck.dataset.dnToggleOrder;
       const k = store.state.filters.dnKind;
-      const checkFn = k === 'in' ? pending : (k === 'move' ? eligibleHandoverLine : eligibleLine);
+      const checkFn = k==='issue'?issueEligibility(store.state.data):k === 'in' ? pending : (k === 'move' ? eligibleHandoverLine : eligibleLine);
       const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid && checkFn(store.state.data.Order_Master.find(o=>o.Order_ID===oid),l));
       const set = new Set(Array.isArray(store.state.filters.dnSelectedLines) ? store.state.filters.dnSelectedLines : []);
       if (dnOrderCheck.checked) lines.forEach(l => set.add(l.Order_Line_ID));
