@@ -82,10 +82,10 @@ export function openIssueNote(data,open,ids,selected){
       }
       const colors=paper.value==='all'?Object.keys(copies):[paper.value];
       const values=fields.map(el=>el.value);
-      for(const {o,note} of list)for(const color of colors){
-        for(const c of renderPages(o,note,color,values)){
+      for(const color of colors)for(const group of issueGroups(list)){
+        for(const c of renderPages(group,color,values)){
           const img=document.createElement('img');
-          img.alt=o.Order_ID+' · '+note.title+' · '+copies[color];
+          img.alt='生产领料单 · '+copies[color]+' · '+(pages.length+1);
           img.loading='lazy';img.width=c.width;img.height=c.height;
           img.style.cssText=c.style.cssText+';height:auto';
           img.src=c.toDataURL('image/jpeg',.96);
@@ -95,7 +95,7 @@ export function openIssueNote(data,open,ids,selected){
       }
       const count=new Set(list.map(d=>d.o.Order_ID)).size;
       filename='领料单_'+(list.length>1?count+'单_'+businessDate():list[0].o.Order_ID+'_'+list[0].note.title.replace(/[\\/:*?"<>|]/g,'-'));
-      summary.textContent=`已选 ${count} 笔订单 · ${list.length} 张单据 · 共 ${pages.length} 页。待领与实领分开打印，不修改库存。`;
+      summary.textContent=`已选 ${count} 笔订单 · ${list.length} 项清单 · 合排为 ${pages.length} 页。同类明细连续排版，待领与实领分开打印，不修改库存。`;
       stage.append(...pages);
     }
     for(const btn of body.querySelectorAll('[data-set]'))btn.onclick=()=>{
@@ -137,9 +137,13 @@ export function openIssueNote(data,open,ids,selected){
 }
 
 // Lay out once so the preview, download and printed sheets use identical Chinese glyphs.
-function renderPages(o,note,color='white',fields=[]){
+export function issueGroups(list){
+  return [false,true].map(planned=>list.filter(d=>!!d.note.planned===planned)).filter(g=>g.length);
+}
+
+export function renderPages(docs,color='white',fields=[]){
   // A4 at 100 layout units per inch. Keep 12 mm margins inside the image.
-  const pages=[],widths=[52,115,276,165,122],x=48,w=730;
+  const pages=[],widths=[51,116,146,183,139,95],x=48,w=730;
   const canvas=()=>{const c=document.createElement('canvas');c.width=1652;c.height=2336;c.style.cssText='width:100%;box-shadow:0 2px 8px #1523321a';return c};
   let ctx=canvas().getContext('2d'),y;
   const font=(size,bold)=>{ctx.font=(bold?'600 ':'')+size+'px "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif'};
@@ -163,118 +167,98 @@ function renderPages(o,note,color='white',fields=[]){
     if(shade){ctx.fillStyle='#eee';ctx.fillRect(left,y,width,height)}
     ctx.strokeStyle='#575757';ctx.lineWidth=1;ctx.strokeRect(left,y,width,height);
   }
-  function header(){
-    const c=pages.length?canvas():ctx.canvas;
+  const planned=!!docs[0].note.planned;
+  const title=planned?'待领计划（未出库）':'实际领料';
+  const date=businessDate();
+  const footerText=fields[0]||(planned?'按待领数量备料，本单尚未登记出库。':'按实际领料数量列示，后续退料另计。');
+  const remarks=wrap(footerText,w,13);
+  const bottom=1168-48-96-remarks.length*20;
+  const headers=['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
+  const sum=rows=>dispatchTotals(rows.map(r=>({qty:Number(r[3]),unit:r[4]})));
+  const allRows=docs.flatMap(d=>d.note.rows);
+  const pageList=[];
+  let current;
+  function start(){
+    current={rows:[],info:new Map(),height:212};
+    pageList.push(current);
+  }
+  start();
+  let index=0;
+  for(const {o,note} of docs){
+    const info=[o.Order_ID,o.Project_ID,o.Stage,o.Our_DRI,o.Production_Location||'产线仓',o.Purpose_Background].filter(Boolean).join('  ·  ');
+    const details=wrap(info,w,13);
+    const source=wrap(o.Order_ID,widths[2]-12,12);
+    if(note.key)source.push(...wrap(note.title,widths[2]-12,12),...wrap(note.key,widths[2]-12,12));
+    for(const row of note.rows){
+      const [part,name,spec,n,unit,day]=row;
+      const cols=[[String(++index)],wrap(day,widths[1]-12,12),[...source],
+        [...wrap(name,widths[3]-12,12),...wrap(part,widths[3]-12,12)],
+        wrap(spec,widths[4]-12,12),wrap(n+' '+unit,widths[5]-12,12)];
+      // Reserve the footer and the current order's metadata before placing a row.
+      while(cols.some(c=>c.length)){
+        const infoHeight=()=>current.info.has(o.Order_ID)?0:details.length*20+4;
+        const height=Math.max(...cols.map(c=>c.length))*19+12;
+        if(current.rows.length&&current.height+infoHeight()+height>bottom)start();
+        if(!current.info.has(o.Order_ID)){
+          const maxLines=Math.floor((bottom-current.height-65)/20);
+          const lines=details.length<=maxLines?details:[...details.slice(0,maxLines-1),'…（用途过长，请查看原单）'];
+          current.info.set(o.Order_ID,lines);current.height+=lines.length*20+4;
+        }
+        const count=Math.max(1,Math.floor((bottom-current.height-12)/19));
+        const cells=cols.map(c=>c.splice(0,count));
+        const rowHeight=Math.max(...cells.map(c=>c.length))*19+12;
+        current.rows.push({cells,row:cells[0].length?row:null,height:rowHeight});
+        current.height+=rowHeight;
+      }
+    }
+  }
+  for(const [i,page] of pageList.entries()){
+    const c=i?canvas():ctx.canvas;
     pages.push(c);ctx=c.getContext('2d');ctx.scale(2,2);
     ctx.fillStyle=({white:'#fff',pink:'#fff0f2',yellow:'#fff9de'})[color];ctx.fillRect(0,0,826,1168);
-    ctx.save();ctx.translate(126,82);ctx.rotate(-Math.PI/30);
-    ctx.strokeStyle='#b52c28';ctx.lineWidth=2;ctx.strokeRect(-75,-20,150,40);
-    ctx.lineWidth=1;ctx.strokeRect(-71,-16,142,32);
-    text('仅供内部参考',0,0,18,true,'center',130,'#b52c28');ctx.restore();
-    text('生 产 领 料 单',413,80,29,true,'center');
-    text(note.planned?'待领计划':note.key?'分批领料':'实领汇总',778,68,16,true,'right');
-    text('制单日期  '+businessDate(),778,94,14,false,'right');
-    rule(120,x,x+w,2,'#222');
-    text('单号  ·  '+o.Order_ID,x,144,15,true);
-
-    const meta=(label,value,l,t)=>{
-      text(label,l,t,14,false,'left',70,'#555');
-      text(value,l+80,t,15,false,'left',265);
-    };
-    meta('发料仓位','主仓库',x,180);meta('领料仓位',o.Production_Location||'产线仓',428,180);
-    meta('项目 / 阶段',[o.Project_ID,o.Stage].filter(Boolean).join(' / '),x,210);
-    meta('负责人',o.Our_DRI,428,210);
-    y=240;
-  }
-  function tableHead(){
+    ctx.save();ctx.translate(x+61,77);ctx.rotate(-Math.PI/30);
+    ctx.strokeStyle='#b52c28';ctx.lineWidth=1.5;ctx.strokeRect(-59,-18,118,36);
+    ctx.lineWidth=1;ctx.strokeRect(-56,-15,112,30);
+    text('仅供内部参考',0,0,14,true,'center',105,'#b52c28');ctx.restore();
+    text('生 产 领 料 单',413,76,22,true,'center');
+    text(copies[color],778,65,13,false,'right');text(date,778,86,13,false,'right');
+    rule(108,x,x+w,2,'#222');
+    text('发料仓位　主仓库',x,129,13);
+    text('单据内容　'+title,413,129,13);
+    text('第 '+(i+1)+' / '+pageList.length+' 页',778,129,12,false,'right');
+    y=148;
+    for(const lines of page.info.values()){
+      for(const line of lines){text(line,x,y+9,13);y+=20}
+      y+=4;
+    }
     cell(x,w,32,true);
-    text([o.Project_ID,o.Order_ID,note.title].filter(Boolean).join('   ·   '),413,y+16,15,true,'center',710);
-    y+=32;
-    let l=x;
-    ['序号',note.planned?'计划日期':'领料日期','物料名称 / 料号',note.planned?'规格':'批次',note.planned?'待领数量':'实领数量'].forEach((label,k)=>{
-      cell(l,widths[k],34,true);text(label,l+widths[k]/2,y+17,15,true,'center');l+=widths[k];
+    text('生产领料单   ·   '+title+'   ·   '+copies[color],413,y+16,12,true,'center');y+=32;
+    function drawRow(cells,height,head=false){
+      let left=x;
+      cells.forEach((lines,k)=>{
+        cell(left,widths[k],height,head);
+        lines.forEach((line,j)=>text(line,left+6,y+15.5+j*19,12,head||k===5,'left',widths[k]-12));
+        left+=widths[k];
+      });
+      y+=height;
+    }
+    drawRow(headers.map(t=>[t]),32,true);
+    for(const r of page.rows)drawRow(r.cells,r.height);
+    const local=page.rows.map(r=>r.row).filter(Boolean);
+    const last=i===pageList.length-1;
+    if(pageList.length>1)text('本页小计  ·  '+(sum(local)||'—'),x,y+24,13,true,'left',pageList.length>1?350:w);
+    if(last)text('合计  ·  '+sum(allRows),pageList.length>1?413:x,y+24,13,true,'left',350);
+    y+=54;
+    for(const line of remarks){text(line,x,y,13);y+=20}
+    ['仓库发料','仓管核对','产线签收'].forEach((label,j)=>{
+      const left=x+273*j;
+      text(label+'：',left,y+23,13);
+      if(fields[j+1])text(fields[j+1],left+68,y+23,13,false,'left',110);
+      rule(y+34,left+66,left+181);
     });
-    y+=34;
   }
-  const total=rows=>dispatchTotals(rows.map(r=>({qty:Number(r[3]),unit:r[4]})));
-  function footer(rows,last){
-    const top=y+28;
-    text((last?'全单合计':'本页小计')+'  ·  '+total(last?note.rows:rows),x,top,16,true,'left',710);
-    text(note.planned?'按待领数量备料，本单尚未登记出库。':'按实际领料数量列示，后续退料另计。',x,top+31,14,false,'left',w,'#555');
-    text('备注',x,top+72,15);
-    if(fields[0])text(fields[0],106,top+70,14,false,'left',665);
-    rule(top+81,100,778,1,'#888');
-    ['仓库发料','仓管核对','产线签收'].forEach((label,i)=>{
-      const l=x+i*252;
-      text(label,l,top+139,15,true);
-      if(fields[i+1])text(fields[i+1],l+81,top+138,15,false,'left',140);
-      rule(top+149,l+74,l+226);
-    });
-  }
-  header();
-  const desc=wrap(o.Purpose_Background,644,15);
-  if(note.key)desc.push(...wrap('领料批次  '+note.key,644,15));
-  desc.forEach((s,i)=>{
-    if(y>1040)header();
-    if(!i)text('用途',x,y,14,false,'left',72,'#555');
-    text(s,x+80,y,15,false,'left',644);y+=21;
-  });
-  y+=9;
-  const rows=[];
-  note.rows.forEach((r,i)=>{
-    const material=[...wrap(r[1],254,15).map(t=>[t,15]),...wrap(r[0],254,13).map(t=>[t,13])];
-    const spec=wrap(r[2],145,14);
-    while(material.length||spec.length){
-      const first=material.splice(0,28),second=spec.splice(0,28);
-      rows.push({r,i,first,second,end:!material.length&&!spec.length,height:Math.max(2,first.length,second.length)*19+14});
-    }
-  });
-  const bottom=927;
-  // Use denser spacing only when it saves a page.
-  const pageCount=padding=>{
-    let end=y+66,count=1;
-    for(const row of rows){
-      const height=row.height-14+padding;
-      if(end+height>bottom){count++;end=306}
-      end+=height;
-    }
-    return count;
-  };
-  const target=pageCount(4);
-  const padding=[14,10,8,6,4].find(p=>pageCount(p)===target);
-  for(const row of rows)row.height+=padding-14;
-  if(y+66+rows[0].height>bottom)header();
-  tableHead();
-  let batch=[];
-  rows.forEach(({r,i,first,second,end,height},index)=>{
-    // Keep the last two normal rows together instead of leaving a single orphan.
-    const reserve=index===rows.length-2&&height+rows[index+1].height<=bottom-306?rows[index+1].height:0;
-    if(y+height>bottom||(batch.length>1&&y+height+reserve>bottom)){
-      footer(batch,false);header();tableHead();batch=[];
-    }
-    let l=x;
-    widths.forEach((width,k)=>{
-      cell(l,width,height,false);
-      const mid=y+height/2;
-      if(k===0)text(i+1,l+width/2,mid,14,false,'center',width-8);
-      if(k===1)text(r[5],l+width/2,mid,14,false,'center',width-10);
-      if(k===2)first.forEach(([s,size],j)=>text(s,l+10,mid+(j-(first.length-1)/2)*19,size,false,'left',width-20,size===13?'#555':'#222'));
-      if(k===3)second.forEach((s,j)=>text(s,l+10,mid+(j-(second.length-1)/2)*19,14,false,'left',width-20));
-      if(k===4&&end)text(r[3]+' '+r[4],l+width/2,mid,16,true,'center',width-14);
-      l+=width;
-    });
-    y+=height;
-    if(end)batch.push(r);
-  });
-  footer(batch,true);
-  pages.forEach((c,i)=>{
-    ctx=c.getContext('2d');
-
-    text(copies[color]+'   ·   第 '+(i+1)+' / '+pages.length+' 页',778,144,14,false,'right');
-  });
   return pages;
 }
-
 // A4 PDF with one JPEG image per page. Offsets are byte counts, including binary streams.
 export function issuePdf(pages){
   const chunks=[],offsets=[0],enc=new TextEncoder();

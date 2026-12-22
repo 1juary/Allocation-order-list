@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {issueNotes,issuePdf,issueEligibility} from '../src/components/issueNote.js';
+import {issueGroups,renderPages,issueNotes,issuePdf,issueEligibility} from '../src/components/issueNote.js';
 
 test('issue PDFs count only received production issues, preserve batches and separate pending demand',()=>{
  const o={Order_ID:'O',Status:'Partial'};
@@ -42,4 +42,30 @@ test('multi-order printing isolates selected lines and preserves original batch 
  assert.deepEqual(notes.map(a=>a.map(n=>n.rows.map(r=>r[3]))),[[['2'],['2'],['4']],[['1'],['1'],['5']]]);
  assert.match(notes[0][1].title,/第 2 批/);
  assert.equal(issueNotes(data,orders[0],new Set(['O2-1'])).length,0);
+});
+
+test('short orders share A4, rows retain source IDs, copies and pending demand remain distinct',()=>{
+ const row=['P','Module','A','2','pcs','2026-12-22'];
+ const doc=(id,n,planned=false)=>({o:{Order_ID:id},note:{rows:Array(n).fill(row),planned}});
+ const groups=issueGroups([doc('O1',3),doc('O2',3),doc('O2',1,true)]);
+ assert.deepEqual(groups.map(g=>g.length),[2,1]);
+ const original=globalThis.document;
+ globalThis.document={createElement(){
+   const canvas={style:{},labels:[]};
+   const ctx={canvas,scale(){},save(){},translate(){},rotate(){},strokeRect(){},fillRect(){},restore(){},
+     measureText:s=>({width:s.length*6}),fillText:s=>canvas.labels.push(s)};
+   canvas.getContext=()=>ctx;
+   return canvas;
+ }};
+ try{
+   const pages=renderPages(groups[0]);
+   assert.equal(pages.length,1);
+   for(const id of ['O1','O2'])assert.equal(pages[0].labels.filter(s=>s===id).length,3);
+   assert.ok(pages[0].labels.some(s=>s.includes('12 pcs')));
+   const long=renderPages([doc('O1',12),doc('O2',16)],'yellow');
+   assert.equal(long.length,2);
+   assert.ok(long[0].labels.includes('O2'));
+   assert.ok(long.every(p=>p.labels.includes('来源单号')&&p.labels.includes('产线联')));
+   assert.equal(long.flatMap(p=>p.labels).filter(s=>s==='O2').length,16);
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original}
 });
