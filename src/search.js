@@ -1,4 +1,4 @@
-import {buildIndex, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope} from './model.js';
+import {buildIndex, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js';
 
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().trim();
 export function matches(text, query) {
@@ -46,7 +46,80 @@ export function optionRows(kind, options, data) {
   }).filter(r=>!options[r.index].matches(':disabled,[hidden]')&&!options[r.index].closest('optgroup[hidden]'));
 }
 
-export function suggestions(kind,data,itemId='',scope='ALL',partnerId=''){
+export function inStockLots(data, itemId, location = '主仓库') {
+  if (!itemId) return [];
+  const loc = String(location || '').trim() || '主仓库';
+  const unit = (data?.Item_Master || []).find(i => i.Item_ID === itemId)?.Unit || 'pcs';
+  const map = new Map();
+  for (const r of (data?.Inventory_Ledger || [])) {
+    if (r.Custodian_Partner_ID || r.Item_ID !== itemId) continue;
+    const rLoc = String(r.Location_Holder || '').trim() || '主仓库';
+    if (rLoc !== loc) continue;
+    const tag = String(r.Lot_Spec_Tag || '').trim() || '标准版';
+    map.set(tag, (map.get(tag) || 0) + parseNum(r.Qty_Delta));
+  }
+  return [...map.entries()]
+    .filter(([, qty]) => qty > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([tag, qty]) => ({ tag, qty, unit }));
+}
+
+export function resolveDeductLotTag(data, itemId, location = '主仓库', preferredTag = '') {
+  if (!itemId) return '';
+  const pref = String(preferredTag || '').trim();
+  const lots = inStockLots(data, itemId, location);
+  if (pref && lots.some(l => l.tag === pref)) return pref;
+  if (pref && pref !== '标准版') return pref;
+  if (lots.length === 1) return lots[0].tag;
+  return '';
+}
+
+export function validateBatchDeductions(data, items = [], defaultLocation = '主仓库') {
+  const active = items.map((it, index) => ({ it, index })).filter(({ it }) => Boolean(it?.Item_ID));
+  const totals = new Map();
+  for (const { it, index } of active) {
+    const loc = String(it.Location_Holder || defaultLocation || '').trim() || '主仓库';
+    const lots = inStockLots(data, it.Item_ID, loc);
+    const itemName = (data?.Item_Master || []).find(x => x.Item_ID === it.Item_ID)?.Item_Name || it.Item_ID;
+    let tag = String(it.Lot_Spec_Tag || '').trim();
+    if (!tag) {
+      if (lots.length === 1) {
+        tag = lots[0].tag;
+        it.Lot_Spec_Tag = tag;
+      } else if (lots.length > 1) {
+        return {
+          ok: false,
+          index,
+          message: `「${itemName}」在 ${loc} 有多个在库批次（${lots.map(l => `${l.tag} ×${l.qty}`).join('、')}），请点击批次栏选择具体扣减批次`
+        };
+      } else {
+        return {
+          ok: false,
+          index,
+          message: `「${itemName}」在 ${loc} 当前无可用库存`
+        };
+      }
+    }
+    const qty = Math.max(1, Math.abs(parseNum(it.Qty || 1)));
+    const key = `${it.Item_ID}\0${loc}\0${tag}`;
+    const needed = (totals.get(key) || 0) + qty;
+    totals.set(key, needed);
+    const avail = lots.find(l => l.tag === tag)?.qty || 0;
+    if (avail < needed) {
+      const hint = lots.length
+        ? `（当前可用批次：${lots.map(l => `${l.tag} ×${l.qty}`).join('、')}）`
+        : `（${loc}当前无该料现货）`;
+      return {
+        ok: false,
+        index,
+        message: `「${itemName}」在 ${loc} 的批次「${tag}」可用为 ${avail}，不足扣减 ${needed} ${hint}`
+      };
+    }
+  }
+  return { ok: true };
+}
+
+export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}){
   const rows=new Map();
   function add(value,detail='',extra=''){
     const label=String(value??'').trim();
@@ -70,9 +143,24 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId=''){
     case 'role':data.Contact_Master.forEach(c=>add(c.Role_Title));break;
     case 'source':ledger.forEach(r=>add(r.Source_Channel));break;
     case 'tag':case 'spec':
+      if(kind==='tag'&&opts?.deduct){
+        const loc=String(opts.location||'').trim()||'主仓库';
+        for(const l of inStockLots(data,itemId,loc))add(l.tag,`${loc}可用 ${l.qty} ${l.unit}`);
+        break;
+      }
       if(kind==='tag')add('标准版');
       if(itemId){
-        ledger.filter(r=>r.Item_ID===itemId).forEach(r=>add(r.Lot_Spec_Tag));
+        const locTotals=new Map();
+        for(const r of ledger){
+          if(r.Item_ID!==itemId||r.Custodian_Partner_ID)continue;
+          const t=String(r.Lot_Spec_Tag||'').trim()||'标准版';
+          locTotals.set(t,(locTotals.get(t)||0)+parseNum(r.Qty_Delta));
+        }
+        ledger.filter(r=>r.Item_ID===itemId).forEach(r=>{
+          const t=String(r.Lot_Spec_Tag||'').trim();
+          const q=locTotals.get(t)||0;
+          add(r.Lot_Spec_Tag,kind==='tag'&&q>0?`当前在库 ${q}`:'');
+        });
         if(kind==='spec')data.Order_Line.filter(l=>l.Item_ID===itemId).forEach(l=>add(l.Spec_Variant));
       }
       break;

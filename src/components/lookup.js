@@ -60,6 +60,7 @@ export function installLookups(getState) {
     const selected=r=>s.strict?r.index===s.field.selectedIndex:r.value===s.field.value;
     list.innerHTML=s.visible.map((r,i)=>`<div role="option" id="lookup-opt-${i}" data-choice-index="${i}" aria-selected="${selected(r)}"><span>${h(r.label)}</span>${r.detail?`<small>${h(r.detail)}</small>`:''}</div>`).join('');
     hint.textContent=s.visible.length?s.visible.length+' 项 · ↑ ↓ 选择 · Enter 确认 · Esc 收起':
+      s.deduct?(s.itemId?`${s.deductLoc}当前无匹配可用批次，请核对物料或调出仓位`:'请先选择物料'):
       s.strict?'没有匹配项，请换个关键词':s.page?'无候选项，仍可自由检索':'无历史选项，可直接填写新值';
     list.scrollTop=0;
     position();
@@ -72,12 +73,20 @@ export function installLookups(getState) {
     const row=field.closest('.bom-edit-row');
     const itemId=field.dataset.itemId||row?.querySelector('.ol-item,.pi-item,.comp-item')?.value||
       (!row&&field.form?.querySelector('#assy-parent-id,#tr-item-id,select[name=item],select[name=output]')?.value)||'';
+    const form=field.form;
+    const isDeductTag=field.dataset.suggest==='tag'&&field.dataset.tagDeduct==='1'&&
+      !form?.querySelector('[name="Auto_Zero_In"]')?.checked&&
+      !(form?.dataset.action==='recordTransferOrAdjust'&&form?.querySelector('#tr-type')?.value==='401_ADJUST');
+    const deductLoc=isDeductTag
+      ? (String(form?.querySelector('[name="From_Location"]:not(:disabled),[name="Location_Holder"]:not(:disabled),[name="location"]:not(:disabled)')?.value||'').trim()||'主仓库')
+      : '';
     const rows=strict?optionRows(field.dataset.lookup,field.options,data):
       suggestions(field.dataset.suggest||field.id,data,itemId,scope,
-        field.dataset.partner||field.form?.querySelector('#out-partner-id')?.value);
-    if(!strict&&!rows.length)return;
+        field.dataset.partner||field.form?.querySelector('#out-partner-id')?.value,
+        {deduct:isDeductTag,location:deductLoc});
+    if(!strict&&!rows.length&&!(isDeductTag&&itemId))return;
     const editor=strict?search:field;
-    current={field,editor,rows,strict,page,active:-1};
+    current={field,editor,rows,strict,page,deduct:isDeductTag,deductLoc,itemId,active:-1};
     search.hidden=!strict;
     search.value=initial;
     search.placeholder=({item:'搜名称、料号、编号、别名或项目',order:'搜订单、PO、伙伴或物料',contact:'搜姓名、电话、公司或地址',partner:'搜公司、分类或负责人',line:'搜单号、规格或物料'})[field.dataset.lookup]||'输入关键词筛选';

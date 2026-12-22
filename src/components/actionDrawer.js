@@ -1,14 +1,31 @@
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import { buildIndex, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
+import { inStockLots, resolveDeductLotTag } from '../search.js';
 
 function todayStr() {
   return businessDate();
 }
 
-export function renderParcelItemRow(data, row = {}, invMap = null) {
+export function deductTagPlaceholder(data, itemId, location = '主仓库') {
+  if (!itemId) return '先选物料自动带出批次';
+  const lots = inStockLots(data, itemId, location);
+  if (lots.length > 1) return `请选择批次 (${lots.length}项在库)`;
+  if (lots.length === 1) return `在库: ${lots[0].tag}`;
+  return `${location}当前无现货`;
+}
+
+export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
   const hasItem = Boolean(row.Item_ID);
+  const isDeduct = Boolean(opts.deduct);
+  const loc = opts.location || '主仓库';
+  const resolvedTag = isDeduct && hasItem
+    ? resolveDeductLotTag(data, row.Item_ID, loc, row.Lot_Spec_Tag || '')
+    : (row.Lot_Spec_Tag || '');
+  const tagPh = isDeduct
+    ? deductTagPlaceholder(data, row.Item_ID, loc)
+    : '批次标签 (如 标准版)';
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料（未选不计入） —</option>`;
   const itemOpts = placeholderOpt + (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
@@ -21,7 +38,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null) {
          data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
       <select data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
-      <input data-suggest="tag" class="pi-tag" placeholder="批次标签 (如 标准版)" value="${escapeHtml(row.Lot_Spec_Tag || '')}">
+      <input data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
       <input class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量">
       <button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>
     </div>
@@ -119,7 +136,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
           ${renderKitExpandBar(data)}
           <div id="parcel-lines-wrap" style="margin-top:0.35rem;">
-            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap)).join('')}
+            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap, { deduct: true, location: '主仓库' })).join('')}
           </div>
         </div>
 
@@ -193,7 +210,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
           ${renderKitExpandBar(data)}
           <div id="parcel-lines-wrap" style="margin-top:0.35rem;">
-            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap)).join('')}
+            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap, { deduct: true, location: '主仓库' })).join('')}
           </div>
         </div>
 
@@ -315,13 +332,18 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     return `<option value="${escapeHtml(l.Order_Line_ID)}"
       data-order-id="${escapeHtml(o.Order_ID)}"
       data-item-id="${escapeHtml(l.Item_ID)}"
-      data-tag="${escapeHtml(l.Spec_Variant || '标准版')}"
+      data-tag="${escapeHtml(l.Spec_Variant || '')}"
       data-qty="${rem}"
       data-to="${escapeHtml(toHolder)}"
       ${prefill.Ref_Order_Line_ID === l.Order_Line_ID ? 'selected' : ''}>
       [${escapeHtml(o.Order_ID)}] ${escapeHtml(toHolder)} · ${escapeHtml(it?.Item_Name || l.Item_ID)} ×${rem}
     </option>`;
   }).join('');
+
+  const initTrItemId = prefill.Item_ID || data.Item_Master?.[0]?.Item_ID || '';
+  const initFromLoc = prefill.From_Location || '主仓库';
+  const initTrTag = resolveDeductLotTag(data, initTrItemId, initFromLoc, prefill.Lot_Spec_Tag || '');
+  const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc);
 
   return `
     <form id="action-drawer-form" data-action="recordTransferOrAdjust" class="form-stack">
@@ -351,7 +373,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       <div class="form-grid">
         <label class="field">
           <span>批次标签</span>
-          <input data-suggest="tag" name="Lot_Spec_Tag" id="tr-tag" value="${escapeHtml(prefill.Lot_Spec_Tag || '标准版')}">
+          <input data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}">
         </label>
         <label class="field">
           <span>数量（401 盘亏填负数）</span>
@@ -383,8 +405,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   `;
 }
 
-export function renderAssyComponentRow(data, comp = {}) {
+export function renderAssyComponentRow(data, comp = {}, location = '主仓库') {
   const hasItem = Boolean(comp.Item_ID);
+  const resolvedTag = hasItem
+    ? resolveDeductLotTag(data, comp.Item_ID, location, comp.Lot_Spec_Tag || '')
+    : (comp.Lot_Spec_Tag || '');
+  const tagPh = deductTagPlaceholder(data, comp.Item_ID, location);
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择耗料（未选不计入） —</option>`;
   const opts = placeholderOpt + (data.Item_Master || []).map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${comp.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)}</option>`
@@ -392,7 +418,7 @@ export function renderAssyComponentRow(data, comp = {}) {
   return `
     <div class="bom-edit-row">
       <select data-lookup="item" class="comp-item ${!hasItem ? 'is-placeholder' : ''}">${opts}</select>
-      <input data-suggest="tag" class="comp-tag" placeholder="扣减批次标签" value="${escapeHtml(comp.Lot_Spec_Tag || '')}">
+      <input data-suggest="tag" data-tag-deduct="1" class="comp-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
       <input class="comp-qty" type="number" min="1" step="1" value="${escapeHtml(comp.Qty || 1)}">
       <button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">${icon('close')}</button>
     </div>

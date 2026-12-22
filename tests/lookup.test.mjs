@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMockData} from '../src/mock.js';
-import {matches, suggestions, optionRows} from '../src/search.js';
+import {matches, suggestions, optionRows, inStockLots, resolveDeductLotTag, validateBatchDeductions} from '../src/search.js';
 import {renderOrdersView} from '../src/views/ordersView.js';
 import {renderLedgerView} from '../src/views/ledgerView.js';
 import {buildCommandEntries,renderCommandResults} from '../src/components/commandPalette.js';
@@ -70,4 +70,48 @@ test('BOM import preserves supplier ownership and optional status without copyin
   assert.match(html,/value="SUPPLIER" selected/);
   assert.match(html,/value="true" selected/);
   assert.match(html,/data-lookup="item"/);
+});
+
+test('deduction batch tags auto-fill single in-stock lot, filter out zero-stock lots with balances, and block mismatched tags',()=>{
+  const d=createMockData();
+  d.Item_Master=[
+    {Item_ID:'ITM-A',Item_Name:'通用接口件',Unit:'pcs',Status:'Active'},
+    {Item_ID:'ITM-B',Item_Name:'双规格板卡',Unit:'套',Status:'Active'}
+  ];
+  d.Inventory_Ledger=[
+    {Item_ID:'ITM-A',Lot_Spec_Tag:'标准接口批次',Qty_Delta:'60',Location_Holder:'主仓库'},
+    {Item_ID:'ITM-A',Lot_Spec_Tag:'历史耗尽批次',Qty_Delta:'10',Location_Holder:'主仓库'},
+    {Item_ID:'ITM-A',Lot_Spec_Tag:'历史耗尽批次',Qty_Delta:'-10',Location_Holder:'主仓库'},
+    {Item_ID:'ITM-A',Lot_Spec_Tag:'实验批次',Qty_Delta:'2',Location_Holder:'实验室'},
+    {Item_ID:'ITM-B',Lot_Spec_Tag:'版本V1',Qty_Delta:'5',Location_Holder:'主仓库'},
+    {Item_ID:'ITM-B',Lot_Spec_Tag:'版本V2',Qty_Delta:'12',Location_Holder:'主仓库'}
+  ];
+
+  // 1) 仅列出当前调出仓位库存 > 0 的真实批次并附带可用余量（过滤 0 库存历史批次与无关默认标准版）
+  const mainSuggestions=suggestions('tag',d,'ITM-A','ALL','',{deduct:true,location:'主仓库'});
+  assert.deepEqual(mainSuggestions.map(r=>r.value),['标准接口批次']);
+  assert.match(mainSuggestions[0].detail,/主仓库可用 60 pcs/);
+
+  // 2) 单一有货批次自动带出真实批次（即便旧逻辑传入默认 '标准版' 也会自动纠偏为 '标准接口批次'）
+  assert.equal(resolveDeductLotTag(d,'ITM-A','主仓库',''),'标准接口批次');
+  assert.equal(resolveDeductLotTag(d,'ITM-A','主仓库','标准版'),'标准接口批次');
+  const trHtml=renderActionDrawer('transfer',d,{Item_ID:'ITM-A',From_Location:'主仓库'});
+  assert.match(trHtml,/id="tr-tag"[^>]*value="标准接口批次"/);
+
+  // 3) 多个在库批次时不盲猜 '标准版'，强制提示用户点选具体批次
+  assert.equal(resolveDeductLotTag(d,'ITM-B','主仓库',''),'');
+  const multiFail=validateBatchDeductions(d,[{Item_ID:'ITM-B',Lot_Spec_Tag:'',Qty:1}],'主仓库');
+  assert.equal(multiFail.ok,false);
+  assert.match(multiFail.message,/多个在库批次/);
+
+  // 4) 手误输入 0 库存的 '标准版' 或超额扣减时，前端 0ms 秒级拦截并提示当前真实可用批次
+  const wrongTag=validateBatchDeductions(d,[{Item_ID:'ITM-A',Lot_Spec_Tag:'标准版',Qty:1}],'主仓库');
+  assert.equal(wrongTag.ok,false);
+  assert.match(wrongTag.message,/当前可用批次：标准接口批次 ×60/);
+
+  // 5) 单一在库批次留空提交时自动补全为该真实批次并通过校验
+  const autoItem={Item_ID:'ITM-A',Lot_Spec_Tag:'',Qty:3};
+  const okRes=validateBatchDeductions(d,[autoItem],'主仓库');
+  assert.equal(okRes.ok,true);
+  assert.equal(autoItem.Lot_Spec_Tag,'标准接口批次');
 });
