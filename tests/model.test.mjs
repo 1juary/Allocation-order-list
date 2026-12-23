@@ -294,10 +294,13 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.ok(ordersHtml.includes('class="title-link"'));
   assert.ok(ordersHtml.includes('is-closed'));
   assert.ok(ordersHtml.includes('data-selected="true"'));
-  assert.ok(ordersHtml.includes('fulfill-nums'));
+  assert.ok(ordersHtml.includes('order-list-link'));
+  assert.ok(!ordersHtml.includes('class="fulfill-item"'));
+  const selection = renderOrdersView(data,{...state,filters:{...state.filters,dnSelectMode:true,dnKind:'out'}});
+  assert.ok(selection.includes('fulfill-nums'));
   assert.ok(ordersHtml.includes('class="orders-table"'));
-  assert.ok(ordersHtml.includes('class="fulfill-item"'));
-  assert.ok(ordersHtml.includes('class="fulfill-meter"'));
+  assert.ok(selection.includes('class="fulfill-item"'));
+  assert.ok(selection.includes('class="fulfill-meter"'));
   assert.ok(ordersHtml.includes('已开票待回款'));
   assert.ok(ordersHtml.includes('免结算'));
 
@@ -529,7 +532,7 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   // O3, O4, O5: Verify secondary status filtering (ACTIVE hides closed ORD-202612-001), sortable headers, readiness hints, and multi-line batch actions
   const activeOrdersHtml = renderOrdersView(data, {
     scope: 'ALL',
-    filters: { orderCategory: 'ALL', orderStatus: 'ACTIVE', orderSortField: 'amount', orderSortDir: 'desc', orderQuery: '' }
+    filters: { dnSelectMode:true,dnKind:'out', orderCategory: 'ALL', orderStatus: 'ACTIVE', orderSortField: 'amount', orderSortDir: 'desc', orderQuery: '' }
   });
   assert.ok(activeOrdersHtml.includes('data-order-status="ACTIVE" aria-pressed="true"'));
   assert.ok(activeOrdersHtml.includes('data-order-sort="amount"'));

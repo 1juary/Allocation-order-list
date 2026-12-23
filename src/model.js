@@ -612,9 +612,23 @@ export function parseTxnDateKey(raw) {
   return Number.isFinite(t) ? t : -Infinity;
 }
 
+// Only use an actual timestamp. Old imports often have a date without a clock.
+function recordedMs(row){
+  const s=String(row.Created_At||'').trim();
+  if(!/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d/.test(s))return -Infinity;
+  const time=Date.parse(s.replace(' ','T')+(/(?:Z|[+-]\d\d:?\d\d)$/i.test(s)?'':'+08:00'));
+  return Number.isFinite(time)?time:-Infinity;
+}
+export function ledgerStamp(row){
+  const ms=recordedMs(row),day=String(row.Txn_Date||'');
+  if(!Number.isFinite(ms))return day;
+  const local=new Date(ms+28800000).toISOString().slice(0,19).replace('T',' ');
+  return day===local.slice(0,10)?local:day+' · 录入 '+local;
+}
+
 /**
  * ⑤ 按业务发生日期倒序排列流水（最新日期在上，最早日期在下）；
- * 同一业务日期内按「入库/期初 → 组装耗料 → 组装产出 → 出库/调拨」因果阶段及写入顺序倒序排列，
+ * 同一业务日期内按录入时间倒序，同一时间或缺少时间时按「入库/期初 → 组装耗料 → 组装产出 → 出库/调拨」因果阶段及写入顺序倒序排列，
  * 彻底解决跨期补录历史流水（如 12 月补录 11 月流水追加在表尾）导致的时间乱序。
  */
 export function sortLedgerDesc(rows = []) {
@@ -622,11 +636,12 @@ export function sortLedgerDesc(rows = []) {
     .map((row, idx) => ({
       row,
       idx,
-      ts: parseTxnDateKey(row.Txn_Date),
+      ts: parseTxnDateKey(row.Txn_Date), recorded: recordedMs(row),
       stage: SAME_DAY_CAUSAL_STAGE[row.Movement_Type] ?? 2
     }))
     .sort((a, b) => {
       if (b.ts !== a.ts) return b.ts - a.ts;
+      if (b.recorded !== a.recorded) return b.recorded - a.recorded;
       if (b.stage !== a.stage) return b.stage - a.stage;
       return b.idx - a.idx;
     })

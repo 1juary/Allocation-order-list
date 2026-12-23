@@ -1,3 +1,4 @@
+import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
 import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
@@ -205,20 +206,20 @@ export function renderOrdersView(data, state) {
   ` : '';
 
   const board = state.filters.orderView === 'board';
-  const lanes = [['Open','待执行'],['Partial','部分交付'],['Done','已完成'],['Cancelled','已取消']];
+  const lanes = [['Open','待执行'],['Partial','进行中'],['Done','已完成'],['Cancelled','已取消']];
   const cards = board ? lanes.map(([status,label]) => {
     const group = visibleEntries.filter(({o}) => (lanes.some(([key])=>key===o.Status) ? o.Status : 'Open') === status);
     return `<details class="order-lane" ${['Done','Cancelled'].includes(status)?'':'open'}><summary><i data-lane="${status}"></i>${label}<small>${group.length}</small></summary>
       ${group.map(({o,lines,alert})=>{
         const active = lines.filter(l => l.Line_Status !== 'Cancelled');
-        const done = active.filter(l => l.Line_Status === 'Done').length;
+        const progress=orderProgress(data,o,lines,itemsById);
         return `<button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
           <small class="mono">${escapeHtml(o.Order_ID)}</small>
           <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || o.Project_ID || '内部单据')}</strong>
           <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
           <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
-          <small>已完成 ${done} / ${active.length} 项 ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
+          <small>${escapeHtml(progress.summary)} ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
         </button>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
@@ -295,7 +296,7 @@ export function renderOrdersView(data, state) {
               <th class="orders-col-partner">往来对象与项目</th>
               <th class="orders-col-lines">
                 <button type="button" class="th-sort-btn" data-order-sort="planned">
-                  <span>物料明细、齐套与交付进度</span>${sortArrow(sortField, sortDir, 'planned')}
+                  <span>物料清单与执行进度</span>${sortArrow(sortField, sortDir, 'planned')}
                 </button>
               </th>
               <th class="orders-col-purpose">背景用途 / 外部单号</th>
@@ -315,6 +316,7 @@ export function renderOrdersView(data, state) {
               const isInbound = meta.dir === 'INBOUND';
               const isOutbound = meta.dir === 'OUTBOUND';
               const isInternal = meta.dir === 'INTERNAL';
+              const progress=orderProgress(data,o,lines,itemsById);
               const statusRaw = String(o.Status || 'Open');
               const stateKey = statusRaw.toLowerCase();
               const isSelected = state.inspected?.kind === 'order' && state.inspected?.id === o.Order_ID;
@@ -343,7 +345,7 @@ export function renderOrdersView(data, state) {
                     <div style="margin-top:0.26rem;">
                       <span class="status-inline" data-state="${escapeHtml(stateKey)}">
                         <span class="status-dot" aria-hidden="true"></span>
-                        <span>${escapeHtml(STATUS_CN[statusRaw] || statusRaw)}</span>
+                        <span>${escapeHtml(progress.status || STATUS_CN[statusRaw] || statusRaw)}</span>
                       </span>
                     </div>
                     <div class="muted" style="font-size:11.2px;margin-top:0.16rem;">${escapeHtml(meta.label)}</div>
@@ -365,7 +367,12 @@ export function renderOrdersView(data, state) {
                     ` : ''}
                   </td>
                   <td class="orders-col-lines">
-                    <div class="fulfill-bar">
+                    <button type="button" class="title-link order-list-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
+                      ${escapeHtml(itemsById[displayLines[0]?.Item_ID]?.Item_Name||displayLines[0]?.Item_ID||'无物料')}${displayLines.length>1?' 等 '+displayLines.length+' 项':''}　› 明细
+                    </button>
+                    <div class="mono muted" style="font-size:12px;margin-top:4px">${escapeHtml(progress.summary)}</div>
+                    ${!alert.isClosed&&alert.earliestPlanned?renderDeliveryDateAlert(alert):''}
+                    ${dnMode&&displayLines.some(l=>canSelect(o,l))?`<div class="fulfill-bar">
                       ${displayLines.length ? displayLines.map(l => {
                         const it = itemsById[l.Item_ID];
                         const req = parseNum(l.Requested_Qty);
@@ -396,7 +403,7 @@ export function renderOrdersView(data, state) {
                             </div>
                             <div class="fulfill-meter">
                               <span class="fulfill-nums">
-                                <span>${ful}/${req}</span>
+                                <span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span>
                                 <span class="fulfill-pct">${pct}%</span>
                                 ${openLines.length > 1 && lineOpen
                                   ? (isInbound
@@ -417,10 +424,10 @@ export function renderOrdersView(data, state) {
                         }
                         return '';
                       })()}
-                    </div>
+                    </div>` : ''}
                   </td>
                   <td class="orders-col-purpose">
-                    <div>${o.Order_Category==='PRODUCTION'?`<strong>${escapeHtml(o.Production_Status||'待领料')}</strong> · `:''}${escapeHtml(o.Purpose_Background || '—')}</div>
+                    <div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="${escapeHtml(o.Purpose_Background||'')}">${escapeHtml(o.Purpose_Background || '—')}</div>
                     ${o.External_Order_No ? `<div><span class="po-badge mono">PO · ${escapeHtml(o.External_Order_No)}</span></div>` : ''}
                   </td>
                   <td class="orders-col-comm">

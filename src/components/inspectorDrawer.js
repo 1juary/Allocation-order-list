@@ -1,3 +1,5 @@
+import {orderProgress} from '../orderProgress.js';
+import {ledgerStamp} from '../model.js';
 import {thumb} from '../photos.js';
 import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
@@ -187,7 +189,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
               return `
                 <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}" style="${isRev ? 'opacity:0.65;' : ''}">
                   <div>
-                    <div class="mono"><strong>${escapeHtml(r.Txn_Date)}</strong> · ${escapeHtml(mv.short)} <span class="spec-inline mono">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span></div>
+                    <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(mv.short)} <span class="spec-inline mono">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span></div>
                     <div class="muted" style="font-size:11.5px;display:flex;align-items:center;gap:0.32rem;flex-wrap:wrap;margin-top:0.12rem;">
                       <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                       <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
@@ -215,6 +217,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
 
   if (kind === 'order') {
     const { order, lines } = prov;
+    const progress=orderProgress(data,order,lines,idx.itemsById);
     const orderLedger=prov.orderLedger.filter(r=>matchesPlace(r.Location_Holder,place));
     const title=({PRODUCTION:'生产领料记录',INTERNAL:'调拨记录',SUBCONTRACT:'委外加工记录',SO_FORMAL:'发货与包裹',PO_SUPPLIER:'到货记录',PO_ADHOC:'到货记录',RD_SAMPLE:'寄送记录'})[order.Order_Category]||'交付与包裹';
     const cm = ORDER_CATEGORY_META[order.Order_Category] || { label: order.Order_Category, tone: 'carbon', dir: 'OUTBOUND' };
@@ -234,7 +237,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
               <span class="tag" data-tone="${cm.tone}">${escapeHtml(cm.label)}</span>
-              <span class="tag">${escapeHtml(({Open:'待执行',Partial:'部分交付',Done:'已完成',Cancelled:'已取消'})[order.Status] || order.Status || '待执行')}</span>
+              <span class="tag">${escapeHtml(progress.status||({Open:'待执行',Partial:'部分交付',Done:'已完成',Cancelled:'已取消'})[order.Status] || order.Status || '待执行')}</span>
               ${order.Project_ID ? `<span class="mono tag">${escapeHtml(order.Project_ID)}</span>` : ''}
             </div>
             <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
@@ -304,6 +307,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
 
         <div class="insp-section">
           <span class="micro-label muted">单据明细 (${lines.length})</span>
+          <div class="callout">${escapeHtml(progress.summary)}${progress.move?'。累计调拨记录本单执行量，仓位现存包含其他单据的出入库。':''}</div>
           <ul class="trace-list">
             ${lines.map(l => {
               const it = idx.itemsById[l.Item_ID];
@@ -323,12 +327,13 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                 <li class="trace-node" data-dir="${done ? 'in' : 'assy'}">
                   <div>
                     <div>${thumb(l.Item_ID)}<strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
-                    <div class="mono muted" style="font-size:11.5px;">已执行 ${parseNum(l.Fulfilled_Qty)} / 需求 ${parseNum(l.Requested_Qty)} · 计划 ${escapeHtml(l.Planned_Date || '—')} ${readiness}</div>
+                    ${l.Notes?`<div class="muted">${escapeHtml(l.Notes)}</div>`:''}
+                    <div class="mono muted" style="font-size:11.5px;">${escapeHtml(progress.detail(l,invEntry))} ${escapeHtml(it?.Unit||'')} · 交期 ${escapeHtml(l.Planned_Date || '—')} ${readiness}</div>
                   </div>
                   ${!done && cm.dir==='INTERNAL' ? (order.Order_Category==='PRODUCTION'?'':`<button type="button" data-exec-move="${escapeHtml(l.Order_Line_ID)}">登记调拨</button>`) : !done ? (isInbound
                     ? `<button type="button" class="sage sm" data-exec-in="${escapeHtml(l.Order_Line_ID)}">登记到货</button>`
                     : `<button type="button" class="cobalt sm" data-exec-out="${escapeHtml(l.Order_Line_ID)}">继续发货</button>`
-                  ) : `<span class="tag" data-tone="sage">${l.Line_Status === 'Cancelled' ? '已取消' : '已完结'}</span>`}
+                  ) : `<span class="tag" data-tone="sage">${l.Line_Status === 'Cancelled' ? '已取消' : progress.prod?'已领齐':progress.move?'已调拨':'已完结'}</span>`}
                 </li>
               `;
             }).join('')}
@@ -345,7 +350,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
               return `
                 <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}">
                   <div>
-                    <div class="mono"><strong>${escapeHtml(r.Txn_Date)}</strong> · ${escapeHtml(it?.Item_Name || r.Item_ID)} (${d > 0 ? '+' + d : d})</div>
+                    <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(it?.Item_Name || r.Item_ID)} (${d > 0 ? '+' + d : d})</div>
                     <div class="mono muted" style="font-size:11.5px;">${escapeHtml(r.Location_Holder||'主仓库')} · ${escapeHtml(MOVEMENT_META[r.Movement_Type]?.short||r.Movement_Type)} · ${shp ? `${escapeHtml(shp.Carrier)}: ${escapeHtml(shp.Tracking_No || shp.Shipment_ID)}` : escapeHtml(r.Notes || '')}</div>
                   </div>
                   ${r.Shipment_ID ? `<button type="button" class="sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">查看包裹</button>` : ''}

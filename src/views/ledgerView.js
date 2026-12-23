@@ -1,3 +1,4 @@
+import {ledgerStamp} from '../model.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {matchesPlace,placePicker} from '../warehouse.js';
 import {matches} from '../search.js';
@@ -32,7 +33,7 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${r.Txn_Date} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -81,7 +82,7 @@ export function renderLedgerView(data, state) {
         <table>
           <thead>
             <tr>
-              <th>发生日期 / 凭证号</th>
+              <th>业务日期 · 录入时间 / 凭证号</th>
               <th>移动类型</th>
               <th>物料与批次</th>
               <th style="text-align:right;">数量变动</th>
@@ -106,7 +107,7 @@ export function renderLedgerView(data, state) {
               return `
                 <tr class="${isReversed ? 'is-closed' : ''}" data-selected="${Boolean(isSelected)}">
                   <td class="mono muted">
-                    <div style="color:var(--ink-primary)">${escapeHtml(r.Txn_Date)}</div>
+                    <div style="color:var(--ink-primary)">${escapeHtml(ledgerStamp(r))}</div>
                     <div style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
                     ${r.Related_Ledger_ID ? `<small>发料来源 ${escapeHtml(r.Related_Ledger_ID)}</small>` : ''}
                   </td>

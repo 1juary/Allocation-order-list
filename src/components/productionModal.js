@@ -1,3 +1,4 @@
+import {ledgerStamp} from '../model.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {watchImpact} from '../impact.js';
 import {suggestFinish,allocateFinish} from '../finish.js';
@@ -23,7 +24,7 @@ export function openProduction(store,open,toast,id){
     <tbody>${lines.map(x=>`<tr><td>${thumb(x.line.Item_ID)}${name(x.line.Item_ID)} · ${h(x.line.Spec_Variant||'标准版')}</td><td>${x.line.Requested_Qty}</td>
       <td>${x.issued}</td><td>${x.used}</td><td>${x.returned}</td><td>${x.lost}</td><td><b>${x.left}</b></td></tr>`).join('')}</tbody></table></div>
     <details><summary>生产流水与单据补打（${history.length} 条流水）</summary>
-    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(r.Txn_Date)} · ${h(r.Source_Channel)} ${h(r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)} · ${h(r.Lot_Spec_Tag)} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
+    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(ledgerStamp(r))} · ${h(r.Source_Channel)} ${h(r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)} · ${h(r.Lot_Spec_Tag)} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
       ${r.Location_Holder===loc&&/^60[12]_/.test(r.Movement_Type)?`<button type="button" data-reprint="${i}">补打本批${r.Qty_Delta>0?'领料':'退料'}单</button>`:''}</p>`).join('')}</details>
     ${readOnly?'':`<form class="form-stack" id="production-form">
       <div class="form-grid"><label class="field">业务<select name="op">${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
