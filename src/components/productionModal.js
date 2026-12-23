@@ -1,6 +1,6 @@
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {watchImpact} from '../impact.js';
-import {finishRecipe,allocateFinish} from '../finish.js';
+import {suggestFinish,allocateFinish} from '../finish.js';
 import {escapeHtml as h} from '../model.js';
 import {businessDate} from '../dispatch.js';
 import {productionLines,planProduction} from '../production.js';
@@ -19,7 +19,7 @@ export function openProduction(store,open,toast,id){
   const history=data.Inventory_Ledger.filter(r=>r.Ref_Order_ID===id&&/^60[1-5]_/.test(r.Movement_Type));
   open('生产管理 · '+id,loc+' · '+(order.Production_Status||'待领料'),`
     <div id="dispatch-editor"><div class="table-scroll"><table class="dn-table" style="width:100%">
-    <thead><tr><th>物料 / 规格</th><th>计划</th><th>已领</th><th>已耗</th><th>已退</th><th>损耗</th><th>产线剩余</th></tr></thead>
+    <thead><tr><th>物料 / 规格</th><th>计划</th><th>已领</th><th>组装</th><th>已退</th><th>损耗</th><th>产线剩余</th></tr></thead>
     <tbody>${lines.map(x=>`<tr><td>${thumb(x.line.Item_ID)}${name(x.line.Item_ID)} · ${h(x.line.Spec_Variant||'标准版')}</td><td>${x.line.Requested_Qty}</td>
       <td>${x.issued}</td><td>${x.used}</td><td>${x.returned}</td><td>${x.lost}</td><td><b>${x.left}</b></td></tr>`).join('')}</tbody></table></div>
     <details><summary>生产流水与单据补打（${history.length} 条流水）</summary>
@@ -32,7 +32,9 @@ export function openProduction(store,open,toast,id){
       <label class="field">本次完工入主仓数量<input name="qty" required type="number" min="1" step="1" value="1"></label>
       <label class="field">产出批次<input name="tag" data-suggest="tag" value="标准版"></label>
       <button type="button" data-bom>按配方重新计算</button></div>
-      <div class="callout" data-help></div><div data-lines></div><div class="callout" data-plan aria-live="polite" hidden></div>
+      <div class="callout" data-help></div>
+      <div data-manual-wrap hidden><label><input type="checkbox" data-manual> 不按组合材料包计算，手动填写耗用</label></div>
+      <div data-lines></div><div class="callout" data-plan aria-live="polite" hidden></div>
       <label class="field">备注 / 损耗或提前结案原因<input name="notes"></label>
       <output aria-live="polite"></output>
       <div class="dialog-actions"><button type="button" data-fill>恢复最大可领量</button>
@@ -57,7 +59,12 @@ export function openProduction(store,open,toast,id){
     const inputs=()=>[...form.querySelectorAll('[data-take]')];
     const fields=()=>Object.fromEntries(new FormData(form));
     const qty=f.namedItem('qty'),product=f.namedItem('output'),summary=q('[data-plan]');
-    const recipe=()=>finishRecipe(data,lines,product.value);
+    const matches=new Map(),manual=q('[data-manual]');
+    const recipe=()=>{
+      if(!matches.has(product.value))matches.set(product.value,suggestFinish(data,lines,product.value));
+      const match=matches.get(product.value);
+      return match.kits&&manual.checked?{parts:new Map(),max:0}:match;
+    };
 
     for(const option of op.options){
       option.disabled=option.value==='issue'?lines.every(x=>x.issued>=Number(x.line.Requested_Qty)):
@@ -68,6 +75,7 @@ export function openProduction(store,open,toast,id){
       summary.hidden=true;
       const issue=op.value==='issue',finish=op.value==='finish',closing=op.value==='close';
       q('[data-output]').hidden=!finish;
+      q('[data-manual-wrap]').hidden=true;
       for(const el of q('[data-output]').querySelectorAll('input,select'))el.disabled=!finish;
       q('[data-fill]').hidden=!issue&&op.value!=='return';
       q('[data-fill]').textContent=issue?'恢复最大可领量':'填入全部可退量';q('[data-print]').hidden=!['return','issue'].includes(op.value);
@@ -135,6 +143,7 @@ export function openProduction(store,open,toast,id){
     function recalc(){
       if(op.value!=='finish')return;
       const {parts}=recipe();
+      q('[data-manual-wrap]').hidden=!matches.get(product.value).kits;
       const count=Number(qty.value);
       const {rows}=allocateFinish(parts,Number.isSafeInteger(count)&&count>0?count:0,batches());
       inputs().forEach((el,i)=>{
@@ -146,7 +155,7 @@ export function openProduction(store,open,toast,id){
       preview(true);
     }
     function preview(reset=false){
-      const {parts,max,kit}=recipe(),count=Number(qty.value);
+      const {parts,max,kit,kits}=recipe(),count=Number(qty.value);
       const remaining=new Map([...parts].map(([k,n])=>[k,n*count]));
       let any=false;
       const kept=[];
@@ -166,18 +175,25 @@ export function openProduction(store,open,toast,id){
       const missing=[...remaining].filter(([,n])=>n>0);
       const error=!Number.isSafeInteger(count)||count<1?'请填写正整数产出数量':missing.length?'耗料不足：'+missing.map(([k,n])=>(items.get(k)?.Item_Name||k)+' 缺 '+n).join('、'):'';
       qty.setCustomValidity(error);
-      const source=kit?'建议按材料包「'+kit.Item_Name+'」计算，请确认适用于所选产出':parts.size?'按所选产出的 BOM 计算':'没有匹配的必选配方，请逐项填写实际耗料';
+      const source=manual.checked?'手动模式，请逐项核对实际耗料':kits?'每件按以下材料包各 1 套计算，请核对：'+kits.map(k=>k.Item_Name).join('、'):
+        kit?'建议按材料包「'+kit.Item_Name+'」计算，请确认适用于所选产出':parts.size?'按所选产出的 BOM 计算':'没有唯一匹配的配方，请逐项填写实际耗料';
       q('[data-help]').textContent=source+(parts.size?' · 最多可组 '+max+' 套。':'。')+' 可下调退料数量，填 0 保留在产线。';
       const blocked=store.state.mode==='live'&&!(Number(store.state.schemaVersion)>=2.5);
       summary.hidden=false;
       summary.textContent=blocked?'合并登记需要 GAS 2.5，请部署后刷新。':error||(!product.value?'请选择实际入库的半成品或成品。':kept.length?'留在产线：'+kept.join('、')+'。损坏物料请另行登记损耗。':any?'确认后，完工品和所填余料将同时入主仓。':'本次完工后无余料，无需退仓。');
-      q('[type=submit]').disabled=blocked;
+      q('[type=submit]').disabled=blocked||!!error;
       q('[type=submit]').textContent='确认完工入库及余料退仓';
       out.textContent='';
     }
-    q('[data-bom]').onclick=recalc;
-    qty.oninput=()=>{editedQty=true;recalc()};
+    manual.onchange=()=>{
+      if(!manual.checked)return recalc();
+      for(const el of inputs()){el.readOnly=false;el.style.background='';el.style.borderColor=''}
+      preview();
+    };
+    q('[data-bom]').onclick=()=>{manual.checked=false;recalc()};
+    qty.oninput=()=>{editedQty=true;if(recipe().parts.size)recalc();else preview()};
     product.onchange=()=>{
+      manual.checked=false;
       const {max}=recipe();
       if(!editedQty&&max)qty.value=max;
       recalc();

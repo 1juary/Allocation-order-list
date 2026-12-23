@@ -33,3 +33,40 @@ export function allocateFinish(parts,qty,batches){
   });
   return {rows,missing:[...need].filter(([,n])=>n>0)};
 }
+
+// UI suggestion only. A union of kits is not a new mandatory output BOM.
+export function suggestFinish(data,lines,output){
+  const direct=finishRecipe(data,lines,output);
+  if(direct.parts.size||!lines.length)return direct;
+  const planned=new Map(),stock=new Map();
+  for(const {line,left} of lines){
+    const id=line.Item_ID;
+    planned.set(id,(planned.get(id)||0)+Number(line.Requested_Qty));
+    stock.set(id,(stock.get(id)||0)+left);
+  }
+  if(planned.has(output))return direct;
+  const candidates=new Map([...planned.keys()].map(id=>[id,[]]));
+  for(const kit of data.Item_Master){
+    if(kit.Item_Type!=='KIT'||kit.Status==='Deprecated')continue;
+    // Use the same mandatory company-supplied rows as a standalone BOM.
+    const {parts}=finishRecipe({Item_Master:[],BOM_Recipe:data.BOM_Recipe},[],kit.Item_ID);
+    if(!parts.size||![...parts.keys()].every(id=>planned.has(id)))continue;
+    if(parts.size===planned.size)return direct; // ambiguous single-kit match
+    const candidate={kit,parts};
+    for(const id of parts.keys())candidates.get(id).push(candidate);
+  }
+  // Require one unique, disjoint cover and a consistent number of planned sets.
+  const selected=new Set(),parts=new Map();
+  let sets,max=Infinity;
+  for(const [id,options] of candidates){
+    if(options.length!==1)return direct;
+    const {kit,parts:kitParts}=options[0],per=kitParts.get(id);
+    const ratio=planned.get(id)/per;
+    if(!Number.isSafeInteger(ratio)||ratio<1||(sets!==undefined&&sets!==ratio))return direct;
+    sets=ratio;
+    selected.add(kit);
+    parts.set(id,per);
+    max=Math.min(max,Math.floor(stock.get(id)/per));
+  }
+  return {parts,max,kits:[...selected]};
+}
