@@ -21,6 +21,17 @@ function setup(){
   ctx.openDb_=()=>db;
   return {ctx,db,files};
 }
+test('item photo uses master name and reuses stored files after renames',()=>{
+  const {ctx,db,files}=setup(),item=db.tables.Item_Master.byId.get('A').data;
+  const insert=()=>ctx.savePhotos_(db,{kind:'ITEM',id:'A',photos:[{src:'data:image/jpeg;base64,/9j/AA=='}],baseline:[]}).photos[0];
+  item.Item_Name='头部主板/V2';
+  const first=insert();
+  assert.match(first.File_Name,/^A_头部主板-V2_.+\.jpg$/);
+  item.Item_Name='头部主板';
+  ctx.savePhotos_(db,{kind:'ITEM',id:'A',photos:[],baseline:[[first.Attachment_ID,1]]});
+  assert.equal(insert().File_Name,first.File_Name);
+  assert.equal(files.size,1);
+});
 test('Drive setup requires write permission and cleans its probe before saving configuration',()=>{
   const {ctx}=setup();
   const manifest=JSON.parse(readFileSync('gas/appsscript.json','utf8'));

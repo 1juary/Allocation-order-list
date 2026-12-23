@@ -1736,8 +1736,21 @@ function savePhotos_(db,p){
     const record={...a.fields,Sort_Order:i+1,Is_Cover:i===0};
     if(a.key)record.Attachment_ID=a.key;
     else{
-      const name=id+'_'+a.digest+'.jpg';
-      const files=folder.getFilesByName(name);
+      const raw=kind==='ITEM'?db.tables.Item_Master.byId.get(id).data.Item_Name:'';
+      const label=Array.from(String(raw||'').replace(/[\\/:*?"<>|\x00-\x1f]+/g,'-').trim()).slice(0,80).join('');
+      const suffix='_'+a.digest+'.jpg';
+      let name=id+(label?'_'+label:'')+suffix;
+      let files=folder.getFilesByName(name);
+      if(kind==='ITEM'&&!files.hasNext()){
+        const previous=new Set(db.tables.Attachment_Master.rows.map(r=>r.data)
+          .filter(r=>r.Entity_Type===kind&&r.Entity_ID===id&&String(r.File_Name).endsWith(suffix))
+          .map(r=>r.File_Name));
+        for(const candidate of previous){
+          if(candidate===name)continue;
+          const found=folder.getFilesByName(candidate);
+          if(found.hasNext()){files=found;name=candidate;break}
+        }
+      }
       const file=files.hasNext()?files.next():folder.createFile(Utilities.newBlob(a.bytes,'image/jpeg',name));
       Object.assign(record,{Attachment_ID:'ATT-'+Utilities.getUuid(),Entity_Type:kind,Entity_ID:id,
         File_ID:file.getId(),File_URL:file.getUrl(),File_Name:name});
