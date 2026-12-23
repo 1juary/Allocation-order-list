@@ -405,3 +405,26 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
  .drawer-matrix table :is(th,td){padding:10px 6px;font-size:12px}
  .drawer-matrix table td:first-child{min-width:6em}
 }
+
+/* Dashboard queue: balance six entries against the actual panel width. */
+.pending-queue-panel{container:dispatchQueue / inline-size}
+.pending-queue-panel .pending-queue-grid{display:flex;flex-wrap:wrap;gap:10px;padding:12px;background:#fff}
+.pending-queue-grid .pending-queue-item{flex:1 1 100%;min-width:0;display:block;padding:12px 15px 9px;border:1px solid #dfe6ee;background:#fbfcfe;border-radius:10px}
+.pending-queue-grid .pending-queue-item:hover{background:#f5f9ff;border-color:#9cbfe9}
+.pq-meta,.pq-line,.pq-notes,.pq-foot{display:flex;align-items:center;gap:10px;color:#56667a;font-size:12px}
+.pq-kind{color:#175da5;background:#e6f1ff;border-radius:5px;padding:2px 7px;font-weight:600;white-space:nowrap}
+.pq-kind.receipt{background:#def5ea;color:#15684a}
+.pq-date,.pq-qty{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pq-date.late{color:#b23228;font-weight:600}
+.pq-line{margin:6px 0 3px;color:#132b45;font-size:15px}
+.pq-line strong,.pq-partner,.pq-spec{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pq-qty{font-size:19px;font-weight:650}
+.pq-qty small{font-size:12px;color:#58697c;font-weight:500}
+.pq-notes>span:first-child{white-space:nowrap}
+.pq-spec{border-left:1px solid #d3dce6;padding-left:10px}
+.pq-foot{justify-content:space-between;margin-top:9px;padding-top:7px;border-top:1px solid #e5ebf1}
+.pq-foot .title-link{font-size:11px;color:#596e86}
+.pq-foot .row-action-btn{color:#1058a8;background:white;border-color:#cbdcf0}
+@container dispatchQueue (min-width:660px){.pending-queue-grid .pending-queue-item{flex-basis:calc(50% - 5px)}}
+@container dispatchQueue (min-width:1000px){.pending-queue-grid .pending-queue-item{flex-basis:calc(33.333% - 7px)}}
+@container dispatchQueue (min-width:1950px){.pending-queue-grid .pending-queue-item{flex-basis:calc(16.666% - 9px)}}

@@ -54,19 +54,22 @@ function renderAllocationStrip(entry) {
 function renderPendingQueuePanel(queue, byItemMap) {
   if (!queue.length) return '';
   const topItems = queue.slice(0, 6);
+  const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
   return `
     <section class="panel pending-queue-panel">
       <header class="panel-head" style="padding-block:0.6rem;">
         <div class="panel-title-wrap">
           <span class="section-chip">TODAY-QUEUE</span>
           <h2>待收发 <span class="queue-total">${queue.length}</span></h2>
-          ${queue.length > 6 ? '<span class="muted">显示前 6 项</span>' : ''}
+          ${queue.length > 6 ? '<span class="muted">优先展示前 6 项</span>' : ''}
         </div>
-        ${queue.length > 6 ? `<a href="#orders" class="mono muted" style="font-size:12px;display:inline-flex;align-items:center;gap:0.25rem;">查看全部 ${queue.length} 项 ${icon('arrowRight')}</a>` : ''}
+        ${queue.length > 6 ? `<a href="#orders" class="mono muted" style="font-size:12px;display:inline-flex;align-items:center;gap:0.25rem;">查看订单 ${icon('arrowRight')}</a>` : ''}
       </header>
       <div class="pending-queue-grid">
         ${topItems.map(item => {
           const isOut = item.direction === 'OUTBOUND';
+          const due = item.plannedDate;
+          const late = due && due < today;
           const invEntry = byItemMap.get(item.itemId);
           const onHand = invEntry ? invEntry.localQty : 0;
           const stockHint = isOut
@@ -80,24 +83,19 @@ function renderPendingQueuePanel(queue, byItemMap) {
           return `
             <div class="pending-queue-item" data-inspect-kind="order" data-inspect-id="${escapeHtml(item.orderId)}">
               <div class="pq-main">
-                <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
-                  <span class="status-inline" data-state="${isOut ? 'open' : 'partial'}">
-                    <span class="status-dot" aria-hidden="true"></span>
-                    <span>${isOut ? '待发货' : '待收货'}</span>
-                  </span>
-                  <strong>${escapeHtml(item.partnerName)}</strong>
-                  <span class="mono muted" style="font-size:11px;">${escapeHtml(item.orderId)}</span>
+                <div class="pq-meta">
+                  <span class="pq-kind ${isOut?'':'receipt'}">${isOut?'待发':'待收'}</span>
+                  <span class="pq-partner" title="${escapeHtml(item.partnerName)}">${escapeHtml(item.partnerName)}</span>
+                  <span class="pq-date ${late?'late':''}">${late?'逾期':due===today?'今日':'计划'} ${escapeHtml(due||'未定')}</span>
                 </div>
-                <div style="font-size:12.5px;margin-top:0.15rem;">
-                  ${escapeHtml(item.itemName)}
-                  ${item.specVariant ? `<span class="mono muted">[${escapeHtml(item.specVariant)}]</span>` : ''}
-                  · <strong class="mono nowrap-seg">${isOut ? '欠发' : '待收'} ${item.remainingQty} ${escapeHtml(item.unit)}</strong>
+                <div class="pq-line">
+                  <strong title="${escapeHtml(item.itemName)}">${escapeHtml(item.itemName)}</strong>
+                  <span class="pq-qty">${item.remainingQty} <small>${escapeHtml(item.unit)}</small></span>
                 </div>
-                <div class="mono" style="font-size:11px;margin-top:0.12rem;">
-                  ${stockHint}${item.plannedDate ? ` <span class="muted">· 计划 ${escapeHtml(item.plannedDate)}</span>` : ''}
-                </div>
+                <div class="pq-notes">${stockHint}<span class="pq-spec" title="${escapeHtml(item.specVariant||item.itemId)}">${escapeHtml(item.specVariant||item.itemId)}</span></div>
               </div>
-              <div>
+              <div class="pq-foot">
+                <button type="button" class="title-link mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(item.orderId)}">${escapeHtml(item.orderId)}</button>
                 ${isOut
                   ? `<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(item.orderLineId)}">${icon('outbound')} 发货</button>`
                   : `<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(item.orderLineId)}">${icon('plus')} 收货</button>`}
