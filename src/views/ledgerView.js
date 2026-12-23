@@ -1,3 +1,4 @@
+import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {matchesPlace,placePicker} from '../warehouse.js';
 import {matches} from '../search.js';
 import {
@@ -117,7 +118,7 @@ export function renderLedgerView(data, state) {
                   </td>
                   <td>
                     <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
-                      ${escapeHtml(it?.Item_Name || r.Item_ID)}
+                      ${thumb(r.Item_ID)}${escapeHtml(it?.Item_Name || r.Item_ID)}
                     </button>
                     <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
                       <span class="mono muted" style="font-size:11px;">${escapeHtml(it?.Part_Number || r.Item_ID)}</span>
@@ -147,6 +148,7 @@ export function renderLedgerView(data, state) {
                   </td>
                   <td>
                     <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
+                      ${photoButton(...ledgerAlbum(r))}
                       ${/^60[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-production="${escapeHtml(r.Ref_Order_ID)}">生产管理</button>` : /^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(r.Ref_Order_ID)}">委外管理</button>` : `
                       <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="修正备注、来源或批次标签">改备注</button>
                       ${!isReversed

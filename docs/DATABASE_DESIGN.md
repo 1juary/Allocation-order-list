@@ -1,6 +1,6 @@
-# Allocation Workbench — 数据库表结构设计原则与字段字典（Schema V2.5）
+# Allocation Workbench — 数据库表结构设计原则与字段字典（Schema V2.6）
 
-本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **12 张底层数据表 + 2 张只读自动汇总视图（共 14 张工作表）** 的完整字段规范、业务移动类型（`101–605`）闭环逻辑、工作簿统一排版规范，以及部分业务样例。
+本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **13 张底层数据表 + 2 张只读自动汇总视图（共 15 张工作表）** 的完整字段规范、业务移动类型（`101–605`）闭环逻辑、工作簿统一排版规范，以及部分业务样例。
 
 ---
 
@@ -284,6 +284,20 @@
 
 `Google_Email` 记录邮箱，`Project_ID` 指定项目，`Enabled` 表示配置是否启用。当前 GAS 声明了这张表，但没有按邮箱和项目过滤返回数据。不能依赖这些记录隔离项目，分享前需核实 Web 应用和表格本身的访问权限。
 
+### 13. Attachment_Master（附件索引，A:N）
+
+| 列 | 字段 | 含义 |
+|---|---|---|
+| A | Attachment_ID | 唯一图片记录编号 |
+| B、C | Entity_Type、Entity_ID | 关联物料、伙伴、订单或同一业务组 |
+| D–F | File_ID、File_URL、File_Name | Drive 文件标识、链接、名称 |
+| G、H | Image_Type、Description | 图片用途和单图备注 |
+| I、J | Sort_Order、Is_Cover | 按 1 起排，首张为封面 |
+| K、L | Created_At、Created_By | 创建时间与应用来源 |
+| M、N | Record_Version、Is_Archived | 并发校验版本和归档标记 |
+
+详见[物料图册与业务图片](PHOTOS.md)。附件上传不创建库存流水。
+
 ## 五、只读自动汇总视图
 
 两张视图均使用 A3:P3 表头和 A4:P4 公式。详见[逐列表头及公式](SHEET_SCHEMA.md)。
@@ -312,8 +326,8 @@ L 列待执行量直接计算 J 列需求量减 K 列已执行量，超额执行
 
 ## 六、Google Sheets 工作簿排版与样式规范
 
-为保证人工查阅表格美观统一，且完全不影响 GAS `Sheets.Spreadsheets.batchUpdate (appendCells)` 的追加定位与性能，建议对工作簿的 **14 张工作表** 采用以下排版：
+为保证人工查阅表格美观统一，且完全不影响 GAS `Sheets.Spreadsheets.batchUpdate (appendCells)` 的追加定位与性能，建议对工作簿的 **15 张工作表** 采用以下排版：
 
 1. **单条无边界（Open-Ended）整表斑马纹**：每张表仅保留 1 条直通工作表底部、覆盖全部最新列的 `BandedRange`（表头 `#3C4E80` 深靛蓝配 `Montserrat 10pt Bold` 白字，数据行 `#FFFFFF` 与 `#F4F7FD` 极浅冰蓝交替），新增行及扩容行自动落入表格底色。
 2. **工作簿级默认排版与空白行零残留元数据**：通过工作簿 `defaultFormat` 统一设定 `Roboto` 无衬线字体、垂直居中与内边距，不在数据行与下方空白行铺设单元格级下拉胶囊或硬编码边框，确保空白行零残留 `CellData`，降低追加写入时跳行的风险。
-3. **冻结与舒适行高**：12 张数据表统一首行冻结（表头 `36px`、数据行 `30px`）；2 张只读看板统一前 3 行冻结。
+3. **冻结与舒适行高**：13 张数据表统一首行冻结（表头 `36px`、数据行 `30px`）；2 张只读看板统一前 3 行冻结。

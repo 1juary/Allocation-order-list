@@ -1,3 +1,4 @@
+import {printCovers} from '../photos.js';
 import {escapeHtml as h} from '../model.js';
 import {businessDate,dispatchTotals} from '../dispatch.js';
 import {printSheet} from './deliveryNoteModal.js';
@@ -8,7 +9,7 @@ export function issueNotes(data,o,selected){
   const notes=[],groups=new Map();
   const row=(id,tag,n,date)=>{
     const i=items.get(id);
-    return [i?.Part_Number||id,i?.Item_Name||id,tag||'—',String(n),i?.Unit||'pcs',date||'—'];
+    return [i?.Part_Number||id,i?.Item_Name||id,tag||'—',String(n),i?.Unit||'pcs',date||'—',id];
   };
   const actual=[];
   for(const r of data.Inventory_Ledger){
@@ -63,6 +64,7 @@ export function openIssueNote(data,open,ids,selected){
       ${['备注','仓库发料','仓管核对','产线签收'].map((label,i)=>`<label class="field">${label}<input data-paper-field="${i}" maxlength="${i?10:44}" placeholder="留空可手写" ${i?'data-suggest="dri"':''}></label>`).join('')}
     </div></details>
     <div class="dn-toolbar"><select aria-label="打印联次"  id="issue-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+    <label class="photo-after"><input type="checkbox" data-print-images> 包含物料图片</label>
     <button data-copy-issue>复制已选</button><button data-paper-print>打印</button><button class="primary" data-pdf-save>下载 PDF</button></div>
     <div class="muted" data-issue-summary aria-live="polite"></div>
     <div data-paper-preview style="background:#e8edf3;padding:12px;display:grid;gap:14px"></div></div>`,body=>{
@@ -71,7 +73,11 @@ export function openIssueNote(data,open,ids,selected){
     let pages=[],filename;
     const chosen=()=>docs.filter(d=>d.checked);
     const fields=Array.from(body.querySelectorAll('[data-paper-field]'));
-    function draw(){
+    let revision=0;
+    const illustrated=q('[data-print-images]');
+    illustrated.onchange=draw;
+    async function draw(){
+      const ticket=++revision;
       const list=chosen();
       const invalid=Array.from(body.querySelectorAll('[data-plan-index]')).some(el=>docs[el.dataset.planIndex].checked&&!el.validity.valid);
       download.disabled=print.disabled=copy.disabled=!list.length||invalid;
@@ -80,10 +86,19 @@ export function openIssueNote(data,open,ids,selected){
       if(invalid||!list.length){
         summary.textContent=invalid?'待领数量需为正整数且不超过待领余量。':'请勾选需要打印的单据。';return;
       }
+      let covers=null,failed=0;
+      if(illustrated.checked){
+        download.disabled=print.disabled=true;
+        summary.textContent='正在读取所选物料封面…';
+        const result=await printCovers(list.flatMap(d=>d.note.rows.map(r=>r[6])));
+        if(ticket!==revision||!stage.isConnected)return;
+        covers=result.map;failed=result.failed;
+        download.disabled=print.disabled=false;
+      }
       const colors=paper.value==='all'?Object.keys(copies):[paper.value];
       const values=fields.map(el=>el.value);
       for(const color of colors)for(const group of issueGroups(list)){
-        for(const c of renderPages(group,color,values)){
+        for(const c of renderPages(group,color,values,covers)){
           const img=document.createElement('img');
           img.alt='生产领料单 · '+copies[color]+' · '+(pages.length+1);
           img.loading='lazy';img.width=c.width;img.height=c.height;
@@ -96,6 +111,7 @@ export function openIssueNote(data,open,ids,selected){
       const count=new Set(list.map(d=>d.o.Order_ID)).size;
       filename='领料单_'+(list.length>1?count+'单_'+businessDate():list[0].o.Order_ID+'_'+list[0].note.title.replace(/[\\/:*?"<>|]/g,'-'));
       summary.textContent=`已选 ${count} 笔订单 · ${list.length} 项清单 · 合排为 ${pages.length} 页。同类明细连续排版，待领与实领分开打印，不修改库存。`;
+      if(covers)summary.textContent+=' 已加载 '+covers.size+' 种物料封面。未配图显示横线。'+(failed?' 有 '+failed+' 种封面读取失败，请核对后打印。':'');
       stage.append(...pages);
     }
     for(const btn of body.querySelectorAll('[data-set]'))btn.onclick=()=>{
@@ -141,9 +157,9 @@ export function issueGroups(list){
   return [false,true].map(planned=>list.filter(d=>!!d.note.planned===planned)).filter(g=>g.length);
 }
 
-export function renderPages(docs,color='white',fields=[]){
+export function renderPages(docs,color='white',fields=[],covers=null){
   // A4 at 100 layout units per inch. Keep 12 mm margins inside the image.
-  const pages=[],widths=[51,116,146,183,139,95],x=48,w=730;
+  const pages=[],widths=covers?[43,94,136,160,125,92,80]:[51,116,146,183,139,95],x=48,w=730;
   const canvas=()=>{const c=document.createElement('canvas');c.width=1652;c.height=2336;c.style.cssText='width:100%;box-shadow:0 2px 8px #1523321a';return c};
   let ctx=canvas().getContext('2d'),y;
   const font=(size,bold)=>{ctx.font=(bold?'600 ':'')+size+'px "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif'};
@@ -174,6 +190,7 @@ export function renderPages(docs,color='white',fields=[]){
   const remarks=wrap(footerText,w,13);
   const bottom=1168-48-96-remarks.length*20;
   const headers=['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
+  if(covers)headers.push('实物图');
   const sum=rows=>dispatchTotals(rows.map(r=>({qty:Number(r[3]),unit:r[4]})));
   const allRows=docs.flatMap(d=>d.note.rows);
   const pageList=[];
@@ -197,7 +214,7 @@ export function renderPages(docs,color='white',fields=[]){
       // Reserve the footer and the current order's metadata before placing a row.
       while(cols.some(c=>c.length)){
         const infoHeight=()=>current.info.has(o.Order_ID)?0:details.length*20+4;
-        const height=Math.max(...cols.map(c=>c.length))*19+12;
+        const height=Math.max(covers?3:0,...cols.map(c=>c.length))*19+12;
         if(current.rows.length&&current.height+infoHeight()+height>bottom)start();
         if(!current.info.has(o.Order_ID)){
           const maxLines=Math.floor((bottom-current.height-65)/20);
@@ -206,7 +223,7 @@ export function renderPages(docs,color='white',fields=[]){
         }
         const count=Math.max(1,Math.floor((bottom-current.height-12)/19));
         const cells=cols.map(c=>c.splice(0,count));
-        const rowHeight=Math.max(...cells.map(c=>c.length))*19+12;
+        const rowHeight=Math.max(covers?3:0,...cells.map(c=>c.length))*19+12;
         current.rows.push({cells,row:cells[0].length?row:null,height:rowHeight});
         current.height+=rowHeight;
       }
@@ -233,17 +250,26 @@ export function renderPages(docs,color='white',fields=[]){
     }
     cell(x,w,32,true);
     text('生产领料单   ·   '+title+'   ·   '+copies[color],413,y+16,12,true,'center');y+=32;
-    function drawRow(cells,height,head=false){
+    function drawRow(cells,height,head=false,row=null){
       let left=x;
       cells.forEach((lines,k)=>{
         cell(left,widths[k],height,head);
         lines.forEach((line,j)=>text(line,left+6,y+15.5+j*19,12,head||k===5,'left',widths[k]-12));
         left+=widths[k];
       });
+      if(covers&&!head){
+        cell(left,80,height,false);
+        const img=row&&covers.get(row[6]);
+        if(img){
+          const scale=Math.min(72/img.naturalWidth,60/img.naturalHeight);
+          const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
+          ctx.drawImage(img,left+(80-iw)/2,y+(height-ih)/2,iw,ih);
+        }else text('—',left+40,y+height/2,12,false,'center');
+      }
       y+=height;
     }
     drawRow(headers.map(t=>[t]),32,true);
-    for(const r of page.rows)drawRow(r.cells,r.height);
+    for(const r of page.rows)drawRow(r.cells,r.height,false,r.row);
     const local=page.rows.map(r=>r.row).filter(Boolean);
     const last=i===pageList.length-1;
     if(pageList.length>1)text('本页小计  ·  '+(sum(local)||'—'),x,y+24,13,true,'left',pageList.length>1?350:w);

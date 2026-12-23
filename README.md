@@ -1,6 +1,6 @@
 # Allocation Workbench｜物料追踪与客户关系工作台
 
-面向 **PM 兼职仓库管理、生产委外协同与客户关系追踪** 的轻量化工业工作台。采用清爽高可读的 **Google Workspace Material 3 浅色视觉体系 + 29 枚统一线性 SVG 图标库**，基于零构建静态前端（GitHub Pages）+ Google Apps Script（GAS V2.5 批处理引擎）+ Google Sheets 轻量化 SAP MM/SD/PP 模型（**12 张底层数据表 + 2 张只读自动汇总视图**）。
+面向 **PM 兼职仓库管理、生产委外协同与客户关系追踪** 的轻量化工业工作台。采用清爽高可读的 **Google Workspace Material 3 浅色视觉体系 + 29 枚统一线性 SVG 图标库**，基于零构建静态前端（GitHub Pages）+ Google Apps Script（GAS V2.6 批处理引擎）+ Google Sheets 轻量化 SAP MM/SD/PP 模型（**13 张底层数据表 + 2 张只读自动汇总视图**）。
 
 ---
 
@@ -10,7 +10,11 @@
 
 在工作台按 **F1** 搜索操作说明，按 **Ctrl + K** 查找物料和单据。库存操作提交前可查看各仓余额变化。交接时先核对工作簿和待同步记录，避免用真实订单练习。
 
-## 核心功能与项目进展（V2.5）
+## 图片资料
+
+支持物料图册、业务照片和可选图文领料单。升级时请先运行 GAS 的 `configureAllocationPhotos` 并部署新版本。详见[图片资料与交接](docs/PHOTOS.md)。
+
+## 核心功能与项目进展（V2.6）
 
 1. **全局项目胶囊、多维仓位隔离 & `Ctrl+K` 命令面板**：
    - 顶部工具栏根据实时数据动态提取项目胶囊（Scope Pills），支持全站页面、筛选条件与排布偏好的本地记忆及首屏 DOM 秒开缓存。
@@ -38,9 +42,9 @@
 
 ---
 
-## 数据库架构概览（2026-12-22 核对）
+## 数据库架构概览（2026-12-23 更新）
 
-线上 Google Sheets 共 **12 张底表、138 个字段**，另有 **2 张各 16 列的公式视图**。底表第 1 行是表头，视图第 3 行是表头，第 4 行放置自动展开的公式。
+线上 Google Sheets 共 **13 张底表、152 个字段**，另有 **2 张各 16 列的公式视图**。底表第 1 行是表头，视图第 3 行是表头，第 4 行放置自动展开的公式。
 
 [逐表表头与 32 条公式](docs/SHEET_SCHEMA.md) · [字段字典与移动类型](docs/DATABASE_DESIGN.md) · [网页操作指南](docs/INTERACTION_GUIDE.md)
 
@@ -60,6 +64,7 @@
 | `Subcontract_BOM` | 4 | 委外订单行的配方快照 |
 | `Delivery_Note` | 6 | 已归档的发货通知单 |
 | `Location_Master` | 5 | 仓位名称、类型及启用状态 |
+| `Attachment_Master` | 14 | 图片归属、Drive 文件索引、封面、排序与归档 |
 
 **查库存**时，主仓发往产线 3 件会产生主仓 −3、产线 +3 两条流水，全仓合计不变。汇总表的主仓余额尚未扣除待发需求。网页的可自由分配量另扣未结正式订单和研发寄送单的待发数量。
 
@@ -78,7 +83,7 @@
 4. 在「项目设置」中勾选 **在编辑器中显示 appsscript.json 清单文件**，将 [`gas/appsscript.json`](gas/appsscript.json) 全文复制进去并保存。
 5. 在「项目设置 -> 脚本属性」中添加两项：
    - `SPREADSHEET_ID`：目标 Google Sheets 表格 ID（网址 `/d/` 与 `/edit` 之间的字符串）
-   - `API_TOKEN`：自定义随机接口密钥（例如在终端执行 `python -c "import secrets; print(secrets.token_hex(16))"`）
+   - `API_TOKEN` 使用独立随机密钥，仅保存在受信任的配置中，请勿写入公开仓库。
 6. 首次建表可在编辑器顶部运行一次 `setupSheetsManually`，核对仓位与两张汇总视图后点击 **部署 -> 新建部署 -> Web 应用**：
    - 执行身份：**我**
    - 谁可以访问：**任何人**

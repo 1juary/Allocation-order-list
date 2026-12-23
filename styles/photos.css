@@ -1,0 +1,24 @@
+dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:var(--ink-primary);background:var(--bg-paper,#fff);border:1px solid #d8e2eb;border-radius:16px;box-shadow:0 18px 70px #12264430;overflow:auto}
+.photo-window header,.photo-window footer,.photo-actions,.photo-strip,.photo-after{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.photo-window header,.photo-window footer{justify-content:space-between}
+.photo-window header b{overflow-wrap:anywhere;flex:1}
+.photo-window footer{border-top:1px solid #dce5ed;padding-top:14px}
+.photo-window p{font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+.photo-window small,.photo-strip small{color:var(--ink-muted);font-size:12px}
+.photo-window .photo-drop{display:block;width:100%;height:auto;border:1px dashed #85adce;background:#f2f8ff;color:#145ba5;line-height:1.85;padding:20px;margin:16px 0;border-radius:12px}
+.photo-entry{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px;margin-top:14px;align-items:center}
+.photo-entry>button{padding:0;border:none;background:none;height:auto}
+.photo-entry input{width:100%;margin-top:7px}
+.photo-actions :is(select,button){width:auto;height:29px;font-size:12px;padding:3px 8px}
+.photo-actions select{padding-right:22px}
+.photo-actions b{font-size:12px;color:#176439}
+.photo-thumb,.photo-empty{display:inline-grid;place-content:center;width:33px;height:33px;object-fit:contain;vertical-align:middle;margin-right:7px;background:#edf3fa;border:1px solid #dbe4ed;border-radius:6px;cursor:zoom-in;font-size:10px;color:#5e728c;flex-shrink:0}
+.photo-thumb.tile,.photo-empty{width:64px;height:64px}
+.photo-thumb.large{width:82px;height:82px;margin:0}
+.photo-full{display:block;width:100%;height:min(59vh,620px);object-fit:contain;background:#f2f6fa;margin:14px 0;border-radius:9px}
+.photo-after,.photo-strip{font-size:13px;margin:8px 0}
+.photo-after input[type=checkbox]{width:16px;height:16px;margin:0}
+.photo-window [hidden]{display:none!important}
+.lookup-popup .photo-thumb:hover,.cmd-item .photo-thumb:hover{transform:scale(1.8);position:relative;z-index:2}
+.photo-strip .album-trigger{color:#165ea6}
+@media(max-width:540px){.photo-entry{grid-template-columns: 64px 1fr;gap:6px}.photo-actions{gap:4px}.photo-thumb.large{width:60px;height:60px}.photo-window{padding:12px}}

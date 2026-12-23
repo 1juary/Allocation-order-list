@@ -1,3 +1,4 @@
+import {thumb} from '../photos.js';
 import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
 import { icon } from '../icons.js';
@@ -160,14 +161,14 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                 ${bomChildren.map(b => {
                   const child = idx.itemsById[b.Child_Item_ID];
                   return `<li class="trace-node" data-dir="assy">
-                    <span>子件: <strong>${escapeHtml(child?.Item_Name || b.Child_Item_ID)}</strong> <span class="muted">×${escapeHtml(b.Qty_Per_Unit)}</span></span>
+                    <span>子件: ${thumb(b.Child_Item_ID)}<strong>${escapeHtml(child?.Item_Name || b.Child_Item_ID)}</strong> <span class="muted">×${escapeHtml(b.Qty_Per_Unit)}</span></span>
                     <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">查看</button>
                   </li>`;
                 }).join('')}
                 ${usedInParents.map(b => {
                   const parent = idx.itemsById[b.Parent_Item_ID];
                   return `<li class="trace-node">
-                    <span>用于组装父项: <strong>${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}</strong></span>
+                    <span>用于组装父项: ${thumb(b.Parent_Item_ID)}<strong>${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}</strong></span>
                     <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">查看</button>
                   </li>`;
                 }).join('')}
@@ -321,7 +322,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
               return `
                 <li class="trace-node" data-dir="${done ? 'in' : 'assy'}">
                   <div>
-                    <div><strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
+                    <div>${thumb(l.Item_ID)}<strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
                     <div class="mono muted" style="font-size:11.5px;">已执行 ${parseNum(l.Fulfilled_Qty)} / 需求 ${parseNum(l.Requested_Qty)} · 计划 ${escapeHtml(l.Planned_Date || '—')} ${readiness}</div>
                   </div>
                   ${!done && cm.dir==='INTERNAL' ? (order.Order_Category==='PRODUCTION'?'':`<button type="button" data-exec-move="${escapeHtml(l.Order_Line_ID)}">登记调拨</button>`) : !done ? (isInbound

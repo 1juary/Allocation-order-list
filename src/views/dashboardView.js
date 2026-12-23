@@ -1,3 +1,4 @@
+import {thumb} from '../photos.js';
 import {matchesPlace as lotMatchesLocation} from '../warehouse.js';
 import {matches} from '../search.js';
 import { icon } from '../icons.js';
@@ -237,6 +238,7 @@ export function renderDashboardView(data, state) {
             <span class="filter-group-label">视图</span>
             <div class="pill-bar">
               <button type="button" data-stock-view="cards" aria-pressed="${viewMode === 'cards'}">卡片</button>
+              <button type="button" data-stock-view="photos" aria-pressed="${viewMode === 'photos'}">图文</button>
               <button type="button" data-stock-view="table" aria-pressed="${viewMode === 'table'}">台账表</button>
             </div>
           </div>
@@ -246,7 +248,7 @@ export function renderDashboardView(data, state) {
 
       ${holderSubBar}
 
-      ${viewMode === 'cards' ? `
+      ${viewMode !== 'table' ? `
         <div class="panel-body">
           ${visibleItems.length ? `
             <div class="stock-matrix">
@@ -266,6 +268,7 @@ export function renderDashboardView(data, state) {
                     </div>
 
                     <div class="stock-tile-head">
+                      ${viewMode==='photos'?thumb(entry.Item_ID,'tile'):''}
                       <div class="stock-title-col">
                         <h3 title="${escapeHtml(entry.item.Item_Name)}">${escapeHtml(entry.item.Item_Name)}</h3>
                         <div class="stock-part-no mono muted" title="${escapeHtml(entry.item.Part_Number || entry.Item_ID)}">${escapeHtml(entry.item.Part_Number || entry.Item_ID)}</div>

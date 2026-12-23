@@ -1,3 +1,4 @@
+import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
 import {openIssueNote,issueEligibility} from './components/issueNote.js';
@@ -109,6 +110,8 @@ function schedulePaintSnapshot() {
 function savePaintSnapshot() {
   const { state } = store;
   if (state.initialLoading) return;
+  const snapshot=document.getElementById('app-main').cloneNode(true);
+  snapshot.querySelectorAll('img[data-photo]').forEach(el=>el.removeAttribute('src'));
   try {
     sessionStorage.setItem(PAINT_CACHE_KEY, JSON.stringify({
       route: state.route,
@@ -118,7 +121,7 @@ function savePaintSnapshot() {
       modeLabel: state.mode === 'live' ? (state.lastError ? '同步异常 (显示缓存)' : '已连接 GAS') : '本地演示模式',
       openCount: Number(document.getElementById('nav-open-orders')?.textContent || 0),
       scopeHtml: document.getElementById('scope-pills')?.innerHTML || '',
-      mainHtml: document.getElementById('app-main')?.innerHTML || '',
+      mainHtml: snapshot.innerHTML,
       scrollY: window.scrollY
     }));
   } catch (_) {}
@@ -238,6 +241,7 @@ function renderShell() {
     const container = document.getElementById('inspector-body');
     const expanded = container.querySelector('.history-toggle[aria-expanded=true]');
     morphInnerHTML(container, res.html);
+    addPhotoStrip(container,state.inspected.kind,state.inspected.id);
     if (expanded) container.querySelector('.history-toggle')?.setAttribute('aria-expanded','true');
   }
 
@@ -305,6 +309,13 @@ function openDrawerWithSingleSlide(dlg, skipSlide = false) {
   }, { once: true });
 }
 
+function addPhotoStrip(body,kind,id){
+  if(!['item','order','partner'].includes(kind))return;
+  const type=kind.toUpperCase(),rows=album(store.state.data,type,id);
+  body.insertAdjacentHTML('afterbegin','<div class="photo-strip">'+thumb(id,'large',type)+
+    photoButton(type,id,kind==='item'?'物料图册':'辅助图片')+
+    (rows.length?'<small>点击封面查看大图</small>':'')+'</div>');
+}
 function openInspector(kind, id,place) {
   const {filters:f,route}=store.state;
   place ||= ({dashboard:f.location,ledger:f.ledgerPlace,master:f.masterPlace,orders:f.orderPlace})[route]||'主仓库';
@@ -316,6 +327,7 @@ function openInspector(kind, id,place) {
   document.getElementById('inspector-title').textContent = res.title;
   const body = document.getElementById('inspector-body');
   body.innerHTML = res.html;
+  addPhotoStrip(body,kind,id);
   remember(kind,id);
   const data=store.state.data;
   const value=kind==='item'?data.Item_Master.find(x=>x.Item_ID===id)?.Part_Number||id:
@@ -696,6 +708,11 @@ function openCenterModal(kicker, title, html, setupFn) {
   const dlg = document.getElementById('modal-dialog');
   if (typeof setupFn === 'function') setupFn(body, dlg);
   if(body.querySelector('#ord-cat-select,#master-item-form,#production-form,#sub-form'))body.insertAdjacentHTML('afterbegin',fieldTips());
+  const form=body.querySelector('#new-order-form,#master-item-form');
+  if(form){
+    const footer=form.querySelector('[type=submit]')?.parentElement;
+    footer?.insertAdjacentHTML('beforebegin','<label class="photo-after"><input type="checkbox" data-after-photo> 保存成功后添加或管理图片</label>');
+  }
   if (!dlg.open) dlg.showModal();
 }
 
@@ -717,6 +734,7 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
         async ({ order, lines, inlinePartner, inlineContact, convertFromOrderId, requestId, label }) => {
           try {
             // 复合建单事务：单次请求内原子完成新伙伴 + 新收件人 + 订单及多行明细 + 源研发单转化关闭
+            const pictures=body.querySelector('[data-after-photo]')?.checked;
             const res = await store.mutate(
               'saveOrder',
               {
@@ -727,9 +745,10 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
                 ...(convertFromOrderId ? { convertFromOrderId } : {})
               },
               label,
-              { requestId }
+              { requestId, ...(pictures?{optimistic:false}:{}) }
             );
             dlg.close();
+            if(pictures&&res.ok&&res.result?.order?.Order_ID)managePhotos('ORDER',res.result.order.Order_ID);
             toast(res.live ? (res.optimistic ? `${label}已提交，后台同步中` : '单据已同步至 Google Sheets') : `${label}已完成`, 'success');
             return true;
           } catch (err) {
@@ -768,13 +787,15 @@ function openItemModal(options = {}) {
         onEditExisting: existingItem => openItemModal({ editItem: existingItem })
       }, async ({ item, syncBom, bomLines, isEdit, isArchive, requestId }) => {
         try {
+          const pictures=body.querySelector('[data-after-photo]')?.checked;
           const res = await store.mutate(
             'saveItem',
             { item, syncBom, bomLines, ...(baseline && !isArchive ? {bomBaseline:baseline} : {}) },
             isArchive ? '归档料号' : (isEdit ? '更新料号与BOM' : '新增料号与BOM'),
-            { requestId }
+            { requestId, ...(pictures?{optimistic:false}:{}) }
           );
           dlg.close();
+          if(pictures&&!isArchive&&res.ok&&res.result?.item?.Item_ID)managePhotos('ITEM',res.result.item.Item_ID);
           if (isArchive) {
             if (store.state.inspected?.kind === 'item' && store.state.inspected?.id === item.Item_ID) {
               document.getElementById('inspector-drawer')?.close();
@@ -1074,6 +1095,7 @@ function setSplit(enabled) {
   if (anchor && scrollY > 0) scrollBy(0,anchor.getBoundingClientRect().top-y);
 }
 function init() {
+  installPhotos(store,toast);
   installAssist(store,(key,kind,id)=>{
     if(kind)return openInspector(kind,id);
     if(['orders','dashboard','partners','master','ledger'].includes(key))location.hash=key;

@@ -1,3 +1,4 @@
+import {thumb} from '../photos.js';
 import {recent,remember} from '../assist.js';
 import {matches, itemText, optionRows, suggestions} from '../search.js';
 import {escapeHtml as h} from '../model.js';
@@ -59,7 +60,7 @@ export function installLookups(getState) {
     const s=current;
     s.visible=s.rows.filter(r=>matches(r.text,query));
     const selected=r=>s.strict?r.index===s.field.selectedIndex:r.value===s.field.value;
-    list.innerHTML=s.visible.map((r,i)=>`<div role="option" id="lookup-opt-${i}" data-choice-index="${i}" aria-selected="${selected(r)}"><span>${h(r.label)}</span>${r.detail?`<small>${h(r.detail)}</small>`:''}</div>`).join('');
+    list.innerHTML=s.visible.map((r,i)=>`<div role="option" id="lookup-opt-${i}" data-choice-index="${i}" aria-selected="${selected(r)}"><span>${thumb(s.field.dataset.lookup==='line'?getState().data.Order_Line.find(l=>l.Order_Line_ID===r.value)?.Item_ID:r.value)}${h(r.label)}</span>${r.detail?`<small>${h(r.detail)}</small>`:''}</div>`).join('');
     hint.textContent=s.visible.length?s.visible.length+' 项 · ↑ ↓ 选择 · Enter 确认 · Esc 收起':
       s.deduct?(s.itemId?`${s.deductLoc}当前无匹配可用批次，请核对物料或调出仓位`:'请先选择物料'):
       s.strict?'没有匹配项，请换个关键词':s.page?'无候选项，仍可自由检索':'无历史选项，可直接填写新值';
@@ -203,7 +204,7 @@ function pickMany(button,data) {
   function draw(){
     list.innerHTML=items.filter(i=>matches(itemText(i),box.value)).map(i=>
       `<label><input type="checkbox" value="${h(i.Item_ID)}" ${chosen.has(i.Item_ID)?'checked':''}>
-      <span>${h(i.Item_Name)} ${existing.has(i.Item_ID)?'（已在明细中）':''}<small>${h([i.Part_Number,i.Item_ID,i.Project_Code].filter(Boolean).join(' · '))}</small></span></label>`
+      <span>${thumb(i.Item_ID)}${h(i.Item_Name)} ${existing.has(i.Item_ID)?'（已在明细中）':''}<small>${h([i.Part_Number,i.Item_ID,i.Project_Code].filter(Boolean).join(' · '))}</small></span></label>`
     ).join('')||'<p>没有匹配的可添加物料</p>';
     count();
   }

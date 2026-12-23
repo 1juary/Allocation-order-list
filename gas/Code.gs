@@ -12,11 +12,12 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.5';
+const SCHEMA_VERSION = '2.6';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
 const TABLES = {
+  Attachment_Master: 'Attachment_ID Entity_Type Entity_ID File_ID File_URL File_Name Image_Type Description Sort_Order Is_Cover Created_At Created_By Record_Version Is_Archived'.split(' '),
   Item_Master: [
     'Item_ID', 'Part_Number', 'Item_Name', 'Alias_Names', 'Item_Type', 'Unit',
     'Project_Code', 'Is_Key_Focus', 'Safety_Stock', 'Status', 'Notes',
@@ -137,6 +138,7 @@ function dispatch_(req) {
   const p = req.payload || {};
   if (typeof p !== 'object' || Array.isArray(p)) fail_('INVALID_INPUT', 'payload 必须为对象');
 
+  if(req.action==='readPhoto')return readPhoto_(sheetId,p);
   if (req.action === 'getBootstrapData') {
     return getBootstrapData_(sheetId);
   }
@@ -145,6 +147,7 @@ function dispatch_(req) {
   }
 
   const writeActions = {
+    savePhotos: savePhotos_,
     saveItem: saveItem_,
     savePartner: savePartner_,
     saveContact: saveContact_,
@@ -1619,6 +1622,100 @@ function recipeLines(data,parent) {
     Recipe_ID:b.Recipe_ID,Child_Item_ID:b.Child_Item_ID,Qty_Per_Unit:Number(b.Qty_Per_Unit),
     Is_Optional:String(b.Is_Optional).toLowerCase()==='true',Supply_Mode:b.Supply_Mode||'COMPANY',Notes:b.Notes||''
   }));
+}
+
+// Run once in the script editor, never exposed as a web action.
+const PHOTO_DIRS={ITEM:'Items',ORDER:'Orders',PARTNER:'Partners',LEDGER:'Inventory',PRODUCTION:'Production',SUBCONTRACT:'Subcontract'};
+function photoChild_(parent,name,create){
+  const children=parent.getFoldersByName(name);
+  if(!children.hasNext()){
+    if(create)return parent.createFolder(name);
+    fail_('CONFIGURATION','缺少图片目录 '+name);
+  }
+  const child=children.next();
+  if(children.hasNext()||child.isTrashed())fail_('CONFIGURATION','请检查重名或已移除的目录 '+name);
+  return child;
+}
+function configureAllocationPhotos(){
+  const props=PropertiesService.getScriptProperties();
+  const sheetId=props.getProperty('SPREADSHEET_ID');
+  const database=DriveApp.getFileById(sheetId).getParents().next();
+  const root=database.getParents().next();
+  if(database.getName()!=='01. Database'||root.getName()!=='Allocation-Workbench')throw Error('请检查工作簿位置');
+  const folder=photoChild_(root,'03. Attachments');
+  Object.values(PHOTO_DIRS).forEach(name=>photoChild_(folder,name));
+  const sheet=SpreadsheetApp.openById(sheetId).getSheetByName('Attachment_Master');
+  if(!sheet||sheet.getRange(1,1,1,14).getValues()[0].join()!==TABLES.Attachment_Master.join())throw Error('请检查附件表头');
+  props.setProperty('ALLOCATION_ATTACHMENTS_ID',folder.getId());
+  console.log('附件目录及索引校验成功');
+}
+function photoFolder_(kind,id,create){
+  const root=PropertiesService.getScriptProperties().getProperty('ALLOCATION_ATTACHMENTS_ID');
+  if(!root)fail_('CONFIGURATION','请先运行 configureAllocationPhotos');
+  if(!Object.prototype.hasOwnProperty.call(PHOTO_DIRS,kind)||!id||/[\\/]/.test(id))fail_('INVALID_INPUT','图片关联无效');
+  const base=DriveApp.getFolderById(root);
+  if(base.isTrashed())fail_('CONFIGURATION','图片根目录已移除');
+  return photoChild_(photoChild_(base,PHOTO_DIRS[kind]),id,create);
+}
+function photoRows_(db,kind,id){
+  const table={ITEM:'Item_Master',ORDER:'Order_Master',PARTNER:'Partner_Master'}[kind];
+  const valid=table&&typeof table==='string'?db.tables[table].byId.get(id)?.data:
+    db.tables.Inventory_Ledger.rows.map(x=>x.data).find(r=>{
+      const type=/^60[1-5]_/.test(r.Movement_Type)?'PRODUCTION':/^50[1-5]_/.test(r.Movement_Type)?'SUBCONTRACT':'LEDGER';
+      return kind===type&&id===(r.Movement_Group_ID||r.Assembly_Batch_ID||r.Shipment_ID||r.Ledger_ID);
+    });
+  if(!id||!valid||String(valid.Is_Archived).toLowerCase()==='true')fail_('NOT_FOUND','请先保存业务记录并刷新');
+  return db.tables.Attachment_Master.rows.map(e=>e.data).filter(r=>r.Entity_Type===kind&&r.Entity_ID===id&&String(r.Is_Archived).toLowerCase()!=='true')
+    .sort((a,b)=>a.Sort_Order-b.Sort_Order);
+}
+function savePhotos_(db,p){
+  if(!db.useApi)fail_('CONFIGURATION','需要 Sheets API 和附件表');
+  const {kind,id,photos,baseline}=p;
+  const old=photoRows_(db,kind,id);
+  if(!Array.isArray(photos)||photos.length>6||!Array.isArray(baseline))fail_('INVALID_INPUT','每组最多 6 张图片');
+  if(JSON.stringify(old.map(r=>[r.Attachment_ID,+r.Record_Version]))!==JSON.stringify(baseline))
+    fail_('VERSION_CONFLICT','图册已变化，请刷新并重新打开');
+  const keep=new Map(old.map(r=>[r.Attachment_ID,r]));
+  const ready=photos.map(a=>{
+    const fields={Description:String(a.note||'').trim().slice(0,200),Image_Type:String(a.type||'实物').slice(0,24)};
+    if(a.key){
+      if(!keep.has(a.key)||a.src)fail_('INVALID_INPUT','只能保留当前图册已有图片');
+      keep.delete(a.key);return {fields,key:a.key};
+    }
+    const match=/^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/.exec(a.src);
+    if(!match||match[1].length>7000000)fail_('INVALID_INPUT','图片格式或大小异常');
+    const bytes=Utilities.base64Decode(match[1]);
+    if(bytes.length<4||(bytes[0]&255)!==255||(bytes[1]&255)!==216||(bytes[2]&255)!==255)fail_('INVALID_INPUT','图片内容无效');
+    return {fields,bytes,digest:Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes)).slice(0,24)};
+  });
+  if(ready.filter(a=>a.bytes).reduce((n,a)=>n+a.bytes.length,0)>5200000)fail_('INVALID_INPUT','新增图片过大，请分批保存');
+  const folder=ready.some(a=>a.bytes)?photoFolder_(kind,id,true):null;
+  const updated=ready.map((a,i)=>{
+    const record={...a.fields,Sort_Order:i+1,Is_Cover:i===0};
+    if(a.key)record.Attachment_ID=a.key;
+    else{
+      const name=id+'_'+a.digest+'.jpg';
+      const files=folder.getFilesByName(name);
+      const file=files.hasNext()?files.next():folder.createFile(Utilities.newBlob(a.bytes,'image/jpeg',name));
+      Object.assign(record,{Attachment_ID:'ATT-'+Utilities.getUuid(),Entity_Type:kind,Entity_ID:id,
+        File_ID:file.getId(),File_URL:file.getUrl(),File_Name:name});
+    }
+    return upsertDbRow_(db,'Attachment_Master',record,false);
+  });
+  for(const key of keep.keys())upsertDbRow_(db,'Attachment_Master',{Attachment_ID:key,Is_Archived:true,Is_Cover:false},false);
+  return {photos:updated};
+}
+function readPhoto_(sheetId,p){
+  const db=openDb_(sheetId,true);
+  const row=photoRows_(db,p.kind,p.id).find(r=>r.Attachment_ID===p.key);
+  if(!row)fail_('NOT_FOUND','图片不存在或已移除');
+  const folder=photoFolder_(p.kind,p.id,false);
+  const file=DriveApp.getFileById(row.File_ID);
+  const parents=file.getParents();
+  if(file.isTrashed()||!parents.hasNext()||parents.next().getId()!==folder.getId()||file.getMimeType()!=='image/jpeg')
+    fail_('NOT_FOUND','图片位置或类型不符');
+  const blob=(!p.full&&file.getThumbnail())||file.getBlob();
+  return {src:'data:'+blob.getContentType()+';base64,'+Utilities.base64Encode(blob.getBytes())};
 }
 
 function validProductionLocation_(db,loc){

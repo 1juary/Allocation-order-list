@@ -1,3 +1,4 @@
+import {thumb} from '../photos.js';
 import { icon } from '../icons.js';
 import {matches,orderText} from '../search.js';
 import { escapeHtml, buildIndex } from '../model.js';
@@ -102,7 +103,7 @@ export function renderCommandResults(entries, query = '') {
       data-cmd-kind="${escapeHtml(e.kind)}"
       data-cmd-id="${escapeHtml(e.id)}"
       data-cmd-inspect="${escapeHtml(e.inspectKind || '')}">
-      <span style="display:inline-flex;align-items:center;gap:0.5rem;">${icon(e.icon || 'doc')}<strong>${escapeHtml(e.title)}</strong></span>
+      <span style="display:inline-flex;align-items:center;gap:0.5rem;">${(e.inspectKind==='item'&&thumb(e.id))||icon(e.icon || 'doc')}<strong>${escapeHtml(e.title)}</strong></span>
       <span class="mono muted" style="font-size:11px;max-width:15rem;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(e.sub)}</span>
     </button>
   `).join('');

@@ -1,3 +1,4 @@
+import {thumb} from '../photos.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {bindListKeys} from './lookup.js';
 import {matches,itemText} from '../search.js';
@@ -65,7 +66,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       q('.kit-options').innerHTML=items.map(i=>{
         const picked=isMulti && multiSel.has(i.Item_ID);
         const childCnt=(picker==='copy'||picker==='importKit') ? data.BOM_Recipe.filter(b=>b.Parent_Item_ID===i.Item_ID).length : 0;
-        return `<button type="button" data-choice="${h(i.Item_ID)}" style="${picked?'border-color:var(--cobalt);background:var(--cobalt-soft);':''}"><span style="display:inline-flex;align-items:center;gap:0.28rem;">${picked?icon('check'):''}${h(i.Item_Name)} ${i.Status==='Deprecated'?'（停用）':''}</span><small>${h(code(i.Item_ID))} · ${h(i.Project_Code)}${childCnt?` · 含 ${childCnt} 项子料`:` · ${h(placeName(place))} ${placeQty(inv.get(i.Item_ID),place)}`}</small></button>`;
+        return `<button type="button" data-choice="${h(i.Item_ID)}" style="${picked?'border-color:var(--cobalt);background:var(--cobalt-soft);':''}"><span style="display:inline-flex;align-items:center;gap:0.28rem;">${thumb(i.Item_ID)}${picked?icon('check'):''}${h(i.Item_Name)} ${i.Status==='Deprecated'?'（停用）':''}</span><small>${h(code(i.Item_ID))} · ${h(i.Project_Code)}${childCnt?` · 含 ${childCnt} 项子料`:` · ${h(placeName(place))} ${placeQty(inv.get(i.Item_ID),place)}`}</small></button>`;
       }).join('')||'<p>没有匹配的可选物料</p>';
     }
     function pick(key){
@@ -89,7 +90,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       picker=null;review=false;panel.hidden=true;out.textContent='';
       q('.kit-content').hidden=!parent;q('.kit-review').hidden=true;
       q('.kit-top').inert=false;q('[data-back]').textContent='取消';submit.textContent='预览变更';
-      q('[data-pick=parent]').innerHTML=parent?`<strong>${h(label(parent))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(parent))} · ${h(byId.get(parent)?.Project_Code)}　切换 ${icon('chevronDown')}</small>`:`<span style="display:inline-flex;align-items:center;gap:0.25rem;">选择父项成品 / 模组 ${icon('chevronDown')}</span>`;
+      q('[data-pick=parent]').innerHTML=parent?`${thumb(parent)}<strong>${h(label(parent))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(parent))} · ${h(byId.get(parent)?.Project_Code)}　切换 ${icon('chevronDown')}</small>`:`<span style="display:inline-flex;align-items:center;gap:0.25rem;">选择父项成品 / 模组 ${icon('chevronDown')}</span>`;
       q('[data-pick=copy]').disabled=!parent;
       const qkSel=q('#bom-quick-kit'), qkBtn=q('#btn-bom-quick-import');
       if(qkSel)qkSel.disabled=!parent;
@@ -97,7 +98,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       const clrBtn=q('#btn-bom-clear-all');
       if(clrBtn)clrBtn.disabled=!rows.length;
       q('.kit-lines').innerHTML=rows.map((r,i)=>`<div class="kit-grid" data-index="${i}">
-        <button class="kit-child" type="button" data-pick="${i}"><strong>${h(label(r.Child_Item_ID))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(r.Child_Item_ID))} ${icon('chevronDown')}</small></button>
+        <button class="kit-child" type="button" data-pick="${i}">${thumb(r.Child_Item_ID)}<strong>${h(label(r.Child_Item_ID))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(r.Child_Item_ID))} ${icon('chevronDown')}</small></button>
         <input aria-label="单套用量" type="number" min="1" step="1" required value="${h(r.Qty_Per_Unit)}" data-key="Qty_Per_Unit">
         <select aria-label="供料方式" data-key="Supply_Mode"><option value="COMPANY">我司供料</option><option value="SUPPLIER" ${r.Supply_Mode==='SUPPLIER'?'selected':''}>供应商自备</option></select>
         <select aria-label="属性" data-key="Is_Optional"><option value="0">必选</option><option value="1" ${r.Is_Optional?'selected':''}>可选</option></select>

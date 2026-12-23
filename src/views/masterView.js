@@ -1,3 +1,4 @@
+import {thumb,photoButton} from '../photos.js';
 import {placePicker,placeName,placeQty,stockMatrix} from '../warehouse.js';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
@@ -83,7 +84,7 @@ function renderBomTree(recipes, itemsById, invMap,place) {
               </div>`}
         </div>
         <div class="bom-card-name">
-          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}" title="${escapeHtml(it.Item_Name || itemId)}">
+          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}" title="${thumb(itemId)}${escapeHtml(it.Item_Name || itemId)}">
             ${escapeHtml(it.Item_Name || itemId)}
           </button>
         </div>
@@ -231,7 +232,7 @@ export function renderMasterView(data, state) {
                   <td>
                     <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
                       ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
-                      <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
+                      <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${thumb(it.Item_ID)}${escapeHtml(it.Item_Name)}</button>
                     </div>
                     ${it.Alias_Names ? `<div class="muted" style="font-size:11.5px;">别名: ${escapeHtml(it.Alias_Names)}</div>` : ''}
                   </td>
@@ -307,12 +308,12 @@ export function renderMasterView(data, state) {
                   <td class="mono muted">${escapeHtml(b.Recipe_ID)}</td>
                   <td>
                     <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">
-                      ${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}
+                      ${thumb(b.Parent_Item_ID)}${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}
                     </button>
                   </td>
                   <td>
                     <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">
-                      ${escapeHtml(child?.Item_Name || b.Child_Item_ID)}
+                      ${thumb(b.Child_Item_ID)}${escapeHtml(child?.Item_Name || b.Child_Item_ID)}
                     </button>
                     <span class="mono muted" style="font-size:11px;">(${escapeHtml(child?.Part_Number || b.Child_Item_ID)})</span>
                   </td>
