@@ -1,3 +1,4 @@
+import {createWriteLane} from './writeLane.js';
 import {planProduction} from './production.js';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
@@ -134,7 +135,11 @@ export function createStore(onChange, options = {}) {
     if (typeof onChange === 'function') onChange(state, meta);
   }
 
+  let epoch=0;
+  const lane=createWriteLane((...args)=>gasCaller(state.config,...args));
   async function refresh() {
+    if(pendingBgSyncCount)return {ok:false,busy:true};
+    const ticket=++epoch;
     if (state.config && state.config.gasUrl && state.config.token) {
       const wasInitial = state.initialLoading;
       state.syncing = true;
@@ -144,7 +149,7 @@ export function createStore(onChange, options = {}) {
       try {
         const connection=state.config;
         const res = await gasCaller(connection, 'getBootstrapData');
-        if(state.config!==connection)return {ok:false};
+        if(ticket!==epoch||state.config!==connection)return {ok:false};
         if(!connection.spreadsheetId && res.spreadsheetId) connection.spreadsheetId=res.spreadsheetId;
         state.schemaVersion = res.schemaVersion;
         const nextSig = JSON.stringify(res.data);
@@ -161,6 +166,7 @@ export function createStore(onChange, options = {}) {
         notify({ syncStatusOnly: unchanged, unchanged });
         return { ok: true, mode: 'live', unchanged };
       } catch (err) {
+        if(ticket!==epoch)return {ok:false};
         state.syncing = false;
         state.initialLoading = false;
         state.lastError = err.message || '连接失败';
@@ -769,6 +775,29 @@ export function createStore(onChange, options = {}) {
     }
 
     if (state.mode === 'live' && state.config) {
+      if(flushingQueue)throw Error('正在核对历史补传，请稍后保存');
+      if(Number(state.schemaVersion)>=2.7){
+        const source=options.writeSource?.()||state.data;
+        return lane.run(action,payload,reqId,source,()=>{
+          const finish=options.beginWrite?.(label,action);
+          epoch++;
+          pendingBgSyncCount++;
+          state.syncing=true;
+          notify({syncStatusOnly:true});
+          return (error,result)=>{
+            pendingBgSyncCount--;
+            state.syncing=pendingBgSyncCount>0;
+            if(error){
+              state.lastError=error.message;
+              notify({syncStatusOnly:true});
+            }else if(action==='savePhotos'&&result.photos){
+              const rest=(state.data.Attachment_Master||[]).filter(r=>r.Entity_Type!==payload.kind||r.Entity_ID!==payload.id);
+              applyServerSnapshot({data:{...state.data,Attachment_Master:[...rest,...result.photos]}});
+            }else applyServerSnapshot(result);
+            finish?.(error);
+          };
+        });
+      }
       const useOptimistic = mutOpts.optimistic !== false;
       const rollbackData = useOptimistic ? structuredClone(state.data) : null;
       let localRes = {};
@@ -874,7 +903,7 @@ export function createStore(onChange, options = {}) {
   let flushingQueue = false;
 
   async function flushQueue() {
-    if (!state.config || !state.queue.length || flushingQueue) return { flushed: 0, remaining: state.queue.length };
+    if (!state.config || !state.queue.length || pendingBgSyncCount || flushingQueue) return { flushed: 0, remaining: state.queue.length };
     flushingQueue = true;
     let flushed = 0;
     const remaining = [];
@@ -906,6 +935,7 @@ export function createStore(onChange, options = {}) {
 
   function updateConfig(cfg) {
     if(state.syncing || pendingBgSyncCount || flushingQueue) throw Error('正在同步，请稍后再切换连接');
+    lane.reset();epoch++;
     state.schemaVersion=null;
     state.filters.dnSelectedLines=[];
     state.filters.dnSelectMode=false;

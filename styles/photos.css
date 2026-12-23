@@ -22,3 +22,8 @@ dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:va
 .lookup-popup .photo-thumb:hover,.cmd-item .photo-thumb:hover{transform:scale(1.8);position:relative;z-index:2}
 .photo-strip .album-trigger{color:#165ea6}
 @media(max-width:540px){.photo-entry{grid-template-columns: 64px 1fr;gap:6px}.photo-actions{gap:4px}.photo-thumb.large{width:60px;height:60px}.photo-window{padding:12px}}
+
+.write-tray{position:fixed;right:18px;bottom:18px;z-index:9999;display:grid;gap:6px;max-width:min(390px,92vw);max-height:40vh;overflow:auto}
+.write-tray>div{padding:10px 14px;background:#174578;color:white;border-radius:9px;font-size:13px;overflow-wrap:anywhere}
+.write-tray .write-error{background:#8f3028}
+.write-tray button{margin-left:8px;background:white;color:#263548;border:0;padding:4px 8px;border-radius:5px}

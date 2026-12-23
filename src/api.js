@@ -45,7 +45,7 @@ export async function callGas(cfg, action, payload = {}, requestId = '') {
   if (!res.ok) throw new Error('GAS 返回 HTTP ' + res.status);
   const json = await res.json();
   if (!json || json.ok !== true) {
-    throw new Error((json && json.error) || 'GAS 接口返回异常');
+    throw Object.assign(new Error((json && json.error) || 'GAS 接口返回异常'),{code:json?.code});
   }
   return json;
 }

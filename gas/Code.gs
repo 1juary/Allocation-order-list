@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.6';
+const SCHEMA_VERSION = '2.7';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -143,7 +143,9 @@ function dispatch_(req) {
     return getBootstrapData_(sheetId);
   }
   if (req.action === 'initSchema') {
-    return initSchema_(sheetId);
+    const setupLock=LockService.getScriptLock();
+    if(!setupLock.tryLock(15000))fail_('BUSY','正在写入，请稍后建表');
+    try{return initSchema_(sheetId)}finally{setupLock.releaseLock()}
   }
 
   const writeActions = {
@@ -167,44 +169,40 @@ function dispatch_(req) {
   };
 
   const handler = writeActions[req.action];
-  if (!handler) fail_('UNKNOWN_ACTION', '未知操作: ' + req.action);
+  if (!Object.prototype.hasOwnProperty.call(writeActions,req.action)) fail_('UNKNOWN_ACTION', '未知操作: ' + req.action);
 
   const reqId = typeof req.requestId === 'string' ? req.requestId.trim().slice(0, 120) : '';
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) fail_('BUSY', '另一笔写入正在处理，请稍后重试');
   try {
-    const cache = reqId ? CacheService.getScriptCache() : null;
-    const cacheKey = reqId ? ('IDEMP_' + req.action + '_' + reqId) : '';
-    if (cache && cacheKey) {
-      const hit = cache.get(cacheKey);
-      if (hit) {
-        try {
-          const cached = JSON.parse(hit);
-          return {
-            ...cached,
-            deduplicated: true,
-            serverTime: nowIso_()
-          };
-        } catch (_) {}
-      }
+    if(!reqId || req.requestId.length>120)fail_('INVALID_INPUT','请提供有效请求编号');
+    const guards=p._guards;
+    delete p._guards;
+    const digest=Utilities.base64EncodeWebSafe(hash_(JSON.stringify(p)));
+    const photos=req.action==='savePhotos';
+    const db=openDb_(sheetId,false,photos?photoTables_(p.kind):null);
+    if(!db.useApi)fail_('CONFIGURATION','写入需要 Sheets 高级服务，请检查服务和表头');
+    const pos=db.receipts.findIndex(row=>row[0]===req.action && row[1]===reqId);
+    const previous=db.receipts[pos];
+    if(previous){
+      if(previous[2]!==digest)fail_('REQUEST_CONFLICT','该请求已保存其他内容，请刷新核对');
+      const receipt=Sheets.Spreadsheets.Values.get(sheetId,'Write_Receipts!D'+(pos+2));
+      const prior=JSON.parse(receipt.values[0][0]);
+      if(prior.noteId)prior.note=db.tables.Delivery_Note.byId.get(prior.noteId)?.data;
+      if(photos)return {photos:photoRows_(db,p.kind,p.id),deduplicated:true};
+      return {...prior,...exportDbSnapshot_(db),deduplicated:true};
     }
-
-    const db = openDb_(sheetId);
+    checkWriteGuards_(db,guards);
     if (req.action === 'archiveNote') p.requestId=reqId;
     if (req.action === 'recordSubcontract') p.batch = 'SUB-' + (reqId || Utilities.getUuid());
     if (req.action === 'recordProduction') p.group='PROD-'+(reqId||Utilities.getUuid());
     const result = handler(db, p);
+    appendReceipt_(db,req.action,reqId,digest,result);
     commitDb_(db);
 
+    if(photos)return result;
     if (db.needStockSummaryFormula) {
       ensureStockSummaryFormulaRow_(sheetId, db);
-    }
-
-    if (cache && cacheKey) {
-      try {
-        const serialized = JSON.stringify(result);
-        if (serialized.length < 95000) cache.put(cacheKey, serialized, 21600);
-      } catch (_) {}
     }
 
     // 单次请求直接附带最新全量快照，前端无需再发第 2 次 getBootstrapData 往返！
@@ -316,9 +314,9 @@ function normalizeCellRead_(field, val) {
   return val;
 }
 
-function openDb_(sheetId, readOnly) {
+function openDb_(sheetId, readOnly,subset) {
   const useApi = hasSheetsApi_();
-  const tableNames = Object.keys(TABLES);
+  const tableNames = subset||Object.keys(TABLES);
   const db = {
     sheetId,
     useApi,
@@ -341,6 +339,8 @@ function openDb_(sheetId, readOnly) {
 
     // 2. 一次 batchGet 并发读回全部 9 张表
     const ranges = tableNames.map(name => name + '!A:' + colLetter_(TABLES[name].length));
+    db.receiptId=gidMap.Write_Receipts;
+    if(db.receiptId!=null)ranges.push('Write_Receipts!A:C');
     let batchRes;
     try {
       batchRes = Sheets.Spreadsheets.Values.batchGet(sheetId, {
@@ -354,6 +354,7 @@ function openDb_(sheetId, readOnly) {
     }
 
     const valueRanges = (batchRes && batchRes.valueRanges) || [];
+    db.receipts=db.receiptId==null?[]:(valueRanges[tableNames.length]?.values||[]).slice(1);
     tableNames.forEach((name, idx) => {
       const expectedHeaders = TABLES[name];
       const rawValues = (valueRanges[idx] && valueRanges[idx].values) || [];
@@ -652,6 +653,36 @@ function appendDbLedgerRows_(db, rows, production=false) {
   return saved;
 }
 
+function checkWriteGuards_(db,guards){
+  for(const [table,id,expected] of guards||[]){
+    let match;
+    if(table==='stock'){
+      const rows=db.tables.Inventory_Ledger.rows.filter(e=>e.data.Item_ID===id);
+      match=rows.length===expected[0]&&(rows[rows.length-1]?.data.Ledger_ID||'')===expected[1];
+    }else{
+      const t=db.tables[table],r=t.byId.get(id)?.data;
+      match=r&&(t.headers.includes('Record_Version')?Number(r.Record_Version||1)===expected:
+        t.headers.every(k=>String(r[k]??'')===String(expected[k]??'')));
+    }
+    if(!match)
+      fail_('VERSION_CONFLICT',table+' '+id+' 已变化，请刷新核对后再提交');
+  }
+}
+function appendReceipt_(db,action,id,digest,result){
+  const rows=[];
+  if(db.receiptId==null){
+    db.receiptId=100000000+Math.floor(Math.random()*900000000);
+    db.requests.push({addSheet:{properties:{sheetId:db.receiptId,title:'Write_Receipts',hidden:true,gridProperties:{columnCount:4,rowCount:1000}}}});
+    rows.push(['Action','Request_ID','Digest','Result']);
+  }
+  const compact=result.note?{noteId:result.note.Note_ID}:action==='savePhotos'?{}:{...result};
+  delete compact.ledger;delete compact.lines;delete compact.bomLines;
+  const json=JSON.stringify(compact);
+  if(json.length>49000)fail_('INVALID_INPUT','单据回执过大，请拆分提交');
+  rows.push([action,id,digest,json]);
+  db.requests.push({appendCells:{sheetId:db.receiptId,fields:'userEnteredValue',
+    rows:rows.map(row=>({values:row.map(stringValue=>({userEnteredValue:{stringValue}}))}))}});
+}
 function commitDb_(db) {
   if (db.useApi) {
     if (db.requests.length > 0) {
@@ -1716,8 +1747,12 @@ function savePhotos_(db,p){
   for(const key of keep.keys())upsertDbRow_(db,'Attachment_Master',{Attachment_ID:key,Is_Archived:true,Is_Cover:false},false);
   return {photos:updated};
 }
+function photoTables_(kind){
+  const table={ITEM:'Item_Master',ORDER:'Order_Master',PARTNER:'Partner_Master'}[kind];
+  return ['Attachment_Master',typeof table==='string'?table:'Inventory_Ledger'];
+}
 function readPhoto_(sheetId,p){
-  const db=openDb_(sheetId,true);
+  const db=openDb_(sheetId,true,photoTables_(p.kind));
   const row=photoRows_(db,p.kind,p.id).find(r=>r.Attachment_ID===p.key);
   if(!row)fail_('NOT_FOUND','图片不存在或已移除');
   const folder=photoFolder_(p.kind,p.id,false);

@@ -81,7 +81,7 @@ function popup(html,label){
   const dialog=document.createElement('dialog');
   dialog.className='photo-window';dialog.setAttribute('aria-label',label);
   dialog.innerHTML=html;document.body.append(dialog);
-  dialog.onclose=()=>dialog.remove();
+  dialog.onclose=()=>{if(!dialog.dataset.saving&& !dialog.open)dialog.remove()};
   dialog.showModal();
   return dialog;
 }
@@ -188,7 +188,12 @@ export function managePhotos(kind,id){
           ...list.map((r,i)=>({Attachment_ID:r.key||crypto.randomUUID(),Entity_Type:kind,Entity_ID:id,Description:r.note,Image_Type:r.type,Sort_Order:i+1,Record_Version:1,src:r.src}))];
         store.notify();
       }else{
-        const result=await callGas(config,'savePhotos',{kind,id,photos,baseline},crypto.randomUUID());
+        const body={kind,id,photos,baseline};
+        if(Number(schemaVersion)>=2.7){
+          await store.mutate('savePhotos',body,'图册 · '+id);
+          dlg.remove();toast('图册已保存','success');return;
+        }
+        const result=await callGas(config,'savePhotos',body,crypto.randomUUID());
         if(store.state.config!==config){dlg.close();return}
         store.state.data.Attachment_Master=result.data?.Attachment_Master||[
           ...(store.state.data.Attachment_Master||[]).filter(r=>r.Entity_Type!==kind||r.Entity_ID!==id),...result.photos];

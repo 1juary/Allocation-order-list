@@ -1,3 +1,4 @@
+import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
@@ -56,6 +57,7 @@ const store = createStore((_, meta = {}) => {
   }
   renderShell();
 }, {
+  beginWrite,writeSource,
   onSyncError: (err, label, rolledBack) => {
     if (rolledBack) {
       toast(`${label || '操作'}未通过云端校验，已自动回滚：${err?.message || '未知错误'}`, 'error');
@@ -364,6 +366,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   const body = document.getElementById('drawer-body');
   body.innerHTML = renderActionDrawer(tab, store.state.data, prefill);
   body.scrollTop = 0;
+  rememberForm(dlg,store.state.data);
   bindActionDrawerForm(tab, body, dlg);
   const form=body.querySelector('#action-drawer-form');
   if(form)form.insertAdjacentHTML('afterbegin',fieldTips());
@@ -706,6 +709,7 @@ function openCenterModal(kicker, title, html, setupFn) {
   body.innerHTML = html;
   body.scrollTop = 0;
   const dlg = document.getElementById('modal-dialog');
+  rememberForm(dlg,store.state.data);
   if (typeof setupFn === 'function') setupFn(body, dlg);
   if(body.querySelector('#ord-cat-select,#master-item-form,#production-form,#sub-form'))body.insertAdjacentHTML('afterbegin',fieldTips());
   const form=body.querySelector('#new-order-form,#master-item-form');
@@ -782,6 +786,7 @@ function openItemModal(options = {}) {
     title,
     renderNewItemFormHtml(store.state.data, options),
     (body, dlg) => {
+      const originDrawer=document.querySelector('#action-drawer[open]');
       bindItemModalForm(body, store.state.data, {
         ...options,
         onEditExisting: existingItem => openItemModal({ editItem: existingItem })
@@ -808,7 +813,7 @@ function openItemModal(options = {}) {
 
           // 若从出入库抽屉唤起新建物料，保存后自动注入并选中当前抽屉最后一行
           const actionDlg = document.getElementById('action-drawer');
-          if (actionDlg?.open && saved?.Item_ID) {
+          if (actionDlg?.open && actionDlg===originDrawer && saved?.Item_ID) {
             const label = `${saved.Item_Name} (${saved.Part_Number || saved.Item_ID}) · 在库0`;
             actionDlg.querySelectorAll('select.pi-item, #tr-item-id, #assy-parent-id').forEach(sel => {
               if (!Array.from(sel.options).some(o => o.value === saved.Item_ID)) {
@@ -1181,6 +1186,7 @@ function init() {
   document.getElementById('btn-refresh').addEventListener('click', async () => {
     const r = await store.refresh();
     if (r.mode === 'live') {
+      if(r.busy)return toast('后台保存中，完成后会自动更新','info');
       toast(r.unchanged ? '数据已是最新（无变动）' : '已从 Google Sheets 同步最新变动', r.ok ? 'success' : 'error');
     } else {
       toast(r.error ? '连接失败: ' + r.error : '已刷新本地演示视图', r.ok ? 'success' : 'error');
@@ -1188,7 +1194,7 @@ function init() {
   });
 
   // Action drawer tabs
-  document.getElementById('drawer-tabs').addEventListener('click', e => {
+  document.addEventListener('click', e => {
     const btn = e.target.closest('[data-action-tab]');
     if (btn) openActionDrawer(btn.dataset.actionTab);
   });
@@ -1279,12 +1285,15 @@ function init() {
       toast('请先填写 GAS 地址与 Token', 'error');
       return;
     }
+    const init=document.getElementById('btn-init-schema');
+    if(init.disabled||store.state.syncing)return toast('正在同步，请稍后建表','info');
+    init.disabled=true;
     try {
       const res = await callGas(cfg, 'initSchema');
       toast('建表完成: ' + (res.createdSheets?.join(', ') || '全部表已就绪'), 'success');
     } catch (err) {
       toast('初始化失败: ' + err.message, 'error');
-    }
+    }finally{init.disabled=false}
   });
 
   // Delegated click handling across main canvas, drawers, popovers, command palette
