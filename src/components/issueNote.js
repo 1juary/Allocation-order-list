@@ -183,13 +183,14 @@ export function renderPages(docs,color='white',fields=[],covers=null){
     if(shade){ctx.fillStyle='#eee';ctx.fillRect(left,y,width,height)}
     ctx.strokeStyle='#575757';ctx.lineWidth=1;ctx.strokeRect(left,y,width,height);
   }
+  const bom=docs[0].note.bom;
   const planned=!!docs[0].note.planned;
-  const title=planned?'待领计划（未出库）':'实际领料';
+  const title=bom?bom.mode:planned?'待领计划（未出库）':'实际领料';
   const date=businessDate();
   const footerText=fields[0]||(planned?'按待领数量备料，本单尚未登记出库。':'按实际领料数量列示，后续退料另计。');
   const remarks=wrap(footerText,w,13);
   const bottom=1168-48-96-remarks.length*20;
-  const headers=['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
+  const headers=bom?['序号','层级 / 单耗','直接父件','物料 / 料号','供料 / 备注','所需数量']:['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
   if(covers)headers.push('实物图');
   const sum=rows=>dispatchTotals(rows.map(r=>({qty:Number(r[3]),unit:r[4]})));
   const allRows=docs.flatMap(d=>d.note.rows);
@@ -202,13 +203,13 @@ export function renderPages(docs,color='white',fields=[],covers=null){
   start();
   let index=0;
   for(const {o,note} of docs){
-    const info=[o.Order_ID,o.Project_ID,o.Stage,o.Our_DRI,o.Production_Location||'产线仓',o.Purpose_Background].filter(Boolean).join('  ·  ');
+    const info=bom?bom.info:[o.Order_ID,o.Project_ID,o.Stage,o.Our_DRI,o.Production_Location||'产线仓',o.Purpose_Background].filter(Boolean).join('  ·  ');
     const details=wrap(info,w,13);
     const source=wrap(o.Order_ID,widths[2]-12,12);
     if(note.key)source.push(...wrap(note.title,widths[2]-12,12),...wrap(note.key,widths[2]-12,12));
     for(const row of note.rows){
       const [part,name,spec,n,unit,day]=row;
-      const cols=[[String(++index)],wrap(day,widths[1]-12,12),[...source],
+      const cols=[[String(++index)],wrap(day,widths[1]-12,12),bom?wrap(row[7],widths[2]-12,12):[...source],
         [...wrap(name,widths[3]-12,12),...wrap(part,widths[3]-12,12)],
         wrap(spec,widths[4]-12,12),wrap(n+' '+unit,widths[5]-12,12)];
       // Reserve the footer and the current order's metadata before placing a row.
@@ -237,10 +238,10 @@ export function renderPages(docs,color='white',fields=[],covers=null){
     ctx.strokeStyle='#b52c28';ctx.lineWidth=1.5;ctx.strokeRect(-59,-18,118,36);
     ctx.lineWidth=1;ctx.strokeRect(-56,-15,112,30);
     text('仅供内部参考',0,0,14,true,'center',105,'#b52c28');ctx.restore();
-    text('生 产 领 料 单',413,76,22,true,'center');
+    text(bom?'BOM 物 料 清 单':'生 产 领 料 单',413,76,22,true,'center');
     text(copies[color],778,65,13,false,'right');text(date,778,86,13,false,'right');
     rule(108,x,x+w,2,'#222');
-    text('发料仓位　主仓库',x,129,13);
+    text(bom?'父件数量　'+bom.qty:'发料仓位　主仓库',x,129,13);
     text('单据内容　'+title,413,129,13);
     text('第 '+(i+1)+' / '+pageList.length+' 页',778,129,12,false,'right');
     y=148;
@@ -249,7 +250,7 @@ export function renderPages(docs,color='white',fields=[],covers=null){
       y+=4;
     }
     cell(x,w,32,true);
-    text('生产领料单   ·   '+title+'   ·   '+copies[color],413,y+16,12,true,'center');y+=32;
+    text((bom?'BOM 物料清单':'生产领料单')+'   ·   '+title+'   ·   '+copies[color],413,y+16,12,true,'center');y+=32;
     function drawRow(cells,height,head=false,row=null){
       let left=x;
       cells.forEach((lines,k)=>{
@@ -272,11 +273,11 @@ export function renderPages(docs,color='white',fields=[],covers=null){
     for(const r of page.rows)drawRow(r.cells,r.height,false,r.row);
     const local=page.rows.map(r=>r.row).filter(Boolean);
     const last=i===pageList.length-1;
-    if(pageList.length>1)text('本页小计  ·  '+(sum(local)||'—'),x,y+24,13,true,'left',pageList.length>1?350:w);
-    if(last)text('合计  ·  '+sum(allRows),pageList.length>1?413:x,y+24,13,true,'left',350);
+    if(pageList.length>1)text(bom?'本页 '+local.length+' 行':'本页小计  ·  '+(sum(local)||'—'),x,y+24,13,true,'left',pageList.length>1?350:w);
+    if(last)text(bom?'共 '+allRows.length+' 行 · '+new Set(allRows.map(r=>r[6])).size+' 种物料':'合计  ·  '+sum(allRows),pageList.length>1?413:x,y+24,13,true,'left',350);
     y+=54;
     for(const line of remarks){text(line,x,y,13);y+=20}
-    ['仓库发料','仓管核对','产线签收'].forEach((label,j)=>{
+    (bom?['编制','核对','审核']:['仓库发料','仓管核对','产线签收']).forEach((label,j)=>{
       const left=x+273*j;
       text(label+'：',left,y+23,13);
       if(fields[j+1])text(fields[j+1],left+68,y+23,13,false,'left',110);

@@ -17,7 +17,7 @@ import {
 } from '../src/components/orderModal.js';
 import { renderDashboardView } from '../src/views/dashboardView.js';
 import { renderLedgerView } from '../src/views/ledgerView.js';
-import { renderMasterView } from '../src/views/masterView.js';
+import { renderMasterView, renderBomView } from '../src/views/masterView.js';
 import { renderOrdersView } from '../src/views/ordersView.js';
 import { renderPartnersView } from '../src/views/partnersView.js';
 import {
@@ -246,7 +246,9 @@ test('all 5 views, drawers, modals, and command palette render cleanly without r
 
   const masterHtml = renderMasterView(data, mockState);
   assert.ok(masterHtml.includes('ITEM-MASTER'));
-  assert.ok(masterHtml.includes('BOM-RECIPE'));
+  assert.ok(!masterHtml.includes('BOM-RECIPE'));
+  const bom=renderBomView(data,mockState);
+  assert.ok(!bom.includes('ITEM-MASTER') && bom.includes('data-print-bom'));
 
   for (const [k, id] of [['item', 'ITM-001'], ['order', 'ORD-202612-001'], ['shipment', 'SHP-001'], ['assembly', 'ASSY-20261209-01'], ['partner', 'PRT-001']]) {
     const res = renderInspectorContent(data, k, id);

@@ -185,7 +185,7 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
     case 'partners-q':
       partners.forEach(p=>add(p.Partner_Name,p.Category||'',p.Our_Account_DRI));
       data.Contact_Master.forEach(c=>add(c.Contact_Name,buildIndex(data).partnersById[c.Partner_ID]?.Partner_Name||'',c.Phone));break;
-    case 'master-q':case 'dash-stock-q':
+    case 'bom-q':case 'master-q':case 'dash-stock-q':
       for(const i of data.Item_Master) if(scope==='ALL'||matchesScope(i.Project_Code,scope))
         add(i.Item_Name,i.Part_Number||i.Item_ID,itemText(i));
       break;

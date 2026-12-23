@@ -84,13 +84,13 @@ function renderBomTree(recipes, itemsById, invMap,place) {
               </div>`}
         </div>
         <div class="bom-card-name">
-          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}" title="${thumb(itemId)}${escapeHtml(it.Item_Name || itemId)}">
+          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(itemId)}" title="${escapeHtml(it.Item_Name || itemId)}">${thumb(itemId)}
             ${escapeHtml(it.Item_Name || itemId)}
           </button>
         </div>
         <div class="bom-card-pn muted" title="${escapeHtml(it.Alias_Names || it.Part_Number || itemId)}">${escapeHtml(it.Alias_Names || it.Part_Number || '—')}</div>
         <div class="bom-card-foot mono">
-          ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : `<span></span>`}
+          ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : subRecipes.length ? `<button type="button" class="row-action-btn" data-print-bom="${escapeHtml(itemId)}">打印 / PDF</button>` : `<span></span>`}
           ${isKit
             ? `<span class="bom-kit-badge">虚拟包 · 收发可展开</span>`
             : `<span class="bom-card-stock">${escapeHtml(placeName(place))} <strong>${qtyOnHand}</strong></span>`}
@@ -149,31 +149,7 @@ export function masterSelection(data, state) {
 
 export function renderMasterView(data, state) {
   const {scope,q,inv,masterKind,scopedItems,place,matrix,kitCount,realCount,items}=masterSelection(data,state);
-  const { itemsById, bomByParent } = buildIndex(data);
-  let recipes = (data.BOM_Recipe || []).filter(b => {
-    if (scope === 'ALL') return true;
-    const parent = itemsById[b.Parent_Item_ID];
-    return parent && matchesScope(parent.Project_Code, scope);
-  });
-
-  // Keep every sibling for matching assemblies so a filtered tree never
-  // suggests a partial recipe. Include ancestors when a nested child matches.
-  if(q||masterKind!=='ALL'){
-    const ids=new Set(items.map(i=>i.Item_ID));
-    if(q&&masterKind==='ALL'){
-      for(const r of recipes)if(matches(itemText(itemsById[r.Child_Item_ID]),q))ids.add(r.Child_Item_ID);
-    }
-    const parents=new Map(), children=new Map();
-    for(const {Parent_Item_ID:p,Child_Item_ID:c} of recipes){
-      if(!parents.has(c))parents.set(c,[]);
-      if(!children.has(p))children.set(p,[]);
-      parents.get(c).push(p); children.get(p).push(c);
-    }
-    if(q)for(const id of ids)for(const p of parents.get(id)||[])ids.add(p);
-    for(const id of ids)for(const c of children.get(id)||[])ids.add(c);
-    recipes=recipes.filter(r=>ids.has(r.Parent_Item_ID));
-  }
-
+  const {itemsById,bomByParent}=buildIndex(data);
   return `
     <section class="panel">
       <header class="panel-head">
@@ -265,6 +241,30 @@ export function renderMasterView(data, state) {
 `}
     </section>
 
+`;
+}
+
+export function renderBomView(data,state){
+  const {scope,q,inv,place}=masterSelection(data,{...state,filters:{masterPlace:state.filters.bomPlace,masterQuery:state.filters.bomQuery}});
+  const {itemsById}=buildIndex(data);
+  const all=data.BOM_Recipe||[];
+  // Scope selects assemblies. Follow all descendant links, including shared subassemblies.
+  const parents=new Map(),children=new Map(),ids=new Set();
+  for(const {Parent_Item_ID:p,Child_Item_ID:c} of all){
+    if(!parents.has(c))parents.set(c,[]);
+    if(!children.has(p))children.set(p,[]);
+    parents.get(c).push(p);children.get(p).push(c);
+    if(scope==='ALL'||matchesScope(itemsById[p]?.Project_Code,scope))ids.add(p);
+  }
+  if(q){
+    const hits=new Set(Object.values(itemsById).filter(it=>matches(itemText(it),q)).map(it=>it.Item_ID));
+    for(const id of hits)for(const p of parents.get(id)||[])hits.add(p);
+    for(const id of ids)if(!hits.has(id))ids.delete(id);
+  }
+  for(const id of ids)for(const c of children.get(id)||[])ids.add(c);
+  const recipes=all.filter(r=>ids.has(r.Parent_Item_ID));
+
+  return `
     <section class="panel">
       <header class="panel-head">
         <div class="panel-title-wrap">
@@ -280,6 +280,13 @@ export function renderMasterView(data, state) {
           <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '拖动卡片可自由交换位置，点击物料可检视详情' : '编辑料号可批量维护子件'}</span>
         </div>
       </header>
+      <div class="panel-controls" style="padding:10px 16px;flex-wrap:wrap">
+        <input data-suggest="" autocomplete="off" id="bom-q" type="search" placeholder="搜索父件、子料、料号或别名" value="${escapeHtml(state.filters.bomQuery||'')}">
+        ${placePicker(data,'bomPlace',place)}
+        ${q||place!=='主仓库'?'<button data-reset-page="bom">重置筛选</button>':''}
+        <button id="btn-add-kit">${icon('kit')} 新建材料包</button>
+        <button id="btn-add-bom" class="primary">${icon('plus')} 配置 BOM</button>
+      </div>
       ${state.filters.bomView !== 'table' ? `
         <div class="panel-body">
           ${renderBomTree(recipes, itemsById, inv.byItemMap,place)}
@@ -322,6 +329,7 @@ export function renderMasterView(data, state) {
                   <td class="muted">${escapeHtml(b.Notes || '—')}</td>
                   <td>
                     <div style="display:flex;gap:0.28rem;">
+                      <button class="row-action-btn" data-print-bom="${escapeHtml(b.Parent_Item_ID)}">打印 / PDF</button>
                       <button type="button" class="row-action-btn" data-edit-bom="${escapeHtml(b.Recipe_ID)}">编辑整套</button>
                       <button type="button" class="row-action-btn" data-del-bom="${escapeHtml(b.Recipe_ID)}">移除</button>
                     </div>

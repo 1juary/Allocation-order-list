@@ -1,0 +1,83 @@
+import {renderPages,issuePdf} from './issueNote.js';
+import {printSheet} from './deliveryNoteModal.js';
+import {printCovers} from '../photos.js';
+import {businessDate} from '../dispatch.js';
+import {escapeHtml as h} from '../model.js';
+
+export function bomDocument(data,id,count=1,deep=true){
+  if(!Number.isSafeInteger(count)||count<1)throw Error('请输入正整数父件数量');
+  const items=new Map(data.Item_Master.map(i=>[i.Item_ID,i])),groups=new Map(),rows=[];
+  for(const edge of data.BOM_Recipe){
+    const p=edge.Parent_Item_ID;
+    if(!groups.has(p))groups.set(p,[]);
+    groups.get(p).push(edge);
+  }
+  const root=items.get(id);
+  if(!root||!groups.has(id))throw Error('当前父件没有可打印的配方');
+  const path=new Set();
+  function visit(parent,qty,prefix,optional=false){
+    path.add(parent);
+    for(const [index,r] of (groups.get(parent)||[]).entries()){
+      const key=r.Child_Item_ID,item=items.get(key),level=prefix+(index+1);
+      if(path.has(key))throw Error('检测到循环引用，请检查 '+key);
+      if(!item)throw Error('找不到子料 '+key+'，请先核对配方');
+      const n=Number((qty*Number(r.Qty_Per_Unit)).toPrecision(14));
+      if(!(n>0&&Number.isFinite(n)))throw Error('请核对 '+key+' 的单耗');
+      const opt=optional||String(r.Is_Optional).toUpperCase()==='TRUE';
+      const spec=[r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',opt?'选配':'必选',r.Notes].filter(Boolean).join('\n');
+      rows.push([item.Part_Number||key,item.Item_Name||key,spec,String(n),item.Unit||'pcs',
+        level+'\n× '+r.Qty_Per_Unit,key,parent+'\n'+items.get(parent).Item_Name]);
+      if(deep&&groups.has(key))visit(key,n,level+'.',opt);
+    }
+    path.delete(parent);
+  }
+  visit(id,count,'');
+  return {o:{Order_ID:id},note:{rows,bom:{qty:count+' '+(root.Unit||'套'),mode:deep?'全部层级':'仅直接子件',
+    info:[root.Item_Name,id,root.Part_Number,root.Project_Code].filter(Boolean).join('  ·  ')}}};
+}
+
+export function openBomPrint(data,id,open){
+  open('BOM 配方','物料清单 · 打印 / PDF',
+    '<div id="dispatch-editor"><strong>'+h(data.Item_Master.find(i=>i.Item_ID===id)?.Item_Name||id)+' · '+h(id)+'</strong>'+
+    '<div class="dn-toolbar"><label>父件数量 <input type="number" min="1" step="1" value="1" style="width:76px"></label>'+
+    '<select aria-label="展开层级"><option value="all">全部层级</option><option value="direct">仅直接子件</option></select>'+
+    '<label class="photo-after"><input type="checkbox"> 包含物料图片</label><button data-print>打印</button><button class="primary" data-save-pdf>下载 PDF</button></div>'+
+    '<p class="muted" role="status"></p><div data-paper-preview style="display:grid;gap:14px;background:#e8edf3;padding:12px"></div></div>',body=>{
+      const q=s=>body.querySelector(s),stage=q('[data-paper-preview]'),status=q('[role=status]');
+      const print=q('[data-print]'),save=q('[data-save-pdf]');
+      let pages=[],revision=0;
+      async function draw(){
+        const ticket=++revision;
+        print.disabled=save.disabled=true;
+        stage.replaceChildren();pages=[];
+        try{
+          const doc=bomDocument(data,id,q('[type=number]').valueAsNumber,q('select').value==='all');
+          status.textContent='正在准备清单…';
+          const photos=q('[type=checkbox]').checked?await printCovers(doc.note.rows.map(r=>r[6])):null;
+          if(ticket!==revision||!body.contains(stage))return;
+          pages=renderPages([doc],'white',['数量按父件数量逐级相乘，选配按选用时列示。本单不扣库存。'],photos?.map);
+          stage.append(...pages);
+          status.textContent=doc.note.rows.length+' 行 · '+pages.length+' 页 · 打印不修改库存'+(photos?.failed?' · '+photos.failed+' 张图片未加载':'');
+          print.disabled=save.disabled=false;
+        }catch(e){status.textContent=e.message}
+      }
+      q('[type=number]').oninput=draw;
+      q('select').onchange=q('[type=checkbox]').onchange=draw;
+      save.onclick=()=>{
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(issuePdf(pages));a.download='BOM_'+id+'_'+businessDate()+'.pdf';
+        a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      };
+      print.onclick=async()=>{
+        const container=document.createElement('div');
+        for(const c of pages){
+          const section=document.createElement('section'),img=new Image();
+          section.className='dn-sheet issue-a4';img.style.cssText='width:100%;display:block';
+          img.src=c.toDataURL('image/jpeg',.96);section.append(img);container.append(section);
+        }
+        await Promise.all([...container.querySelectorAll('img')].map(img=>img.decode()));
+        printSheet(container);
+      };
+      draw();
+    });
+}

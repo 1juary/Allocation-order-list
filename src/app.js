@@ -36,7 +36,8 @@ import { createStore, queueMatches } from './store.js';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
-import { loadBomTreeOrder, renderMasterView, saveBomTreeOrder } from './views/masterView.js';
+import {openBomPrint} from './components/bomPrint.js';
+import { loadBomTreeOrder, renderBomView, renderMasterView, saveBomTreeOrder } from './views/masterView.js';
 import { renderOrdersView } from './views/ordersView.js';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
 
@@ -45,7 +46,8 @@ const ROUTES = {
   orders: ['EXECUTIVE & OPS', '需求与订单', renderOrdersView],
   partners: ['EXECUTIVE & OPS', '客户与伙伴', renderPartnersView],
   ledger: ['TRACE & MASTER', '库存流水', renderLedgerView],
-  master: ['TRACE & MASTER', '料号与 BOM', renderMasterView]
+  master: ['TRACE & MASTER', '料号管理', renderMasterView],
+  bom: ['TRACE & MASTER','BOM 配方',renderBomView]
 };
 
 const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v7';
@@ -148,7 +150,7 @@ document.addEventListener('change',e=>{
   if(key==='drawer'&&store.state.inspected){
     store.state.inspected.place=e.target.value;
     renderShell();
-  }else if(['ledgerPlace','masterPlace','orderPlace'].includes(key)){
+  }else if(['ledgerPlace','masterPlace','bomPlace','orderPlace'].includes(key)){
     store.state.filters[key]=e.target.value;
     renderShell();
   }
@@ -320,7 +322,7 @@ function addPhotoStrip(body,kind,id){
 }
 function openInspector(kind, id,place) {
   const {filters:f,route}=store.state;
-  place ||= ({dashboard:f.location,ledger:f.ledgerPlace,master:f.masterPlace,orders:f.orderPlace})[route]||'主仓库';
+  place ||= ({dashboard:f.location,ledger:f.ledgerPlace,bom:f.bomPlace,master:f.masterPlace,orders:f.orderPlace})[route]||'主仓库';
   store.state.inspected = { kind, id, place };
   syncSelectedRowHighlight();
 
@@ -1083,7 +1085,7 @@ function openCommandPalette() {
 
 const desktopDetails = matchMedia('(min-width:1180px)');
 function canSplit() {
-  return desktopDetails.matches && ['orders','ledger','master'].includes(store.state.route);
+  return desktopDetails.matches && ['orders','ledger','master','bom'].includes(store.state.route);
 }
 
 // Anchor the visible record when the inspector changes the table's available width.
@@ -1103,7 +1105,7 @@ function init() {
   installPhotos(store,toast);
   installAssist(store,(key,kind,id)=>{
     if(kind)return openInspector(kind,id);
-    if(['orders','dashboard','partners','master','ledger'].includes(key))location.hash=key;
+    if(['orders','dashboard','partners','master','ledger','bom'].includes(key))location.hash=key;
     else if(['assembly','transfer'].includes(key))openActionDrawer(key);
     else openNewOrderModal(key);
   });
@@ -1431,7 +1433,7 @@ function init() {
         dashboard:{stockQuery:'',stockScope:'focus',location:'主仓库'},
         ledger:{ledgerPlace:'主仓库',ledgerQuery:'',ledgerGroup:'all'},
         partners:{partnerQuery:'',partnerType:'ALL'},
-        master:{masterPlace:'主仓库',masterQuery:'',masterKind:'ALL'}
+        bom:{bomPlace:'主仓库',bomQuery:''},master:{masterPlace:'主仓库',masterQuery:'',masterKind:'ALL'}
       };
       clearTimeout(searchDebounceTimer);
       const search=document.querySelector('#app-main input[data-suggest]');
@@ -1561,6 +1563,11 @@ function init() {
       return;
     }
 
+    const printBom=e.target.closest('[data-print-bom]');
+    if(printBom){
+      openBomPrint(store.state.data,printBom.dataset.printBom,openCenterModal);
+      return;
+    }
     const cloneKitBtn = e.target.closest('[data-clone-kit]');
     if (cloneKitBtn) {
       e.stopPropagation();
@@ -1994,7 +2001,7 @@ function init() {
     'orders-q': 'orderQuery',
     'partners-q': 'partnerQuery',
     'ledger-q': 'ledgerQuery',
-    'master-q': 'masterQuery'
+    'bom-q':'bomQuery', 'master-q': 'masterQuery'
   };
 
   function applySearchInput(target) {

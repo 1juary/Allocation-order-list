@@ -20,7 +20,8 @@ export function buildCommandEntries(data) {
     { kind: 'route', id: 'orders', icon: 'orders', title: '跳转：需求与订单中心', sub: 'NAVIGATION · #orders' },
     { kind: 'route', id: 'partners', icon: 'partners', title: '跳转：客户与伙伴 CRM', sub: 'NAVIGATION · #partners' },
     { kind: 'route', id: 'ledger', icon: 'ledger', title: '跳转：全链路追溯流水', sub: 'NAVIGATION · #ledger' },
-    { kind: 'route', id: 'master', icon: 'master', title: '跳转：料号与 BOM 主数据', sub: 'NAVIGATION · #master' }
+    { kind: 'route', id: 'master', icon: 'master', title: '跳转：料号管理', sub: 'NAVIGATION · #master' },
+    {kind:'route',id:'bom',icon:'master',title:'跳转：BOM 配方',sub:'树状结构 · 明细表 · 打印 / PDF'}
   ];
 
   for (const it of (data.Item_Master || [])) {
