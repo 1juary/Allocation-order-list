@@ -232,7 +232,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
     return {
       kicker: `单据 · ${order.Order_ID}`,
       title: `${cm.label} · ${ptn?.Partner_Name || order.Project_ID || order.Order_ID}`,
-      html: `<div class="next-step"><b>下一步</b> · ${nextStep(data,order,openLines)}</div>
+      html: `<div class="next-step order-guide"><b>下一步</b> · ${nextStep(data,order,openLines)}</div>
         <div class="insp-section">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
@@ -308,11 +308,12 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
         <div class="insp-section">
           <span class="micro-label muted">单据明细 (${lines.length})</span>
           <div class="callout">${escapeHtml(progress.summary)}${progress.move?'。累计调拨记录本单执行量，仓位现存包含其他单据的出入库。':''}</div>
-          <ul class="trace-list">
+          <ul class="trace-list order-materials">
             ${lines.map(l => {
               const it = idx.itemsById[l.Item_ID];
               const done = l.Line_Status === 'Done' || l.Line_Status === 'Cancelled';
               const rem = Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
+              const metrics=progress.metrics(l,invMap.get(l.Item_ID));
               const invEntry = invMap.get(l.Item_ID);
               const onHand = invEntry ? invEntry.localQty : 0;
               const readiness = place!=='主仓库'||!isOutbound ? `· ${escapeHtml(placeName(place))} ${placeQty(invEntry,place)}` : (!done && isOutbound)
@@ -324,11 +325,12 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                 : '';
 
               return `
-                <li class="trace-node" data-dir="${done ? 'in' : 'assy'}">
+                <li class="trace-node material-row" data-dir="${done ? 'in' : 'assy'}">
                   <div>
                     <div>${thumb(l.Item_ID)}<strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${l.Spec_Variant ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(l.Spec_Variant)}</span>` : ''}</div>
                     ${l.Notes?`<div class="muted">${escapeHtml(l.Notes)}</div>`:''}
-                    <div class="mono muted" style="font-size:11.5px;">${escapeHtml(progress.detail(l,invEntry))} ${escapeHtml(it?.Unit||'')} · 交期 ${escapeHtml(l.Planned_Date || '—')} ${readiness}</div>
+                    <div class="mono muted" style="font-size:11.5px;">交期 ${escapeHtml(l.Planned_Date || '—')} ${readiness} · 单位 ${escapeHtml(it?.Unit||'—')}</div>
+                    ${metrics.length?`<div class="qty-scroll"><table class="qty-grid" aria-label="${escapeHtml(it?.Item_Name||l.Item_ID)} 数量"><thead><tr>${metrics.map(([label,,key])=>`<th scope="col" class="${key?'focus-qty':''}">${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody><tr>${metrics.map(([,n,key])=>`<td class="${key?'focus-qty':!Number(n)?'empty-qty':''}">${escapeHtml(String(n??'—'))}</td>`).join('')}</tr></tbody></table></div>`:''}
                   </div>
                   ${!done && cm.dir==='INTERNAL' ? (order.Order_Category==='PRODUCTION'?'':`<button type="button" data-exec-move="${escapeHtml(l.Order_Line_ID)}">登记调拨</button>`) : !done ? (isInbound
                     ? `<button type="button" class="sage sm" data-exec-in="${escapeHtml(l.Order_Line_ID)}">登记到货</button>`

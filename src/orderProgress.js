@@ -26,15 +26,17 @@ export function orderProgress(data,order,lines,items){
     move?({Open:'待调拨',Partial:'部分调拨',Done:'已调拨'})[order.Status]:'';
   const summary=order.Status==='Cancelled'?'已取消':mismatch?'领料记录待核对':
     verb+' '+completed+' / '+active.length+' 项'+(prod?' · 产线余料 '+left+' · 完工入库 '+produced:'');
-  function detail(l,entry){
+  function metrics(l,entry){
     const x=flow.get(l.Order_Line_ID);
-    if(l.Line_Status==='Cancelled')return '已取消';
-    if(x)return '计划 '+l.Requested_Qty+' · 累计已领 '+x.issued+' · 组装 '+x.used+' · 已退 '+x.returned+' · 损耗 '+x.lost+' · 本单产线剩余 '+x.left;
+    if(l.Line_Status==='Cancelled')return [];
+    if(x)return [['计划',l.Requested_Qty],['累计已领',x.issued],['组装',x.used],['已退',x.returned],['损耗',x.lost],['产线剩余',x.left,true]];
+    const remaining=Math.max(0,Number(l.Requested_Qty)-Number(l.Fulfilled_Qty||0));
     if(move){
       const targets=new Set(data.Inventory_Ledger.filter(r=>r.Ref_Order_Line_ID===l.Order_Line_ID&&r.Movement_Type==='202_INTERNAL_MOVE'&&Number(r.Qty_Delta)>0&&r.Location_Holder&&r.Location_Holder!=='主仓库').map(r=>r.Location_Holder));
-      return ['计划 '+l.Requested_Qty,'累计调拨 '+Number(l.Fulfilled_Qty||0),...[...targets].map(t=>t+'现存（全部单据） '+placeQty(entry,'exact:'+t))].join(' · ');
+      return [['计划',l.Requested_Qty],['累计调拨',Number(l.Fulfilled_Qty||0)],['待调拨',remaining,true],...[...targets].map(t=>[t+'现存（全部单据）',placeQty(entry,'exact:'+t)])];
     }
-    return '已执行 '+Number(l.Fulfilled_Qty||0)+' / 需求 '+l.Requested_Qty;
+    const inbound=['PO_SUPPLIER','PO_ADHOC','SUBCONTRACT'].includes(order.Order_Category);
+    return [['需求',l.Requested_Qty],[inbound?'已收货':'已发货',Number(l.Fulfilled_Qty||0)],[inbound?'待收货':'待发货',remaining,true]];
   }
-  return {status,summary,detail,prod,move};
+  return {status,summary,metrics,prod,move};
 }
