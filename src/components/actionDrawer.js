@@ -111,7 +111,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <span>采购单 · 自动填入待收物料</span>
           <select data-lookup="order" id="in-order-select">${poOrderOpts}</select>
         </label>
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>入库信息</h3>
           <label class="field">
             <span>入库移动类型</span>
             <select name="Movement_Type">
@@ -140,7 +140,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
         </div>
 
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>存放位置</h3>
           <label class="field">
             <span>存放库位 / 保管人</span>
             <input data-suggest="location" name="Location_Holder" value="主仓库" required>
@@ -150,7 +150,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <input data-suggest="source" name="Source_Channel" placeholder="如 供应商到货 / 电商零采 / 免费样件">
           </label>
         </div>
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>往来与物流</h3>
           <label class="field">
             <span>关联伙伴</span>
             <select data-lookup="partner" name="Partner_ID" id="in-partner-id">${partnerOptions}</select>
@@ -214,7 +214,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
         </div>
 
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>发货信息</h3>
           <label class="field">
             <span>发出库位 / 保管人</span>
             <input data-suggest="location" name="Location_Holder" value="主仓库" required>
@@ -224,7 +224,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <input type="date" name="Txn_Date" value="${todayStr()}" required>
           </label>
         </div>
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>接收信息</h3>
           <label class="field">
             <span>接收伙伴</span>
             <select data-lookup="partner" name="Partner_ID" id="out-partner-id">${partnerOptions}</select>
@@ -239,7 +239,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             </select>
           </label>
         </div>
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>物流信息</h3>
           <label class="field">
             <span>快递运单号</span>
             <input name="Tracking_No" placeholder="同一包裹生成一个 Shipment_ID">
@@ -273,7 +273,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     return `
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack">
         <p class="callout">默认带入我司必选件。选配件按实际使用手动添加，供应商自备件不扣我司库存。</p>
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>组装计划</h3>
           <label class="field">
             <span>组装目标成品 / 模组</span>
             <select data-lookup="item" name="Parent_Item_ID" id="assy-parent-id" required>${parentOpts}</select>
@@ -283,7 +283,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <input type="number" name="Produce_Qty" id="assy-qty" min="1" step="1" value="1" required>
           </label>
         </div>
-        <div class="form-grid">
+        <div class="form-grid drawer-group"><h3>入库信息</h3>
           <label class="field">
             <span>产出成品批次标签</span>
             <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="如 标准组装版">
@@ -353,7 +353,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <span>内部领用单 · 自动更新完成进度</span>
         <select data-lookup="line" id="tr-order-line-select">${internalLineOpts}</select>
       </label>
-      <div class="form-grid">
+      <div class="form-grid drawer-group"><h3>业务信息</h3>
         <label class="field">
           <span>凭证类型</span>
           <select name="Movement_Type" id="tr-type">
@@ -370,7 +370,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <span>目标物料</span>
         <select data-lookup="item" name="Item_ID" id="tr-item-id" required>${itemOptions}</select>
       </label>
-      <div class="form-grid">
+      <div class="form-grid drawer-group"><h3>批次与数量</h3>
         <label class="field">
           <span>批次标签</span>
           <input data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}">

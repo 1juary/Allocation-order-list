@@ -134,21 +134,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
         <div class="insp-section">
           <span class="micro-label muted">批次与库位</span>
           ${lots.length ? `
-            <div class="loc-ledger-list">
-              ${lots.map(l => {
-                const isMain = String(l.loc || '').includes('主仓库');
-                return `
-                  <div class="loc-ledger-row">
-                    <span class="loc-ledger-left">
-                      <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
-                      <span class="loc-holder">${escapeHtml(l.loc)}</span>
-                      <span class="loc-tag-inline mono">批次：${escapeHtml(l.tag)}</span>
-                    </span>
-                    <span class="loc-qty mono">${l.qty}</span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
+            ${drawerTable('批次与库位',['库位 / 保管人','批次','现存数量'],lots.map(l=>[escapeHtml(l.loc),escapeHtml(l.tag||'标准版'),`<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`]))}
           ` : `<span class="muted">当前各库位均无结余</span>`}
         </div>
 
@@ -435,21 +421,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
         </div>
         <div class="insp-section">
           <span class="micro-label muted">一票多料装箱明细 (${packingRows.length} 项流水)</span>
-          <ul class="trace-list">
-            ${packingRows.map(r => {
-              const it = idx.itemsById[r.Item_ID];
-              const d = parseNum(r.Qty_Delta);
-              return `
-                <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}">
-                  <div>
-                    <button type="button" class="ghost-btn sm" style="padding:0;font-weight:700;color:var(--ink-primary);" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">${escapeHtml(it?.Item_Name || r.Item_ID)}</button>
-                    <div class="mono muted" style="font-size:11.5px;">批次: ${escapeHtml(r.Lot_Spec_Tag || '标准版')} · 库位: ${escapeHtml(r.Location_Holder || '主仓库')}</div>
-                  </div>
-                  <strong class="mono">${d > 0 ? '+' + d : d} ${escapeHtml(it?.Unit || 'pcs')}</strong>
-                </li>
-              `;
-            }).join('')}
-          </ul>
+          ${movementTable(packingRows,idx.itemsById,'装箱明细','pcs')}
         </div>
       `
     };
@@ -463,37 +435,11 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
       html: `
         <div class="insp-section">
           <span class="micro-label muted">302 完工产出成品 (${produced.length})</span>
-          <ul class="trace-list">
-            ${produced.map(r => {
-              const it = idx.itemsById[r.Item_ID];
-              return `
-                <li class="trace-node" data-dir="in">
-                  <div>
-                    <strong>${escapeHtml(it?.Item_Name || r.Item_ID)}</strong>
-                    <div class="mono muted" style="font-size:11.5px;">标签: ${escapeHtml(r.Lot_Spec_Tag || '标准版')} · 入库: ${escapeHtml(r.Location_Holder || '主仓库')}</div>
-                  </div>
-                  <strong class="mono" style="color:var(--sage)">+${parseNum(r.Qty_Delta)} ${escapeHtml(it?.Unit || '套')}</strong>
-                </li>
-              `;
-            }).join('')}
-          </ul>
+          ${movementTable(produced,idx.itemsById,'组装产出','套')}
         </div>
         <div class="insp-section">
           <span class="micro-label muted">301 对应消耗子料 (${consumed.length})</span>
-          <ul class="trace-list">
-            ${consumed.map(r => {
-              const it = idx.itemsById[r.Item_ID];
-              return `
-                <li class="trace-node" data-dir="assy">
-                  <div>
-                    <button type="button" class="ghost-btn sm" style="padding:0;font-weight:700;color:var(--ink-primary);" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">${escapeHtml(it?.Item_Name || r.Item_ID)}</button>
-                    <div class="mono muted" style="font-size:11.5px;">消耗批次: ${escapeHtml(r.Lot_Spec_Tag || '标准版')}</div>
-                  </div>
-                  <strong class="mono" style="color:var(--terracotta)">${parseNum(r.Qty_Delta)} ${escapeHtml(it?.Unit || 'pcs')}</strong>
-                </li>
-              `;
-            }).join('')}
-          </ul>
+          ${movementTable(consumed,idx.itemsById,'组装消耗','pcs')}
         </div>
       `
     };
@@ -534,7 +480,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                 <div>
                   <strong>${escapeHtml(c.Contact_Name)}</strong>
                   ${isDef ? `<span class="tag" data-tone="sage" style="font-size:10px;padding:0.04rem 0.3rem;">默认</span>` : ''}
-                  <span class="muted">${escapeHtml(c.Role_Title || '')} · ${escapeHtml(c.Phone || '')}</span>
+                  <span class="muted">${escapeHtml(c.Role_Title || '')}</span>
+                  ${c.Phone?`<div class="contact-number">${escapeHtml(c.Phone)}</div>`:''}
                   <div class="muted" style="font-size:11.5px;">${escapeHtml(c.Shipping_Address || '')}</div>
                 </div>
                 <div style="display:flex;gap:0.25rem;">
@@ -568,4 +515,24 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
       </div>
     `
   };
+}
+
+// Shared by stock locations, packing lists and both sides of an assembly.
+function drawerTable(label,columns,rows){
+  if(!rows.length)return '<p class="muted">暂无记录</p>';
+  return `<div class="drawer-matrix" tabindex="0"><table aria-label="${escapeHtml(label)}">
+    <thead><tr>${columns.map(c=>`<th scope="col">${escapeHtml(c)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+function movementTable(rows,items,label,unit){
+  return drawerTable(label,['物料','批次','库位','数量变动'],rows.map(r=>{
+    const it=items[r.Item_ID],qty=parseNum(r.Qty_Delta);
+    return [
+      `<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">${escapeHtml(it?.Item_Name||r.Item_ID)}</button>`,
+      escapeHtml(r.Lot_Spec_Tag||'标准版'),escapeHtml(r.Location_Holder||'主仓库'),
+      `<strong style="color:var(--${qty<0?'terracotta':'sage'})">${qty>0?'+':''}${qty} ${escapeHtml(it?.Unit||unit)}</strong>`
+    ];
+  }));
 }
