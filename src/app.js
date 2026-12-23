@@ -1,3 +1,5 @@
+import {installAssist,copyDraft,remember,glossary} from './assist.js';
+import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
 import {openIssueNote,issueEligibility} from './components/issueNote.js';
 import {openProduction} from './components/productionModal.js';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
@@ -314,6 +316,17 @@ function openInspector(kind, id,place) {
   document.getElementById('inspector-title').textContent = res.title;
   const body = document.getElementById('inspector-body');
   body.innerHTML = res.html;
+  remember(kind,id);
+  const data=store.state.data;
+  const value=kind==='item'?data.Item_Master.find(x=>x.Item_ID===id)?.Part_Number||id:
+    kind==='shipment'?data.Shipment_Header.find(x=>x.Shipment_ID===id)?.Tracking_No:kind==='order'?id:'';
+  if(value){
+    const b=document.createElement('button');
+    b.type='button';b.className='sm assist-copy';b.dataset.clip=value;
+    b.textContent='复制'+({item:'料号',order:'单号',shipment:'快递单号'})[kind];
+    b.title=value;body.prepend(b);
+  }
+  if(kind==='item')body.insertAdjacentHTML('afterbegin',fieldTips());
   body.scrollTop = 0;
 
   const actionDlg = document.getElementById('action-drawer');
@@ -340,6 +353,10 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   body.innerHTML = renderActionDrawer(tab, store.state.data, prefill);
   body.scrollTop = 0;
   bindActionDrawerForm(tab, body, dlg);
+  const form=body.querySelector('#action-drawer-form');
+  if(form)form.insertAdjacentHTML('afterbegin',fieldTips());
+  if(form)fillRemaining(form,store.state.data,toast);
+  if(form)watchImpact(form,store.state.data,()=>store.previewLedger(form.dataset.action,drawerPayload(form)));
   openDrawerWithSingleSlide(dlg, hadInspOpen);
 }
 
@@ -666,6 +683,10 @@ function dlgTitleFor(action) {
 
 bindSubcontract(store, openCenterModal, toast);
 
+function fieldTips(){
+  return '<details class="field-tips"><summary>ⓘ 库存与字段说明</summary>'+glossary.map(([k,v])=>'<p><b>'+k+'</b> · '+v+'</p>').join('')+'</details>';
+}
+
 function openCenterModal(kicker, title, html, setupFn) {
   document.getElementById('modal-kicker').textContent = kicker;
   document.getElementById('modal-title').textContent = title;
@@ -674,6 +695,7 @@ function openCenterModal(kicker, title, html, setupFn) {
   body.scrollTop = 0;
   const dlg = document.getElementById('modal-dialog');
   if (typeof setupFn === 'function') setupFn(body, dlg);
+  if(body.querySelector('#ord-cat-select,#master-item-form,#production-form,#sub-form'))body.insertAdjacentHTML('afterbegin',fieldTips());
   if (!dlg.open) dlg.showModal();
 }
 
@@ -682,7 +704,7 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
     ? `编辑单据 ${options.editOrder.order.Order_ID}`
     : (options.convertFrom
         ? `研发需求转化为正式订单 (${options.convertFrom.order.Order_ID})`
-        : '新建单据');
+        : options.copy ? '复制为新单 · 请核对数量、交期和收件信息' : '新建单据');
 
   openCenterModal(
     'ORDER & DEMAND DISPATCH',
@@ -994,6 +1016,7 @@ function openReverseLedgerModal(row) {
   `,
     (body, dlg) => {
       const form = body.querySelector('form');
+      watchImpact(form,store.state.data,()=>store.previewLedger('reverseLedgerEntry',{Ledger_ID:row.Ledger_ID}));
       lockFormOnce(form, async (_e, reqId) => {
         const reason = new FormData(form).get('Reason');
         try {
@@ -1051,6 +1074,29 @@ function setSplit(enabled) {
   if (anchor && scrollY > 0) scrollBy(0,anchor.getBoundingClientRect().top-y);
 }
 function init() {
+  installAssist(store,(key,kind,id)=>{
+    if(kind)return openInspector(kind,id);
+    if(['orders','dashboard','partners','master','ledger'].includes(key))location.hash=key;
+    else if(['assembly','transfer'].includes(key))openActionDrawer(key);
+    else openNewOrderModal(key);
+  });
+  document.addEventListener('click',async e=>{
+    const btn=e.target.closest('[data-duplicate],[data-chase],[data-pay-jump],[data-clip]');
+    if(!btn)return;
+    const d=store.state.data;
+    if(btn.dataset.clip){
+      try{await navigator.clipboard.writeText(btn.dataset.clip);toast('已复制 '+btn.dataset.clip)}
+      catch{toast('浏览器未允许复制，请手动选择文本','error')}
+    }else if(btn.dataset.duplicate){
+      const o=d.Order_Master.find(o=>o.Order_ID===btn.dataset.duplicate);
+      if(o)openNewOrderModal(o.Order_Category,{copy:copyDraft(o,d.Order_Line)});
+    }else if(btn.dataset.chase){
+      const o=d.Order_Master.find(o=>o.Order_ID===btn.dataset.chase);
+      const ids=d.Order_Line.filter(l=>l.Order_ID===btn.dataset.chase&&pending(o,l)).map(l=>l.Order_Line_ID);
+      if(!ids.length)return toast('没有待交明细');
+      try{openReminder(store,openCenterModal,toast,ids)}catch(err){toast(err.message,'error')}
+    }else document.querySelector('#inspector-body [name=Payment_Amount]')?.focus();
+  });
   const inspector = document.getElementById('inspector-drawer');
   const rail = document.getElementById('rail-toggle');
   function setRail(compact) {
@@ -1067,7 +1113,7 @@ function init() {
   };
   document.querySelectorAll('.sidebar nav a,.sidebar-ops button').forEach(el => {
     const label = el.querySelector('span').textContent.trim();
-    el.title = label;
+    el.title ||= label;
     el.setAttribute('aria-label',label);
   });
   desktopDetails.addEventListener('change',()=>{

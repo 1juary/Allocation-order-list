@@ -1,3 +1,4 @@
+import {watchImpact} from '../impact.js';
 import {finishRecipe,allocateFinish} from '../finish.js';
 import {escapeHtml as h} from '../model.js';
 import {businessDate} from '../dispatch.js';
@@ -67,7 +68,8 @@ export function openProduction(store,open,toast,id){
       const issue=op.value==='issue',finish=op.value==='finish',closing=op.value==='close';
       q('[data-output]').hidden=!finish;
       for(const el of q('[data-output]').querySelectorAll('input,select'))el.disabled=!finish;
-      q('[data-fill]').hidden=!issue;q('[data-print]').hidden=!['return','issue'].includes(op.value);
+      q('[data-fill]').hidden=!issue&&op.value!=='return';
+      q('[data-fill]').textContent=issue?'恢复最大可领量':'填入全部可退量';q('[data-print]').hidden=!['return','issue'].includes(op.value);
       q('[type=submit]').disabled=false;
       q('[type=submit]').textContent='确认'+labels[op.value];
       out.textContent='';
@@ -119,7 +121,10 @@ export function openProduction(store,open,toast,id){
         el.value=qty||'';need[i]-=qty;used.set(key,(used.get(key)||0)+qty);
       }
     }
-    q('[data-fill]').onclick=fillAvailable;
+    q('[data-fill]').onclick=()=>{
+      if(op.value==='issue')fillAvailable();
+      if(op.value==='return'){for(const el of inputs())el.value=el.max;showReturn()}
+    };
     const batches=()=>inputs().map(el=>({id:lines[+el.dataset.take].line.Item_ID,stock:Number(el.max)}));
     function showReturn(){
       const rest=inputs().filter(el=>Number(el.value)<Number(el.max));
@@ -196,6 +201,7 @@ export function openProduction(store,open,toast,id){
 
     previous=op.value;
     draw();
+    watchImpact(form,data,()=>planProduction(data,payload(),'preview').rows);
     lockFormOnce(form,async(_,requestId)=>{
       try{
         const p=payload();

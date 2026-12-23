@@ -1,3 +1,4 @@
+import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
 import { icon } from '../icons.js';
 import { warehouseBalance } from '../dispatch.js';
@@ -227,7 +228,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
     return {
       kicker: `单据 · ${order.Order_ID}`,
       title: `${cm.label} · ${ptn?.Partner_Name || order.Project_ID || order.Order_ID}`,
-      html: `
+      html: `<div class="next-step"><b>下一步</b> · ${nextStep(data,order,openLines)}</div>
         <div class="insp-section">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
@@ -236,6 +237,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
               ${order.Project_ID ? `<span class="mono tag">${escapeHtml(order.Project_ID)}</span>` : ''}
             </div>
             <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
+              <button type="button" class="sm" data-duplicate="${escapeHtml(order.Order_ID)}">复制为新单</button>
               <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>
               ${order.Order_Category==='PRODUCTION'?`<button type="button" class="primary sm" data-production="${escapeHtml(order.Order_ID)}">生产管理</button><button type="button" class="sm" data-issue-note="${escapeHtml(order.Order_ID)}">领料单 PDF</button>`:''}
               ${order.Order_Category === 'SUBCONTRACT' ? `<button type="button" class="sm primary" data-sub-order="${escapeHtml(order.Order_ID)}">委外管理</button>` : ''}

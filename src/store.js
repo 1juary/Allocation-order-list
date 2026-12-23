@@ -206,7 +206,7 @@ export function createStore(onChange, options = {}) {
     return `${prefix}${String(next).padStart(3, '0')}`;
   }
 
-  function applyLocalMutation(action, payload) {
+  function applyLocalMutation(action, payload, state = liveState) {
     const today = businessDate();
 
     if(action==='recordProduction'){
@@ -930,7 +930,14 @@ export function createStore(onChange, options = {}) {
     notify();
   }
 
-  return { state, refresh, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
+  const liveState = state;
+  function previewLedger(action,payload){
+    const data=structuredClone(state.data);
+    const start=data.Inventory_Ledger.length;
+    applyLocalMutation(action,payload,{data});
+    return data.Inventory_Ledger.slice(start);
+  }
+  return { state, previewLedger, refresh, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
 }
 
 function normalizeLocalParcelItems(p) {

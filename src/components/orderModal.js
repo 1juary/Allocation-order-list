@@ -1,3 +1,13 @@
+const scenario={
+  RD_SAMPLE:'寄送测试样品，发货后扣减发出仓库存。',
+  SO_FORMAL:'向客户交货，实际发货后扣库，打印不扣库。',
+  PO_SUPPLIER:'按采购单收货，登记实收数量后入库。',
+  PO_ADHOC:'临时零星采购，收货后登记入库。',
+  PRODUCTION:'给产线组装用，领料后主仓减少、产线增加。',
+  INTERNAL:'拿到实验室或交给个人，调拨后全仓总量不变。',
+  SUBCONTRACT:'交外部供应商加工，发料转委外仓，合格收货时核销。'
+};
+const explain=(k,m)=>[scenario[k],m.hint,'建单仅登记需求，执行收发才改变库存。'].filter(Boolean).join(' ');
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import {
@@ -47,8 +57,8 @@ export function buildPartnerContactOptions(contacts = [], partnerId = '', select
 export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {}) {
   const editOrder = options.editOrder || null;
   const convertFrom = options.convertFrom || null;
-  const srcOrd = editOrder?.order || convertFrom?.order || null;
-  const srcLines = (editOrder?.lines || convertFrom?.lines || []).filter(l =>
+  const srcOrd = editOrder?.order || convertFrom?.order || options.copy?.order || null;
+  const srcLines = (editOrder?.lines || convertFrom?.lines || options.copy?.lines || []).filter(l =>
     srcOrd?.Status === 'Cancelled' || l.Line_Status !== 'Cancelled'
   );
 
@@ -106,7 +116,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <label class="field">预计产出（可选）<select name="Output_Item_ID" data-lookup="item"><option value="">完工时指定</option>
         ${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${escapeHtml(i.Item_ID)}" ${srcOrd?.Output_Item_ID===i.Item_ID?'selected':''}>${escapeHtml(i.Item_Name)}</option>`).join('')}</select></label>
       </div>
-      <p id="ord-cat-hint" class="callout">${escapeHtml(meta.hint)}</p>
+      <p id="ord-cat-hint" class="callout">${escapeHtml(explain(activeCat,meta))}</p>
 
       <div class="form-grid">
         <div class="field">
@@ -302,7 +312,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       </label>
 
       <div class="dialog-actions">
-        <button type="submit" class="primary">${editOrder ? '保存单据修改' : (convertFrom ? '确认转化为正式订单' : '创建单据并写入台账')}</button>
+        <button type="submit" class="primary">${editOrder ? '保存单据修改' : (convertFrom ? '确认转化为正式订单' : '创建单据')}</button>
       </div>
     </form>
   `;
@@ -592,7 +602,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
 
   catSel.addEventListener('change', () => {
     const m = ORDER_CATEGORY_META[catSel.value] || ORDER_CATEGORY_META.RD_SAMPLE;
-    hintEl.textContent = m.hint;
+    hintEl.textContent = explain(catSel.value,m);
     ptnLabel.textContent = m.partnerLabel + ' *';
 
     const hideContact = catSel.value === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(catSel.value);

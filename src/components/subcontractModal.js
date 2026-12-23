@@ -1,3 +1,4 @@
+import {watchImpact} from '../impact.js';
 import { businessDate } from '../dispatch.js';
 import {escapeHtml as h} from '../model.js';
 import { resolveDeductLotTag } from '../search.js';
@@ -87,7 +88,26 @@ export function bindSubcontract(store, open, toast) {
       material.onchange = () => { syncSendTag(); preview(); };
       f.location.onchange = () => { syncSendTag(); preview(); };
       f.line.onchange = f.op.onchange = sync;
+      const fill=document.createElement('button');
+      fill.type='button'; fill.textContent='填入可收 / 可退数量';
+      f.qty.parentElement.after(fill);
+      const toggle=()=>fill.hidden=!['receive','return'].includes(f.op.value);
+      form.addEventListener('change',toggle);toggle();
+      fill.onclick=()=>{
+        const l=lines.find(x=>x.Order_Line_ID===f.line.value);
+        if(!l)return;
+        let lo=0,hi=Math.floor(f.op.value==='receive'?l.Requested_Qty-Number(l.Fulfilled_Qty||0):
+          data.Inventory_Ledger.filter(r=>r.Ref_Order_Line_ID===l.Order_Line_ID&&r.Custodian_Partner_ID===order.Partner_ID&&r.Item_ID===material.value).reduce((n,r)=>n+Number(r.Qty_Delta),0));
+        while(lo<hi){
+          const mid=Math.ceil((lo+hi)/2);
+          try{planSubcontract(data,{...payload(),qty:mid},'preview');lo=mid}catch{hi=mid-1}
+        }
+        f.qty.value=lo||'';
+        preview();
+        if(!lo)out.textContent='暂无可操作数量，请核对原料余额与订单余量。';
+      };
       form.oninput = preview;
+      watchImpact(form,data,()=>f.qty.value?planSubcontract(data,payload(),'preview'):[]);
       sync();
       lockFormOnce(form,async (_,requestId)=>{
         try {

@@ -1,3 +1,4 @@
+import {recent,remember} from '../assist.js';
 import {matches, itemText, optionRows, suggestions} from '../search.js';
 import {escapeHtml as h} from '../model.js';
 
@@ -84,6 +85,11 @@ export function installLookups(getState) {
       suggestions(field.dataset.suggest||field.id,data,itemId,scope,
         field.dataset.partner||field.form?.querySelector('#out-partner-id')?.value,
         {deduct:isDeductTag,location:deductLoc});
+    if(strict&&['item','partner','contact'].includes(field.dataset.lookup)){
+      const ids=recent(field.dataset.lookup);
+      const rank=r=>!r.value?-1:ids.includes(r.value)?ids.indexOf(r.value):ids.length;
+      rows.sort((a,b)=>rank(a)-rank(b));
+    }
     if(!strict&&!rows.length&&!(isDeductTag&&itemId))return;
     const editor=strict?search:field;
     current={field,editor,rows,strict,page,deduct:isDeductTag,deductLoc,itemId,active:-1};
@@ -109,6 +115,7 @@ export function installLookups(getState) {
       const opt=field.options[row.index];
       if(!opt||opt.value!==row.value||opt.matches(':disabled')||field.selectedIndex===row.index)return;
       field.selectedIndex=row.index;
+      remember(field.dataset.lookup,row.value);
     }else{
       field.value=row.value;
       field.removeAttribute('data-auto-default');

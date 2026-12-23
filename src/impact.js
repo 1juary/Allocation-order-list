@@ -1,0 +1,96 @@
+import {inStockLots} from './search.js';
+import {escapeHtml as h} from './model.js';
+
+export function impact(data,rows){
+  const balances=new Map(),items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
+  const loc=r=>String(r.Location_Holder||'主仓库').trim()||'主仓库';
+  const key=r=>JSON.stringify([r.Item_ID,loc(r)]);
+  for(const r of data.Inventory_Ledger)balances.set(key(r),(balances.get(key(r))||0)+Number(r.Qty_Delta));
+  const changes=new Map(),totals=new Map();
+  for(const r of rows){
+    const k=key(r), item=items.get(r.Item_ID);
+    if(!item || !Number.isFinite(+r.Qty_Delta)) throw Error('请补全物料和数量');
+    const a=changes.get(k)||{name:item.Item_Name,place:loc(r),before:balances.get(k)||0,delta:0};
+    a.delta+=Number(r.Qty_Delta);
+    changes.set(k,a);
+    totals.set(r.Item_ID,(totals.get(r.Item_ID)||0)+Number(r.Qty_Delta));
+  }
+  if(!rows.length)return '';
+  return `<section class="impact"><b>预计库存变化</b> · 各仓全部批次
+    <table><thead><tr><th>物料 / 仓位</th><th>当前</th><th>变动</th><th>操作后</th></tr></thead><tbody>
+    ${[...changes.values()].map(a=>`<tr><td>${h(a.name)}<br><small>${h(a.place)}</small></td><td>${a.before}</td><td>${a.delta>0?'+':''}${a.delta}</td><td><b style="color:${a.before+a.delta<0?'#b42318':'inherit'}">${a.before+a.delta}</b></td></tr>`).join('')}
+    </tbody></table>${[...totals.values()].every(n=>n===0)?'各物料全仓总量不变。':''} 提交前请核对仓位与批次。</section>`;
+}
+
+export function watchImpact(form,data,plan){
+  const box=document.createElement('div');
+  box.setAttribute('aria-live','polite');
+  const submit=form.querySelector('[type=submit]');
+  const footer=submit.closest('.dialog-actions')||submit.parentElement;
+  (footer===form?submit:footer).before(box);
+  function draw(){
+    try{box.innerHTML=impact(data,plan())}
+    catch(err){box.textContent='待核对 · '+err.message}
+  }
+  let timer;
+  const refresh=()=>{clearTimeout(timer);timer=setTimeout(draw,60)};
+  for(const event of ['input','click','change'])form.addEventListener(event,refresh);
+  draw();
+}
+
+export function drawerPayload(form){
+  const p=Object.fromEntries(new FormData(form));
+  p.Auto_Zero_In=!!form.querySelector('[name=Auto_Zero_In]:checked');
+  const lines=(selector,prefix)=>Array.from(form.querySelectorAll(selector),row=>{
+    const Qty=Number(row.querySelector(prefix+'-qty').value);
+    if(!(Qty>=1))throw Error('请填写正数数量');
+    return {Item_ID:row.querySelector(prefix+'-item').value,Qty,
+      Lot_Spec_Tag:row.querySelector(prefix+'-tag').value.trim()||'标准版',
+      Location_Holder:p.Location_Holder||'主仓库'};
+  });
+  if(form.dataset.action==='recordAssembly'){
+    p.Components=lines('#assy-rows-wrap .bom-edit-row','.comp');
+    if(!p.Components.length||!(+p.Produce_Qty>0))throw Error('请补全产出和耗料');
+  }else if(form.dataset.action==='recordTransferOrAdjust'){
+    if(!Number(p.Qty))throw Error('请填写变动数量');
+  }else{
+    p.Items=lines('#parcel-lines-wrap .parcel-item-row','.pi');
+    if(!p.Items.length)throw Error('请添加物料');
+  }
+  return p;
+}
+
+export function fillRemaining(form,data,toast){
+  const move=form.dataset.action==='recordTransferOrAdjust';
+  if(form.dataset.action==='recordAssembly')return;
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent='按订单填入可执行量';
+  const rows=()=>move?[form]:[...form.querySelectorAll('.parcel-item-row')];
+  const ref=r=>move?form.elements.Ref_Order_Line_ID.value:r.dataset.refLine;
+  const sync=()=>button.hidden=!rows().some(ref);
+  form.querySelector('.field-tips').after(button);
+  form.addEventListener('change',sync);form.addEventListener('click',sync);sync();
+  button.onclick=()=>{
+    const remaining=new Map(), available=new Map(), changes=[];
+    const p=Object.fromEntries(new FormData(form));
+    for(const row of rows()){
+      const line=ref(row)&&data.Order_Line.find(l=>l.Order_Line_ID===ref(row));
+      if(!line||['Done','Cancelled'].includes(line.Line_Status))return toast('请检查每行是否关联待执行订单');
+      const item=move?p.Item_ID:row.querySelector('.pi-item').value;
+      if(line.Item_ID!==item)return toast('物料与订单不一致');
+      let n=remaining.get(line)??(line.Requested_Qty-Number(line.Fulfilled_Qty||0));
+      if(move||form.dataset.action==='recordOutbound'&&!p.Auto_Zero_In){
+        const tag=(move?p.Lot_Spec_Tag:row.querySelector('.pi-tag').value).trim();
+        const key=JSON.stringify([item,tag]);
+        const qty=available.get(key)??(inStockLots(data,item,move?p.From_Location:p.Location_Holder).find(l=>l.tag===tag)?.qty||0);
+        n=Math.min(n,qty);
+        available.set(key,qty-n);
+      }
+      if(!(n>0))return toast('存在无可执行数量的行，请核对批次和余量。未修改数量');
+      remaining.set(line,(remaining.get(line)??(line.Requested_Qty-Number(line.Fulfilled_Qty||0)))-n);
+      changes.push([move?form.elements.Qty:row.querySelector('.pi-qty'),n]);
+    }
+    for(const [el,n] of changes)el.value=n;
+  };
+}
