@@ -11,7 +11,7 @@
 
 1. 在私有的 Allocation-Workbench 下设置 01. Database、02. Documents、03. Attachments、04. Backup、05. System。将原表放入 01. Database，保持原表 ID。按 [表结构](SHEET_SCHEMA.md) 核对 Attachment_Master。
 2. 在 03. Attachments 下准备 Items、Orders、Inventory、Production、Subcontract、Partners。按业务 ID 分目录，跨月记录归在同一处。流水优先按 Movement_Group_ID、Assembly_Batch_ID、Shipment_ID 依次取首个可用值，旧记录无分组时按 Ledger_ID 区分。
-3. 更新 GAS，运行 `configureAllocationPhotos` 并授权 Drive。检查执行日志和属性 `ALLOCATION_ATTACHMENTS_ID`。编辑原部署，选择新版本，保留原网址。刷新工作台。
+3. 更新 Code.gs，并将 gas/appsscript.json 中的 oauthScopes 合入线上清单，保留原 webapp 和其他设置。用部署账号运行 `configureAllocationPhotos` 并授权 Drive 读写。程序在 Items 下新建临时目录，写入并读回测试文件，随后将临时目录移入回收站。确认日志显示「Drive 建目录、写入和读回成功」。编辑原部署，选择新版本，保留原网址。刷新工作台。
 4. 用非敏感测试图验证保存、刷新回读、查看大图和打印。换浏览器验证后再交接。缩略图使用浏览器内存缓存。若发生版本冲突，先刷新检查他人修改。
 
 图片文件存 Drive，表中只保存索引。不要开启公开链接。工作台沿用共享访问凭据，持有有效凭据的操作员可以通过应用查看图片，不支持逐人隔离。交接时检查部署执行账号对表格和附件目录的访问权限。备份表格只包含索引，完整备份还需保留附件文件。

@@ -21,6 +21,25 @@ function setup(){
   ctx.openDb_=()=>db;
   return {ctx,db,files};
 }
+test('Drive setup requires write permission and cleans its probe before saving configuration',()=>{
+  const {ctx}=setup();
+  const manifest=JSON.parse(readFileSync('gas/appsscript.json','utf8'));
+  assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/drive'));
+  const folder=ctx.DriveApp.getFolderById();
+  let saved=false, cleaned=false, deny=true;
+  ctx.ScriptApp={AuthMode:{FULL:1},requireScopes:(_,s)=>assert.deepEqual([...s],manifest.oauthScopes)};
+  ctx.PropertiesService.getScriptProperties=()=>({getProperty:()=>1,setProperty:()=>{assert.ok(cleaned);saved=true}});
+  const parent=(name,p)=>({...folder,getName:()=>name,getParents:()=>({next:()=>p})});
+  const book=parent('',parent('01. Database',parent('Allocation-Workbench')));
+  ctx.DriveApp.getFileById=id=>id===1?book:{getBlob:()=>({getDataAsString:()=>'ok'})};
+  ctx.SpreadsheetApp={openById:()=>({getSheetByName:()=>({getRange:()=>({getValues:()=>[ctx.tables.Attachment_Master]})})})};
+  folder.createFolder=()=>({createFile:()=>{if(deny)throw Error('denied');return {getId:()=>2}},setTrashed:v=>{cleaned=v}});
+  assert.throws(()=>ctx.configureAllocationPhotos(),/denied/);
+  assert.ok(cleaned&&!saved);
+  deny=cleaned=false;
+  ctx.configureAllocationPhotos();
+  assert.ok(saved);
+});
 test('album creation, ownership, optimistic version, retry, ordering and archive',()=>{
   const {ctx,db,files}=setup();
   const p={kind:'ITEM',id:'A'};

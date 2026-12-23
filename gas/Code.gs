@@ -1637,6 +1637,10 @@ function photoChild_(parent,name,create){
   return child;
 }
 function configureAllocationPhotos(){
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, [
+    'https://www.googleapis.com/auth/spreadsheets',
+    'https://www.googleapis.com/auth/drive'
+  ]);
   const props=PropertiesService.getScriptProperties();
   const sheetId=props.getProperty('SPREADSHEET_ID');
   const database=DriveApp.getFileById(sheetId).getParents().next();
@@ -1646,8 +1650,15 @@ function configureAllocationPhotos(){
   Object.values(PHOTO_DIRS).forEach(name=>photoChild_(folder,name));
   const sheet=SpreadsheetApp.openById(sheetId).getSheetByName('Attachment_Master');
   if(!sheet||sheet.getRange(1,1,1,14).getValues()[0].join()!==TABLES.Attachment_Master.join())throw Error('请检查附件表头');
+  const probe=photoChild_(folder,'Items').createFolder('配置自检-'+Utilities.getUuid());
+  try {
+    const test=probe.createFile(Utilities.newBlob('ok','text/plain','write-check.txt'));
+    if(DriveApp.getFileById(test.getId()).getBlob().getDataAsString()!=='ok')throw Error('附件读回失败');
+  } finally {
+    probe.setTrashed(true);
+  }
   props.setProperty('ALLOCATION_ATTACHMENTS_ID',folder.getId());
-  console.log('附件目录及索引校验成功');
+  console.log('附件目录及索引校验成功，Drive 建目录、写入和读回成功');
 }
 function photoFolder_(kind,id,create){
   const root=PropertiesService.getScriptProperties().getProperty('ALLOCATION_ATTACHMENTS_ID');
