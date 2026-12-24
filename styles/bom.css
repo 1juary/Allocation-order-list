@@ -5,8 +5,10 @@ dialog.center-modal:has(#bom-kit){width:min(990px,100vw - 28px)}
 .kit-top button:first-child,.kit-child,.kit-options button {display:grid;text-align:left;justify-content:stretch;min-width:0;gap:3px}
 .kit-top button:first-child {flex:1;padding:10px 12px}
 #bom-kit small {display:block;color:var(--ink-secondary);font:11.5px/1.45 var(--font-mono)}
-.kit-options {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:7px;margin-top:12px;max-height:47dvh;overflow:auto}
-.kit-options button {padding:10px}
+.kit-options {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,195px),1fr));gap:5px;margin-top:8px;max-height:54dvh;overflow:auto}
+.kit-options button {padding:6px 8px;gap:2px}
+.kit-options button>span {font-size:12.5px;line-height:1.28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kit-options button>small {font-size:11px;line-height:1.22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-muted)}
 .kit-options button:hover,.kit-child:hover {background:var(--cobalt-soft)}
 .kit-picker input {flex:1}
 .kit-grid {display:grid;grid-template-columns:minmax(160px,2fr) 76px 120px 78px minmax(100px,1fr) 66px 52px;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:9px 3px}

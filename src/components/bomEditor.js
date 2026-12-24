@@ -22,7 +22,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     ${placePicker(data,'bom','主仓库')}
     <div class="kit-top"><button type="button" data-pick="parent"></button>
     <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
-      ${kitParents.length ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="bom-quick-kit" aria-label="快捷导入材料包" style="height:2rem;font-size:12px;max-width:210px;">
+      ${kitParents.length ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="bom-quick-kit" aria-label="快捷导入材料包" style="height:2.1rem;min-height:2.1rem;padding:0.2rem 1.65rem 0.2rem 0.55rem;line-height:1.3;font-size:12.5px;max-width:210px;">
         <option value="">快捷选材料包追加...</option>
         ${kitParents.map(k=>`<option value="${h(k.Item_ID)}">${k.Item_Type==='KIT'?'[材料包] ':''}${h(k.Item_Name)} (${data.BOM_Recipe.filter(b=>b.Parent_Item_ID===k.Item_ID).length}项)</option>`).join('')}
       </select></span><button type="button" class="sm" id="btn-bom-quick-import">追加导入</button>` : ''}

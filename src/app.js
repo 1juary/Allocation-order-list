@@ -357,8 +357,8 @@ function openInspector(kind, id,place) {
 
 function highlightRequiredStars(root) {
   if (!root) return;
-  root.querySelectorAll('.field > span, .field > label, .form-stack label.field').forEach(el => {
-    if (el.querySelector('.req-star')) return;
+  root.querySelectorAll('.field span, .field label, .form-stack label.field, .form-stack .micro-label, .form-stack strong').forEach(el => {
+    if (el.classList.contains('req-star') || el.querySelector('.req-star')) return;
     for (const node of Array.from(el.childNodes)) {
       if (node.nodeType === 3 && /\*\s*$/.test(node.nodeValue)) {
         const prefix = node.nodeValue.replace(/\s*\*\s*$/, '');
