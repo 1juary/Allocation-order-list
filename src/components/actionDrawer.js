@@ -67,13 +67,13 @@ function renderKitExpandBar(data) {
   const kits = (data.Item_Master || []).filter(i => parentCounts.has(i.Item_ID));
   if (!kits.length) return '';
   return `
-    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;padding:0.45rem 0.6rem;background:#F4F7FC;border:1px solid var(--border-hairline);border-radius:6px;margin-top:0.3rem;">
+    <div style="display:flex;gap:0.4rem;align-items:center;flex-wrap:wrap;padding:0.45rem 0.6rem;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;margin-top:0.3rem;">
       <span class="micro-label muted" style="white-space:nowrap;display:inline-flex;align-items:center;gap:0.25rem;">${icon('kit')} 材料包展开</span>
-      <select data-lookup="item" id="kit-expand-select" style="flex:1;min-width:160px;height:1.95rem;font-size:12px;">
+      <select data-lookup="item" id="kit-expand-select" style="flex:1;min-width:160px;height:2.1rem;min-height:2.1rem;padding:0.2rem 1.65rem 0.2rem 0.55rem;line-height:1.3;font-size:12.5px;">
         <option value="">选择材料包 / 套件一键展开全部子料...</option>
         ${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${escapeHtml(k.Item_Name)} (${parentCounts.get(k.Item_ID)} 项子料)</option>`).join('')}
       </select>
-      <input id="kit-expand-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:58px;height:1.95rem;font-size:12px;">
+      <input id="kit-expand-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:62px;height:2.1rem;min-height:2.1rem;padding:0.2rem 0.45rem;line-height:1.3;font-size:12.5px;">
       <button type="button" class="sm" id="btn-expand-kit-rows">追加展开</button>
       <button type="button" class="ghost-btn sm" id="btn-clear-drawer-rows" style="color:var(--terracotta);" title="清空全部明细行">${icon('trash')} 清空</button>
     </div>

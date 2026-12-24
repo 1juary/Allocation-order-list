@@ -355,6 +355,25 @@ function openInspector(kind, id,place) {
 
 /* ==================== Action Drawer (Write) ==================== */
 
+function highlightRequiredStars(root) {
+  if (!root) return;
+  root.querySelectorAll('.field > span, .field > label, .form-stack label.field').forEach(el => {
+    if (el.querySelector('.req-star')) return;
+    for (const node of Array.from(el.childNodes)) {
+      if (node.nodeType === 3 && /\*\s*$/.test(node.nodeValue)) {
+        const prefix = node.nodeValue.replace(/\s*\*\s*$/, '');
+        node.nodeValue = prefix;
+        const star = document.createElement('span');
+        star.className = 'req-star';
+        star.setAttribute('aria-hidden', 'true');
+        star.textContent = '*';
+        node.after(star);
+        break;
+      }
+    }
+  });
+}
+
 function openActionDrawer(tab = 'inbound', prefill = {}) {
   const inspDlg = document.getElementById('inspector-drawer');
   const hadInspOpen = Boolean(inspDlg?.open);
@@ -374,6 +393,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   if(form)form.insertAdjacentHTML('afterbegin',fieldTips());
   if(form)fillRemaining(form,store.state.data,toast);
   if(form)watchImpact(form,store.state.data,()=>store.previewLedger(form.dataset.action,drawerPayload(form)));
+  highlightRequiredStars(body);
   openDrawerWithSingleSlide(dlg, hadInspOpen);
 }
 
@@ -719,6 +739,7 @@ function openCenterModal(kicker, title, html, setupFn) {
     const footer=form.querySelector('[type=submit]')?.parentElement;
     footer?.insertAdjacentHTML('beforebegin','<label class="photo-after"><input type="checkbox" data-after-photo> 保存成功后添加或管理图片</label>');
   }
+  highlightRequiredStars(body);
   if (!dlg.open) dlg.showModal();
 }
 
