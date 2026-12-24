@@ -779,16 +779,18 @@ export function renderNewItemFormHtml(data, options = {}) {
     <form id="master-item-form" class="form-stack"
           data-edit-item-id="${escapeHtml(editItem?.Item_ID || '')}"
           data-record-version="${escapeHtml(editItem?.Record_Version || 1)}">
-      <div class="form-grid">
+      <div class="form-grid" style="align-items:start;">
         <label class="field">
           <span>标准物料名称 (启用态唯一) *</span>
           <input name="Item_Name" id="new-item-name" value="${escapeHtml(editItem?.Item_Name || (cloneSrc ? `${cloneSrc.Item_Name} (副本)` : ''))}" placeholder="建议：系列 + 形态 + 世代" required>
           <small id="dup-name-warn" style="color:var(--terracotta)" hidden></small>
         </label>
         <label class="field">
-          <span>图号（选填，每行一个）</span>
-          <textarea name="Drawing_Number" rows="2" placeholder="如 PCBA-SOC-001-A01">${escapeHtml(editItem?.Drawing_Number || '')}</textarea>
-          <small class="muted">料号 · ${escapeHtml(editItem?.Item_ID||'保存时自动生成 ITM 编号')}</small>
+          <span style="display:flex;justify-content:space-between;align-items:baseline;gap:0.4rem;">
+            <span>图号（选填，多图号可换行）</span>
+            <small class="muted" style="font-weight:400;">料号：${escapeHtml(editItem?.Item_ID||'保存自动生成')}</small>
+          </span>
+          <textarea name="Drawing_Number" rows="1" style="min-height:38px;height:38px;resize:vertical;line-height:1.4;" placeholder="如 PCBA-SOC-001-A01">${escapeHtml(editItem?.Drawing_Number || '')}</textarea>
         </label>
       </div>
       <label class="field">
@@ -835,21 +837,23 @@ export function renderNewItemFormHtml(data, options = {}) {
           </div>
         </div>
       ` : ''}
-      <label class="check-banner" style="border-color:#C4B5FD;background:#F6F2FF;">
-        <input type="checkbox" id="item-is-kit-toggle" ${activeType === 'KIT' ? 'checked' : ''}>
-        <span><strong style="color:#681DA8;display:inline-flex;align-items:center;gap:0.25rem;vertical-align:bottom;">${icon('kit')} 登记为虚拟材料包 (KIT)</strong>：仅用于 BOM 复用与收/发/组装一键展开，不计实际库存、不触发缺料预警。</span>
-      </label>
-      <label class="check-banner">
-        <input type="checkbox" name="Is_Key_Focus" id="item-key-focus-cb" value="1" ${isFocus ? 'checked' : ''}>
-        <span><strong>纳入重点物料实时看板</strong>：在首页驾驶舱高亮监控库存水位与缺料预警。</span>
-      </label>
+      <div class="form-grid" style="gap:0.6rem;">
+        <label class="check-banner" style="margin:0;padding:0.55rem 0.72rem;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;align-items:flex-start;">
+          <input type="checkbox" id="item-is-kit-toggle" style="margin-top:0.15rem;" ${activeType === 'KIT' ? 'checked' : ''}>
+          <span style="font-size:12.5px;line-height:1.45;"><strong style="color:var(--ink-primary);display:inline-flex;align-items:center;gap:0.25rem;">${icon('kit')} 登记为虚拟材料包 (KIT)</strong><br><small class="muted">仅用于 BOM 复用与一键展开，不计实际库存</small></span>
+        </label>
+        <label class="check-banner" style="margin:0;padding:0.55rem 0.72rem;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;align-items:flex-start;">
+          <input type="checkbox" name="Is_Key_Focus" id="item-key-focus-cb" value="1" style="margin-top:0.15rem;" ${isFocus ? 'checked' : ''}>
+          <span style="font-size:12.5px;line-height:1.45;"><strong style="color:var(--ink-primary);">纳入重点物料实时看板</strong><br><small class="muted">在首页驾驶舱监控库存水位与缺料预警</small></span>
+        </label>
+      </div>
 
       <!-- 一站式多物料组成配方 (BOM Builder) -->
-      <div class="contact-box" id="item-bom-section">
+      <div class="contact-box" id="item-bom-section" style="background:#FAFBFD;border-color:#E2E8F0;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
           <div>
             <span class="micro-label">BOM RECIPE · 组成该物料的子件配方（支持多物料组装）</span>
-            <div class="muted" style="font-size:11.5px;">当本物料由多个散料/板卡组装而成时，在此一键配置全部子件及单套定额（无需分多次建 BOM）</div>
+            <div class="muted" style="font-size:11.5px;">当本物料由多个散料/板卡组装而成时，在此一键配置全部子件及单套定额</div>
           </div>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
             ${(() => {
@@ -857,9 +861,10 @@ export function renderNewItemFormHtml(data, options = {}) {
               for (const b of (data.BOM_Recipe || [])) counts.set(b.Parent_Item_ID, (counts.get(b.Parent_Item_ID) || 0) + 1);
               const kits = (data.Item_Master || []).filter(i => counts.has(i.Item_ID) && i.Item_ID !== editItem?.Item_ID);
               if (!kits.length) return '';
-              return `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="item-bom-kit-select" style="height:1.9rem;font-size:12px;max-width:190px;"><option value="">选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select></span><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
+              return `<span style="display:inline-flex;align-items:center;gap:0.3rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="item-bom-kit-select" style="height:2.1rem;min-height:2.1rem;padding:0.2rem 1.65rem 0.2rem 0.55rem;line-height:1.3;font-size:12.5px;width:190px;max-width:210px;"><option value="">选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select></span><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
             })()}
-            <button type="button" class="sm" data-pick-many=".ib-child">批量选择</button> <button type="button" class="sm" id="btn-add-item-bom-row">${icon('plus')} 添加组成子料</button>
+            <button type="button" class="sm" data-pick-many=".ib-child">批量选择</button>
+            <button type="button" class="sm" id="btn-add-item-bom-row">${icon('plus')} 添加组成子料</button>
             <button type="button" class="ghost-btn sm" id="btn-clear-item-bom-rows" style="color:var(--terracotta);">${icon('trash')} 清空</button>
           </div>
         </div>
@@ -872,7 +877,7 @@ export function renderNewItemFormHtml(data, options = {}) {
 
       <label class="field">
         <span>备注说明</span>
-        <textarea name="Notes" placeholder="记录适用项目、芯片方案、推荐配置批次等">${escapeHtml(editItem?.Notes || cloneSrc?.Notes || '')}</textarea>
+        <textarea name="Notes" rows="2" style="min-height:56px;" placeholder="记录适用项目、芯片方案、推荐配置批次等">${escapeHtml(editItem?.Notes || cloneSrc?.Notes || '')}</textarea>
       </label>
       <div class="dialog-actions">
         ${editItem ? `
