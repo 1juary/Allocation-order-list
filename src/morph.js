@@ -101,6 +101,7 @@ function morphNode(fromNode, toNode) {
   for (const attr of fromAttrs) {
     if (fromNode.getAttribute('aria-controls')==='lookup-results' &&
         ['role','aria-expanded','aria-controls','aria-activedescendant','aria-autocomplete'].includes(attr.name)) continue;
+    if (fromNode.tagName === 'IMG' && attr.name === 'src' && fromNode.dataset.photo && fromNode.dataset.photo === toNode.getAttribute('data-photo')) continue;
     if (!toNode.hasAttribute(attr.name)) {
       fromNode.removeAttribute(attr.name);
     }

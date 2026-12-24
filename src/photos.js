@@ -25,8 +25,8 @@ async function idbGet(key){
   const db=await openDb();if(!db)return null;
   return new Promise(resolve=>{
     try{
-      const tx=db.transaction(DB_STORE,'readwrite'),s=tx.objectStore(DB_STORE),req=s.get(key);
-      req.onsuccess=()=>{const v=req.result;if(v){v.t=Date.now();s.put(v,key)}resolve(v?.src||null)};
+      const tx=db.transaction(DB_STORE,'readonly'),s=tx.objectStore(DB_STORE),req=s.get(key);
+      req.onsuccess=()=>resolve(req.result?.src||null);
       req.onerror=()=>resolve(null);
     }catch{resolve(null)}
   });
@@ -273,7 +273,7 @@ export function installPhotos(s,notify){
   const watch=(node,add)=>{
     if(node.nodeType!==1)return;
     const images=node.matches('img[data-photo]')?[node]:node.querySelectorAll('img[data-photo]');
-    for(const img of images)if(add)observer.observe(img);else observer.unobserve(img);
+    for(const img of images)if(add&&!img.getAttribute('src'))observer.observe(img);else if(!add)observer.unobserve(img);
   };
   new MutationObserver(records=>{
     for(const r of records){
@@ -281,6 +281,9 @@ export function installPhotos(s,notify){
       r.removedNodes.forEach(el=>watch(el,false));r.addedNodes.forEach(el=>watch(el,true));
     }
   }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['src','data-photo']});
+  // Observe thumbnails already in DOM (e.g. restored from DOM paint cache before installPhotos ran)
+  watch(document.body,true);
+  if(typeof s?.subscribe==='function')s.subscribe(()=>watch(document.body,true));
   document.addEventListener('click',e=>{
     const btn=e.target.closest('[data-album]');
     if(btn){e.preventDefault();e.stopPropagation();managePhotos(btn.dataset.album,btn.dataset.record);return}
