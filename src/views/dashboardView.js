@@ -153,7 +153,7 @@ export function renderDashboardView(data, state) {
     if(!q&&stockScope==='in_stock'&&!inStock(entry))return false;
     if(!q&&stockScope==='focus'&&!entry.isKey&&!entry.severity.isAlert)return false;
     if(!q)return true;
-    const hay=[entry.item.Project_Code,entry.item.Item_ID,entry.item.Part_Number,entry.item.Item_Name,entry.item.Alias_Names,
+    const hay=[entry.item.Project_Code,entry.item.Item_ID,entry.item.Drawing_Number,entry.item.Item_Name,entry.item.Alias_Names,
       ...entry.lots.map(l=>[l.tag,locationName(l.loc),l.loc].join(' '))].join(' ');
     return matches(hay,q);
   });
@@ -230,7 +230,7 @@ export function renderDashboardView(data, state) {
           </div>
         </div>
         <div class="panel-controls">
-          <input data-suggest="" autocomplete="off" id="dash-stock-q" type="search" placeholder="料号、别名、批次或保管人" value="${escapeHtml(state.filters.stockQuery || '')}">
+          <input data-suggest="" autocomplete="off" id="dash-stock-q" type="search" placeholder="料号、图号、别名、批次或保管人" value="${escapeHtml(state.filters.stockQuery || '')}">
           ${q||locFilter!=='主仓库'||stockScope!=='focus' ? '<button type="button" data-reset-page="dashboard">重置筛选</button>' : ''}
           <div class="filter-group" data-accent="secondary" role="group" aria-label="视图模式">
             <span class="filter-group-label">视图</span>
@@ -269,7 +269,7 @@ export function renderDashboardView(data, state) {
                       ${viewMode==='photos'?thumb(entry.Item_ID,'tile'):''}
                       <div class="stock-title-col">
                         <h3 title="${escapeHtml(entry.item.Item_Name)}">${escapeHtml(entry.item.Item_Name)}</h3>
-                        <div class="stock-part-no mono muted" title="${escapeHtml(entry.item.Part_Number || entry.Item_ID)}">${escapeHtml(entry.item.Part_Number || entry.Item_ID)}</div>
+                        <div class="stock-part-no mono muted" title="${escapeHtml([entry.Item_ID,entry.item.Drawing_Number].filter(Boolean).join(' · '))}">${escapeHtml([entry.Item_ID,entry.item.Drawing_Number].filter(Boolean).join(' · '))}</div>
                       </div>
                       <div class="stock-num" style="color:${entry.displayed>=0&&entry.severity.level==='negative'?'var(--ink-primary)':stockQtyColor(entry.severity)}">
                         ${entry.displayed}
@@ -323,7 +323,7 @@ export function renderDashboardView(data, state) {
           <table>
             <thead>
               <tr>
-                <th>ID / 规范料号</th>
+                <th>料号 / 图号</th>
                 <th>物料名称</th>
                 <th>形态 / 项目</th>
                 <th>批次与库位分布</th>
@@ -342,8 +342,8 @@ export function renderDashboardView(data, state) {
                       data-inspect-id="${escapeHtml(entry.Item_ID)}"
                       data-selected="${isSelected}">
                     <td class="mono muted">
-                      <div style="color:var(--ink-primary)">${escapeHtml(entry.item.Part_Number || '—')}</div>
-                      <div style="font-size:11px;">${escapeHtml(entry.Item_ID)}</div>
+                      <div style="color:var(--ink-primary)">${escapeHtml(entry.Item_ID)}</div>
+                      <div class="muted" style="font-size:12px;white-space:pre-line">${escapeHtml(entry.item.Drawing_Number || '—')}</div>
                     </td>
                     <td>
                       <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(entry.Item_ID)}">${escapeHtml(entry.item.Item_Name)}</button>

@@ -272,7 +272,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           </div>
           <div class="form-grid">
             <label class="field"><span>新物料标准名称 *</span><input id="ii-name" placeholder="如 新型测试转接板 V1"></label>
-            <label class="field"><span>规范料号（临时料可留空）</span><input id="ii-partno" placeholder="如 PCBA-..."></label>
+            <label class="field"><span>图号（选填）</span><textarea id="ii-partno" rows="2" placeholder="选填，每行一个"></textarea></label>
           </div>
           <div class="form-grid">
             <label class="field"><span>形态分类</span>
@@ -329,7 +329,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
     const stockTag = entry && entry.reservedQty > 0
       ? `在库 ${onHand} / 可分 ${atp} ${i.Unit || 'pcs'}`
       : `在库 ${onHand} ${i.Unit || 'pcs'}`;
-    return `<option value="${escapeHtml(i.Item_ID)}" ${line.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)}) · ${escapeHtml(stockTag)}</option>`;
+    return `<option value="${escapeHtml(i.Item_ID)}" ${line.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))}) · ${escapeHtml(stockTag)}</option>`;
   }).join('');
 
   const hasFulfilled = parseNum(line.Fulfilled_Qty) > 0;
@@ -549,7 +549,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
           const projVal = (form.querySelector('[name="Project_ID"]')?.value || 'Common').trim();
           const created = await extraHandlers.onQuickCreateItem({
             Item_Name: name,
-            Part_Number: (iiPart?.value || '').trim(),
+            Drawing_Number: (iiPart?.value || '').trim(),
             Item_Type: iiType?.value || 'SEMI',
             Unit: (iiUnit?.value || 'pcs').trim() || 'pcs',
             Project_Code: projVal || 'Common',
@@ -558,7 +558,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
             Status: 'Active'
           }, reqId);
           if (created?.Item_ID) {
-            const optLabel = `${created.Item_Name} (${created.Part_Number || created.Item_ID}) · 在库 0 ${created.Unit || 'pcs'}`;
+            const optLabel = `${created.Item_Name} (${[created.Item_ID,created.Drawing_Number].filter(Boolean).join(' · ')}) · 在库 0 ${created.Unit || 'pcs'}`;
             linesWrap.querySelectorAll('select.ol-item').forEach(sel => {
               if (!Array.from(sel.options).some(o => o.value === created.Item_ID)) {
                 sel.add(new Option(optLabel, created.Item_ID));
@@ -736,7 +736,7 @@ export function importedChild({Child_Item_ID,Qty_Per_Unit,Supply_Mode,Is_Optiona
 export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
   const candidates = (data.Item_Master || []).filter(i => i.Item_ID !== excludeParentId);
   const opts = '<option value="">选择子料</option>' + candidates.map(i =>
-    `<option value="${escapeHtml(i.Item_ID)}" ${bomRow.Child_Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
+    `<option value="${escapeHtml(i.Item_ID)}" ${bomRow.Child_Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
   ).join('');
   const isOpt = bomRow.Is_Optional === true || String(bomRow.Is_Optional).toUpperCase() === 'TRUE';
   return `
@@ -786,8 +786,9 @@ export function renderNewItemFormHtml(data, options = {}) {
           <small id="dup-name-warn" style="color:var(--terracotta)" hidden></small>
         </label>
         <label class="field">
-          <span>规范料号 (临时物料可留空)</span>
-          <input name="Part_Number" value="${escapeHtml(editItem?.Part_Number || '')}" placeholder="如 PCBA-...（共用采购主号可重复）">
+          <span>图号（选填，每行一个）</span>
+          <textarea name="Drawing_Number" rows="2" placeholder="如 PCBA-SOC-001-A01">${escapeHtml(editItem?.Drawing_Number || '')}</textarea>
+          <small class="muted">料号 · ${escapeHtml(editItem?.Item_ID||'保存时自动生成 ITM 编号')}</small>
         </label>
       </div>
       <label class="field">
@@ -1035,7 +1036,7 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
     const itemPayload = {
       ...(editId ? { Item_ID: editId, Record_Version: parseNum(form.dataset.recordVersion || 1) } : {}),
       Item_Name: (d.Item_Name || '').trim(),
-      Part_Number: (d.Part_Number || '').trim(),
+      Drawing_Number: (d.Drawing_Number || '').trim(),
       Alias_Names: (d.Alias_Names || '').trim(),
       Item_Type: d.Item_Type || 'SEMI',
       Unit: (d.Unit || 'pcs').trim() || 'pcs',

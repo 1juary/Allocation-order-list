@@ -22,7 +22,7 @@ export function reprintShipment(data,id) {
     Number(r.Qty_Delta)<0 && !String(r.Notes).includes('[已冲销]')).map(r=>{
     const it=data.Item_Master.find(i=>i.Item_ID===r.Item_ID);
     return {id:r.Ledger_ID,item:r.Item_ID,order:r.Ref_Order_ID||'',date:r.Txn_Date,name:it?.Item_Name||r.Item_ID,
-      part:it?.Part_Number||'',unit:it?.Unit||'pcs',spec:r.Lot_Spec_Tag,qty:-Number(r.Qty_Delta)};
+      part:[r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '),unit:it?.Unit||'pcs',spec:r.Lot_Spec_Tag,qty:-Number(r.Qty_Delta)};
   });
   if(!rows.length) throw Error('没有未冲销的实际出库明细');
   return {rows,noteNo:id,date:s.Ship_Date,title:'实际出库清单 · 补打',company:data.Partner_Master.find(p=>p.Partner_ID===s.Partner_ID)?.Partner_Name||s.Partner_ID,
@@ -41,7 +41,7 @@ function sheet(d,paper='white') {
   <p class="dn-code">单号 · ${h(d.noteNo)}</p>
   <div class="dispatch-meta">${['company','recipient','address','project','po'].map(k=>`<div><small>${fields[k]}</small> ${h(d[k]||'—')}</div>`).join('')}</div>
   <table class="dn-table"><colgroup><col style="width:7%"><col style="width:16%"><col style="width:20%"><col style="width:25%"><col style="width:19%"><col style="width:13%"></colgroup><thead><tr><th colspan="6">${h(d.company)} · ${h(d.noteNo)} · ${h(copies[paper])}</th></tr>
-  <tr><th>序号</th><th>日期</th><th>来源单号</th><th>物料 / 料号</th><th>规格</th><th>本次数量</th></tr></thead><tbody>
+  <tr><th>序号</th><th>日期</th><th>来源单号</th><th>物料 / 料号·图号</th><th>规格</th><th>本次数量</th></tr></thead><tbody>
   ${d.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${h(r.date||'待定')}</td><td>${h(r.order)}</td><td>${h(r.name)}<br>${h(r.part)}</td><td>${h(r.spec)}</td><td><b>${h(r.qty)}</b> ${h(r.unit)}</td></tr>`).join('')}</tbody></table>
   <footer><strong>合计 · ${h(dispatchTotals(d.rows))}</strong><p>${h(d.memo)}</p>
   <div class="dn-sign-row">${['dri','checker','sign'].map(k=>`<span>${fields[k]}：${h(d[k]||'________')}</span>`).join('')}</div></footer></article>`;

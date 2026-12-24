@@ -27,7 +27,7 @@ export function reminders(data,ids,today=businessDate()){
     const received=Number(l.Fulfilled_Qty||0);
     if(!groups.has(o.Partner_ID)) groups.set(o.Partner_ID,[]);
     groups.get(o.Partner_ID).push({company,contact:c?.Partner_ID===o.Partner_ID?c.Contact_Name:'',
-      po:o.External_Order_No||o.Order_ID,name:item.Item_Name,part:item.Part_Number||'',spec:l.Spec_Variant||'',
+      po:o.External_Order_No||o.Order_ID,name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',
       requested:+l.Requested_Qty,received,qty:+l.Requested_Qty-received,unit:item.Unit||'pcs',
       date:days===Infinity?'待确认':date,days,
       status:days===Infinity?'':days<0?'逾期 '+(-days)+' 天':days===0?'今日到期':'剩 '+days+' 天',
@@ -49,7 +49,7 @@ function sheet(rows,today){
   return `<section class="dn-sheet"><div class="dispatch-head"><strong>交期确认</strong>
     <div><h2>物料交期确认单</h2>Material Delivery Schedule Confirmation</div><span>${today}</span></div>
     <div class="dispatch-meta"><div>供应商　${h(rows[0].company)}</div><div>${rows.length} 项　待收 ${h(dispatchTotals(rows))}</div></div>
-    <table class="dn-table" style="width:100%"><thead><tr><th style="width:16%">订单 / PO</th><th style="width:24%">物料 / 料号 / 规格</th>
+    <table class="dn-table" style="width:100%"><thead><tr><th style="width:16%">订单 / PO</th><th style="width:24%">物料 / 料号·图号 / 规格</th>
     <th>需求</th><th>已收</th><th>待收</th><th>单位</th><th style="width:16%">计划交期</th><th style="width:15%">预计到货<br>供应商填写</th></tr></thead>
     <tbody>${rows.map(r=>`<tr><td>${h(r.po)}</td><td>${[r.name,r.part,r.spec].filter(Boolean).map(x=>h(x)).join('<br>')}</td>
     <td>${r.requested}</td><td>${r.received}</td><td><strong>${r.qty}</strong></td><td>${h(r.unit)}</td>

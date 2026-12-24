@@ -276,7 +276,7 @@ export function renderOrdersView(data, state) {
             <div class="pill-bar">${statusPills}</div>
           </div>
           ${placePicker(data,'orderPlace',place)}
-          <input data-suggest="" autocomplete="off" aria-label="检索单据"  id="orders-q" type="search" placeholder="单号、PO、伙伴、料号或别名" value="${escapeHtml(state.filters.orderQuery || '')}">
+          <input data-suggest="" autocomplete="off" aria-label="检索单据"  id="orders-q" type="search" placeholder="单号、PO、伙伴、料号、图号或别名" value="${escapeHtml(state.filters.orderQuery || '')}">
           ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
         </div>
       </header>

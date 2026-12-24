@@ -46,8 +46,8 @@ export function openProduction(store,open,toast,id){
       const stage=document.createElement('div');
       stage.innerHTML=`<section class="dn-sheet"><h2>${issue?'生产领料单':'生产退料单'}${draft?' · 草稿':''}</h2>
         <p>${h(id)} · ${h(date)} · ${h(order.Our_DRI)} · ${issue?'主仓库 → '+h(loc):h(loc)+' → 主仓库'}</p>
-        <table class="dn-table" style="width:100%"><thead><tr><th>料号</th><th>名称</th><th>批次</th><th>数量</th><th>单位</th></tr></thead>
-        <tbody>${rows.map(r=>`<tr><td>${h(items.get(r.Item_ID)?.Part_Number||r.Item_ID)}</td><td>${name(r.Item_ID)}</td><td>${h(r.Lot_Spec_Tag)}</td><td>${Math.abs(r.Qty_Delta)}</td><td>${h(items.get(r.Item_ID)?.Unit||'pcs')}</td></tr>`).join('')}</tbody></table>
+        <table class="dn-table" style="width:100%"><thead><tr><th>料号 / 图号</th><th>名称</th><th>批次</th><th>数量</th><th>单位</th></tr></thead>
+        <tbody>${rows.map(r=>`<tr><td>${h([r.Item_ID,items.get(r.Item_ID)?.Drawing_Number].filter(Boolean).join(' · '))}</td><td>${name(r.Item_ID)}</td><td>${h(r.Lot_Spec_Tag)}</td><td>${Math.abs(r.Qty_Delta)}</td><td>${h(items.get(r.Item_ID)?.Unit||'pcs')}</td></tr>`).join('')}</tbody></table>
         <footer>仓库签字 ______________　产线签字 ______________</footer></section>`;
       printSheet(stage);
     }

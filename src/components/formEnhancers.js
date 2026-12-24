@@ -2,7 +2,7 @@ import { icon } from '../icons.js';
 import { escapeHtml } from '../model.js';
 
 /**
- * 模糊匹配库内已有物料（按名称、规范料号、别名双向子串/分词打分）
+ * 模糊匹配库内已有物料（按名称、图号、别名双向子串/分词打分）
  */
 export function findFuzzyItems(items = [], query = '', excludeItemId = '', limit = 6) {
   const q = String(query || '').trim().toLowerCase();
@@ -17,7 +17,7 @@ export function findFuzzyItems(items = [], query = '', excludeItemId = '', limit
   for (const it of items) {
     if (!it || String(it.Item_ID) === String(excludeItemId)) continue;
     const name = String(it.Item_Name || '').toLowerCase();
-    const pn = String(it.Part_Number || '').toLowerCase();
+    const pn = String(it.Drawing_Number || '').toLowerCase();
     const alias = String(it.Alias_Names || '').toLowerCase();
     const hay = `${name} ${pn} ${alias} ${it.Item_ID} ${it.Project_Code}`.toLowerCase();
 
@@ -44,11 +44,11 @@ export function findFuzzyItems(items = [], query = '', excludeItemId = '', limit
 }
 
 /**
- * 绑定「标准物料名称 / 规范料号」实时模糊查重提示 + 一键填入参考 / 切换编辑原料号
+ * 绑定「标准物料名称 / 图号」实时模糊查重提示 + 一键填入参考 / 切换编辑原料号
  */
 export function bindItemFuzzySuggest(root, data, opts = {}) {
   const nameInput = opts.nameInput || root.querySelector('#new-item-name');
-  const pnInput = opts.pnInput || root.querySelector('input[name="Part_Number"]');
+  const pnInput = opts.pnInput || root.querySelector('[name="Drawing_Number"]');
   const excludeItemId = opts.excludeItemId || '';
   if (!nameInput) return;
 
@@ -88,7 +88,7 @@ export function bindItemFuzzySuggest(root, data, opts = {}) {
                   ${isDep ? '<span class="muted" style="font-size:11px;">(已停用)</span>' : ''}
                 </div>
                 <div class="mono muted" style="font-size:11px;">
-                  ${escapeHtml(it.Part_Number || it.Item_ID)} · ${escapeHtml(it.Project_Code || 'Common')} · ${escapeHtml(it.Item_Type || '')}
+                  ${escapeHtml([it.Item_ID,it.Drawing_Number].filter(Boolean).join(' · '))} · ${escapeHtml(it.Project_Code || 'Common')} · ${escapeHtml(it.Item_Type || '')}
                 </div>
               </div>
               <div class="fuzzy-suggest-acts">
@@ -118,7 +118,7 @@ export function bindItemFuzzySuggest(root, data, opts = {}) {
       const target = (data?.Item_Master || []).find(i => i.Item_ID === copyBtn.dataset.fuzzyCopy);
       if (!target) return;
       nameInput.value = target.Item_Name || '';
-      if (pnInput) pnInput.value = target.Part_Number || '';
+      if (pnInput) pnInput.value = target.Drawing_Number || '';
       const projInput = root.querySelector('input[name="Project_Code"]');
       if (projInput && target.Project_Code) {
         projInput.value = target.Project_Code;

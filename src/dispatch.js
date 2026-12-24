@@ -23,7 +23,7 @@ export function dispatchRows(data, ids, quantities = {}) {
     return {id,order:o.Order_ID,partner:o.Partner_ID,contact:o.Contact_ID||'',company:partner.Partner_Name,
       recipient:[contact?.Contact_Name,contact?.Phone].filter(Boolean).join(' '),address:contact?.Shipping_Address||'',
       po:o.External_Order_No||'',project:o.Project_ID||'',dri:o.Our_DRI||'',date:l.Planned_Date||'',
-      item:l.Item_ID,name:item.Item_Name,part:item.Part_Number||'',spec:l.Spec_Variant||'',unit:item.Unit||'pcs',remaining,qty};
+      item:l.Item_ID,name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',unit:item.Unit||'pcs',remaining,qty};
   }).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')) || a.id.localeCompare(b.id));
 }
 

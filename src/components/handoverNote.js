@@ -39,7 +39,7 @@ export function buildHandoverGroups(data, ids, today = businessDate()) {
       orderId: o.Order_ID,
       purpose: o.Purpose_Background || '',
       name: item.Item_Name,
-      part: item.Part_Number || '',
+      part: [l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),
       spec: l.Spec_Variant || '',
       requested: +l.Requested_Qty,
       moved,
@@ -91,7 +91,7 @@ function renderHandoverSheet(rows, today) {
         <tr>
           <th style="width:6%;text-align:center;">序号</th>
           <th style="width:15%">来源领用单</th>
-          <th style="width:31%">物料名称 / 料号 / 规格</th>
+          <th style="width:31%">物料名称 / 料号·图号 / 规格</th>
           <th style="width:13%;text-align:center;">计划移交日</th>
           <th style="width:10%;text-align:right;">本次移交</th>
           <th style="width:8%;text-align:center;">单位</th>

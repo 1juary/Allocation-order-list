@@ -33,7 +33,7 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Part_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -66,7 +66,7 @@ export function renderLedgerView(data, state) {
           <div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div>
         </div>
         <div class="panel-controls">
-          ${placePicker(data,'ledgerPlace',place)}<input data-suggest="" autocomplete="off" id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
+          ${placePicker(data,'ledgerPlace',place)}<input data-suggest="" autocomplete="off" id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号、图号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
           ${q||place!=='主仓库'||grp!=='all' ? '<button type="button" data-reset-page="ledger">重置筛选</button>' : ''}
         </div>
       </header>
@@ -122,7 +122,7 @@ export function renderLedgerView(data, state) {
                       ${thumb(r.Item_ID)}${escapeHtml(it?.Item_Name || r.Item_ID)}
                     </button>
                     <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
-                      <span class="mono muted" style="font-size:11px;">${escapeHtml(it?.Part_Number || r.Item_ID)}</span>
+                      <span class="mono muted" style="font-size:11px;">${escapeHtml([r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '))}</span>
                       <span class="spec-inline mono">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span>
                     </div>
                   </td>

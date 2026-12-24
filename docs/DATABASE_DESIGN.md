@@ -18,7 +18,7 @@
      - **隔离在制 / 代管 / 借测仓位**（`产线仓*`、`委外仓·*`、`实验室*`、个人保管，不混入主仓自由可发余量）。
 
 3. **标准料号、微变体批次与虚拟材料包（`KIT`）分离**
-   - `Item_Master` 中：`Item_ID` 全局唯一；启用态（`Active`）下 `Item_Name` 唯一；`Part_Number` 允许留空（临时散料/打样件）或跨项目共享并配合 `Alias_Names` 检索。
+   - `Item_Master` 中：`Part_Number`（程序内部 `Item_ID`）全局唯一；启用态（`Active`）下 `Item_Name` 唯一；`Drawing_Number` 允许留空（临时散料/打样件）或跨项目共享并配合 `Alias_Names` 检索。
    - **微变体走 `Spec_Variant` / `Lot_Spec_Tag`**：同一物理硬件仅固件/寄存器地址（如 `Addr-A` / `Addr-B`）或校准状态不同，不拆新料号；PCB 引脚/结构不兼容（如 V01 → V02）或独立核算安全库存时必须新建 `Item_Master`。
    - **虚拟材料包走 `Item_Type = KIT`**：仅作为打包收发、建单、配 BOM 或产线完工耗料推算的「组合模板」，本身**不计物理库存、不产生 `KIT` 自身流水**，业务执行时自动递归展开为底层实物子件。
 
@@ -38,8 +38,8 @@
 
 | 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
 | :---: | :--- | :--- | :---: | :--- |
-| A | `Item_ID` | String (`ITM-xxx`) | 是 | 系统主键，创建后不可修改 |
-| B | `Part_Number` | String | 否 | 规范料号（如 `PN-MOD-101`）；临时散料、成品或虚拟材料包可留空 |
+| A | `Part_Number` | String (`ITM-xxx`) | 是 | 系统主键，创建后不可修改 |
+| B | `Drawing_Number` | String | 否 | 图号（可重复，每行一个）；临时散料、成品或虚拟材料包可留空 |
 | C | `Item_Name` | String | 是 | 标准名称，启用态下全局唯一 |
 | D | `Alias_Names` | String | 否 | 斜杠或逗号分隔的常用别名/俗称，支持全站多词模糊搜索 |
 | E | `Item_Type` | Enum | 是 | `FG`（成品）/ `SEMI`（半成品/模组）/ `RAW`（原材料/散料）/ `DEV_KIT`（开发板/治具）/ `KIT`（虚拟材料包，不计物理库存） |
@@ -52,7 +52,7 @@
 | L–Q | 审计与版本字段 | — | 系统 | `Created_At`, `Created_By`, `Updated_At`, `Updated_By`, `Record_Version`, `Is_Archived` |
 
 **默认样例数据（已脱敏）**：
-| Item_ID | Part_Number | Item_Name | Alias_Names | Item_Type | Unit | Project_Code | Is_Key_Focus | Safety_Stock | Status | Notes |
+| Part_Number | Drawing_Number | Item_Name | Alias_Names | Item_Type | Unit | Project_Code | Is_Key_Focus | Safety_Stock | Status | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
 | `ITM-001` | — | Alpha 智能终端整机（组装成品） | Alpha整机 / 终端成品 | `FG` | 套 | `Project-Alpha` | `TRUE` | `5` | `Active` | 由核心模组 + 接口板 + 外壳组装 |
 | `ITM-002` | `PN-SEN-101` | 核心传感模组 A1 | 传感板 / PN-SEN-102 | `SEMI` | pcs | `Project-Alpha` | `TRUE` | `10` | `Active` | 区分 Addr-A / Addr-B 配置批次 |

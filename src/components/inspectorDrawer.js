@@ -73,7 +73,9 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
             <div style="display:flex;gap:0.38rem;flex-wrap:wrap;align-items:center;">
               <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
-              <span class="mono tag">${escapeHtml(item.Part_Number || '无正式料号')}</span>
+              <span class="mono tag">料号 ${escapeHtml(item.Item_ID)}</span>
+              ${item.Drawing_Number?`<button type="button" class="sm" data-clip="${escapeHtml(item.Drawing_Number)}">复制图号</button>`:''}
+              <span class="mono tag" style="white-space:pre-line;height:auto;overflow-wrap:anywhere;max-width:100%">${escapeHtml('图号 '+(item.Drawing_Number || '—'))}</span>
               <span class="tag">项目 · ${escapeHtml(item.Project_Code || 'Common')}</span>
             </div>
             ${place==='主仓库'||deficits.length?sevTagHtml:''}

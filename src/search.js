@@ -6,7 +6,7 @@ export function matches(text, query) {
   return norm(query).split(/\s+/).every(word => hay.includes(word));
 }
 export function itemText(i) {
-  return [i?.Item_ID,i?.Part_Number,i?.Item_Name,i?.Alias_Names,i?.Project_Code].filter(Boolean).join(' ');
+  return [i?.Item_ID,i?.Drawing_Number,i?.Item_Name,i?.Alias_Names,i?.Project_Code].filter(Boolean).join(' ');
 }
 export function orderText(o, idx) {
   if (!o) return '';
@@ -29,7 +29,7 @@ export function optionRows(kind, options, data) {
     let details=[];
     if(value) switch(kind){
       case 'item': case 'line':
-        details=[line?.Order_ID,item?.Item_ID,item?.Part_Number,item?.Project_Code,item?.Alias_Names,
+        details=[line?.Order_ID,item?.Item_ID,item?.Drawing_Number,item?.Project_Code,item?.Alias_Names,
           item?.Status==='Deprecated'?'已停用':''];break;
       case 'order': {
         const o=idx.ordersById[value];
@@ -187,7 +187,7 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
       data.Contact_Master.forEach(c=>add(c.Contact_Name,buildIndex(data).partnersById[c.Partner_ID]?.Partner_Name||'',c.Phone));break;
     case 'bom-q':case 'master-q':case 'dash-stock-q':
       for(const i of data.Item_Master) if(scope==='ALL'||matchesScope(i.Project_Code,scope))
-        add(i.Item_Name,i.Part_Number||i.Item_ID,itemText(i));
+        add(i.Item_Name,[i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '),itemText(i));
       break;
   }
   return [...rows.values()];

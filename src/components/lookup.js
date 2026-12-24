@@ -96,7 +96,7 @@ export function installLookups(getState) {
     current={field,editor,rows,strict,page,deduct:isDeductTag,deductLoc,itemId,active:-1};
     search.hidden=!strict;
     search.value=initial;
-    search.placeholder=({item:'搜名称、料号、编号、别名或项目',order:'搜订单、PO、伙伴或物料',contact:'搜姓名、电话、公司或地址',partner:'搜公司、分类或负责人',line:'搜单号、规格或物料'})[field.dataset.lookup]||'输入关键词筛选';
+    search.placeholder=({item:'搜名称、料号、图号、别名或项目',order:'搜订单、PO、伙伴或物料',contact:'搜姓名、电话、公司或地址',partner:'搜公司、分类或负责人',line:'搜单号、规格或物料'})[field.dataset.lookup]||'输入关键词筛选';
     editor.setAttribute('role','combobox');
     editor.setAttribute('aria-autocomplete','list');
     editor.setAttribute('aria-controls',list.id);
@@ -192,7 +192,7 @@ function pickMany(button,data) {
   dlg.className='multi-pick';
   dlg.setAttribute('aria-label','批量选择物料');
   dlg.innerHTML=`<header><strong>批量选择物料</strong><button type="button" data-cancel>取消</button></header>
-    <input type="search" aria-label="筛选物料" placeholder="名称、编号、料号、别名或项目" autocomplete="off">
+    <input type="search" aria-label="筛选物料" placeholder="名称、料号、图号、别名或项目" autocomplete="off">
     <div class="multi-list"></div>
     <footer><button type="button" data-clear>清空选择</button><button type="button" class="primary" data-confirm disabled>添加所选 (0)</button></footer>`;
   const box=dlg.querySelector('input'), list=dlg.querySelector('.multi-list'), confirm=dlg.querySelector('[data-confirm]');
@@ -204,7 +204,7 @@ function pickMany(button,data) {
   function draw(){
     list.innerHTML=items.filter(i=>matches(itemText(i),box.value)).map(i=>
       `<label><input type="checkbox" value="${h(i.Item_ID)}" ${chosen.has(i.Item_ID)?'checked':''}>
-      <span>${thumb(i.Item_ID)}${h(i.Item_Name)} ${existing.has(i.Item_ID)?'（已在明细中）':''}<small>${h([i.Part_Number,i.Item_ID,i.Project_Code].filter(Boolean).join(' · '))}</small></span></label>`
+      <span>${thumb(i.Item_ID)}${h(i.Item_Name)} ${existing.has(i.Item_ID)?'（已在明细中）':''}<small>${h([i.Drawing_Number,i.Item_ID,i.Project_Code].filter(Boolean).join(' · '))}</small></span></label>`
     ).join('')||'<p>没有匹配的可添加物料</p>';
     count();
   }

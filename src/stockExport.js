@@ -3,7 +3,7 @@ import { placeName, placePicker, placeQty, places } from './warehouse.js';
 import { escapeHtml as h, ITEM_TYPE_META } from './model.js';
 import { stockWorkbook } from './stockWorkbook.js';
 
-const base = [['物料编号',15],['料号',24],['物料名称',36],['项目',14],['类型',17],['单位',10]];
+const base = [['料号',15],['图号',28],['物料名称',36],['项目',14],['类型',17],['单位',10]];
 const filters = {
   '全部库存':()=>true, '有库存 (> 0)':q=>q>0, '零库存':q=>q===0,
   '负库存':q=>q<0, '非零库存':q=>q!==0
@@ -19,7 +19,7 @@ export function stockReport(selection, place, filter, sort=6, direction=1) {
     const entry = selection.inv.byItemMap.get(item.Item_ID);
     const qty = placeQty(entry,split?'ALL':place);
     if(!filters[filter](qty)) continue;
-    const row = [item.Item_ID,item.Part_Number,item.Item_Name,item.Project_Code||'Common',
+    const row = [item.Item_ID,item.Drawing_Number,item.Item_Name,item.Project_Code||'Common',
       ITEM_TYPE_META[item.Item_Type]?.label||item.Item_Type,item.Unit||'pcs'].map(v=>String(v??''));
     row.push(qty);
     if(split) for(const [key] of places.slice(0,-1)) row.push(placeQty(entry,key));

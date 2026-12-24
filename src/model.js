@@ -333,7 +333,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
     const key = `${row.Item_ID}__${tag}__${loc}`;
     const entry = sliceMap.get(key) || {
       Item_ID: row.Item_ID,
-      item: item || { Item_ID: row.Item_ID, Item_Name: row.Item_ID, Part_Number: '', Unit: 'pcs', Project_Code: '', Is_Key_Focus: false, Safety_Stock: 0 },
+      item: item || { Item_ID: row.Item_ID, Item_Name: row.Item_ID, Drawing_Number: '', Unit: 'pcs', Project_Code: '', Is_Key_Focus: false, Safety_Stock: 0 },
       Lot_Spec_Tag: tag,
       Location_Holder: loc,
       Qty: 0,

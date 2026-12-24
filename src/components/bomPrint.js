@@ -25,7 +25,7 @@ export function bomDocument(data,id,count=1,deep=true){
       if(!(n>0&&Number.isFinite(n)))throw Error('请核对 '+key+' 的单耗');
       const opt=optional||String(r.Is_Optional).toUpperCase()==='TRUE';
       const spec=[r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',opt?'选配':'必选',r.Notes].filter(Boolean).join('\n');
-      rows.push([item.Part_Number||key,item.Item_Name||key,spec,String(n),item.Unit||'pcs',
+      rows.push([[key,item.Drawing_Number].filter(Boolean).join(' · '),item.Item_Name||key,spec,String(n),item.Unit||'pcs',
         level+'\n× '+r.Qty_Per_Unit,key,parent+'\n'+items.get(parent).Item_Name]);
       if(deep&&groups.has(key))visit(key,n,level+'.',opt);
     }
@@ -33,7 +33,7 @@ export function bomDocument(data,id,count=1,deep=true){
   }
   visit(id,count,'');
   return {o:{Order_ID:id},note:{rows,bom:{qty:count+' '+(root.Unit||'套'),mode:deep?'全部层级':'仅直接子件',
-    info:[root.Item_Name,id,root.Part_Number,root.Project_Code].filter(Boolean).join('  ·  ')}}};
+    info:[root.Item_Name,id,root.Drawing_Number,root.Project_Code].filter(Boolean).join('  ·  ')}}};
 }
 
 export function openBomPrint(data,id,open){

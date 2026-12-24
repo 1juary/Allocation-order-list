@@ -12,14 +12,14 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.7';
+const SCHEMA_VERSION = '2.8';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
 const TABLES = {
   Attachment_Master: 'Attachment_ID Entity_Type Entity_ID File_ID File_URL File_Name Image_Type Description Sort_Order Is_Cover Created_At Created_By Record_Version Is_Archived'.split(' '),
   Item_Master: [
-    'Item_ID', 'Part_Number', 'Item_Name', 'Alias_Names', 'Item_Type', 'Unit',
+    'Item_ID', 'Drawing_Number', 'Item_Name', 'Alias_Names', 'Item_Type', 'Unit',
     'Project_Code', 'Is_Key_Focus', 'Safety_Stock', 'Status', 'Notes',
     'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived'
   ],
@@ -236,7 +236,7 @@ function initSchema_(sheetId) {
       sheet = ss.insertSheet(name);
       created.push(name);
     }
-    const headers = TABLES[name];
+    const headers = name==='Item_Master'?['Part_Number',...TABLES[name].slice(1)]:TABLES[name];
     const current = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
     const isEmpty = current.every(v => v === '' || v === null);
     if (isEmpty) {
@@ -358,7 +358,7 @@ function openDb_(sheetId, readOnly,subset) {
     tableNames.forEach((name, idx) => {
       const expectedHeaders = TABLES[name];
       const rawValues = (valueRanges[idx] && valueRanges[idx].values) || [];
-      db.tables[name] = buildMemoryTable_(name, gidMap[name], expectedHeaders, rawValues);
+      db.tables[name] = readSheetTable_(name, gidMap[name], expectedHeaders, rawValues);
     });
     return db;
   }
@@ -373,20 +373,32 @@ function openDbFallback_(db) {
     const expectedHeaders = TABLES[name];
     const sheet = ss.getSheetByName(name);
     if (!sheet) {
-      db.tables[name] = buildMemoryTable_(name, null, expectedHeaders, []);
+      db.tables[name] = readSheetTable_(name, null, expectedHeaders, []);
       return;
     }
     const lastRow = sheet.getLastRow();
     const rawValues = lastRow >= 1 ? sheet.getRange(1, 1, lastRow, expectedHeaders.length).getValues() : [];
-    db.tables[name] = buildMemoryTable_(name, sheet.getSheetId(), expectedHeaders, rawValues);
+    db.tables[name] = readSheetTable_(name, sheet.getSheetId(), expectedHeaders, rawValues);
   });
   return db;
 }
 
-function buildMemoryTable_(name, gid, expectedHeaders, rawValues) {
+function readSheetTable_(name, gid, expectedHeaders, rawValues) {
   const actualHeaders = rawValues.length > 0
     ? rawValues[0].map(v => String(v || '').trim())
     : expectedHeaders.slice();
+  // A is always the stable key. Never resolve the historical B name against new A.
+  if(name==='Item_Master' && rawValues.length){
+    const pair=actualHeaders.slice(0,2).join('|');
+    if(!['Item_ID|Part_Number','Part_Number|Drawing_Number'].includes(pair) ||
+       expectedHeaders.slice(2).some((field,i)=>actualHeaders[i+2]!==field))
+      fail_('CONFIGURATION','Item_Master 表头不匹配，请核对 A:Q 列顺序');
+    actualHeaders.splice(0,2,'Item_ID','Drawing_Number');
+  }
+  return buildMemoryTable_(name,gid,expectedHeaders,rawValues,actualHeaders);
+}
+
+function buildMemoryTable_(name,gid,expectedHeaders,rawValues,actualHeaders=expectedHeaders){
   const idField = expectedHeaders[0];
   const rows = [];
   const byId = new Map();
@@ -424,7 +436,7 @@ function exportDbSnapshot_(db) {
     const tbl = db.tables[name];
     data[name] = tbl ? tbl.rows
       .filter(r => !(r.data.Is_Archived === true || String(r.data.Is_Archived).toUpperCase() === 'TRUE'))
-      .map(r => r.data) : [];
+      .map(r => name==='Item_Master'?{...r.data,Part_Number:r.data.Drawing_Number}:r.data) : [];
   });
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -729,6 +741,10 @@ function commitDb_(db) {
 
 function saveItem_(db, p) {
   const itemPayload = p.item ? { ...p.item } : { ...p };
+  // Old deployed clients send the drawing under the historical wire name.
+  if ('Part_Number' in itemPayload && !('Drawing_Number' in itemPayload))
+    itemPayload.Drawing_Number=itemPayload.Part_Number;
+  delete itemPayload.Part_Number;
   delete itemPayload.bomLines;
   delete itemPayload.syncBom;
 
@@ -1587,7 +1603,7 @@ function dispatchRows(data, ids, quantities = {}) {
     return {id,order:o.Order_ID,partner:o.Partner_ID,contact:o.Contact_ID||'',company:partner.Partner_Name,
       recipient:[contact?.Contact_Name,contact?.Phone].filter(Boolean).join(' '),address:contact?.Shipping_Address||'',
       po:o.External_Order_No||'',project:o.Project_ID||'',dri:o.Our_DRI||'',date:l.Planned_Date||'',
-      item:l.Item_ID,name:item.Item_Name,part:item.Part_Number||'',spec:l.Spec_Variant||'',unit:item.Unit||'pcs',remaining,qty};
+      item:l.Item_ID,name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',unit:item.Unit||'pcs',remaining,qty};
   }).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')) || a.id.localeCompare(b.id));
 }
 

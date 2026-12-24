@@ -335,7 +335,7 @@ test('browser F5 reload preserves live GAS snapshot, route, scope, and filters w
     data: {
       ...createMockData(),
       Item_Master: [{
-        Item_ID: 'ITM-900', Part_Number: 'PN-900', Item_Name: '真实线上测试物料',
+        Item_ID: 'ITM-900', Drawing_Number: 'PN-900', Item_Name: '真实线上测试物料',
         Item_Type: 'FG', Unit: '套', Project_Code: 'Live-Proj', Is_Key_Focus: true, Safety_Stock: 2, Status: 'Active'
       }]
     }
@@ -652,7 +652,7 @@ test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment trac
   const createRes = await store.mutate('saveItem', {
     item: {
       Item_Name: '物料 G · 新一代组合模组',
-      Part_Number: 'PN-COMBO-700',
+      Drawing_Number: 'PN-COMBO-700',
       Item_Type: 'SEMI',
       Unit: '套',
       Project_Code: 'Project-Beta',

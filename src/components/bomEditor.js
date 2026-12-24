@@ -13,7 +13,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   const catalog=data.Item_Master;
   const byId=new Map(catalog.map(i=>[i.Item_ID,i]));
   const label=id=>byId.get(id)?.Item_Name || id;
-  const code=id=>[id,byId.get(id)?.Part_Number].filter(Boolean).join(' · ');
+  const code=id=>[id,byId.get(id)?.Drawing_Number].filter(Boolean).join(' · ');
   const describe=r=>[r.Qty_Per_Unit+' '+(byId.get(r.Child_Item_ID)?.Unit||'pcs'),r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',r.Is_Optional?'可选':'必选',r.Notes].filter(Boolean).join(' · ');
   const kitParents=catalog.filter(i=>data.BOM_Recipe.some(b=>b.Parent_Item_ID===i.Item_ID));
   let parent=initial, before=recipeLines(data,parent), rows=structuredClone(before), picker=null,review=false, multiSel=new Set();
@@ -29,11 +29,11 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       <button type="button" data-pick="copy">复制其他 BOM</button>
     </div></div>
     <section class="kit-picker" hidden>
-      <div><input type="search" aria-label="搜索物料" placeholder="搜索名称、料号、编号、项目或别名"><button type="button" class="primary sm" id="btn-kit-multi-confirm" hidden>确认添加 (0)</button><button type="button" data-dismiss>返回</button></div>
+      <div><input type="search" aria-label="搜索物料" placeholder="搜索名称、料号、图号、项目或别名"><button type="button" class="primary sm" id="btn-kit-multi-confirm" hidden>确认添加 (0)</button><button type="button" data-dismiss>返回</button></div>
       <div class="kit-options"></div>
     </section>
     <div class="kit-content">
-      <div class="kit-grid kit-head"><span>子物料 / 料号</span><span>单套用量</span><span>供料方式</span><span>属性</span><span>备注</span><span>仓位库存</span></div>
+      <div class="kit-grid kit-head"><span>子物料 / 料号·图号</span><span>单套用量</span><span>供料方式</span><span>属性</span><span>备注</span><span>仓位库存</span></div>
       <div class="kit-lines"></div>
       <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
         <button type="button" data-pick="add">${icon('plus')} 添加子物料（支持多选）</button>
@@ -72,7 +72,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     function pick(key){
       picker=key;multiSel.clear();panel.hidden=false;search.value='';
       q('.kit-content').hidden=true;submit.disabled=true;
-      search.placeholder=({parent:'选择父项 · 搜索名称、料号或项目',copy:'选择已有配方的来源物料（将替换当前草稿）',importKit:'选择材料包 / 套件（将其子料批量追加导入当前配方）',add:'多选子料 · 点击可勾选多个，点右侧「确认添加」批量加入'})[key]||'搜索子料 · 名称、编号、料号或别名';
+      search.placeholder=({parent:'选择父项 · 搜索名称、料号或项目',copy:'选择已有配方的来源物料（将替换当前草稿）',importKit:'选择材料包 / 套件（将其子料批量追加导入当前配方）',add:'多选子料 · 点击可勾选多个，点右侧「确认添加」批量加入'})[key]||'搜索子料 · 名称、料号、图号或别名';
       filter();search.focus();
     }
     function summary(){

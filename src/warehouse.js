@@ -19,8 +19,8 @@ export function placePicker(data,key,place){
   return `<label style="display:inline-flex;align-items:center;gap:.45rem;white-space:nowrap;font-size:13px">仓位<select style="width:auto;max-width:12rem;height:2.1rem;padding:0 1.5rem 0 .6rem" aria-label="查看仓位" data-warehouse="${key}">${options.map(([k,v])=>`<option value="${h(k)}" ${k===place?'selected':''}>${h(v)}</option>`).join('')}</select></label>`;
 }
 export function stockMatrix(items,map){
-  return `<div class="table-scroll"><table><thead><tr><th>物料 / 料号</th><th>单位</th>${places.map(([k,n])=>`<th style="text-align:right">${k==='ALL'?'合计':n}</th>`).join('')}</tr></thead>
-  <tbody>${items.filter(i=>i.Item_Type!=='KIT').map(i=>`<tr><td>${h(i.Item_Name)} <small class="muted">${h(i.Part_Number||i.Item_ID)}</small></td><td>${h(i.Unit||'')}</td>
+  return `<div class="table-scroll"><table><thead><tr><th>物料 / 料号·图号</th><th>单位</th>${places.map(([k,n])=>`<th style="text-align:right">${k==='ALL'?'合计':n}</th>`).join('')}</tr></thead>
+  <tbody>${items.filter(i=>i.Item_Type!=='KIT').map(i=>`<tr><td>${h(i.Item_Name)} <small class="muted">${h([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))}</small></td><td>${h(i.Unit||'')}</td>
   ${places.map(([k,n])=>{
     const qty=placeQty(map.get(i.Item_ID),k);
     return `<td style="text-align:right"><button type="button" class="title-link mono" style="padding:.35rem .6rem;color:${qty<0?'var(--terracotta)':qty?'var(--cobalt)':'var(--ink-muted)'}" title="${h(i.Item_Name)} · 查看${n}流水" data-inspect-kind="item" data-inspect-id="${h(i.Item_ID)}" data-stock-place="${k}">${qty}</button></td>`;

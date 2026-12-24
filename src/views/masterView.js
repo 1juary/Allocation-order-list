@@ -88,7 +88,7 @@ function renderBomTree(recipes, itemsById, invMap,place) {
             ${escapeHtml(it.Item_Name || itemId)}
           </button>
         </div>
-        <div class="bom-card-pn muted" title="${escapeHtml(it.Alias_Names || it.Part_Number || itemId)}">${escapeHtml(it.Alias_Names || it.Part_Number || '—')}</div>
+        <div class="bom-card-pn muted" title="${escapeHtml([itemId,it.Drawing_Number,it.Alias_Names].filter(Boolean).join(' · '))}">${escapeHtml([itemId,it.Drawing_Number,it.Alias_Names].filter(Boolean).join(' · '))}</div>
         <div class="bom-card-foot mono">
           ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : subRecipes.length ? `<button type="button" class="row-action-btn" data-print-bom="${escapeHtml(itemId)}">打印 / PDF</button>` : `<span></span>`}
           ${isKit
@@ -130,7 +130,7 @@ export function masterSelection(data, state) {
   const scopedItems = (data.Item_Master || []).filter(it => {
     if (scope !== 'ALL' && !matchesScope(it.Project_Code, scope)) return false;
     if (q) {
-      const hay = `${it.Item_ID} ${it.Part_Number || ''} ${it.Item_Name} ${it.Alias_Names || ''} ${it.Project_Code || ''} ${it.Notes || ''}`.toLowerCase();
+      const hay = `${it.Item_ID} ${it.Drawing_Number || ''} ${it.Item_Name} ${it.Alias_Names || ''} ${it.Project_Code || ''} ${it.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -165,7 +165,7 @@ export function renderMasterView(data, state) {
         </div>
         <div class="panel-controls">
           ${matrix?'':placePicker(data,'masterPlace',place)}
-          <input data-suggest="" autocomplete="off" id="master-q" type="search" placeholder="料号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
+          <input data-suggest="" autocomplete="off" id="master-q" type="search" placeholder="料号、图号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
           ${q||place!=='主仓库'||(!matrix&&masterKind!=='ALL') ? '<button type="button" data-reset-page="master">重置筛选</button>' : ''}
           <button type="button" data-stock-export ${realCount&&masterKind!=='KIT'?'':'disabled title="当前没有可导出的实物物料"'}>导出库存 Excel</button>
           <button type="button" id="btn-add-bom">配置 BOM</button>
@@ -177,7 +177,7 @@ export function renderMasterView(data, state) {
         <table>
           <thead>
             <tr>
-              <th>编号与料号</th>
+              <th>料号 / 图号</th>
               <th>标准名称与别名映射</th>
               <th>形态 / 单位</th>
               <th>归属项目</th>
@@ -202,8 +202,8 @@ export function renderMasterView(data, state) {
                     data-inspect-id="${escapeHtml(it.Item_ID)}"
                     data-selected="${isSelected}">
                   <td class="mono muted">
-                    <div style="color:var(--ink-primary)">${escapeHtml(it.Part_Number || '—')}</div>
-                    <div style="font-size:11px;">${escapeHtml(it.Item_ID)}</div>
+                    <div style="color:var(--ink-primary)">${escapeHtml(it.Item_ID)}</div>
+                    <div class="muted" style="font-size:12px;white-space:pre-line">${escapeHtml(it.Drawing_Number || '—')}</div>
                   </td>
                   <td>
                     <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
@@ -281,7 +281,7 @@ export function renderBomView(data,state){
         </div>
       </header>
       <div class="panel-controls" style="padding:10px 16px;flex-wrap:wrap">
-        <input data-suggest="" autocomplete="off" id="bom-q" type="search" placeholder="搜索父件、子料、料号或别名" value="${escapeHtml(state.filters.bomQuery||'')}">
+        <input data-suggest="" autocomplete="off" id="bom-q" type="search" placeholder="搜索父件、子料、料号、图号或别名" value="${escapeHtml(state.filters.bomQuery||'')}">
         ${placePicker(data,'bomPlace',place)}
         ${q||place!=='主仓库'?'<button data-reset-page="bom">重置筛选</button>':''}
         <button id="btn-add-kit">${icon('kit')} 新建材料包</button>
@@ -322,7 +322,7 @@ export function renderBomView(data,state){
                     <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">
                       ${thumb(b.Child_Item_ID)}${escapeHtml(child?.Item_Name || b.Child_Item_ID)}
                     </button>
-                    <span class="mono muted" style="font-size:11px;">(${escapeHtml(child?.Part_Number || b.Child_Item_ID)})</span>
+                    <span class="mono muted" style="font-size:11px;">(${escapeHtml([b.Child_Item_ID,child?.Drawing_Number].filter(Boolean).join(' · '))})</span>
                   </td>
                   <td class="mono">${b.Supply_Mode === 'SUPPLIER' ? '供应商自备 · ' : ''}${escapeHtml(b.Qty_Per_Unit)} ${escapeHtml(child?.Unit || 'pcs')}</td>
                   <td class="muted">${opt ? '可选配' : '必选件'}</td>

@@ -9,6 +9,15 @@ import { findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
+// Normalize old server responses and local snapshots once at the boundary.
+export function normalizeCatalog(data){
+  for(const item of data?.Item_Master||[]){
+    if(!('Drawing_Number' in item))item.Drawing_Number=item.Part_Number??'';
+    delete item.Part_Number;
+  }
+  return data;
+}
+
 const SNAPSHOT_KEY = 'allocation_workbench_live_snapshot_v2';
 const UI_STATE_KEY = 'allocation_workbench_ui_state_v2';
 
@@ -97,7 +106,7 @@ export function createStore(onChange, options = {}) {
     inspected: null,
     config: initialCfg,
     queue: readStorageJson(localStore, QUEUE_KEY, []),
-    data: hasGasConfig ? (cachedSnap?.data || structuredClone(EMPTY_DATA)) : createMockData(),
+    data: hasGasConfig ? (normalizeCatalog(cachedSnap?.data) || structuredClone(EMPTY_DATA)) : createMockData(),
     filters: {
       stockScope: 'focus',
       stockView: 'cards',
@@ -152,6 +161,7 @@ export function createStore(onChange, options = {}) {
         if(ticket!==epoch||state.config!==connection)return {ok:false};
         if(!connection.spreadsheetId && res.spreadsheetId) connection.spreadsheetId=res.spreadsheetId;
         state.schemaVersion = res.schemaVersion;
+        normalizeCatalog(res.data);
         const nextSig = JSON.stringify(res.data);
         const unchanged = !wasInitial && nextSig === lastDataSig;
         state.data = res.data;
@@ -679,7 +689,7 @@ export function createStore(onChange, options = {}) {
 
   function applyServerSnapshot(res) {
     if (!res || !res.data || typeof res.data !== 'object') return false;
-    const nextData = { ...EMPTY_DATA, ...res.data };
+    const nextData = normalizeCatalog({ ...EMPTY_DATA, ...res.data });
     const nextSig = JSON.stringify(nextData);
     state.data = nextData;
     state.lastSyncAt = new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -954,7 +964,7 @@ export function createStore(onChange, options = {}) {
       const snap = loadCachedSnapshot(state.config, localStore);
       state.mode = 'live';
       state.initialLoading = !snap;
-      state.data = snap?.data || structuredClone(EMPTY_DATA);
+      state.data = normalizeCatalog(snap?.data) || structuredClone(EMPTY_DATA);
       lastDataSig = JSON.stringify(state.data);
     }
     notify();

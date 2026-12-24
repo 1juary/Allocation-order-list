@@ -29,6 +29,15 @@ export function extractSheetId(input) {
 }
 
 export async function callGas(cfg, action, payload = {}, requestId = '') {
+  // Keep the existing request format stable for old GAS deployments and retries.
+  if(action==='saveItem'){
+    const row=payload.item||payload;
+    if('Drawing_Number' in row){
+      const {Drawing_Number,...fields}=row;
+      const wire={...fields,Part_Number:Drawing_Number};
+      payload=payload.item?{...payload,item:wire}:wire;
+    }
+  }
   const res = await fetch(cfg.gasUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -47,5 +56,7 @@ export async function callGas(cfg, action, payload = {}, requestId = '') {
   if (!json || json.ok !== true) {
     throw Object.assign(new Error((json && json.error) || 'GAS 接口返回异常'),{code:json?.code});
   }
+  const saved=json.result?.item||json.item;
+  if(saved && !('Drawing_Number' in saved))saved.Drawing_Number=saved.Part_Number??'';
   return json;
 }

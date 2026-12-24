@@ -14,7 +14,7 @@ test('project-aware lookups match full-width, mixed case and multiple words',()=
   const d=createMockData();
   const item=d.Item_Master[0];
   item.Alias_Names='独有别称';
-  item.Part_Number='A-XYZ';
+  item.Drawing_Number='A-XYZ';
   const opt={value:item.Item_ID,label:'短名称',matches:()=>false,closest:()=>null};
   const rows=optionRows('item',[opt,{...opt,matches:()=>true}],d);
   assert.equal(rows.length,1);
@@ -26,7 +26,7 @@ test('project-aware lookups match full-width, mixed case and multiple words',()=
 test('orders, ledger and global commands index material references and contacts',()=>{
   const d=createMockData();
   const l=d.Order_Line[0], item=d.Item_Master.find(i=>i.Item_ID===l.Item_ID);
-  item.Part_Number='Part-Custom';
+  item.Drawing_Number='Part-Custom';
   item.Alias_Names='特殊昵称';
   d.Inventory_Ledger[0].Item_ID=item.Item_ID;
   const filters={orderQuery:'特殊昵称 custom',ledgerQuery:item.Item_ID+' 特殊昵称'};

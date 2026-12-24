@@ -12,7 +12,7 @@
 物料与安全库存 · 17 列 · 从 A1 粘贴表头
 
 ```text
-Item_ID	Part_Number	Item_Name	Alias_Names	Item_Type	Unit	Project_Code	Is_Key_Focus	Safety_Stock	Status	Notes	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived
+Part_Number	Drawing_Number	Item_Name	Alias_Names	Item_Type	Unit	Project_Code	Is_Key_Focus	Safety_Stock	Status	Notes	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived
 ```
 
 ## Partner_Master
@@ -84,13 +84,13 @@ Google_Email	Project_ID	Enabled
 按物料汇总库存和预警 · 16 列 · 从 A3 粘贴表头
 
 ```text
-Item_ID	Part_Number	Item_Name	Project_Code	Unit	Is_Key_Focus	Total_Stock	Main_Warehouse_Stock	External_Or_Lab_Stock	Safety_Stock	Stock_Alert	Subcontract_Stock	Local_Available	Lab_Stock	Production_Stock	Personal_Stock
+Part_Number	Drawing_Number	Item_Name	Project_Code	Unit	Is_Key_Focus	Total_Stock	Main_Warehouse_Stock	External_Or_Lab_Stock	Safety_Stock	Stock_Alert	Subcontract_Stock	Local_Available	Lab_Stock	Production_Stock	Personal_Stock
 ```
 
 | 单元格 | 字段 | 公式 |
 |---|---|---|
-| A4 | `Item_ID` | `=FILTER(Item_Master!A2:A,Item_Master!A2:A<>"")` |
-| B4 | `Part_Number` | `=FILTER(Item_Master!B2:B,Item_Master!A2:A<>"")` |
+| A4 | `Part_Number` | `=FILTER(Item_Master!A2:A,Item_Master!A2:A<>"")` |
+| B4 | `Drawing_Number` | `=FILTER(Item_Master!B2:B,Item_Master!A2:A<>"")` |
 | C4 | `Item_Name` | `=FILTER(Item_Master!C2:C,Item_Master!A2:A<>"")` |
 | D4 | `Project_Code` | `=FILTER(Item_Master!G2:G,Item_Master!A2:A<>"")` |
 | E4 | `Unit` | `=FILTER(Item_Master!F2:F,Item_Master!A2:A<>"")` |

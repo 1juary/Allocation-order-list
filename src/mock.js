@@ -7,37 +7,37 @@ export function createMockData() {
   return {
     Item_Master: [
       {
-        Item_ID: 'ITM-001', Part_Number: '', Item_Name: '物料 A · 智能终端整机（组装成品）',
+        Item_ID: 'ITM-001', Drawing_Number: '', Item_Name: '物料 A · 智能终端整机（组装成品）',
         Alias_Names: '终端整机 / 成品 A', Item_Type: 'FG', Unit: '套',
         Project_Code: 'Project-Alpha', Is_Key_Focus: true, Safety_Stock: 5, Status: 'Active',
         Notes: '由核心传感模组 + 接口主控板 + 结构外壳组装', Record_Version: 1
       },
       {
-        Item_ID: 'ITM-002', Part_Number: 'PN-MOD-101', Item_Name: '物料 B · 核心传感模组',
+        Item_ID: 'ITM-002', Drawing_Number: 'PN-MOD-101', Item_Name: '物料 B · 核心传感模组',
         Alias_Names: '传感板 / PN-MOD-102', Item_Type: 'SEMI', Unit: 'pcs',
         Project_Code: 'Project-Alpha / Project-Beta', Is_Key_Focus: true, Safety_Stock: 10, Status: 'Active',
         Notes: '跨项目共用核心模组，按 Addr-A / Addr-B 区分配置批次', Record_Version: 1
       },
       {
-        Item_ID: 'ITM-003', Part_Number: 'PN-SER-201', Item_Name: '物料 C · 接口主控板 V2',
+        Item_ID: 'ITM-003', Drawing_Number: 'PN-SER-201', Item_Name: '物料 C · 接口主控板 V2',
         Alias_Names: '主控转接板 / Serializer-V2', Item_Type: 'SEMI', Unit: 'pcs',
         Project_Code: 'Project-Alpha', Is_Key_Focus: true, Safety_Stock: 8, Status: 'Active',
         Notes: '区分标准固件与低功耗批次', Record_Version: 1
       },
       {
-        Item_ID: 'ITM-004', Part_Number: 'PN-OPT-301', Item_Name: '物料 D · 光学采集子板',
+        Item_ID: 'ITM-004', Drawing_Number: 'PN-OPT-301', Item_Name: '物料 D · 光学采集子板',
         Alias_Names: '光学模组 D', Item_Type: 'SEMI', Unit: 'pcs',
         Project_Code: 'Project-Beta', Is_Key_Focus: true, Safety_Stock: 8, Status: 'Active',
         Notes: '区分已校准 / 未校准批次', Record_Version: 1
       },
       {
-        Item_ID: 'ITM-005', Part_Number: 'PN-CON-001', Item_Name: '物料 E · 工业连接器端子',
+        Item_ID: 'ITM-005', Drawing_Number: 'PN-CON-001', Item_Name: '物料 E · 工业连接器端子',
         Alias_Names: '高速连接器', Item_Type: 'RAW', Unit: 'pcs',
         Project_Code: 'Common', Is_Key_Focus: true, Safety_Stock: 20, Status: 'Active',
         Notes: '整机组装通用标准件', Record_Version: 1
       },
       {
-        Item_ID: 'ITM-006', Part_Number: '', Item_Name: '物料 F · 3D 打样结构外壳',
+        Item_ID: 'ITM-006', Drawing_Number: '', Item_Name: '物料 F · 3D 打样结构外壳',
         Alias_Names: '临时外壳', Item_Type: 'RAW', Unit: 'pcs',
         Project_Code: 'Project-Alpha', Is_Key_Focus: false, Safety_Stock: 5, Status: 'Active',
         Notes: '无正式料号，电商/打样自由采购临时物料', Record_Version: 1

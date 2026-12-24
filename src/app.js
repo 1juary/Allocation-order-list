@@ -334,7 +334,7 @@ function openInspector(kind, id,place) {
   addPhotoStrip(body,kind,id);
   remember(kind,id);
   const data=store.state.data;
-  const value=kind==='item'?data.Item_Master.find(x=>x.Item_ID===id)?.Part_Number||id:
+  const value=kind==='item'?id:
     kind==='shipment'?data.Shipment_Header.find(x=>x.Shipment_ID===id)?.Tracking_No:kind==='order'?id:'';
   if(value){
     const b=document.createElement('button');
@@ -816,7 +816,7 @@ function openItemModal(options = {}) {
           // 若从出入库抽屉唤起新建物料，保存后自动注入并选中当前抽屉最后一行
           const actionDlg = document.getElementById('action-drawer');
           if (actionDlg?.open && actionDlg===originDrawer && saved?.Item_ID) {
-            const label = `${saved.Item_Name} (${saved.Part_Number || saved.Item_ID}) · 在库0`;
+            const label = `${saved.Item_Name} (${[saved.Item_ID,saved.Drawing_Number].filter(Boolean).join(' · ')}) · 在库0`;
             actionDlg.querySelectorAll('select.pi-item, #tr-item-id, #assy-parent-id').forEach(sel => {
               if (!Array.from(sel.options).some(o => o.value === saved.Item_ID)) {
                 sel.add(new Option(label, saved.Item_ID));

@@ -9,7 +9,7 @@ export function issueNotes(data,o,selected){
   const notes=[],groups=new Map();
   const row=(id,tag,n,date)=>{
     const i=items.get(id);
-    return [i?.Part_Number||id,i?.Item_Name||id,tag||'—',String(n),i?.Unit||'pcs',date||'—',id];
+    return [[id,i?.Drawing_Number].filter(Boolean).join(' · '),i?.Item_Name||id,tag||'—',String(n),i?.Unit||'pcs',date||'—',id];
   };
   const actual=[];
   for(const r of data.Inventory_Ledger){
@@ -190,7 +190,7 @@ export function renderPages(docs,color='white',fields=[],covers=null){
   const footerText=fields[0]||(planned?'按待领数量备料，本单尚未登记出库。':'按实际领料数量列示，后续退料另计。');
   const remarks=wrap(footerText,w,13);
   const bottom=1168-48-96-remarks.length*20;
-  const headers=bom?['序号','层级 / 单耗','直接父件','物料 / 料号','供料 / 备注','所需数量']:['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
+  const headers=bom?['序号','层级 / 单耗','直接父件','物料 / 料号·图号','供料 / 备注','所需数量']:['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号·图号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
   if(covers)headers.push('实物图');
   const sum=rows=>dispatchTotals(rows.map(r=>({qty:Number(r[3]),unit:r[4]})));
   const allRows=docs.flatMap(d=>d.note.rows);

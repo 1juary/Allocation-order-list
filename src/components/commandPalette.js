@@ -31,7 +31,7 @@ export function buildCommandEntries(data) {
       icon: it.Item_Type === 'KIT' ? 'kit' : 'master',
       id: it.Item_ID,
       title: `物料：${it.Item_Name}`,
-      sub: `${it.Part_Number || it.Item_ID} · ${it.Project_Code || ''} ${it.Alias_Names ? '· ' + it.Alias_Names : ''}`
+      sub: `${[it.Item_ID,it.Drawing_Number].filter(Boolean).join(' · ')} · ${it.Project_Code || ''} ${it.Alias_Names ? '· ' + it.Alias_Names : ''}`
     });
   }
 

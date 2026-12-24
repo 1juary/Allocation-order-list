@@ -30,7 +30,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   const itemOpts = placeholderOpt + (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
     const onHand = entry ? entry.localQty : 0;
-    return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)}) · 主仓${onHand}</option>`;
+    return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))}) · 主仓${onHand}</option>`;
   }).join('');
 
   return `
@@ -84,7 +84,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const { itemsById, partnersById, contactsById, linesByOrder } = buildIndex(data);
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
   const itemOptions = (data.Item_Master || []).map(i =>
-    `<option value="${escapeHtml(i.Item_ID)}" ${prefill.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
+    `<option value="${escapeHtml(i.Item_ID)}" ${prefill.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
   ).join('');
   const partnerOptions = `<option value="">— 不指定 —</option>` + (data.Partner_Master || []).map(p =>
     `<option value="${escapeHtml(p.Partner_ID)}" ${prefill.Partner_ID === p.Partner_ID ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`
@@ -267,7 +267,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   if (tab === 'assembly') {
     const parents = (data.Item_Master || []).filter(i => i.Item_Type === 'FG' || i.Item_Type === 'SEMI');
     const parentOpts = (parents.length ? parents : (data.Item_Master || [])).map(i =>
-      `<option value="${escapeHtml(i.Item_ID)}" ${prefill.Parent_Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml(i.Part_Number || i.Item_ID)})</option>`
+      `<option value="${escapeHtml(i.Item_ID)}" ${prefill.Parent_Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
     ).join('');
 
     return `

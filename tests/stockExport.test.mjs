@@ -6,7 +6,7 @@ import { stockWorkbook } from '../src/stockWorkbook.js';
 
 const data = {
   Item_Master:['A','B','C','KIT'].map((Item_ID,i)=>({Item_ID,Item_Type:i===3?'KIT':'RAW',
-    Item_Name:'接口 & '+i,Part_Number:'00'+i,Project_Code:'Bolt',Unit:'pcs'})),
+    Item_Name:'接口 & '+i,Drawing_Number:'00'+i,Project_Code:'Bolt',Unit:'pcs'})),
   Inventory_Ledger:[['A','主仓库',7],['A','主仓库',-3],['A','产线仓',3],['B','主仓库',-1]]
     .map(([Item_ID,Location_Holder,Qty_Delta])=>({Item_ID,Location_Holder,Qty_Delta}))
 };
