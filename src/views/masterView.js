@@ -11,6 +11,27 @@ import {
 } from '../model.js';
 
 export const BOM_ORDER_KEY = 'allocation_bom_tree_order_v1';
+export const BOM_COLLAPSED_KEY = 'allocation_bom_tree_collapsed_v1';
+
+export function loadBomCollapsed() {
+  try {
+    if (typeof localStorage === 'undefined') return new Set();
+    const raw = localStorage.getItem(BOM_COLLAPSED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter(Boolean) : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+export function saveBomCollapsed(setOrIds) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const arr = Array.from(setOrIds || []).filter(Boolean);
+    if (!arr.length) localStorage.removeItem(BOM_COLLAPSED_KEY);
+    else localStorage.setItem(BOM_COLLAPSED_KEY, JSON.stringify(arr));
+  } catch (_) {}
+}
 
 export function loadBomTreeOrder() {
   try {
@@ -31,7 +52,7 @@ export function saveBomTreeOrder(ids) {
   } catch (_) {}
 }
 
-function renderBomTree(recipes, itemsById, invMap,place) {
+function renderBomTree(recipes, itemsById, invMap, place, forceExpand = false) {
   if (!recipes.length) return `<p class="muted" style="padding:0.5rem 0;">当前项目范围下暂无组装配方。</p>`;
   const childrenByParent = new Map();
   const childIdSet = new Set();
@@ -53,7 +74,9 @@ function renderBomTree(recipes, itemsById, invMap,place) {
     roots.sort((a, b) => (rank.has(a) ? rank.get(a) : 999999) - (rank.has(b) ? rank.get(b) : 999999));
   }
 
-  const renderBranch = (itemId, edge, visited) => {
+  const collapsedSet = forceExpand ? new Set() : loadBomCollapsed();
+
+  const renderBranch = (itemId, edge, visited, pathKey) => {
     const it = itemsById[itemId] || {};
     const stock = invMap.get(itemId);
     const qtyOnHand = placeQty(stock,place);
@@ -66,21 +89,31 @@ function renderBomTree(recipes, itemsById, invMap,place) {
     const typeCode = it.Item_Type || '';
     const isKit = typeCode === 'KIT';
     const isRoot = !edge;
+    const hasChildren = subRecipes.length > 0 && !hasCycle;
+    const isCollapsed = hasChildren && collapsedSet.has(pathKey);
+
+    const toggleBtn = hasChildren
+      ? `<button type="button" class="bom-toggle-btn mono" data-bom-toggle="${escapeHtml(pathKey)}" aria-expanded="${!isCollapsed}" title="${isCollapsed ? '展开子树' : '收起子树'}">${isCollapsed ? '▸' : '▾'} ${subRecipes.length} 项</button>`
+      : '';
 
     const cardHtml = `
-      <div class="bom-card ${isRoot ? 'is-root' : ''} ${isKit ? 'is-kit-card' : ''}" data-type="${escapeHtml(typeCode)}">
+      <div class="bom-card ${isRoot ? 'is-root' : ''} ${isKit ? 'is-kit-card' : ''} ${isCollapsed ? 'is-collapsed' : ''}" data-type="${escapeHtml(typeCode)}">
         <div class="bom-card-top">
-          <div style="display:flex;align-items:center;gap:0.3rem;min-width:0;">
+          <div style="display:flex;align-items:center;gap:0.25rem;min-width:0;flex-wrap:wrap;">
             ${isRoot ? `<span class="partner-drag-handle" title="按住拖动可交换 BOM 卡片位置" aria-hidden="true">${icon('grip')}</span>` : ''}
-            ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${isKit ? `${icon('kit')} 材料包 KIT` : escapeHtml(typeCode)}</span>` : ''}
+            ${typeCode ? `<span class="bom-type-pill mono" data-type="${escapeHtml(typeCode)}">${isKit ? `${icon('kit')} KIT` : escapeHtml(typeCode)}</span>` : ''}
             ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
             ${edge && edge.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
           </div>
           ${edge
-            ? `<span class="bom-qty-badge mono">×${escapeHtml(edge.Qty_Per_Unit)} ${escapeHtml(it.Unit || 'pcs')}</span>`
-            : `<div style="display:inline-flex;gap:0.25rem;">
-                <button type="button" class="row-action-btn" data-clone-kit="${escapeHtml(itemId)}" title="复制此材料包/BOM 配方，修改后另存为新项" style="padding:0.1rem 0.42rem;font-size:11px;">复制</button>
-                <button type="button" class="row-action-btn" data-kit="${escapeHtml(itemId)}" style="padding:0.1rem 0.42rem;font-size:11px;">编辑 (${subRecipes.length})</button>
+            ? `<div style="display:inline-flex;align-items:center;gap:0.25rem;flex-shrink:0;">
+                ${toggleBtn}
+                <span class="bom-qty-badge mono">×${escapeHtml(edge.Qty_Per_Unit)} ${escapeHtml(it.Unit || 'pcs')}</span>
+              </div>`
+            : `<div style="display:inline-flex;align-items:center;gap:0.22rem;flex-shrink:0;">
+                ${toggleBtn}
+                <button type="button" class="row-action-btn" data-clone-kit="${escapeHtml(itemId)}" title="复制此材料包/BOM 配方，修改后另存为新项" style="padding:0.08rem 0.36rem;font-size:11px;">复制</button>
+                <button type="button" class="row-action-btn" data-kit="${escapeHtml(itemId)}" style="padding:0.08rem 0.36rem;font-size:11px;">编辑</button>
               </div>`}
         </div>
         <div class="bom-card-name">
@@ -90,21 +123,21 @@ function renderBomTree(recipes, itemsById, invMap,place) {
         </div>
         <div class="bom-card-pn muted" title="${escapeHtml([itemId,it.Drawing_Number,it.Alias_Names].filter(Boolean).join(' · '))}">${escapeHtml([itemId,it.Drawing_Number,it.Alias_Names].filter(Boolean).join(' · '))}</div>
         <div class="bom-card-foot mono">
-          ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : subRecipes.length ? `<button type="button" class="row-action-btn" data-print-bom="${escapeHtml(itemId)}">打印 / PDF</button>` : `<span></span>`}
+          ${hasCycle ? `<span style="color:var(--terracotta);">循环引用已截断</span>` : subRecipes.length ? `<button type="button" class="row-action-btn" data-print-bom="${escapeHtml(itemId)}" style="padding:0.06rem 0.38rem;font-size:11px;">打印 / PDF</button>` : `<span></span>`}
           ${isKit
-            ? `<span class="bom-kit-badge">虚拟包 · 收发可展开</span>`
+            ? `<span class="bom-kit-badge">虚拟包 · 可展开</span>`
             : `<span class="bom-card-stock">${escapeHtml(placeName(place))} <strong>${qtyOnHand}</strong></span>`}
         </div>
       </div>
     `;
 
-    if (subRecipes.length && !hasCycle) {
+    if (hasChildren) {
       return `
-        <div class="bom-vnode ${isRoot ? 'is-root-node' : ''}">
+        <div class="bom-vnode ${isRoot ? 'is-root-node' : ''} ${isCollapsed ? 'is-collapsed' : ''}">
           <div class="bom-vnode-self">${cardHtml}</div>
-          <div class="bom-vnode-children">
-            ${subRecipes.map(childEdge => renderBranch(childEdge.Child_Item_ID, childEdge, nextVisited)).join('')}
-          </div>
+          ${isCollapsed ? '' : `<div class="bom-vnode-children">
+            ${subRecipes.map(childEdge => renderBranch(childEdge.Child_Item_ID, childEdge, nextVisited, `${pathKey}>${childEdge.Child_Item_ID}`)).join('')}
+          </div>`}
         </div>
       `;
     }
@@ -113,9 +146,10 @@ function renderBomTree(recipes, itemsById, invMap,place) {
 
   return `<div class="bom-tree-wrap">${roots.map(rid => {
     const isKitRoot = itemsById[rid]?.Item_Type === 'KIT';
+    const rootCollapsed = !forceExpand && collapsedSet.has(rid);
     return `
-      <div class="bom-tree-canvas ${isKitRoot ? 'is-kit-canvas' : ''}" draggable="true" data-bom-root="${escapeHtml(rid)}">
-        ${renderBranch(rid, null, new Set())}
+      <div class="bom-tree-canvas ${isKitRoot ? 'is-kit-canvas' : ''} ${rootCollapsed ? 'is-collapsed' : ''}" draggable="true" data-bom-root="${escapeHtml(rid)}">
+        ${renderBranch(rid, null, new Set(), rid)}
       </div>
     `;
   }).join('')}</div>`;
@@ -275,9 +309,13 @@ export function renderBomView(data,state){
             <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView === 'table'}">明细表</button>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:0.5rem;">
+        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+          ${state.filters.bomView !== 'table' && recipes.length ? `
+            <button type="button" class="ghost-btn sm" data-bom-collapse-all="1">全部收起</button>
+            <button type="button" class="ghost-btn sm" data-bom-collapse-all="0">全部展开</button>
+          ` : ''}
           ${state.filters.bomView !== 'table' && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
-          <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '拖动卡片可自由交换位置，点击物料可检视详情' : '编辑料号可批量维护子件'}</span>
+          <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '拖动卡片可交换位置，点击 ▾/▸ 自由收缩子树' : '编辑料号可批量维护子件'}</span>
         </div>
       </header>
       <div class="panel-controls" style="padding:10px 16px;flex-wrap:wrap">
@@ -289,7 +327,7 @@ export function renderBomView(data,state){
       </div>
       ${state.filters.bomView !== 'table' ? `
         <div class="panel-body">
-          ${renderBomTree(recipes, itemsById, inv.byItemMap,place)}
+          ${renderBomTree(recipes, itemsById, inv.byItemMap, place, Boolean(q))}
         </div>
       ` : `
       <div class="table-scroll">

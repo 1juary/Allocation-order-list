@@ -37,7 +37,7 @@ import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
 import {openBomPrint} from './components/bomPrint.js';
-import { loadBomTreeOrder, renderBomView, renderMasterView, saveBomTreeOrder } from './views/masterView.js';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js';
 import { renderOrdersView } from './views/ordersView.js';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
 
@@ -1560,6 +1560,35 @@ function init() {
       saveBomTreeOrder([]);
       renderShell();
       toast('已恢复 BOM 卡片默认排序', 'info');
+      return;
+    }
+
+    const bomToggleBtn = e.target.closest('[data-bom-toggle]');
+    if (bomToggleBtn) {
+      e.stopPropagation();
+      const key = bomToggleBtn.dataset.bomToggle;
+      const collapsed = loadBomCollapsed();
+      if (collapsed.has(key)) collapsed.delete(key);
+      else collapsed.add(key);
+      saveBomCollapsed(collapsed);
+      renderShell();
+      return;
+    }
+
+    const bomCollapseAllBtn = e.target.closest('[data-bom-collapse-all]');
+    if (bomCollapseAllBtn) {
+      e.stopPropagation();
+      if (bomCollapseAllBtn.dataset.bomCollapseAll === '1') {
+        const allKeys = Array.from(document.querySelectorAll('.bom-tree-canvas[data-bom-root]'))
+          .map(el => el.dataset.bomRoot)
+          .filter(Boolean);
+        const collapsed = loadBomCollapsed();
+        for (const k of allKeys) collapsed.add(k);
+        saveBomCollapsed(collapsed);
+      } else {
+        saveBomCollapsed([]);
+      }
+      renderShell();
       return;
     }
 
