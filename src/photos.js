@@ -4,6 +4,50 @@ import {escapeHtml as h} from './model.js';
 let store,toast,scope;
 const cache=new Map(),queue=[];
 let running=0;
+
+// Persistent browser cache (IndexedDB). Keyed by sheet + attachment + version, so edits invalidate automatically.
+const DB_NAME='allocation-photo-cache',DB_STORE='img',LIMITS={thumb:400,full:80};
+let dbPromise=null;
+function openDb(){
+  if(dbPromise)return dbPromise;
+  dbPromise=new Promise(resolve=>{
+    try{
+      if(typeof indexedDB==='undefined')return resolve(null);
+      const req=indexedDB.open(DB_NAME,1);
+      req.onupgradeneeded=()=>{const s=req.result.createObjectStore(DB_STORE);s.createIndex('kind_t',['kind','t'])};
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=req.onblocked=()=>resolve(null);
+    }catch{resolve(null)}
+  });
+  return dbPromise;
+}
+async function idbGet(key){
+  const db=await openDb();if(!db)return null;
+  return new Promise(resolve=>{
+    try{
+      const tx=db.transaction(DB_STORE,'readwrite'),s=tx.objectStore(DB_STORE),req=s.get(key);
+      req.onsuccess=()=>{const v=req.result;if(v){v.t=Date.now();s.put(v,key)}resolve(v?.src||null)};
+      req.onerror=()=>resolve(null);
+    }catch{resolve(null)}
+  });
+}
+async function idbPut(key,src,kind){
+  const db=await openDb();if(!db)return;
+  try{
+    const tx=db.transaction(DB_STORE,'readwrite'),s=tx.objectStore(DB_STORE);
+    s.put({src,kind,t:Date.now()},key);
+    const idx=s.index('kind_t'),range=IDBKeyRange.bound([kind,0],[kind,Infinity]),count=idx.count(range);
+    count.onsuccess=()=>{
+      let extra=count.result-LIMITS[kind];if(extra<=0)return;
+      idx.openCursor(range).onsuccess=e=>{const c=e.target.result;if(c&&extra-->0){c.delete();c.continue()}};
+    };
+  }catch{}
+}
+export async function clearPhotoCache(){
+  cache.clear();
+  const db=await openDb();if(!db)return;
+  try{db.transaction(DB_STORE,'readwrite').objectStore(DB_STORE).clear()}catch{}
+}
 function pump(){
   while(queue.length&&running<3){
     const task=queue.shift();
@@ -36,21 +80,25 @@ export function source(row,full=false){
   const config=store.state.config;
   if(scope!==config){cache.clear();scope=config}
   const key=row.Attachment_ID+':'+row.Record_Version+':'+full;
+  const diskKey=(config?.spreadsheetId||'demo')+'|'+key,kind=full?'full':'thumb';
   if(!cache.has(key)){
-    const req=new Promise((resolve,reject)=>{
+    const req=idbGet(diskKey).then(hit=>hit||new Promise((resolve,reject)=>{
       queue.push(async()=>{
         try{
           if(config!==store.state.config)throw Error('连接已切换');
           const r=await callGas(config,'readPhoto',{kind:row.Entity_Type,id:row.Entity_ID,key:row.Attachment_ID,full});
           if(config!==store.state.config||!/^data:image\/(jpeg|png|webp);base64,/.test(r.src))throw Error('图片不可用');
+          idbPut(diskKey,r.src,kind);
           resolve(r.src);
-        }catch(e){cache.delete(key);reject(e)}
+        }catch(e){reject(e)}
       });
       pump();
-    });
-    if(cache.size>=80)cache.delete(cache.keys().next().value);
+    }));
+    req.catch(()=>cache.delete(key));
+    // Keep many thumbnails but only a few full-size images in memory; the rest stay on disk.
+    const same=[...cache.keys()].filter(k=>k.endsWith(':'+full));
+    for(const k of same.slice(0,Math.max(0,same.length-(full?6:120)+1)))cache.delete(k);
     cache.set(key,req);
-    if(full)req.then(()=>cache.delete(key),()=>{});
   }
   return cache.get(key);
 }
@@ -95,11 +143,16 @@ function show(rows,index){
     dlg.querySelector('b').textContent='图片 '+(index+1)+' / '+rows.length;
     dlg.querySelector('p').textContent=r.note||r.Description||'';
     a.hidden=true;img.removeAttribute('src');img.alt='加载中…';
+    // Show the cached thumbnail at once while the full-size image loads.
+    if(!r.src)source(r).then(t=>{if(serial===n&&!img.dataset.full)img.src=t},()=>{});
+    delete img.dataset.full;
     try{
       const url=await source(r,true);
       if(serial!==n)return;
-      img.src=url;a.href=url;a.download=r.File_Name||'物料照片.jpg';a.hidden=false;
-    }catch{img.alt='图片读取失败，请刷新后重试'}
+      img.dataset.full='1';img.src=url;a.href=url;a.download=r.File_Name||'物料照片.jpg';a.hidden=false;
+      // Prefetch neighbours so 上一张/下一张 feel instant.
+      for(const d of [1,-1]){const x=rows[(index+d+rows.length)%rows.length];if(x&&x!==r&&!x.src)source(x,true).catch(()=>{})}
+    }catch{if(!img.getAttribute('src'))img.alt='图片读取失败，请刷新后重试'}
   }
   exit.onclick=()=>dlg.close();
   prev.onclick=()=>{index=(index+rows.length-1)%rows.length;draw()};
