@@ -16,6 +16,19 @@ test('BOM print scales nested quantities, preserves paths and does not change so
   assert.deepEqual(bomDocument(d,'A',4,false).note.rows.map(r=>r[3]),['8','4']);
   assert.equal(bomDocument(d,'B').note.rows[0][3],'3');
   assert.deepEqual(d,snapshot);
+
+  const kitDoc=bomDocument({
+    Item_Master:[
+      {Item_ID:'ITM-K1',Item_Name:'测试虚拟包',Item_Type:'KIT',Unit:'套'},
+      {Item_ID:'ITM-P1',Item_Name:'测试子板',Item_Type:'SEMI',Drawing_Number:'DRW-01',Unit:'pcs'}
+    ],
+    BOM_Recipe:[{Parent_Item_ID:'ITM-K1',Child_Item_ID:'ITM-P1',Qty_Per_Unit:2,Notes:'贴片备注'}]
+  },'ITM-K1',1).note;
+  assert.equal(kitDoc.rows[0][7],'测试虚拟包');
+  assert.equal(kitDoc.rows[0][0],'');
+  assert.equal(kitDoc.rows[0][1],'测试子板');
+  assert.equal(kitDoc.rows[0][8],'贴片备注');
+  assert.ok(!kitDoc.bom.info.includes('ITM-K1'));
 });
 test('printing blocks incomplete or circular BOMs and invalid quantities',()=>{
   assert.throws(()=>bomDocument(d,'A',0),/正整数/);

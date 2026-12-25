@@ -24,21 +24,26 @@ export function bomDocument(data,id,count=1,deep=true){
       const n=Number((qty*Number(r.Qty_Per_Unit)).toPrecision(14));
       if(!(n>0&&Number.isFinite(n)))throw Error('请核对 '+key+' 的单耗');
       const opt=optional||String(r.Is_Optional).toUpperCase()==='TRUE';
-      const spec=[r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',opt?'选配':'必选',r.Notes].filter(Boolean).join('\n');
-      rows.push([[key,item.Drawing_Number].filter(Boolean).join(' · '),item.Item_Name||key,spec,String(n),item.Unit||'pcs',
-        level+'\n× '+r.Qty_Per_Unit,key,parent+'\n'+items.get(parent).Item_Name]);
+      const supply=[r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',opt?'选配':'必选'].join(' · ');
+      const pItem=items.get(parent);
+      const parentLabel=pItem?.Item_Type==='KIT'?(pItem.Item_Name||parent):(parent+'\n'+(pItem?.Item_Name||''));
+      rows.push(['',item.Item_Name||key,supply,String(n),item.Unit||'pcs',
+        level+'\n× '+r.Qty_Per_Unit,key,parentLabel,String(r.Notes||'').trim()]);
       if(deep&&groups.has(key))visit(key,n,level+'.',opt);
     }
     path.delete(parent);
   }
   visit(id,count,'');
+  const rootIsKit=root.Item_Type==='KIT';
   return {o:{Order_ID:id},note:{rows,bom:{qty:count+' '+(root.Unit||'套'),mode:deep?'全部层级':'仅直接子件',
-    info:[root.Item_Name,id,root.Drawing_Number,root.Project_Code].filter(Boolean).join('  ·  ')}}};
+    info:[root.Item_Name,rootIsKit?'':id,root.Drawing_Number,root.Project_Code].filter(Boolean).join('  ·  ')}}};
 }
 
 export function openBomPrint(data,id,open){
+  const rootItem=data.Item_Master.find(i=>i.Item_ID===id);
+  const headLabel=rootItem?.Item_Type==='KIT'?h(rootItem.Item_Name||id):(h(rootItem?.Item_Name||id)+' · '+h(id));
   open('BOM 配方','物料清单 · 打印 / PDF',
-    '<div id="dispatch-editor"><strong>'+h(data.Item_Master.find(i=>i.Item_ID===id)?.Item_Name||id)+' · '+h(id)+'</strong>'+
+    '<div id="dispatch-editor"><strong>'+headLabel+'</strong>'+
     '<div class="dn-toolbar"><label>父件数量 <input type="number" min="1" step="1" value="1" style="width:76px"></label>'+
     '<select aria-label="展开层级"><option value="all">全部层级</option><option value="direct">仅直接子件</option></select>'+
     '<label class="photo-after"><input type="checkbox"> 包含物料图片</label><button data-print>打印</button><button class="primary" data-save-pdf>下载 PDF</button></div>'+
