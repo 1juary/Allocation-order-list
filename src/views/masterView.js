@@ -364,7 +364,7 @@ export function renderBomView(data,state){
                   </td>
                   <td class="mono">${b.Supply_Mode === 'SUPPLIER' ? '供应商自备 · ' : ''}${escapeHtml(b.Qty_Per_Unit)} ${escapeHtml(child?.Unit || 'pcs')}</td>
                   <td class="muted">${opt ? '可选配' : '必选件'}</td>
-                  <td class="muted">${escapeHtml(b.Notes || '—')}</td>
+                  <td class="muted">${escapeHtml(child?.Notes || b.Notes || '—')}</td>
                   <td>
                     <div style="display:flex;gap:0.28rem;">
                       <button class="row-action-btn" data-print-bom="${escapeHtml(b.Parent_Item_ID)}">打印 / PDF</button>

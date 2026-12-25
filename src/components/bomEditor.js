@@ -102,7 +102,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         <input aria-label="单套用量" type="number" min="1" step="1" required value="${h(r.Qty_Per_Unit)}" data-key="Qty_Per_Unit">
         <select aria-label="供料方式" data-key="Supply_Mode"><option value="COMPANY">我司供料</option><option value="SUPPLIER" ${r.Supply_Mode==='SUPPLIER'?'selected':''}>供应商自备</option></select>
         <select aria-label="属性" data-key="Is_Optional"><option value="0">必选</option><option value="1" ${r.Is_Optional?'selected':''}>可选</option></select>
-        <input aria-label="备注" placeholder="备注" value="${h(r.Notes)}" data-key="Notes">
+        <input aria-label="备注" placeholder="${h(byId.get(r.Child_Item_ID)?.Notes||'备注（默认取物料备注）')}" title="${h(byId.get(r.Child_Item_ID)?.Notes||'默认引用 Item_Master 备注')}" value="${h(r.Notes)}" data-key="Notes">
         <span class="kit-stock mono"></span><button type="button" data-remove="${i}" title="移除子料">移除</button>
       </div>`).join('')||'<p class="muted">配方为空，可添加多项子料或复制其他 BOM。</p>';
       summary();

@@ -28,7 +28,7 @@ export function bomDocument(data,id,count=1,deep=true){
       const pItem=items.get(parent);
       const parentLabel=pItem?.Item_Type==='KIT'?(pItem.Item_Name||parent):(parent+'\n'+(pItem?.Item_Name||''));
       rows.push(['',item.Item_Name||key,supply,String(n),item.Unit||'pcs',
-        level+'\n× '+r.Qty_Per_Unit,key,parentLabel,String(r.Notes||'').trim()]);
+        level+'\n× '+r.Qty_Per_Unit,key,parentLabel,String(item.Notes||r.Notes||'').trim()]);
       if(deep&&groups.has(key))visit(key,n,level+'.',opt);
     }
     path.delete(parent);
