@@ -119,7 +119,7 @@ export function bindItemFuzzySuggest(root, data, opts = {}) {
       if (!target) return;
       nameInput.value = target.Item_Name || '';
       if (pnInput) pnInput.value = target.Drawing_Number || '';
-      const projInput = root.querySelector('input[name="Project_Code"]');
+      const projInput = root.querySelector('input[name="Project_Code"], #ii-project');
       if (projInput && target.Project_Code) {
         projInput.value = target.Project_Code;
         projInput.removeAttribute('data-auto-default');

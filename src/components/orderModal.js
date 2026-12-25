@@ -107,7 +107,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
         <label class="field">
           <span>归属项目 *</span>
-          <input data-suggest="project" name="Project_ID" value="${escapeHtml(srcOrd?.Project_ID || scopes[0] || 'Project-Alpha')}" ${!srcOrd?.Project_ID ? 'data-auto-default="true"' : ''} required>
+          <input data-suggest="project" name="Project_ID" value="${escapeHtml(srcOrd?.Project_ID || '')}" placeholder="请选择或输入归属项目..." required>
         </label>
       </div>
 
@@ -276,6 +276,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             <label class="field"><span>图号（选填）</span><textarea id="ii-partno" rows="2" placeholder="选填，每行一个"></textarea></label>
           </div>
           <div class="form-grid">
+            <label class="field"><span>归属项目代号 *</span><input data-suggest="project" id="ii-project" value="" placeholder="请选择或输入归属项目..."></label>
             <label class="field"><span>形态分类</span>
               <select id="ii-type">
                 <option value="RAW">散料 / 原材 (RAW)</option>
@@ -285,10 +286,10 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
                 <option value="KIT">虚拟材料包 / 套件模板 (KIT)</option>
               </select>
             </label>
-            <div style="display:flex;gap:0.45rem;align-items:flex-end;">
-              <label class="field" style="flex:1;"><span>单位</span><input data-suggest="unit" id="ii-unit" value="pcs"></label>
-              <button type="button" class="primary sm" id="btn-save-inline-item" style="height:2.2rem;">确认建料并填入</button>
-            </div>
+          </div>
+          <div style="display:flex;gap:0.45rem;align-items:flex-end;">
+            <label class="field" style="flex:1;"><span>计量单位 *</span><input data-suggest="unit" id="ii-unit" value="pcs"></label>
+            <button type="button" class="primary sm" id="btn-save-inline-item" style="height:2.2rem;">确认建料并填入</button>
           </div>
           <small id="ii-err" style="color:var(--terracotta)" hidden></small>
         </div>
@@ -383,6 +384,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const inlineItemBox = form.querySelector('#inline-item-box');
   const iiName = form.querySelector('#ii-name');
   const iiPart = form.querySelector('#ii-partno');
+  const iiProject = form.querySelector('#ii-project');
   const iiType = form.querySelector('#ii-type');
   const iiUnit = form.querySelector('#ii-unit');
   const iiErr = form.querySelector('#ii-err');
@@ -538,6 +540,13 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         iiName?.focus();
         return;
       }
+      const projVal = (iiProject?.value || '').trim();
+      if (!projVal) {
+        iiErr.textContent = '请选择或输入新物料的归属项目代号';
+        iiErr.hidden = false;
+        iiProject?.focus();
+        return;
+      }
       const dup = findDuplicateActiveItemName(data.Item_Master, name);
       if (dup) {
         iiErr.textContent = `已存在同名启用物料：${dup.Item_Name} (${dup.Item_ID})`;
@@ -547,13 +556,12 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       iiErr.hidden = true;
       if (typeof extraHandlers.onQuickCreateItem === 'function') {
         try {
-          const projVal = (form.querySelector('[name="Project_ID"]')?.value || 'Common').trim();
           const created = await extraHandlers.onQuickCreateItem({
             Item_Name: name,
             Drawing_Number: (iiPart?.value || '').trim(),
             Item_Type: iiType?.value || 'SEMI',
             Unit: (iiUnit?.value || 'pcs').trim() || 'pcs',
-            Project_Code: projVal || 'Common',
+            Project_Code: projVal,
             Is_Key_Focus: true,
             Safety_Stock: 5,
             Status: 'Active'
@@ -569,6 +577,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
             if (lastSel) lastSel.value = created.Item_ID;
             iiName.value = '';
             iiPart.value = '';
+            if (iiProject) iiProject.value = '';
             inlineItemBox.hidden = true;
           }
         } catch (err) {
@@ -695,6 +704,14 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Is_Default: inlinePartner ? true : !(data.Contact_Master || []).some(c => c.Partner_ID === d.Partner_ID)
     } : null;
 
+    const projId = (d.Project_ID || '').trim();
+    if (!projId) {
+      const projInput = form.querySelector('[name="Project_ID"]');
+      projInput?.reportValidity?.();
+      projInput?.focus();
+      return false;
+    }
+
     const orderPayload = {
       ...(form.dataset.editOrderId ? {
         Order_ID: form.dataset.editOrderId,
@@ -702,7 +719,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       } : {}),
       Order_Category: d.Order_Category,
       ...(d.Order_Category==='PRODUCTION'?{Production_Location:d.Production_Location,Output_Item_ID:d.Output_Item_ID,Production_Status:'待领料'}:{}),
-      Project_ID: d.Project_ID.trim(),
+      Project_ID: projId,
       Partner_ID: d.Partner_ID || '',
       Contact_ID: cntWrap.hidden ? '' : (d.Contact_ID || ''),
       Our_DRI: d.Our_DRI.trim(),
@@ -816,8 +833,8 @@ export function renderNewItemFormHtml(data, options = {}) {
       </div>
       <div class="form-grid">
         <label class="field">
-          <span>归属项目代号</span>
-          <input data-suggest="project" name="Project_Code" value="${escapeHtml(editItem?.Project_Code || cloneSrc?.Project_Code || scopes[0] || 'Common')}" ${!editItem?.Project_Code && !cloneSrc?.Project_Code ? 'data-auto-default="true"' : ''}>
+          <span>归属项目代号 *</span>
+          <input data-suggest="project" name="Project_Code" value="${escapeHtml(editItem?.Project_Code || cloneSrc?.Project_Code || '')}" placeholder="请选择或输入归属项目（通用填 Common）..." required>
         </label>
         <label class="field">
           <span>安全库存预警阈值</span>
@@ -1039,6 +1056,14 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
       seen.add(b.Child_Item_ID);
     }
 
+    const projCode = (d.Project_Code || '').trim();
+    if (!projCode) {
+      const projInput = form.querySelector('[name="Project_Code"]');
+      projInput?.reportValidity?.();
+      projInput?.focus();
+      return false;
+    }
+
     const itemPayload = {
       ...(editId ? { Item_ID: editId, Record_Version: parseNum(form.dataset.recordVersion || 1) } : {}),
       Item_Name: (d.Item_Name || '').trim(),
@@ -1046,7 +1071,7 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
       Alias_Names: (d.Alias_Names || '').trim(),
       Item_Type: d.Item_Type || 'SEMI',
       Unit: (d.Unit || 'pcs').trim() || 'pcs',
-      Project_Code: (d.Project_Code || 'Common').trim() || 'Common',
+      Project_Code: projCode,
       Safety_Stock: parseNum(d.Safety_Stock),
       Is_Key_Focus: Boolean(d.Is_Key_Focus),
       Status: d.Status || 'Active',
