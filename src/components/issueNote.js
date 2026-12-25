@@ -159,7 +159,9 @@ export function issueGroups(list){
 
 export function renderPages(docs,color='white',fields=[],covers=null){
   // A4 at 100 layout units per inch. Keep 12 mm margins inside the image.
-  const pages=[],widths=covers?[43,94,136,160,125,92,80]:[51,116,146,183,139,95],x=48,w=730;
+  const bom=docs[0].note.bom;
+  const pages=[],widths=bom?(covers?[46,158,206,144,96,80]:[52,178,240,160,100]):(covers?[43,94,136,160,125,92,80]:[51,116,146,183,139,95]),x=48,w=730;
+  const qtyCol=bom?4:5;
   const canvas=()=>{const c=document.createElement('canvas');c.width=1652;c.height=2336;c.style.cssText='width:100%;box-shadow:0 2px 8px #1523321a';return c};
   let ctx=canvas().getContext('2d'),y;
   const font=(size,bold)=>{ctx.font=(bold?'600 ':'')+size+'px "Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif'};
@@ -183,14 +185,13 @@ export function renderPages(docs,color='white',fields=[],covers=null){
     if(shade){ctx.fillStyle='#eee';ctx.fillRect(left,y,width,height)}
     ctx.strokeStyle='#575757';ctx.lineWidth=1;ctx.strokeRect(left,y,width,height);
   }
-  const bom=docs[0].note.bom;
   const planned=!!docs[0].note.planned;
   const title=bom?bom.mode:planned?'待领计划（未出库）':'实际领料';
   const date=businessDate();
   const footerText=fields[0]||(planned?'按待领数量备料，本单尚未登记出库。':'按实际领料数量列示，后续退料另计。');
   const remarks=wrap(footerText,w,13);
   const bottom=1168-48-96-remarks.length*20;
-  const headers=bom?['序号','层级 / 单耗','直接父件','物料 / 料号·图号','供料 / 备注','所需数量']:['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号·图号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
+  const headers=bom?['序号','直接父件','物料 / 料号·图号','供料 / 备注','所需数量']:['序号',planned?'计划日期':'领料日期','来源单号','物料 / 料号·图号',planned?'规格':'批次',planned?'待领数量':'实领数量'];
   if(covers)headers.push('实物图');
   const sum=rows=>dispatchTotals(rows.map(r=>({qty:Number(r[3]),unit:r[4]})));
   const allRows=docs.flatMap(d=>d.note.rows);
@@ -209,9 +210,13 @@ export function renderPages(docs,color='white',fields=[],covers=null){
     if(note.key)source.push(...wrap(note.title,widths[2]-12,12),...wrap(note.key,widths[2]-12,12));
     for(const row of note.rows){
       const [part,name,spec,n,unit,day]=row;
-      const cols=[[String(++index)],wrap(day,widths[1]-12,12),bom?wrap(row[7],widths[2]-12,12):[...source],
-        [...wrap(name,widths[3]-12,12),...wrap(part,widths[3]-12,12)],
-        wrap(spec,widths[4]-12,12),wrap(n+' '+unit,widths[5]-12,12)];
+      const cols=bom
+        ? [[String(++index)],wrap(row[7],widths[1]-12,12),
+            [...wrap(name,widths[2]-12,12),...wrap(part,widths[2]-12,12)],
+            wrap(spec,widths[3]-12,12),wrap(n+' '+unit,widths[4]-12,12)]
+        : [[String(++index)],wrap(day,widths[1]-12,12),[...source],
+            [...wrap(name,widths[3]-12,12),...wrap(part,widths[3]-12,12)],
+            wrap(spec,widths[4]-12,12),wrap(n+' '+unit,widths[5]-12,12)];
       // Reserve the footer and the current order's metadata before placing a row.
       while(cols.some(c=>c.length)){
         const infoHeight=()=>current.info.has(o.Order_ID)?0:details.length*20+4;
@@ -255,7 +260,7 @@ export function renderPages(docs,color='white',fields=[],covers=null){
       let left=x;
       cells.forEach((lines,k)=>{
         cell(left,widths[k],height,head);
-        lines.forEach((line,j)=>text(line,left+6,y+15.5+j*19,12,head||k===5,'left',widths[k]-12));
+        lines.forEach((line,j)=>text(line,left+6,y+15.5+j*19,12,head||k===qtyCol,'left',widths[k]-12));
         left+=widths[k];
       });
       if(covers&&!head){
