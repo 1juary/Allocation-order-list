@@ -1,5 +1,5 @@
 import {orderProgress} from '../orderProgress.js';
-import {ledgerStamp} from '../model.js';
+import {ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js';
 import {thumb} from '../photos.js';
 import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
@@ -217,6 +217,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
     const openLines = lines.filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
     const showCommercial = order.Order_Category === 'SO_FORMAL' || order.Order_Category === 'PO_SUPPLIER';
 
+    const oStamp = orderStampInfo(order, prov.orderLedger || [], lines);
     return {
       kicker: `单据 · ${order.Order_ID}`,
       title: `${cm.label} · ${ptn?.Partner_Name || order.Project_ID || order.Order_ID}`,
@@ -250,6 +251,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             </div>
           </div>
           <dl class="kv-grid" style="margin-top:0.45rem;">
+            <dt>业务时间</dt><dd class="mono">${escapeHtml(oStamp.primary)}${oStamp.latest ? ` <span class="muted" style="font-size:11.5px;">· 最近变动 ${escapeHtml(oStamp.latest)}</span>` : ''}</dd>
             <dt>往来对象</dt><dd>${escapeHtml(order.Production_Location || ptn?.Partner_Name || '—')} ${cnt ? `(${escapeHtml(cnt.Contact_Name)} ${escapeHtml(cnt.Phone || '')})` : ''}</dd>
             <dt>我司 DRI</dt><dd>${escapeHtml(order.Our_DRI || '—')} ${order.Stage ? `· 阶段 ${escapeHtml(order.Stage)}` : ''}</dd>
             <dt>外部单号</dt><dd class="mono">${escapeHtml(order.External_Order_No || '—')}</dd>
@@ -415,8 +417,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
               <span>包裹备注</span>
               <input name="Notes" value="${escapeHtml(shipment.Notes || '')}" placeholder="包装说明或签收记录">
             </label>
-            <div style="grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;">
-              <span class="muted" style="font-size:11.5px;">关联伙伴: ${escapeHtml(ptn?.Partner_Name || shipment.Partner_ID || '—')}</span>
+            <div style="grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;">
+              <span class="muted" style="font-size:11.5px;">关联伙伴: ${escapeHtml(ptn?.Partner_Name || shipment.Partner_ID || '—')}${parseRecordStamp(shipment.Created_At).text ? ` · <span class="mono">录入 ${escapeHtml(parseRecordStamp(shipment.Created_At).text)}</span>` : ''}</span>
               <button type="submit" class="sm">保存包裹与运单修改</button>
             </div>
           </form>

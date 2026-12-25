@@ -14,6 +14,7 @@ import {
   escapeHtml,
   filterOrdersByScope,
   ORDER_CATEGORY_META,
+  orderStampInfo,
   parseNum
 } from '../model.js';
 
@@ -88,10 +89,18 @@ export function renderOrdersView(data, state) {
   const { itemsById, partnersById, contactsById, linesByOrder } = idx;
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
 
+  const ledgersByOrder = new Map();
+  for (const r of (data.Inventory_Ledger || [])) {
+    if (!r.Ref_Order_ID) continue;
+    if (!ledgersByOrder.has(r.Ref_Order_ID)) ledgersByOrder.set(r.Ref_Order_ID, []);
+    ledgersByOrder.get(r.Ref_Order_ID).push(r);
+  }
+
   const scopedOrders = filterOrdersByScope(data, scope).map(o => {
     const lines = linesByOrder[o.Order_ID] || [];
     const alert = classifyOrderAlert(o, lines);
-    return { o, lines, alert };
+    const stamp = orderStampInfo(o, ledgersByOrder.get(o.Order_ID) || [], lines);
+    return { o, lines, alert, stamp };
   });
 
   const counts = { ALL: scopedOrders.length };
@@ -115,7 +124,7 @@ export function renderOrdersView(data, state) {
     RECEIVABLE_OPEN: '驾驶舱下钻：正式订单待回款'
   };
 
-  const visibleEntries = scopedOrders.filter(({ o, lines, alert }) => {
+  const visibleEntries = scopedOrders.filter(({ o, lines, alert, stamp }) => {
     // 1) 类型或驾驶舱下钻过滤
     if (catFilter === 'OUTBOUND_OPEN') {
       if (!((o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && !alert.isClosed)) return false;
@@ -140,7 +149,7 @@ export function renderOrdersView(data, state) {
     }
 
     // 3) 搜索关键词
-    if (q && !matches(orderText(o,idx),q)) return false;
+    if (q && !matches(`${orderText(o,idx)} ${stamp.primary}`,q)) return false;
     return true;
   });
 
@@ -148,6 +157,11 @@ export function renderOrdersView(data, state) {
   const mult = sortDir === 'desc' ? -1 : 1;
   visibleEntries.sort((a, b) => {
     if (sortField === 'id') {
+      return mult * String(a.o.Order_ID).localeCompare(String(b.o.Order_ID));
+    }
+    if (sortField === 'time') {
+      const diff = (a.stamp.sortMs || -Infinity) - (b.stamp.sortMs || -Infinity);
+      if (diff !== 0 && Number.isFinite(diff)) return mult * diff;
       return mult * String(a.o.Order_ID).localeCompare(String(b.o.Order_ID));
     }
     if (sortField === 'status') {
@@ -210,12 +224,12 @@ export function renderOrdersView(data, state) {
   const cards = board ? lanes.map(([status,label]) => {
     const group = visibleEntries.filter(({o}) => (lanes.some(([key])=>key===o.Status) ? o.Status : 'Open') === status);
     return `<details class="order-lane" ${['Done','Cancelled'].includes(status)?'':'open'}><summary><i data-lane="${status}"></i>${label}<small>${group.length}</small></summary>
-      ${group.map(({o,lines,alert})=>{
+      ${group.map(({o,lines,alert,stamp})=>{
         const active = lines.filter(l => l.Line_Status !== 'Cancelled');
         const progress=orderProgress(data,o,lines,itemsById);
         return `<button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
-          <small class="mono">${escapeHtml(o.Order_ID)}</small>
+          <small class="mono" style="display:flex;justify-content:space-between;gap:0.4rem;width:100%;"><span>${escapeHtml(o.Order_ID)}</span><span class="muted">${escapeHtml(stamp.day || stamp.primary)}</span></small>
           <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || o.Project_ID || '内部单据')}</strong>
           <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
           <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
@@ -241,28 +255,28 @@ export function renderOrdersView(data, state) {
 
   const hiddenCount=[...dnSelectedSet].filter(id=>!available.has(id)).length;
   return `
-    <div class="orders-tools">
-      <div class="switch-set" role="group" aria-label="单据视图">
-        <button type="button" data-order-view="table" aria-pressed="${!board}">表格</button>
-        <button type="button" data-order-view="board" aria-pressed="${board}">看板</button>
-      </div>
-      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-        <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
-        ${!board ? (dnMode ? `
-          <div class="dn-select-bar">
-            ${dnKind==='issue'?`<button type="button" id="dn-all-visible" ${available.size?'':'disabled'}>全选当前结果</button>`:''}
-            <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
-            ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
-            <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>${icon('doc')} 预览${label} (${dnSelectedSet.size})</button>
-            ${dnSelectedSet.size > 0 ? `<button type="button" class="ghost-btn sm" id="btn-dn-clear">清空</button>` : ''}
-            <button type="button" class="ghost-btn sm" id="btn-dn-toggle-mode">退出勾选</button>
-          </div>
-        ` : generate) : (catFilter==='PRODUCTION'?issueButton:'')}
-        <button type="button" class="primary" data-create-order>${icon('plus')} 新建单据</button>
-      </div>
-    </div>
     <section class="panel order-register">
       <header class="panel-head">
+        <div class="orders-tools" style="padding-bottom:0.55rem;border-bottom:1px solid var(--border-hairline);">
+          <div class="switch-set" role="group" aria-label="单据视图">
+            <button type="button" data-order-view="table" aria-pressed="${!board}">表格</button>
+            <button type="button" data-order-view="board" aria-pressed="${board}">看板</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
+            ${!board ? (dnMode ? `
+              <div class="dn-select-bar">
+                ${dnKind==='issue'?`<button type="button" id="dn-all-visible" ${available.size?'':'disabled'}>全选当前结果</button>`:''}
+                <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
+                ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
+                <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>${icon('doc')} 预览${label} (${dnSelectedSet.size})</button>
+                ${dnSelectedSet.size > 0 ? `<button type="button" class="ghost-btn sm" id="btn-dn-clear">清空</button>` : ''}
+                <button type="button" class="ghost-btn sm" id="btn-dn-toggle-mode">退出勾选</button>
+              </div>
+            ` : generate) : (catFilter==='PRODUCTION'?issueButton:'')}
+            <button type="button" class="primary" data-create-order>${icon('plus')} 新建单据</button>
+          </div>
+        </div>
         <div class="panel-title-wrap">
           <span class="section-chip">ORDERS &amp; DEMANDS</span>
           <div class="filter-group" role="group" aria-label="单据类型筛选">
@@ -289,9 +303,15 @@ export function renderOrdersView(data, state) {
           <thead>
             <tr>
               <th class="orders-col-id">
-                <button type="button" class="th-sort-btn" data-order-sort="status">
-                  <span>单据编号 / 状态</span>${sortArrow(sortField, sortDir, 'status')}
-                </button>
+                <div style="display:inline-flex;align-items:center;gap:0.28rem;flex-wrap:wrap;">
+                  <button type="button" class="th-sort-btn" data-order-sort="time" title="按业务时间排序">
+                    <span>业务时间</span>${sortArrow(sortField, sortDir, 'time')}
+                  </button>
+                  <span class="muted">/</span>
+                  <button type="button" class="th-sort-btn" data-order-sort="status" title="按单号与状态排序">
+                    <span>单号与状态</span>${sortArrow(sortField, sortDir, 'status')}
+                  </button>
+                </div>
               </th>
               <th class="orders-col-partner">往来对象与项目</th>
               <th class="orders-col-lines">
@@ -309,7 +329,7 @@ export function renderOrdersView(data, state) {
             </tr>
           </thead>
           <tbody>
-            ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert }) => {
+            ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }) => {
               const meta = ORDER_CATEGORY_META[o.Order_Category] || { label: o.Order_Category, dir: 'OUTBOUND' };
               const ptn = partnersById[o.Partner_ID];
               const cnt = contactsById[o.Contact_ID];
@@ -335,20 +355,21 @@ export function renderOrdersView(data, state) {
                     data-inspect-id="${escapeHtml(o.Order_ID)}"
                     data-selected="${isSelected}">
                   <td class="orders-col-id">
-                    <div class="mono muted" style="font-size:11.8px;display:flex;align-items:center;gap:0.38rem;">
+                    <div class="mono" style="font-size:12px;color:var(--ink-primary);" title="${escapeHtml(stamp.latest ? `建单时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`)}">${escapeHtml(stamp.primary)}</div>
+                    <div class="mono muted" style="font-size:11.2px;margin-top:0.12rem;display:flex;align-items:center;gap:0.38rem;">
                       ${dnMode && displayLines.some(l=>canSelect(o,l)) ? (() => {
                         const allChecked = displayLines.filter(l=>canSelect(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
                         return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
                       })() : ''}
                       <span>${escapeHtml(o.Order_ID)}</span>
                     </div>
-                    <div style="margin-top:0.26rem;">
+                    <div style="margin-top:0.22rem;">
                       <span class="status-inline" data-state="${escapeHtml(stateKey)}">
                         <span class="status-dot" aria-hidden="true"></span>
                         <span>${escapeHtml(progress.status || STATUS_CN[statusRaw] || statusRaw)}</span>
                       </span>
                     </div>
-                    <div class="muted" style="font-size:11.2px;margin-top:0.16rem;">${escapeHtml(meta.label)}</div>
+                    <div class="muted" style="font-size:11.2px;margin-top:0.14rem;">${escapeHtml(meta.label)}</div>
                   </td>
                   <td class="orders-col-partner">
                     <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">

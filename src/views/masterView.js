@@ -308,30 +308,32 @@ export function renderBomView(data,state){
 
   return `
     <section class="panel">
-      <header class="panel-head">
-        <div class="panel-title-wrap">
-          <span class="section-chip">BOM-RECIPE</span>
-          <h2>BOM 配方 (${recipes.length})</h2>
-          <div class="pill-bar" role="group" aria-label="BOM 配方展现方式">
-            <button type="button" data-bom-view="tree" aria-pressed="${state.filters.bomView !== 'table'}">树状结构</button>
-            <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView === 'table'}">明细表</button>
+      <div class="page-sticky-head">
+        <header class="panel-head">
+          <div class="panel-title-wrap">
+            <span class="section-chip">BOM-RECIPE</span>
+            <h2>BOM 配方 (${recipes.length})</h2>
+            <div class="pill-bar" role="group" aria-label="BOM 配方展现方式">
+              <button type="button" data-bom-view="tree" aria-pressed="${state.filters.bomView !== 'table'}">树状结构</button>
+              <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView === 'table'}">明细表</button>
+            </div>
           </div>
+          <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+            ${state.filters.bomView !== 'table' && recipes.length ? `
+              <button type="button" class="ghost-btn sm" data-bom-collapse-all="1">全部收起</button>
+              <button type="button" class="ghost-btn sm" data-bom-collapse-all="0">全部展开</button>
+            ` : ''}
+            ${state.filters.bomView !== 'table' && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
+            <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '拖动卡片可交换位置，点击 ▾/▸ 自由收缩子树' : '编辑料号可批量维护子件'}</span>
+          </div>
+        </header>
+        <div class="panel-controls" style="padding:10px 16px;flex-wrap:wrap;border-bottom:1px solid var(--border-hairline);">
+          <input data-suggest="" autocomplete="off" id="bom-q" type="search" placeholder="搜索父件、子料、料号、图号或别名" value="${escapeHtml(state.filters.bomQuery||'')}">
+          ${placePicker(data,'bomPlace',place)}
+          ${q||place!=='主仓库'?'<button data-reset-page="bom">重置筛选</button>':''}
+          <button id="btn-add-kit">${icon('kit')} 新建材料包</button>
+          <button id="btn-add-bom" class="primary">${icon('plus')} 配置 BOM</button>
         </div>
-        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-          ${state.filters.bomView !== 'table' && recipes.length ? `
-            <button type="button" class="ghost-btn sm" data-bom-collapse-all="1">全部收起</button>
-            <button type="button" class="ghost-btn sm" data-bom-collapse-all="0">全部展开</button>
-          ` : ''}
-          ${state.filters.bomView !== 'table' && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
-          <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '拖动卡片可交换位置，点击 ▾/▸ 自由收缩子树' : '编辑料号可批量维护子件'}</span>
-        </div>
-      </header>
-      <div class="panel-controls" style="padding:10px 16px;flex-wrap:wrap">
-        <input data-suggest="" autocomplete="off" id="bom-q" type="search" placeholder="搜索父件、子料、料号、图号或别名" value="${escapeHtml(state.filters.bomQuery||'')}">
-        ${placePicker(data,'bomPlace',place)}
-        ${q||place!=='主仓库'?'<button data-reset-page="bom">重置筛选</button>':''}
-        <button id="btn-add-kit">${icon('kit')} 新建材料包</button>
-        <button id="btn-add-bom" class="primary">${icon('plus')} 配置 BOM</button>
       </div>
       ${state.filters.bomView !== 'table' ? `
         <div class="panel-body">

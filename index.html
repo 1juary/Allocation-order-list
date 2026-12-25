@@ -231,7 +231,7 @@
     /* S0: 浏览器首帧 0ms 同步恢复刷新前排版与滚动位置，杜绝 ES 模块下载期间空屏与模式闪跳 */
     (function () {
       try {
-        var raw = sessionStorage.getItem('allocation_workbench_dom_paint_v7');
+        var raw = sessionStorage.getItem('allocation_workbench_dom_paint_v8');
         if (!raw) return;
         var p = JSON.parse(raw);
         if (p.mainHtml) document.getElementById('app-main').innerHTML = p.mainHtml;

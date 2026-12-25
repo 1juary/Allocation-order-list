@@ -64,7 +64,11 @@
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
+}
+.panel > .panel-head:first-child,
+.panel > .page-sticky-head:first-child {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 
 .panel-head {

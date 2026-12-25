@@ -29,7 +29,9 @@ import {
   computeInventoryModel,
   extractProjectScopes,
   findDuplicateActiveItemName,
+  orderStampInfo,
   parseNum,
+  parseRecordStamp,
   sortLedgerDesc
 } from '../src/model.js';
 
@@ -874,4 +876,25 @@ test('Anti-double-submit & Idempotency: lockFormOnce, withButtonLock, store in-f
   const dupRes = await liveStore.mutate('recordOutbound', outboundPayload, '发货出库', { requestId: 'FRM-OUT-1' });
   assert.equal(dupRes.deduplicated, true);
   assert.equal(gasCalls.filter(c => c.action === 'recordOutbound').length, 1);
+});
+
+test('parseRecordStamp and orderStampInfo format UTC ISO, Sheets serial dates, and ledger fallbacks in Asia/Shanghai', () => {
+  const iso = parseRecordStamp('2026-12-24T08:29:28.746Z');
+  assert.equal(iso.text, '2026-12-24 16:29:28');
+  assert.equal(iso.day, '2026-12-24');
+
+  const serial = parseRecordStamp(46369);
+  assert.equal(serial.text, '2026-12-13');
+  assert.equal(serial.day, '2026-12-13');
+
+  const ordSerial = orderStampInfo({ Order_ID: 'ORD-202612-001', Created_At: 46369, Updated_At: '2026-12-25T02:00:00Z' });
+  assert.equal(ordSerial.primary, '2026-12-13');
+  assert.equal(ordSerial.latest, '2026-12-25 10:00:00');
+
+  const ordFallback = orderStampInfo(
+    { Order_ID: 'ORD-202612-002', Created_At: '' },
+    [],
+    [{ Order_Line_ID: 'OL-1', Planned_Date: '2026-12-27' }]
+  );
+  assert.equal(ordFallback.primary, '2026-12-27');
 });

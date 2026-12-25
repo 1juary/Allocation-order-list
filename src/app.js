@@ -50,7 +50,7 @@ const ROUTES = {
   bom: ['TRACE & MASTER','BOM 配方',renderBomView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v7';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v8';
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
@@ -1123,6 +1123,15 @@ function setSplit(enabled) {
   if (anchor && scrollY > 0) scrollBy(0,anchor.getBoundingClientRect().top-y);
 }
 function init() {
+  const toolbarEl = document.querySelector('.toolbar');
+  if (toolbarEl && typeof ResizeObserver !== 'undefined') {
+    const syncToolbarH = () => {
+      const h = toolbarEl.offsetHeight;
+      if (h > 0) document.documentElement.style.setProperty('--toolbar-h', h + 'px');
+    };
+    syncToolbarH();
+    new ResizeObserver(syncToolbarH).observe(toolbarEl);
+  }
   installPhotos(store,toast);
   installAssist(store,(key,kind,id)=>{
     if(kind)return openInspector(kind,id);

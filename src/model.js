@@ -627,6 +627,90 @@ export function ledgerStamp(row){
 }
 
 /**
+ * 统一解析业务记录时间戳（兼容 ISO 带时区字符串、本地时间字符串、YYYY-MM-DD 日期及 Google Sheets 序列值）
+ * 输出与【库存流水】一致的上海时区时间标准：YYYY-MM-DD HH:mm:ss 或 YYYY-MM-DD
+ */
+export function parseRecordStamp(raw) {
+  if (raw === null || raw === undefined || raw === '') return { text: '', day: '', ms: -Infinity };
+  if (typeof raw === 'number' || /^\d{5}(?:\.\d+)?$/.test(String(raw).trim())) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 25569 && n < 90000) {
+      const whole = Math.floor(n);
+      const frac = n - whole;
+      if (frac < 1e-6) {
+        const utcDayMs = Math.round((whole - 25569) * 86400000);
+        const day = new Date(utcDayMs).toISOString().slice(0, 10);
+        return { text: day, day, ms: Date.parse(day + 'T00:00:00+08:00') };
+      }
+      const exactUtcMs = Math.round((n - 25569) * 86400000);
+      const text = new Date(exactUtcMs).toISOString().slice(0, 19).replace('T', ' ');
+      return { text, day: text.slice(0, 10), ms: Date.parse(text.replace(' ', 'T') + '+08:00') };
+    }
+  }
+  const s = String(raw).trim();
+  if (/^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d/.test(s)) {
+    const ms = Date.parse(s.replace(' ', 'T') + (/(?:Z|[+-]\d\d:?\d\d)$/i.test(s) ? '' : '+08:00'));
+    if (Number.isFinite(ms)) {
+      const text = new Date(ms + 28800000).toISOString().slice(0, 19).replace('T', ' ');
+      return { text, day: text.slice(0, 10), ms };
+    }
+  }
+  const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (m) {
+    const day = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    return { text: day, day, ms: Date.parse(day + 'T00:00:00+08:00') };
+  }
+  return { text: '', day: '', ms: -Infinity };
+}
+
+export function orderStampInfo(order, orderLedgers = [], lines = []) {
+  const created = parseRecordStamp(order?.Created_At);
+  const updated = parseRecordStamp(order?.Updated_At);
+  let latestLedgerText = '';
+  let latestLedgerMs = -Infinity;
+  if (Array.isArray(orderLedgers) && orderLedgers.length) {
+    const sorted = sortLedgerDesc(orderLedgers);
+    const top = sorted[0];
+    if (top) {
+      latestLedgerText = ledgerStamp(top);
+      const rMs = recordedMs(top);
+      latestLedgerMs = Number.isFinite(rMs) ? rMs : parseTxnDateKey(top.Txn_Date);
+    }
+  }
+  let primary = created.text || updated.text || latestLedgerText || '';
+  let sortMs = Number.isFinite(created.ms) ? created.ms
+    : (Number.isFinite(updated.ms) ? updated.ms : latestLedgerMs);
+
+  if (!primary) {
+    const closed = parseRecordStamp(order?.Closed_Date);
+    if (closed.text) {
+      primary = closed.text;
+      sortMs = closed.ms;
+    }
+  }
+  if (!primary && Array.isArray(lines) && lines.length) {
+    const dates = lines.map(l => String(l.Planned_Date || '').trim()).filter(Boolean).sort();
+    if (dates[0]) {
+      primary = dates[0];
+      sortMs = parseTxnDateKey(dates[0]);
+    }
+  }
+  if (!primary) {
+    const idMatch = String(order?.Order_ID || '').match(/ORD-(\d{4})(\d{2})-/);
+    if (idMatch) primary = `${idMatch[1]}-${idMatch[2]}`;
+  }
+  const latest = (Number.isFinite(latestLedgerMs) && (!Number.isFinite(updated.ms) || latestLedgerMs >= updated.ms))
+    ? (latestLedgerText || updated.text)
+    : (updated.text || latestLedgerText);
+  return {
+    primary: primary || '—',
+    day: primary ? primary.slice(0, 10) : '',
+    latest: latest && latest !== primary ? latest : '',
+    sortMs: Number.isFinite(sortMs) ? sortMs : -Infinity
+  };
+}
+
+/**
  * ⑤ 按业务发生日期倒序排列流水（最新日期在上，最早日期在下）；
  * 同一业务日期内按录入时间倒序，同一时间或缺少时间时按「入库/期初 → 组装耗料 → 组装产出 → 出库/调拨」因果阶段及写入顺序倒序排列，
  * 彻底解决跨期补录历史流水（如 12 月补录 11 月流水追加在表尾）导致的时间乱序。
