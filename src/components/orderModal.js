@@ -9,6 +9,7 @@ const scenario={
 };
 const explain=(k,m)=>[scenario[k],m.hint,'建单仅登记需求，执行收发才改变库存。'].filter(Boolean).join(' ');
 import { icon } from '../icons.js';
+import { sortBomChildren } from '../bomOrder.js';
 import { businessDate } from '../dispatch.js';
 import {
   computeInventoryModel,
@@ -758,7 +759,7 @@ export function renderNewItemFormHtml(data, options = {}) {
   const editItem = options.editItem || null;
   const cloneSrc = !editItem ? (options.cloneFromItem || null) : null;
   const existingBom = editItem
-    ? (data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === editItem.Item_ID)
+    ? sortBomChildren(editItem.Item_ID, (data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === editItem.Item_ID))
     : (options.initialBomLines || []);
   const scopes = extractProjectScopes(data);
   const activeType = editItem?.Item_Type || cloneSrc?.Item_Type || options.defaultType || 'SEMI';

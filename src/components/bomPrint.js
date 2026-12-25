@@ -3,6 +3,7 @@ import {printSheet} from './deliveryNoteModal.js';
 import {printCovers} from '../photos.js';
 import {businessDate} from '../dispatch.js';
 import {escapeHtml as h} from '../model.js';
+import {sortBomChildren} from '../bomOrder.js';
 
 export function bomDocument(data,id,count=1,deep=true){
   if(!Number.isSafeInteger(count)||count<1)throw Error('请输入正整数父件数量');
@@ -17,7 +18,7 @@ export function bomDocument(data,id,count=1,deep=true){
   const path=new Set();
   function visit(parent,qty,prefix,optional=false){
     path.add(parent);
-    for(const [index,r] of (groups.get(parent)||[]).entries()){
+    for(const [index,r] of sortBomChildren(parent,groups.get(parent)||[]).entries()){
       const key=r.Child_Item_ID,item=items.get(key),level=prefix+(index+1);
       if(path.has(key))throw Error('检测到循环引用，请检查 '+key);
       if(!item)throw Error('找不到子料 '+key+'，请先核对配方');

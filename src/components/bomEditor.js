@@ -5,6 +5,7 @@ import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
 import {escapeHtml as h,computeInventoryModel} from '../model.js';
 import {changes,copyRecipe,kitCount,recipeLines,validateRecipe} from '../bom.js';
+import {compareBomRows,getBomChildPref,saveBomChildPref,sortBomChildren} from '../bomOrder.js';
 
 
 export function openRecipeEditor(store, open, toast, initial='', focusId='', removeLine=false) {
@@ -16,7 +17,14 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   const code=id=>[id,byId.get(id)?.Drawing_Number].filter(Boolean).join(' · ');
   const describe=r=>[r.Qty_Per_Unit+' '+(byId.get(r.Child_Item_ID)?.Unit||'pcs'),r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',r.Is_Optional?'可选':'必选',r.Notes].filter(Boolean).join(' · ');
   const kitParents=catalog.filter(i=>data.BOM_Recipe.some(b=>b.Parent_Item_ID===i.Item_ID));
-  let parent=initial, before=recipeLines(data,parent), rows=structuredClone(before), picker=null,review=false, multiSel=new Set();
+  let parent=initial, before=recipeLines(data,parent), rows=sortBomChildren(parent,structuredClone(before)), picker=null,review=false, multiSel=new Set();
+  let activePref=getBomChildPref(parent);
+  const persistOrder=(sortKey='manual',sortDir='asc')=>{
+    if(!parent)return;
+    activePref=rows.length?{ids:rows.map(r=>r.Child_Item_ID),sortKey,sortDir}:null;
+    saveBomChildPref(parent,activePref);
+    store.notify();
+  };
   const dirty=()=>changes(before,rows).length>0;
   open('BOM','配置 BOM',`<form id="bom-kit" class="form-stack">
     ${placePicker(data,'bom','主仓库')}
@@ -33,7 +41,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       <div class="kit-options"></div>
     </section>
     <div class="kit-content">
-      <div class="kit-grid kit-head"><span>子物料 / 料号·图号</span><span>单套用量</span><span>供料方式</span><span>属性</span><span>备注</span><span>仓位库存</span></div>
+      <div class="kit-grid kit-head"></div>
       <div class="kit-lines"></div>
       <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
         <button type="button" data-pick="add">${icon('plus')} 添加子物料（支持多选）</button>
@@ -97,8 +105,22 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       if(qkBtn)qkBtn.disabled=!parent;
       const clrBtn=q('#btn-bom-clear-all');
       if(clrBtn)clrBtn.disabled=!rows.length;
+      const sortArrow=k=>activePref?.sortKey===k?(activePref.sortDir==='desc'?' ↓':' ↑'):' ↕';
+      const sortBtn=(k,txt)=>`<button type="button" class="kit-sort-btn ${activePref?.sortKey===k?'is-sorted':''}" data-bom-sort="${k}" title="点击按${txt}${activePref?.sortKey===k&&activePref.sortDir==='asc'?'降序':'升序'}排列">${txt}<span class="sort-ind">${sortArrow(k)}</span></button>`;
+      q('.kit-head').innerHTML=`
+        <span style="display:inline-flex;align-items:center;gap:0.35rem;padding-left:22px;">${sortBtn('name','子物料')}<span class="muted">/</span>${sortBtn('id','料号·图号')}</span>
+        <span>${sortBtn('qty','单套用量')}</span>
+        <span>${sortBtn('supply','供料方式')}</span>
+        <span>${sortBtn('opt','属性')}</span>
+        <span>${sortBtn('notes','备注')}</span>
+        <span style="text-align:center;">${sortBtn('stock','仓位库存')}</span>
+        <span style="text-align:right;">${activePref?`<button type="button" class="kit-sort-reset" id="btn-bom-reset-sort" title="恢复数据库原始顺序">重置</button>`:''}</span>
+      `;
       q('.kit-lines').innerHTML=rows.map((r,i)=>`<div class="kit-grid" data-index="${i}">
-        <button class="kit-child" type="button" data-pick="${i}">${thumb(r.Child_Item_ID)}<strong>${h(label(r.Child_Item_ID))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(r.Child_Item_ID))} ${icon('chevronDown')}</small></button>
+        <div class="kit-child-cell">
+          <span class="kit-drag-handle" title="按住上下拖动调整顺序" aria-hidden="true">${icon('grip')}</span>
+          <button class="kit-child" type="button" data-pick="${i}">${thumb(r.Child_Item_ID)}<strong>${h(label(r.Child_Item_ID))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(r.Child_Item_ID))} ${icon('chevronDown')}</small></button>
+        </div>
         <input aria-label="单套用量" type="number" min="1" step="1" required value="${h(r.Qty_Per_Unit)}" data-key="Qty_Per_Unit">
         <select aria-label="供料方式" data-key="Supply_Mode"><option value="COMPANY">我司供料</option><option value="SUPPLIER" ${r.Supply_Mode==='SUPPLIER'?'selected':''}>供应商自备</option></select>
         <select aria-label="属性" data-key="Is_Optional"><option value="0">必选</option><option value="1" ${r.Is_Optional?'selected':''}>可选</option></select>
@@ -134,7 +156,30 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         if(!dirty()||confirm('放弃尚未保存的配方修改？'))dlg.close();
         return;
       }
-      if(remove!=null){rows.splice(Number(remove),1);draw();return}
+      if(remove!=null){rows.splice(Number(remove),1);if(activePref)persistOrder(activePref.sortKey,activePref.sortDir);draw();return}
+      if(btn.dataset.bomSort){
+        if(rows.length<=1)return;
+        const k=btn.dataset.bomSort;
+        const nextDir=(activePref?.sortKey===k&&activePref.sortDir==='asc')?'desc':'asc';
+        rows.sort((a,b)=>compareBomRows(a,b,k,nextDir,{byId,inv,place}));
+        persistOrder(k,nextDir);
+        draw();
+        return;
+      }
+      if(btn.id==='btn-bom-reset-sort'){
+        activePref=null;
+        saveBomChildPref(parent,null);
+        const byChild=new Map(rows.map(r=>[r.Child_Item_ID,r]));
+        const ordered=[];
+        for(const b of before){
+          if(byChild.has(b.Child_Item_ID)){ordered.push(byChild.get(b.Child_Item_ID));byChild.delete(b.Child_Item_ID)}
+        }
+        for(const r of byChild.values())ordered.push(r);
+        rows=ordered;
+        store.notify();
+        draw();
+        return;
+      }
       if(btn.id==='btn-bom-clear-all'){
         if(!rows.length)return;
         rows=[];
@@ -180,7 +225,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         if(picker==='parent'){
           if(choice===parent)return draw();
           if(dirty()&&!confirm('切换父项将放弃当前修改，继续？'))return;
-          parent=choice;before=recipeLines(data,parent);rows=structuredClone(before);
+          parent=choice;before=recipeLines(data,parent);activePref=getBomChildPref(parent);rows=sortBomChildren(parent,structuredClone(before));
         }else if(picker==='copy'){
           const copied=copyRecipe(data,choice,parent);
           if(rows.length&&!confirm('用「'+label(choice)+'」的配方替换当前草稿？保存前不会写入。'))return;
@@ -213,6 +258,56 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         draw();
       }catch(err){out.textContent=err.message}
     };
+    const linesWrap=q('.kit-lines');
+    let dragIdx=-1;
+    linesWrap.addEventListener('mousedown',e=>{
+      const rowEl=e.target.closest('.kit-grid[data-index]');
+      if(!rowEl)return;
+      if(e.target.closest('.kit-drag-handle'))rowEl.setAttribute('draggable','true');
+      else rowEl.removeAttribute('draggable');
+    });
+    linesWrap.addEventListener('dragstart',e=>{
+      const rowEl=e.target.closest('.kit-grid[data-index]');
+      if(!rowEl||rowEl.getAttribute('draggable')!=='true'){e.preventDefault();return}
+      dragIdx=Number(rowEl.dataset.index);
+      rowEl.classList.add('is-dragging');
+      if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(dragIdx))}
+    });
+    linesWrap.addEventListener('dragend',()=>{
+      dragIdx=-1;
+      linesWrap.querySelectorAll('.kit-grid').forEach(el=>{
+        el.removeAttribute('draggable');
+        el.classList.remove('is-dragging','is-drag-over');
+      });
+    });
+    linesWrap.addEventListener('dragover',e=>{
+      if(dragIdx<0)return;
+      const targetRow=e.target.closest('.kit-grid[data-index]');
+      if(!targetRow||Number(targetRow.dataset.index)===dragIdx)return;
+      e.preventDefault();
+      if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+      linesWrap.querySelectorAll('.kit-grid.is-drag-over').forEach(el=>{if(el!==targetRow)el.classList.remove('is-drag-over')});
+      targetRow.classList.add('is-drag-over');
+    });
+    linesWrap.addEventListener('dragleave',e=>{
+      const targetRow=e.target.closest('.kit-grid[data-index]');
+      if(targetRow&&!targetRow.contains(e.relatedTarget))targetRow.classList.remove('is-drag-over');
+    });
+    linesWrap.addEventListener('drop',e=>{
+      if(dragIdx<0)return;
+      const targetRow=e.target.closest('.kit-grid[data-index]');
+      linesWrap.querySelectorAll('.kit-grid.is-drag-over').forEach(el=>el.classList.remove('is-drag-over'));
+      if(!targetRow)return;
+      e.preventDefault();
+      const targetIdx=Number(targetRow.dataset.index);
+      if(targetIdx===dragIdx||targetIdx<0||targetIdx>=rows.length)return;
+      const [moved]=rows.splice(dragIdx,1);
+      rows.splice(targetIdx,0,moved);
+      dragIdx=-1;
+      persistOrder('manual','asc');
+      draw();
+    });
+
     form.onsubmit=async e=>{
       e.preventDefault();
       if(form.inert||picker!==null||!dirty())return;

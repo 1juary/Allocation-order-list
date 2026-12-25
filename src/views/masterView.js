@@ -1,4 +1,5 @@
 import {thumb,photoButton} from '../photos.js';
+import {sortBomChildren} from '../bomOrder.js';
 import {placePicker,placeName,placeQty,stockMatrix} from '../warehouse.js';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
@@ -80,7 +81,7 @@ function renderBomTree(recipes, itemsById, invMap, place, forceExpand = false) {
     const it = itemsById[itemId] || {};
     const stock = invMap.get(itemId);
     const qtyOnHand = placeQty(stock,place);
-    const subRecipes = childrenByParent.get(itemId) || [];
+    const subRecipes = sortBomChildren(itemId, childrenByParent.get(itemId) || []);
     const hasCycle = visited.has(itemId);
     const nextVisited = new Set(visited);
     nextVisited.add(itemId);
@@ -296,7 +297,14 @@ export function renderBomView(data,state){
     for(const id of ids)if(!hits.has(id))ids.delete(id);
   }
   for(const id of ids)for(const c of children.get(id)||[])ids.add(c);
-  const recipes=all.filter(r=>ids.has(r.Parent_Item_ID));
+  const rawRecipes=all.filter(r=>ids.has(r.Parent_Item_ID));
+  const groupedByParent=new Map();
+  for(const r of rawRecipes){
+    if(!groupedByParent.has(r.Parent_Item_ID))groupedByParent.set(r.Parent_Item_ID,[]);
+    groupedByParent.get(r.Parent_Item_ID).push(r);
+  }
+  const recipes=[];
+  for(const [pid,list] of groupedByParent)recipes.push(...sortBomChildren(pid,list));
 
   return `
     <section class="panel">

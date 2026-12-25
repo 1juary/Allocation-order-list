@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bomDocument} from '../src/components/bomPrint.js';
+import {compareBomRows,getBomChildPref,saveBomChildPref,sortBomChildren} from '../src/bomOrder.js';
 
 const d={Item_Master:['A','B','C'].map(Item_ID=>({Item_ID,Item_Name:Item_ID,Unit:'pcs'})),
   BOM_Recipe:[
@@ -34,4 +35,30 @@ test('printing blocks incomplete or circular BOMs and invalid quantities',()=>{
   assert.throws(()=>bomDocument(d,'A',0),/正整数/);
   assert.throws(()=>bomDocument({...d,Item_Master:d.Item_Master.slice(0,2)},'A'),/找不到/);
   assert.throws(()=>bomDocument({...d,BOM_Recipe:[...d.BOM_Recipe,{Parent_Item_ID:'C',Child_Item_ID:'A',Qty_Per_Unit:1}]},'A'),/循环/);
+});
+
+test('BOM child sort and drag order persist in storage and apply consistently',()=>{
+  const mem=new Map();
+  const storage={getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)};
+  const byId=new Map([
+    ['ITM-010',{Item_ID:'ITM-010',Item_Name:'B组件',Notes:'备注乙'}],
+    ['ITM-002',{Item_ID:'ITM-002',Item_Name:'A组件',Notes:'备注甲'}],
+    ['ITM-100',{Item_ID:'ITM-100',Item_Name:'C组件',Notes:'备注丙'}]
+  ]);
+  const lines=[
+    {Child_Item_ID:'ITM-010',Qty_Per_Unit:25,Supply_Mode:'SUPPLIER',Is_Optional:false,Notes:''},
+    {Child_Item_ID:'ITM-002',Qty_Per_Unit:50,Supply_Mode:'COMPANY',Is_Optional:true,Notes:''},
+    {Child_Item_ID:'ITM-100',Qty_Per_Unit:10,Supply_Mode:'COMPANY',Is_Optional:false,Notes:''}
+  ];
+  const byQtyAsc=lines.slice().sort((a,b)=>compareBomRows(a,b,'qty','asc',{byId}));
+  assert.deepEqual(byQtyAsc.map(r=>r.Child_Item_ID),['ITM-100','ITM-010','ITM-002']);
+  const byIdDesc=lines.slice().sort((a,b)=>compareBomRows(a,b,'id','desc',{byId}));
+  assert.deepEqual(byIdDesc.map(r=>r.Child_Item_ID),['ITM-100','ITM-010','ITM-002']);
+
+  saveBomChildPref('ITM-P',{ids:['ITM-100','ITM-002','ITM-010'],sortKey:'manual',sortDir:'asc'},storage);
+  assert.equal(getBomChildPref('ITM-P',storage).sortKey,'manual');
+  const sorted=sortBomChildren('ITM-P',[...lines,{Child_Item_ID:'ITM-999',Qty_Per_Unit:1}],storage);
+  assert.deepEqual(sorted.map(r=>r.Child_Item_ID),['ITM-100','ITM-002','ITM-010','ITM-999']);
+  saveBomChildPref('ITM-P',null,storage);
+  assert.equal(getBomChildPref('ITM-P',storage),null);
 });
