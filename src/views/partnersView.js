@@ -76,6 +76,89 @@ export function renderPartnersView(data, state) {
     `<button type="button" data-partner-type="${k}" aria-pressed="${typeFilter === k}">${label}</button>`
   ).join('');
 
+  const selectedId = (state.filters.partnerSelectedId && partners.some(p => p.Partner_ID === state.filters.partnerSelectedId))
+    ? state.filters.partnerSelectedId
+    : (partners[0]?.Partner_ID || '');
+  const activePartner = partners.find(p => p.Partner_ID === selectedId) || null;
+
+  const renderDetailPane = () => {
+    if (!activePartner) {
+      return `<div class="panel-body"><p class="muted">暂无匹配的伙伴档案。</p></div>`;
+    }
+    const p = activePartner;
+    const tm = TYPE_META[p.Partner_Type] || { label: p.Partner_Type, tone: 'carbon' };
+    const contacts = contactsByPartner[p.Partner_ID] || [];
+    const orders = ordersByPartner[p.Partner_ID] || [];
+    const openOrders = orders.filter(o => o.Status !== 'Done' && o.Status !== 'Cancelled').length;
+    const shipments = shipmentsByPartner[p.Partner_ID] || [];
+
+    return `
+      <div class="bom-split-detail">
+        <div class="bom-split-head">
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <h3 style="margin:0;font-size:16px;">${escapeHtml(p.Partner_Name)}</h3>
+              <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
+            </div>
+            <div class="mono muted" style="font-size:12px;margin-top:0.2rem;">
+              ${escapeHtml(p.Partner_ID)} · ${escapeHtml(p.Category || '未分类')} · 我司负责人 <strong>${escapeHtml(p.Our_Account_DRI || '—')}</strong>
+            </div>
+            ${p.Notes ? `<div class="muted" style="font-size:12px;margin-top:0.25rem;">${escapeHtml(p.Notes)}</div>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+            <button type="button" class="row-action-btn" data-add-contact-for="${escapeHtml(p.Partner_ID)}">${icon('plus')} 添加联系人</button>
+            <button type="button" class="row-action-btn" data-edit-partner="${escapeHtml(p.Partner_ID)}">${icon('edit')} 编辑伙伴</button>
+            <button type="button" class="row-action-btn" data-inspect-kind="partner" data-inspect-id="${escapeHtml(p.Partner_ID)}">检视档案 ${icon('arrowRight')}</button>
+          </div>
+        </div>
+
+        <div class="summary-strip mono" style="border-bottom:1px solid var(--border-hairline);">
+          <span>单据 <strong>${orders.length}</strong>${openOrders ? `（待办 <strong style="color:var(--cobalt);">${openOrders}</strong>）` : ''}</span>
+          <span>包裹 <strong>${shipments.length}</strong></span>
+          <span>联系人 <strong>${contacts.length}</strong></span>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>联系人 / 职位</th>
+                <th>联系电话</th>
+                <th>收件地址</th>
+                <th style="text-align:right;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${contacts.length ? contacts.map(c => {
+                const copyStr = `${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`.trim();
+                const isDef = c.Is_Default === true || String(c.Is_Default).toUpperCase() === 'TRUE';
+                return `
+                  <tr>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                        <strong>${escapeHtml(c.Contact_Name)}</strong>
+                        ${isDef ? `<span class="tag" data-tone="sage" style="font-size:10px;padding:0.04rem 0.32rem;">默认</span>` : ''}
+                      </div>
+                      ${c.Role_Title ? `<div class="muted" style="font-size:11.5px;">${escapeHtml(c.Role_Title)}</div>` : ''}
+                    </td>
+                    <td class="mono muted" style="white-space:nowrap;">${escapeHtml(c.Phone || '—')}</td>
+                    <td class="muted" style="font-size:12px;">${escapeHtml(c.Shipping_Address || '未登记地址')}</td>
+                    <td style="text-align:right;white-space:nowrap;">
+                      <div style="display:inline-flex;gap:0.25rem;">
+                        <button type="button" class="row-action-btn" data-copy-text="${escapeHtml(copyStr)}" title="复制收件信息">复制</button>
+                        <button type="button" class="row-action-btn" data-edit-contact="${escapeHtml(c.Contact_ID)}" title="编辑或设为默认收件人">编辑</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="4" class="muted">暂无联系人档案，点击右上角「添加联系人」录入。</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  };
+
   return `
     <section class="panel">
       <header class="panel-head">
@@ -91,71 +174,36 @@ export function renderPartnersView(data, state) {
           <button type="button" id="btn-add-partner" class="primary">${icon('plus')} 新建伙伴</button>
         </div>
       </header>
-      <div class="panel-body">
-        <div class="crm-grid">
-          ${partners.length ? partners.map(p => {
-            const tm = TYPE_META[p.Partner_Type] || { label: p.Partner_Type, tone: 'carbon' };
-            const contacts = contactsByPartner[p.Partner_ID] || [];
-            const orders = ordersByPartner[p.Partner_ID] || [];
-            const openOrders = orders.filter(o => o.Status !== 'Done' && o.Status !== 'Cancelled').length;
-            const shipments = shipmentsByPartner[p.Partner_ID] || [];
-
-            return `
-              <article class="partner-card" data-partner-card="${escapeHtml(p.Partner_ID)}">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.6rem;">
-                  <div>
-                    <div class="mono muted" style="font-size:11px;display:flex;align-items:center;gap:0.35rem;">
-                      <button type="button" draggable="true" class="partner-drag-handle" title="本浏览器排序 · 拖动或按方向键移动" aria-label="调整伙伴顺序，按方向键移动">${icon('grip')}</button>
-                      <span>${escapeHtml(p.Partner_ID)} · ${escapeHtml(p.Category || '未分类')}</span>
-                    </div>
-                    <h3 style="font-size:1.02rem;margin-top:0.1rem;">${escapeHtml(p.Partner_Name)}</h3>
-                    <div class="muted" style="font-size:12px;">我司负责人 · <strong>${escapeHtml(p.Our_Account_DRI || '—')}</strong></div>
-                  </div>
-                  <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
-                </div>
-
-                ${p.Notes ? `<p class="muted" style="font-size:12px;">${escapeHtml(p.Notes)}</p>` : ''}
-
-                <div class="contact-box">
-                  <div style="display:flex;justify-content:space-between;align-items:center;">
-                    <span class="micro-label muted">联系人 (${contacts.length})</span>
-                    <button type="button" class="ghost-btn sm" data-add-contact-for="${escapeHtml(p.Partner_ID)}">${icon('plus')} 联系人</button>
-                  </div>
-                  ${contacts.length ? contacts.map(c => {
-                    const copyStr = `${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`.trim();
-                    const isDef = c.Is_Default === true || String(c.Is_Default).toUpperCase() === 'TRUE';
-                    return `
-                      <div class="contact-entry">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
-                          <span>
-                            <strong>${escapeHtml(c.Contact_Name)}</strong>
-                            ${isDef ? `<span class="tag" data-tone="sage" style="font-size:10px;padding:0.04rem 0.32rem;">默认</span>` : ''}
-                            <span class="muted">${escapeHtml(c.Role_Title || '')}</span>
-                            <span class="mono muted">${escapeHtml(c.Phone || '')}</span>
-                          </span>
-                          <div style="display:flex;gap:0.2rem;">
-                            <button type="button" class="ghost-btn sm" data-edit-contact="${escapeHtml(c.Contact_ID)}" title="编辑或设为默认收件人">编辑</button>
-                            <button type="button" class="ghost-btn sm" data-copy-text="${escapeHtml(copyStr)}" title="复制收件信息">复制</button>
-                          </div>
-                        </div>
-                        <div class="muted" style="font-size:11.8px;">${escapeHtml(c.Shipping_Address || '未登记地址')}</div>
+      ${partners.length ? `
+        <div class="bom-split">
+          <aside class="bom-split-nav crm-grid" aria-label="客户与伙伴目录">
+            ${partners.map(p => {
+              const tm = TYPE_META[p.Partner_Type] || { label: p.Partner_Type, tone: 'carbon' };
+              const contacts = contactsByPartner[p.Partner_ID] || [];
+              const active = p.Partner_ID === selectedId;
+              return `
+                <article class="partner-card bom-split-item ${active ? 'is-active' : ''}" data-partner-card="${escapeHtml(p.Partner_ID)}" data-partner-select="${escapeHtml(p.Partner_ID)}" aria-current="${active ? 'true' : 'false'}">
+                  <div style="display:flex;align-items:center;gap:0.45rem;min-width:0;flex:1;">
+                    <button type="button" draggable="true" class="partner-drag-handle" title="本浏览器排序 · 拖动或按方向键移动" aria-label="调整伙伴顺序，按方向键移动">${icon('grip')}</button>
+                    <div class="bom-split-item-main">
+                      <div class="bom-split-item-title">
+                        <span>${escapeHtml(p.Partner_Name)}</span>
                       </div>
-                    `;
-                  }).join('') : `<span class="muted" style="font-size:12px;">暂无联系人档案</span>`}
-                </div>
-
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:0.45rem;border-top:1px solid var(--border-hairline);font-size:12px;">
-                  <span class="mono muted">单据 <strong>${orders.length}</strong>${openOrders ? ` (待办 ${openOrders})` : ''} · 包裹 <strong>${shipments.length}</strong></span>
-                  <div style="display:flex;gap:0.32rem;">
-                    <button type="button" class="sm" data-edit-partner="${escapeHtml(p.Partner_ID)}">${icon('edit')} 编辑</button>
-                    <button type="button" class="sm" data-inspect-kind="partner" data-inspect-id="${escapeHtml(p.Partner_ID)}">检视档案 ${icon('arrowRight')}</button>
+                      <div class="mono muted" style="font-size:11px;display:flex;align-items:center;gap:0.3rem;margin-top:2px;">
+                        <span>${escapeHtml(p.Partner_ID)}</span>
+                        <span>·</span>
+                        <span>${escapeHtml(tm.label.split(' ')[0])}</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </article>
-            `;
-          }).join('') : `<p class="muted">暂无匹配的伙伴档案。</p>`}
+                  <span class="bom-split-count mono" title="${contacts.length} 位联系人">${contacts.length}</span>
+                </article>
+              `;
+            }).join('')}
+          </aside>
+          ${renderDetailPane()}
         </div>
-      </div>
+      ` : `<div class="panel-body"><p class="muted">暂无匹配的伙伴档案。</p></div>`}
     </section>
   `;
 }

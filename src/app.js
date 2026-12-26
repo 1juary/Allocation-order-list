@@ -1701,6 +1701,13 @@ function init() {
       return;
     }
 
+    const partnerSelectEl = e.target.closest('[data-partner-select]');
+    if (partnerSelectEl && !e.target.closest('.partner-drag-handle')) {
+      store.state.filters.partnerSelectedId = partnerSelectEl.dataset.partnerSelect;
+      renderShell();
+      return;
+    }
+
     const bomSelectParentBtn = e.target.closest('[data-bom-select-parent]');
     if (bomSelectParentBtn) {
       store.state.filters.bomSelectedParent = bomSelectParentBtn.dataset.bomSelectParent;

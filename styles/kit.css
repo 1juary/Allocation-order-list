@@ -54,23 +54,17 @@
   background: var(--canvas);
   font-variant-numeric: tabular-nums;
 }
-.crm-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-  align-items: start;
-  gap: 12px;
-}
-.partner-card {
+.bom-split-nav.crm-grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  margin-bottom: 0;
-  padding: 14px 15px;
-  border: 1px solid var(--border-hairline);
-  border-radius: 6px;
-  background: var(--bg-paper);
+  gap: 4px;
+}
+.partner-card.bom-split-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  gap: 8px;
 }
 
 :root {
