@@ -898,3 +898,32 @@ test('parseRecordStamp and orderStampInfo format UTC ISO, Sheets serial dates, a
   );
   assert.equal(ordFallback.primary, '2026-12-27');
 });
+
+test('item inspector exposes all 4 stock movement buttons and secondary drawers/modals pre-select the chosen item', () => {
+  const data = createMockData();
+  const itemHtml = renderInspectorContent(data, 'item', 'ITM-004').html;
+  assert.match(itemHtml, /data-quick-in-item="ITM-004"/);
+  assert.match(itemHtml, /data-quick-out-item="ITM-004"/);
+  assert.match(itemHtml, /data-quick-assy-item="ITM-004"/);
+  assert.match(itemHtml, /data-quick-move-item="ITM-004"/);
+
+  const inHtml = renderActionDrawer('inbound', data, { Item_ID: 'ITM-004' });
+  assert.match(inHtml, /value="ITM-004" selected/);
+  assert.match(inHtml, /物料入库目标仓位/);
+  assert.match(inHtml, /<details class="aux-kit-bar"\s*>/);
+
+  const outHtml = renderActionDrawer('outbound', data, { Item_ID: 'ITM-004' });
+  assert.match(outHtml, /value="ITM-004" selected/);
+  assert.match(outHtml, /物料发出仓位/);
+
+  const assyHtml = renderActionDrawer('assembly', data, { Parent_Item_ID: 'ITM-001' });
+  assert.match(assyHtml, /value="ITM-001" selected/);
+  assert.match(assyHtml, /耗料扣减与成品入库仓位/);
+
+  const trHtml = renderActionDrawer('transfer', data, { Item_ID: 'ITM-004' });
+  assert.match(trHtml, /value="ITM-004" selected/);
+  assert.match(trHtml, /调出仓位/);
+
+  const ordHtml = renderOrderModalHtml(data, 'RD_SAMPLE', { prefillItemId: 'ITM-004' });
+  assert.match(ordHtml, /value="ITM-004" selected/);
+});

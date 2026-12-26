@@ -59,7 +59,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
   const editOrder = options.editOrder || null;
   const convertFrom = options.convertFrom || null;
   const srcOrd = editOrder?.order || convertFrom?.order || options.copy?.order || null;
-  const srcLines = (editOrder?.lines || convertFrom?.lines || options.copy?.lines || []).filter(l =>
+  const srcLines = (editOrder?.lines || convertFrom?.lines || options.copy?.lines || (options.prefillItemId ? [{ Item_ID: options.prefillItemId, Requested_Qty: 1 }] : [])).filter(l =>
     srcOrd?.Status === 'Cancelled' || l.Line_Status !== 'Cancelled'
   );
 

@@ -51,7 +51,14 @@ const ROUTES = {
   bom: ['TRACE & MASTER','BOM 配方',renderBomView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v9';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v10';
+
+let activeItemContext = { itemId: '', place: '' };
+let suppressInspectorContextClear = false;
+
+function currentInspectedItemId() {
+  return store.state.inspected?.kind === 'item' ? (store.state.inspected.id || '') : '';
+}
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
@@ -246,7 +253,7 @@ function renderShell() {
     const container = document.getElementById('inspector-body');
     const expanded = container.querySelector('.history-toggle[aria-expanded=true]');
     morphInnerHTML(container, res.html);
-    addPhotoStrip(container,state.inspected.kind,state.inspected.id);
+    decorateInspectorHeader(container, state.inspected.kind, state.inspected.id);
     if (expanded) container.querySelector('.history-toggle')?.setAttribute('aria-expanded','true');
   }
 
@@ -314,17 +321,49 @@ function openDrawerWithSingleSlide(dlg, skipSlide = false) {
   }, { once: true });
 }
 
-function addPhotoStrip(body,kind,id){
-  if(!['item','order','partner'].includes(kind))return;
-  const type=kind.toUpperCase(),rows=album(store.state.data,type,id);
-  body.insertAdjacentHTML('afterbegin','<div class="photo-strip">'+thumb(id,'large',type)+
-    photoButton(type,id,kind==='item'?'物料图册':'辅助图片')+
-    (rows.length?'<small>点击封面查看大图</small>':'')+'</div>');
+function decorateInspectorHeader(body, kind, id) {
+  const data = store.state.data;
+  const copyActions = [];
+  if (kind === 'item') {
+    copyActions.push(`<button type="button" class="sm assist-copy" data-clip="${escapeHtml(id)}" title="${escapeHtml(id)}">复制料号</button>`);
+    const item = (data.Item_Master || []).find(i => i.Item_ID === id);
+    if (item?.Drawing_Number) {
+      copyActions.push(`<button type="button" class="sm assist-copy" data-clip="${escapeHtml(item.Drawing_Number)}" title="${escapeHtml(item.Drawing_Number)}">复制图号</button>`);
+    }
+  } else if (kind === 'order') {
+    copyActions.push(`<button type="button" class="sm assist-copy" data-clip="${escapeHtml(id)}" title="${escapeHtml(id)}">复制单号</button>`);
+  } else if (kind === 'shipment') {
+    const trk = (data.Shipment_Header || []).find(x => x.Shipment_ID === id)?.Tracking_No;
+    if (trk) copyActions.push(`<button type="button" class="sm assist-copy" data-clip="${escapeHtml(trk)}" title="${escapeHtml(trk)}">复制快递单号</button>`);
+  }
+
+  if (['item', 'order', 'partner'].includes(kind)) {
+    const type = kind.toUpperCase();
+    const rows = album(data, type, id);
+    body.insertAdjacentHTML('afterbegin', `
+      <div class="photo-strip">
+        <div class="photo-strip-main">
+          ${thumb(id, 'tile', type)}
+          <div class="photo-strip-meta">
+            ${photoButton(type, id, kind === 'item' ? '物料图册' : '辅助图片')}
+            <small>${rows.length ? '点击缩略图查看大图' : '暂无实拍图，点击可上传封面'}</small>
+          </div>
+        </div>
+        ${copyActions.length ? `<div class="photo-strip-actions">${copyActions.join('')}</div>` : ''}
+      </div>
+    `);
+  } else if (copyActions.length) {
+    body.insertAdjacentHTML('afterbegin', `<div class="photo-strip-actions" style="margin:6px 0 10px;">${copyActions.join('')}</div>`);
+  }
+
+  if (kind === 'item') body.insertAdjacentHTML('afterbegin', fieldTips());
 }
-function openInspector(kind, id,place) {
+
+function openInspector(kind, id, place) {
   const {filters:f,route}=store.state;
   place ||= ({dashboard:f.location,ledger:f.ledgerPlace,bom:f.bomPlace,master:f.masterPlace,orders:f.orderPlace})[route]||'主仓库';
   store.state.inspected = { kind, id, place };
+  activeItemContext = kind === 'item' ? { itemId: id, place } : { itemId: '', place: '' };
   syncSelectedRowHighlight();
 
   const res = renderInspectorContent(store.state.data, kind, id,place);
@@ -332,18 +371,8 @@ function openInspector(kind, id,place) {
   document.getElementById('inspector-title').textContent = res.title;
   const body = document.getElementById('inspector-body');
   body.innerHTML = res.html;
-  addPhotoStrip(body,kind,id);
+  decorateInspectorHeader(body, kind, id);
   remember(kind,id);
-  const data=store.state.data;
-  const value=kind==='item'?id:
-    kind==='shipment'?data.Shipment_Header.find(x=>x.Shipment_ID===id)?.Tracking_No:kind==='order'?id:'';
-  if(value){
-    const b=document.createElement('button');
-    b.type='button';b.className='sm assist-copy';b.dataset.clip=value;
-    b.textContent='复制'+({item:'料号',order:'单号',shipment:'快递单号'})[kind];
-    b.title=value;body.prepend(b);
-  }
-  if(kind==='item')body.insertAdjacentHTML('afterbegin',fieldTips());
   body.scrollTop = 0;
 
   const actionDlg = document.getElementById('action-drawer');
@@ -375,10 +404,113 @@ function highlightRequiredStars(root) {
   });
 }
 
+function harvestOpenActionDrawerContext() {
+  const dlg = document.getElementById('action-drawer');
+  if (!dlg?.open) return null;
+  const form = dlg.querySelector('#action-drawer-form');
+  if (!form) return null;
+  const action = form.dataset.action;
+  if (action === 'recordInbound' || action === 'recordOutbound') {
+    const items = Array.from(form.querySelectorAll('#parcel-lines-wrap .parcel-item-row')).map(row => ({
+      Item_ID: row.querySelector('.pi-item')?.value || '',
+      Lot_Spec_Tag: row.querySelector('.pi-tag')?.value?.trim() || '',
+      Qty: Math.max(1, parseNum(row.querySelector('.pi-qty')?.value || 1))
+    })).filter(r => r.Item_ID);
+    const loc = String(form.querySelector('[name="Location_Holder"]')?.value || '').trim();
+    if (items.length) return { Items: items, Item_ID: items[0].Item_ID, Location_Holder: loc };
+  } else if (action === 'recordTransferOrAdjust') {
+    const itemId = form.querySelector('#tr-item-id')?.value || '';
+    const loc = String(form.querySelector('[name="From_Location"]')?.value || '').trim();
+    const qty = Math.max(1, Math.abs(parseNum(form.querySelector('#tr-qty')?.value || 1)));
+    if (itemId) return { Item_ID: itemId, Qty: qty, Location_Holder: loc };
+  } else if (action === 'recordAssembly') {
+    const compPref = form.dataset.prefillComp || '';
+    const parentId = form.querySelector('#assy-parent-id')?.value || '';
+    const loc = String(form.querySelector('[name="Location_Holder"]')?.value || '').trim();
+    const chosenId = compPref || activeItemContext.itemId || parentId;
+    if (chosenId) return { Item_ID: chosenId, Location_Holder: loc };
+  }
+  return activeItemContext.itemId ? { Item_ID: activeItemContext.itemId, Location_Holder: activeItemContext.place } : null;
+}
+
+function normalizeActionDrawerPrefill(tab, prefill = {}) {
+  const data = store.state.data;
+  const hasExplicit = Boolean(
+    prefill.Item_ID || prefill.Parent_Item_ID || prefill.Component_Item_ID ||
+    (Array.isArray(prefill.Items) && prefill.Items.length) ||
+    prefill.Ref_Order_ID || prefill.Ref_Order_Line_ID
+  );
+  let next = { ...prefill };
+  if (!hasExplicit) {
+    const harvested = harvestOpenActionDrawerContext();
+    if (harvested) {
+      next = { ...harvested, ...next };
+    } else {
+      const ctxId = currentInspectedItemId() || activeItemContext.itemId;
+      if (ctxId) next.Item_ID = ctxId;
+      const ctxPlace = store.state.inspected?.place || activeItemContext.place;
+      if (ctxPlace && !['ALL', 'PROD', 'SUB', 'LAB', 'OUT'].includes(ctxPlace) && !ctxPlace.startsWith('exact:')) {
+        next.Location_Holder ||= ctxPlace;
+      } else if (ctxPlace?.startsWith('exact:')) {
+        next.Location_Holder ||= ctxPlace.slice(6);
+      }
+    }
+  }
+
+  const primaryId = next.Item_ID || next.Parent_Item_ID || next.Component_Item_ID || next.Items?.[0]?.Item_ID || '';
+  if (primaryId) {
+    activeItemContext = {
+      itemId: primaryId,
+      place: next.Location_Holder || next.From_Location || activeItemContext.place || '主仓库'
+    };
+  }
+
+  const item = primaryId ? (data.Item_Master || []).find(i => i.Item_ID === primaryId) : null;
+  const allRecipes = data.BOM_Recipe || [];
+  if (item?.Item_Type === 'KIT' && primaryId) {
+    next.Kit_ID = primaryId;
+    const children = allRecipes.filter(b => b.Parent_Item_ID === primaryId);
+    if ((tab === 'inbound' || tab === 'outbound') && (!next.Items || !next.Items.length) && children.length) {
+      next.Items = children.map(c => ({ Item_ID: c.Child_Item_ID, Qty: Math.max(1, parseNum(c.Qty_Per_Unit || 1)) }));
+    }
+  }
+
+  if (tab === 'transfer') {
+    if (!next.Item_ID && primaryId && item?.Item_Type !== 'KIT') next.Item_ID = primaryId;
+    if (!next.From_Location && next.Location_Holder) next.From_Location = next.Location_Holder;
+  } else if (tab === 'assembly') {
+    if (!next.Parent_Item_ID && primaryId && item?.Item_Type !== 'KIT') {
+      const hasOwnBom = allRecipes.some(b => b.Parent_Item_ID === primaryId);
+      if (item?.Item_Type === 'FG' || item?.Item_Type === 'SEMI' || hasOwnBom) {
+        next.Parent_Item_ID = primaryId;
+      } else {
+        const usedIn = [...new Set(allRecipes.filter(b => b.Child_Item_ID === primaryId).map(b => b.Parent_Item_ID))]
+          .filter(pid => {
+            const pIt = (data.Item_Master || []).find(x => x.Item_ID === pid);
+            return pIt && pIt.Item_Type !== 'KIT' && pIt.Status !== 'Deprecated';
+          });
+        if (usedIn.length === 1) {
+          next.Parent_Item_ID = usedIn[0];
+        } else {
+          next.Component_Item_ID = primaryId;
+        }
+      }
+    }
+  } else if (tab === 'inbound' || tab === 'outbound') {
+    if (!next.Item_ID && primaryId && item?.Item_Type !== 'KIT') next.Item_ID = primaryId;
+  }
+  return next;
+}
+
 function openActionDrawer(tab = 'inbound', prefill = {}) {
+  const resolvedPrefill = normalizeActionDrawerPrefill(tab, prefill);
   const inspDlg = document.getElementById('inspector-drawer');
   const hadInspOpen = Boolean(inspDlg?.open);
-  if (hadInspOpen) inspDlg.close();
+  if (hadInspOpen) {
+    suppressInspectorContextClear = true;
+    inspDlg.close();
+    suppressInspectorContextClear = false;
+  }
 
   const dlg = document.getElementById('action-drawer');
   document.querySelectorAll('#drawer-tabs button').forEach(btn => {
@@ -386,7 +518,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   });
   document.getElementById('drawer-title').textContent = {inbound:'收料入库',outbound:'发货出库',assembly:'组装完工',transfer:'调拨与盘点'}[tab];
   const body = document.getElementById('drawer-body');
-  body.innerHTML = renderActionDrawer(tab, store.state.data, prefill);
+  body.innerHTML = renderActionDrawer(tab, store.state.data, resolvedPrefill);
   body.scrollTop = 0;
   rememberForm(dlg,store.state.data);
   bindActionDrawerForm(tab, body, dlg);
@@ -546,24 +678,36 @@ function bindActionDrawerForm(tab, container, dlg) {
     const parentSel = form.querySelector('#assy-parent-id');
     const qtyInput = form.querySelector('#assy-qty');
     const wrap = form.querySelector('#assy-rows-wrap');
-    const syncBomRows = () => {
+    const syncBomRows = (isInitial = false) => {
       const pid = parentSel.value;
       const mult = Math.max(1, parseNum(qtyInput.value || 1));
       const loc = currentDeductLoc();
+      const prefillComp = isInitial ? (form.dataset.prefillComp || '') : '';
       const recipes = (store.state.data.BOM_Recipe || []).filter(b => b.Parent_Item_ID === pid && b.Supply_Mode !== 'SUPPLIER' && String(b.Is_Optional).toLowerCase() !== 'true');
-      if (recipes.length) {
+      if (prefillComp && !recipes.some(r => r.Child_Item_ID === prefillComp)) {
+        const baseRows = recipes.map(r => renderAssyComponentRow(store.state.data, {
+          Item_ID: r.Child_Item_ID,
+          Lot_Spec_Tag: '',
+          Qty: parseNum(r.Qty_Per_Unit || 1) * mult
+        }, loc));
+        baseRows.unshift(renderAssyComponentRow(store.state.data, { Item_ID: prefillComp, Lot_Spec_Tag: '', Qty: mult }, loc));
+        wrap.innerHTML = baseRows.join('');
+      } else if (recipes.length) {
         wrap.innerHTML = recipes.map(r => renderAssyComponentRow(store.state.data, {
           Item_ID: r.Child_Item_ID,
           Lot_Spec_Tag: '',
           Qty: parseNum(r.Qty_Per_Unit || 1) * mult
         }, loc)).join('');
       } else {
-        wrap.innerHTML = renderAssyComponentRow(store.state.data, { Qty: mult }, loc);
+        wrap.innerHTML = renderAssyComponentRow(store.state.data, { Item_ID: prefillComp, Qty: mult }, loc);
       }
     };
-    syncBomRows();
-    parentSel.addEventListener('change', syncBomRows);
-    qtyInput.addEventListener('input', syncBomRows);
+    syncBomRows(true);
+    parentSel.addEventListener('change', () => {
+      delete form.dataset.prefillComp;
+      syncBomRows(false);
+    });
+    qtyInput.addEventListener('input', () => syncBomRows(false));
     form.querySelector('#btn-add-assy-row').addEventListener('click', () => {
       wrap.insertAdjacentHTML('beforeend', renderAssyComponentRow(store.state.data, { Qty: 1 }, currentDeductLoc()));
     });
@@ -586,6 +730,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     const fromLocIn = form.querySelector('[name="From_Location"]');
 
     itemSel?.addEventListener('change', () => {
+      itemSel.classList.toggle('is-placeholder', !itemSel.value);
       syncRowDeductTag(itemSel.value, tagIn);
     });
     fromLocIn?.addEventListener('change', () => {
@@ -641,6 +786,10 @@ function bindActionDrawerForm(tab, container, dlg) {
         Ref_Order_ID: row.dataset.refOrder || '',
         Ref_Order_Line_ID: row.dataset.refLine || ''
       }));
+      if (action === 'recordInbound' && !String(payload.Source_Channel || '').trim() && payload.Partner_ID) {
+        const ptn = (store.state.data.Partner_Master || []).find(p => p.Partner_ID === payload.Partner_ID);
+        if (ptn?.Partner_Name) payload.Source_Channel = ptn.Partner_Name;
+      }
       if (isStrictOut) {
         const chk = validateBatchDeductions(store.state.data, items, payload.Location_Holder || '主仓库');
         if (!chk.ok) {
@@ -744,16 +893,19 @@ function openCenterModal(kicker, title, html, setupFn) {
 }
 
 function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
-  const modalTitle = options.editOrder
-    ? `编辑单据 ${options.editOrder.order.Order_ID}`
-    : (options.convertFrom
-        ? `研发需求转化为正式订单 (${options.convertFrom.order.Order_ID})`
-        : options.copy ? '复制为新单 · 请核对数量、交期和收件信息' : '新建单据');
+  const nextOpts = (!options.editOrder && !options.convertFrom && !options.copy && !options.prefillItemId && currentInspectedItemId())
+    ? { ...options, prefillItemId: currentInspectedItemId() }
+    : options;
+  const modalTitle = nextOpts.editOrder
+    ? `编辑单据 ${nextOpts.editOrder.order.Order_ID}`
+    : (nextOpts.convertFrom
+        ? `研发需求转化为正式订单 (${nextOpts.convertFrom.order.Order_ID})`
+        : nextOpts.copy ? '复制为新单 · 请核对数量、交期和收件信息' : '新建单据');
 
   openCenterModal(
     'ORDER & DEMAND DISPATCH',
     modalTitle,
-    renderOrderModalHtml(store.state.data, initialCat, options),
+    renderOrderModalHtml(store.state.data, initialCat, nextOpts),
     (body, dlg) => {
       bindDynamicOrderModal(
         body,
@@ -1236,8 +1388,17 @@ function init() {
     if (inspector.open) return;
     setSplit(false);
     store.state.inspected = null;
+    if (!suppressInspectorContextClear) {
+      activeItemContext = { itemId: '', place: '' };
+    }
     syncSelectedRowHighlight();
   });
+
+  document.addEventListener('close', e => {
+    if (e.target?.id === 'action-drawer' && !e.target.dataset.saving && !document.getElementById('inspector-drawer')?.open) {
+      activeItemContext = { itemId: '', place: '' };
+    }
+  }, true);
 
   // ③ 点击侧边抽屉或弹窗外侧空白遮罩区即可关闭（校验 pointerdown 起点防止表单内拖拽选字误关）
   let backdropDownDialog = null;
@@ -1855,7 +2016,14 @@ function init() {
     const quickAssy = e.target.closest('[data-quick-assy-item]');
     if (quickAssy) {
       e.stopPropagation();
-      openActionDrawer('assembly', { Parent_Item_ID: quickAssy.dataset.quickAssyItem });
+      openActionDrawer('assembly', { Item_ID: quickAssy.dataset.quickAssyItem });
+      return;
+    }
+
+    const quickMove = e.target.closest('[data-quick-move-item]');
+    if (quickMove) {
+      e.stopPropagation();
+      openActionDrawer('transfer', { Item_ID: quickMove.dataset.quickMoveItem });
       return;
     }
 
@@ -1944,7 +2112,7 @@ function init() {
       return;
     }
     const recipeBtn=e.target.closest('#btn-add-bom,[data-kit]');
-    if(recipeBtn){openRecipeEditor(store, openCenterModal, toast, recipeBtn.dataset.kit||'');return;}
+    if(recipeBtn){openRecipeEditor(store, openCenterModal, toast, recipeBtn.dataset.kit||currentInspectedItemId()||'');return;}
     const editBomBtn = e.target.closest('[data-edit-bom]');
     if (editBomBtn) {
       e.stopPropagation();

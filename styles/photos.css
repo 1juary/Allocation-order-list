@@ -1,5 +1,13 @@
 dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:var(--ink-primary);background:var(--bg-paper,#fff);border:1px solid #d8e2eb;border-radius:16px;box-shadow:0 18px 70px #12264430;overflow:auto}
-.photo-window header,.photo-window footer,.photo-actions,.photo-strip,.photo-after{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.photo-after{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin:8px 0}
+.photo-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:10px 0 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:13px}
+.photo-strip-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 200px}
+.photo-strip-main .photo-thumb,.photo-strip-main .photo-empty{width:54px;height:54px;margin:0;border-radius:8px;background:#fff}
+.photo-strip-meta{display:grid;gap:3px;min-width:0}
+.photo-strip-meta button{width:fit-content;margin:0}
+.photo-strip-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0}
+.photo-strip-actions .assist-copy{margin:0}
+.photo-window header,.photo-window footer,.photo-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .photo-window header,.photo-window footer{justify-content:space-between}
 .photo-window header b{overflow-wrap:anywhere;flex:1}
 .photo-window footer{border-top:1px solid #dce5ed;padding-top:14px}
@@ -16,7 +24,6 @@ dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:va
 .photo-thumb.tile,.photo-empty{width:64px;height:64px}
 .photo-thumb.large{width:82px;height:82px;margin:0}
 .photo-full{display:block;width:100%;height:min(59vh,620px);object-fit:contain;background:#f2f6fa;margin:14px 0;border-radius:9px}
-.photo-after,.photo-strip{font-size:13px;margin:8px 0}
 .photo-after input[type=checkbox]{width:16px;height:16px;margin:0}
 .photo-window [hidden]{display:none!important}
 .lookup-popup .photo-thumb:hover,.cmd-item .photo-thumb:hover{transform:scale(1.8);position:relative;z-index:2}

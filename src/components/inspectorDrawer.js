@@ -74,14 +74,13 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             <div style="display:flex;gap:0.38rem;flex-wrap:wrap;align-items:center;">
               <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
               <span class="mono tag">料号 ${escapeHtml(item.Item_ID)}</span>
-              ${item.Drawing_Number?`<button type="button" class="sm" data-clip="${escapeHtml(item.Drawing_Number)}">复制图号</button>`:''}
               <span class="mono tag" style="white-space:pre-line;height:auto;overflow-wrap:anywhere;max-width:100%">${escapeHtml('图号 '+(item.Drawing_Number || '—'))}</span>
               <span class="tag">项目 · ${escapeHtml(item.Project_Code || 'Common')}</span>
             </div>
             ${place==='主仓库'||deficits.length?sevTagHtml:''}
           </div>
 
-          <div style="margin:.65rem 0">${placePicker(data,'drawer',place)}</div>
+          <div class="insp-place-bar">${placePicker(data,'drawer',place)}</div>
           ${deficits.length?`<div class="callout">请核对以下批次的入库和扣料记录${deficits.map(l=>`<div><strong>${escapeHtml(l.loc)} · ${escapeHtml(l.tag||'常规无批次')}　${l.qty} ${escapeHtml(unit)}</strong></div>`).join('')}</div>`:''}
           <div class="insp-stock-hero">
             <div class="insp-stock-primary">
@@ -125,10 +124,13 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             </dl>
           </div>
 
-          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
-            <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">${icon('plus')} 收此料入库</button>
-            <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">${icon('outbound')} 发此料出库</button>
-            ${(item.Item_Type === 'FG' || bomChildren.length) ? `<button type="button" class="primary sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">${icon('assy')} 组装此成品</button>` : ''}
+          <div class="insp-quick-actions">
+            ${item.Item_Type !== 'KIT' ? `
+              <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">${icon('plus')} 收料入库</button>
+              <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">${icon('outbound')} 发货出库</button>
+              <button type="button" class="sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">${icon('assy')} 一键组装</button>
+              <button type="button" class="sm" data-quick-move-item="${escapeHtml(item.Item_ID)}">${icon('ledger')} 调拨 / 盘点</button>
+            ` : ''}
             <button type="button" class="sm" data-edit-item="${escapeHtml(item.Item_ID)}">${icon('edit')} 编辑物料 / BOM</button>
           </div>
         </div>
@@ -137,12 +139,12 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
           <span class="micro-label muted">批次与库位</span>
           ${lots.length ? `
             ${drawerTable('批次与库位',['库位 / 保管人','批次','现存数量'],lots.map(l=>[escapeHtml(l.loc),escapeHtml(l.tag||'常规无批次'),`<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`]))}
-          ` : `<span class="muted">当前各库位均无结余</span>`}
+          ` : `<p class="insp-empty-note muted">当前各库位均无结余</p>`}
         </div>
 
-        ${(bomChildren.length || usedInParents.length || item.Item_Type === 'FG' || item.Item_Type === 'SEMI') ? `
+        ${(bomChildren.length || usedInParents.length || item.Item_Type === 'FG' || item.Item_Type === 'SEMI' || item.Item_Type === 'KIT') ? `
           <div class="insp-section">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="insp-section-head">
               <span class="micro-label muted">组成与用途</span>
               <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? `${icon('edit')} 修改 BOM 子料` : `${icon('plus')} 配置组装子料 (BOM)`}</button>
             </div>
@@ -163,7 +165,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                   </li>`;
                 }).join('')}
               </ul>
-            ` : `<span class="muted" style="font-size:12px;">尚未关联组成子料（点击右上角可一次性添加多行子料配方）。</span>`}
+            ` : `<p class="insp-empty-note muted">尚未关联组成子料（点击右上角「配置组装子料 (BOM)」可一次性添加多行子料配方）。</p>`}
           </div>
         ` : ''}
 
@@ -261,7 +263,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
 
         ${showCommercial ? `
           <div class="insp-section">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="insp-section-head">
               <span class="micro-label muted">开票与结算</span>
               ${!order.Actual_Payment_Date && order.Status !== 'Cancelled'
                 ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">${icon('check')} 记今日回款结清</button>`
