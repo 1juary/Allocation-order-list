@@ -330,9 +330,10 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </div>
       </div>
 
-      <label class="field">
+      <label class="field purpose-field">
         <span>研发背景 / 分配用途说明 *</span>
         <textarea name="Purpose_Background" placeholder="说明本次寄送背景、联调目标或采购用途" required>${escapeHtml(defaultPurpose)}</textarea>
+        <div id="purpose-quickfill" class="purpose-quickfill" aria-label="常用用途快捷填入"></div>
       </label>
 
       <div class="dialog-actions">
@@ -431,6 +432,69 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   ptnSel.addEventListener('change', () => {
     cntSel.innerHTML = buildPartnerContactOptions(data.Contact_Master || [], ptnSel.value, '');
   });
+
+  // 用途说明快捷填入：按单据类型切换常用场景；已有文字时追加，避免覆盖用户输入。
+  const purposeInput = form.elements.Purpose_Background;
+  const purposeQuickfill = form.querySelector('#purpose-quickfill');
+  const purposePresets = {
+    INTERNAL: [
+      ['样机验证','用于样机装配、功能验证及阶段性测试，领用后由领用人负责保管。'],
+      ['借用测试','因研发测试需要临时借用，测试结束后按实际情况办理退仓。'],
+      ['实验室调试','用于实验室联调、问题复现与数据采集，物料仅限内部研发使用。'],
+      ['临时领用','因项目临时验证需求领用，具体使用情况由领用人跟进。']
+    ],
+    PRODUCTION: [
+      ['试产组装','用于试产阶段产品组装，按计划投产数量领料并跟踪实际消耗。'],
+      ['EVT 验证','用于 EVT 阶段工程样机组装、功能验证及问题整改。'],
+      ['工程样机','用于工程样机制作与装配验证，剩余可用物料按流程退仓。'],
+      ['返修补料','用于产线返修及补料，按实际维修数量领用。']
+    ],
+    RD_SAMPLE: [
+      ['客户送样','用于客户样机评估与功能验证，按计划数量寄送。'],
+      ['方案验证','用于客户方案验证及关键功能测试，具体测试结果后续同步。'],
+      ['联调测试','用于双方软硬件联调、问题复现及数据采集。'],
+      ['阶段评估','用于项目阶段性评估与样品确认。']
+    ],
+    SO_FORMAL: [
+      ['正式交付','根据客户订单要求安排正式产品交付，按实际出货数量执行出库。'],
+      ['项目交付','用于项目阶段性交付，请按订单约定核对物料、数量及交期。'],
+      ['补充交付','用于前序订单的补充交付，具体数量以本单明细为准。']
+    ],
+    PO_SUPPLIER: [
+      ['项目备料','用于项目后续研发及试产备料，按采购计划收货入库。'],
+      ['批量采购','根据项目需求进行批量采购，收货后核对实收数量及规格。'],
+      ['样品采购','用于研发验证的样品采购，收货后登记入库并安排验证。']
+    ],
+    PO_ADHOC: [
+      ['临时采购','因项目临时需求采购，收货后核对物料规格与数量并入库。'],
+      ['研发急料','用于解决当前研发验证的紧急物料需求。']
+    ],
+    SUBCONTRACT: [
+      ['委外加工','按确认的加工要求向供应商发料，完成加工后核对良品及余料。'],
+      ['外协打样','用于供应商外协打样及工艺验证，需跟踪样品交付与质量结果。'],
+      ['返工处理','针对异常物料安排供应商返工，收发数量及处理结果需闭环记录。']
+    ]
+  };
+  function renderPurposeQuickfill(){
+    if(!purposeQuickfill) return;
+    const presets = purposePresets[catSel.value] || purposePresets.RD_SAMPLE;
+    purposeQuickfill.innerHTML = '<span class="purpose-quickfill-label">快捷填入</span>' +
+      presets.map(([label]) => '<button type="button" class="purpose-chip" data-purpose-preset="' +
+        escapeHtml(label) + '">' + escapeHtml(label) + '</button>').join('');
+  }
+  purposeQuickfill?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-purpose-preset]');
+    if(!btn) return;
+    const preset = (purposePresets[catSel.value] || purposePresets.RD_SAMPLE)
+      .find(([label]) => label === btn.dataset.purposePreset);
+    if(!preset) return;
+    const current = purposeInput.value.trim();
+    purposeInput.value = current ? current + '\\n' + preset[1] : preset[1];
+    purposeInput.focus();
+    purposeInput.setSelectionRange(purposeInput.value.length, purposeInput.value.length);
+    purposeInput.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  renderPurposeQuickfill();
 
   // 行内新建伙伴联动
   function syncProduction(){
@@ -667,6 +731,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
 
   catSel.addEventListener('change',()=>{
+    renderPurposeQuickfill();
     form.elements.Internal_Location.value='';
     form.elements.Production_Location.value='';
     syncProduction();
