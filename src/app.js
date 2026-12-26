@@ -511,15 +511,8 @@ function normalizeActionDrawerPrefill(tab, prefill = {}) {
 
 function openActionDrawer(tab = 'inbound', prefill = {}) {
   const resolvedPrefill = normalizeActionDrawerPrefill(tab, prefill);
-  const inspDlg = document.getElementById('inspector-drawer');
-  const hadInspOpen = Boolean(inspDlg?.open);
-  if (hadInspOpen) {
-    suppressInspectorContextClear = true;
-    inspDlg.close();
-    suppressInspectorContextClear = false;
-  }
-
   const dlg = document.getElementById('action-drawer');
+  dlg.classList.remove('is-closing');
   document.querySelectorAll('#drawer-tabs button').forEach(btn => {
     btn.setAttribute('aria-selected', String(btn.dataset.actionTab === tab));
   });
@@ -534,7 +527,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   if(form)fillRemaining(form,store.state.data,toast);
   if(form)watchImpact(form,store.state.data,()=>form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid') ? [] : store.previewLedger(form.dataset.action,drawerPayload(form)));
   highlightRequiredStars(body);
-  openDrawerWithSingleSlide(dlg, hadInspOpen);
+  openDrawerWithSingleSlide(dlg, false);
 }
 
 function bindActionDrawerForm(tab, container, dlg) {
@@ -1578,7 +1571,13 @@ function init() {
     if (closeBtn) {
       const target=document.getElementById(closeBtn.dataset.close);
       if(target?.querySelector('#bom-kit'))target.requestClose();
-      else target?.close();
+      else if (target?.classList.contains('side-drawer') && target.open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        target.classList.add('is-closing');
+        setTimeout(() => {
+          target.classList.remove('is-closing');
+          if (target.open) target.close();
+        }, 170);
+      } else target?.close();
       return;
     }
 

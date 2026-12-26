@@ -910,3 +910,31 @@ dialog#action-drawer.side-drawer {
   min-width: 0;
   text-overflow: ellipsis;
 }
+
+/* ── Smooth Drawer Slide-In / Slide-Out & LIFO Stacking Backdrop ── */
+@keyframes drawer-smooth-in {
+  from { transform: translateX(36px); opacity: 0.72; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes drawer-smooth-out {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(36px); opacity: 0; }
+}
+@keyframes backdrop-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.side-drawer[open][data-animate-in="true"] {
+    animation: drawer-smooth-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  dialog.side-drawer.is-closing {
+    animation: drawer-smooth-out 170ms cubic-bezier(0.4, 0, 1, 1) both;
+    pointer-events: none;
+  }
+  dialog#action-drawer[open]::backdrop {
+    background: rgba(15, 23, 42, 0.24);
+    backdrop-filter: blur(1.5px);
+    animation: backdrop-fade-in 200ms ease-out both;
+  }
+}
