@@ -1,6 +1,6 @@
 # Allocation Workbench 项目进度与上线状态
 
-核对时点：**2026-12-26 15:46（Asia/Shanghai）**。本页记录代码、GitHub 线上静态页与需要人工执行的 GAS／Google Sheets 上线步骤；业务余额与订单是否结案，应以实际工作簿和原始凭证为准。
+核对时点：**2026-12-26 15:48（Asia/Shanghai）**。本页记录代码、GitHub 线上静态页与需要人工执行的 GAS／Google Sheets 上线步骤；业务余额与订单是否结案，应以实际工作簿和原始凭证为准。
 
 [打开线上工作台](https://1juary.github.io/Allocation-order-list/) · [日常操作](DAILY_OPERATIONS.md) · [数据库结构](SHEET_SCHEMA.md) · [返回首页](../README.md)
 
@@ -10,8 +10,8 @@
 
 | 层面 | 已核实的进度 | 当前状态 |
 | :--- | :--- | :--- |
-| GitHub `main` | 本地先快进吸收远端 10 个提交至 `e3ecb9f`；随后把原先只在本地的 GAS 2.9 后端、表结构文档与测试纳入本次同步提交并推送。 | 代码已同步 |
-| GitHub Pages 静态前端 | 直接访问线上首页、`src/store.js`、`src/cancellation.js`、`styles/dialog-ux.css` 均返回 HTTP 200；线上 `store.js` 含 GAS 2.9 能力保护，线上已有逐行取消交付与新版弹窗样式。资源 `Last-Modified` 为 2026-12-26 07:07:03 GMT。 | 线上已发布，待本次提交后再次探测 |
+| GitHub `main` | 本地先快进吸收远端 10 个提交至 `e3ecb9f`；随后把原先只在本地的 GAS 2.9 后端、表结构文档与测试纳入同步提交 `b870ed8` 并推送。 | 代码已同步 |
+| GitHub Pages 静态前端 | `b870ed8` 的 Pages 构建任务于 2026-12-26 07:47:33 GMT 成功完成。重新访问线上首页、进度页、`src/store.js`、`src/cancellation.js`、`styles/dialog-ux.css` 均返回 HTTP 200，资源更新时间刷新为 07:47:17 GMT；线上 `store.js` 含 GAS 2.9 能力保护，线上已有逐行取消交付与新版弹窗样式。 | 已发布并复核 |
 | Google Apps Script 部署 | 仓库 `gas/Code.gs` 的 `SCHEMA_VERSION` 为 `2.9`。本次未登录 Apps Script，也没有改写线上部署。 | **待人工部署与验收** |
 | 线上 Google Sheets | 2026-12-23 的历史核对为 13 张底表、152 个字段；GAS 2.9 目标为 13 张底表、153 个字段，`Inventory_Ledger` 增加 T 列 `Holder_Person`。本次未读取或修改真实业务表。 | **待备份、迁移与验收** |
 | 本地工作区 | `main` 跟踪 `origin/main`；自动测试 `node --test` 共 89 项全部通过。内部交接手册留在本机并被忽略，不随公开仓库发布。 | 本次同步后无未提交的业务代码 |
@@ -32,7 +32,7 @@
 
 本地独有且已整理进主线的改动集中在 GAS 2.9 后端：13 张底表定义中 `Inventory_Ledger` 增至 20 列；新工作簿预填四条标准仓位；固定仓位与领用人写保护；个人借用归还与冲销沿用领用人；内部领用目标与领用人校验；历史元数据修改保护。对应字段字典、表头核对稿、操作说明和自动测试同步更新。
 
-验证范围：`node --test` 的 89 项测试通过，包含 GAS 纯函数与内存表模拟、隐私扫描和前端渲染回归；GitHub Pages 静态资源只读探测通过。**没有执行真实 Google Sheets 写入或浏览器端真实 GAS 联调**，因此这些属于发布前检查，不能替代上线验收。
+验证范围：`node --test` 的 89 项测试通过，包含 GAS 纯函数与内存表模拟、隐私扫描和前端渲染回归；GitHub Pages 构建成功且静态资源只读探测通过。**没有执行真实 Google Sheets 写入或浏览器端真实 GAS 联调**，因此这些属于发布前检查，不能替代上线验收。
 
 ## 上线前人工清单（GAS 2.9）
 
