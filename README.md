@@ -8,6 +8,8 @@
 
 [项目进度与上线状态](docs/PROJECT_STATUS.md) · [快速上手指南](docs/QUICK_START.md) · [日常业务操作手册](docs/DAILY_OPERATIONS.md) · [系统维护与交接手册](docs/HANDOVER.md)
 
+**离线演示：** 下载 [`docs/Allocation-Workbench-离线演示.html`](docs/Allocation-Workbench-离线演示.html) 后直接双击即可。该文件内置全部界面、逻辑与脱敏假数据，不需要本地服务器、网络、Google Sheets 或 GAS；写入操作只在当前演示会话中模拟，刷新后恢复初始数据，也不读取已保存的线上连接信息。
+
 在工作台按 **F1** 搜索操作说明，按 **Ctrl + K** 查找物料和单据。库存操作提交前可查看各仓余额变化。交接时先核对工作簿和待同步记录，避免用真实订单练习。
 
 ## 图片资料
