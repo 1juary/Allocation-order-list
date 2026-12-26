@@ -117,14 +117,15 @@ export function printSheet(stage){
   print.id='dispatch-print';
   print.innerHTML=stage.innerHTML;
   document.body.append(print);
-  // Chromium puts document.title in the browser print header. Clear it only
+  // Chromium puts document.title in the browser print header, but an empty
+  // title falls back to the current URL. Use a non-breaking-space placeholder
   // while the dialog/preview is open, then restore the application tab title.
   const title=document.title;
   const restore=()=>{
     document.title=title;
     window.removeEventListener('afterprint',restore);
   };
-  document.title='';
+  document.title='\u00a0';
   window.addEventListener('afterprint',restore);
   try{window.print()}finally{print.remove();restore()}
 }

@@ -134,7 +134,7 @@ test('printing clears the browser header title during the print dialog and resto
   };
   try{
     printSheet({innerHTML:'<section class="reminder-sheet">check</section>'});
-    assert.equal(titleDuringPrint,'');
+    assert.equal(titleDuringPrint,'\u00a0');
     assert.equal(removedDuringPrint,false);
     assert.equal(element.id,'dispatch-print');
     assert.equal(element.innerHTML,'<section class="reminder-sheet">check</section>');
