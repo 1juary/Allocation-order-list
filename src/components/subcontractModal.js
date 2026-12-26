@@ -1,6 +1,6 @@
 import {watchImpact} from '../impact.js';
 import { businessDate } from '../dispatch.js';
-import {escapeHtml as h} from '../model.js';
+import {cleanLotTag, escapeHtml as h} from '../model.js';
 import { resolveDeductLotTag } from '../search.js';
 import {lockFormOnce} from '../submitLock.js';
 import {planSubcontract} from '../subcontract.js';
@@ -23,7 +23,7 @@ export function bindSubcontract(store, open, toast) {
     const date = businessDate();
     open('SUBCONTRACT · ' + id, '委外管理 · ' + (partner?.Partner_Name || order.Partner_ID), `
       <form class="form-stack" id="sub-form">
-        <label class="field">加工成品与交付进度<select data-lookup="line" name="line" required>${lines.map(l=>option(l.Order_Line_ID,name(l.Item_ID)+' · '+(l.Spec_Variant||'标准版')+' · '+(l.Fulfilled_Qty||0)+' / '+l.Requested_Qty)).join('')}</select></label>
+        <label class="field">加工成品与交付进度<select data-lookup="line" name="line" required>${lines.map(l=>option(l.Order_Line_ID,name(l.Item_ID)+(cleanLotTag(l.Spec_Variant)?' · '+cleanLotTag(l.Spec_Variant):'')+' · '+(l.Fulfilled_Qty||0)+' / '+l.Requested_Qty)).join('')}</select></label>
         <div class="callout" id="sub-stock" style="white-space:pre-line"></div>
         <label class="field">业务<select name="op"><option value="send">委外发料</option><option value="receive">合格收货并核销原料</option><option value="return">余料退回</option><option value="loss">登记损耗</option></select></label>
         <label class="field">我司原料<select data-lookup="item" name="item"></select></label>
@@ -48,7 +48,7 @@ export function bindSubcontract(store, open, toast) {
         if (!f.qty.value) return;
         try {
           out.textContent = planSubcontract(data,payload(),'preview').map(r =>
-            name(r.Item_ID)+' · '+r.Location_Holder+' · '+r.Lot_Spec_Tag+' '+(r.Qty_Delta>0?'+':'')+r.Qty_Delta).join('\n');
+            name(r.Item_ID)+' · '+r.Location_Holder+(cleanLotTag(r.Lot_Spec_Tag)?' · '+cleanLotTag(r.Lot_Spec_Tag):'')+' '+(r.Qty_Delta>0?'+':'')+r.Qty_Delta).join('\n');
         } catch(err) { out.textContent = err.message; }
       }
       function sync() {

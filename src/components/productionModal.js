@@ -1,4 +1,4 @@
-import {ledgerStamp} from '../model.js';
+import {cleanLotTag, ledgerStamp} from '../model.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {watchImpact} from '../impact.js';
 import {suggestFinish,allocateFinish} from '../finish.js';
@@ -21,17 +21,17 @@ export function openProduction(store,open,toast,id){
   open('生产管理 · '+id,loc+' · '+(order.Production_Status||'待领料'),`
     <div id="dispatch-editor"><div class="table-scroll"><table class="dn-table" style="width:100%">
     <thead><tr><th>物料 / 规格</th><th>计划</th><th>已领</th><th>组装</th><th>已退</th><th>损耗</th><th>产线剩余</th></tr></thead>
-    <tbody>${lines.map(x=>`<tr><td>${thumb(x.line.Item_ID)}${name(x.line.Item_ID)} · ${h(x.line.Spec_Variant||'标准版')}</td><td>${x.line.Requested_Qty}</td>
+    <tbody>${lines.map(x=>`<tr><td>${thumb(x.line.Item_ID)}${name(x.line.Item_ID)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}</td><td>${x.line.Requested_Qty}</td>
       <td>${x.issued}</td><td>${x.used}</td><td>${x.returned}</td><td>${x.lost}</td><td><b>${x.left}</b></td></tr>`).join('')}</tbody></table></div>
     <details><summary>生产流水与单据补打（${history.length} 条流水）</summary>
-    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(ledgerStamp(r))} · ${h(r.Source_Channel)} ${h(r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)} · ${h(r.Lot_Spec_Tag)} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
+    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(ledgerStamp(r))} · ${h(r.Source_Channel)} ${h(r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)}${cleanLotTag(r.Lot_Spec_Tag)?' · '+h(cleanLotTag(r.Lot_Spec_Tag)):''} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
       ${r.Location_Holder===loc&&/^60[12]_/.test(r.Movement_Type)?`<button type="button" data-reprint="${i}">补打本批${r.Qty_Delta>0?'领料':'退料'}单</button>`:''}</p>`).join('')}</details>
     ${readOnly?'':`<form class="form-stack" id="production-form">
       <div class="form-grid"><label class="field">业务<select name="op">${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="field">业务日期<input type="date" name="date" required value="${businessDate()}"></label></div>
       <div data-output hidden class="form-grid"><label class="field">完工入主仓<select name="output" data-lookup="item"><option value="">选择半成品或成品</option>${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${h(i.Item_ID)}" ${i.Item_ID===order.Output_Item_ID?'selected':''}>${name(i.Item_ID)}</option>`).join('')}</select></label>
       <label class="field">本次完工入主仓数量<input name="qty" required type="number" min="1" step="1" value="1"></label>
-      <label class="field">产出批次<input name="tag" data-suggest="tag" value="标准版"></label>
+      <label class="field">产出批次<input name="tag" data-suggest="tag" value="" placeholder="常规留空"></label>
       <button type="button" data-bom>按配方重新计算</button></div>
       <div class="callout" data-help></div>
       <div data-manual-wrap hidden><label><input type="checkbox" data-manual> 不按组合材料包计算，手动填写耗用</label></div>
@@ -47,7 +47,7 @@ export function openProduction(store,open,toast,id){
       stage.innerHTML=`<section class="dn-sheet"><h2>${issue?'生产领料单':'生产退料单'}${draft?' · 草稿':''}</h2>
         <p>${h(id)} · ${h(date)} · ${h(order.Our_DRI)} · ${issue?'主仓库 → '+h(loc):h(loc)+' → 主仓库'}</p>
         <table class="dn-table" style="width:100%"><thead><tr><th>料号 / 图号</th><th>名称</th><th>批次</th><th>数量</th><th>单位</th></tr></thead>
-        <tbody>${rows.map(r=>`<tr><td>${h([r.Item_ID,items.get(r.Item_ID)?.Drawing_Number].filter(Boolean).join(' · '))}</td><td>${name(r.Item_ID)}</td><td>${h(r.Lot_Spec_Tag)}</td><td>${Math.abs(r.Qty_Delta)}</td><td>${h(items.get(r.Item_ID)?.Unit||'pcs')}</td></tr>`).join('')}</tbody></table>
+        <tbody>${rows.map(r=>`<tr><td>${h([r.Item_ID,items.get(r.Item_ID)?.Drawing_Number].filter(Boolean).join(' · '))}</td><td>${name(r.Item_ID)}</td><td>${h(cleanLotTag(r.Lot_Spec_Tag)||'—')}</td><td>${Math.abs(r.Qty_Delta)}</td><td>${h(items.get(r.Item_ID)?.Unit||'pcs')}</td></tr>`).join('')}</tbody></table>
         <footer>仓库签字 ______________　产线签字 ______________</footer></section>`;
       printSheet(stage);
     }
@@ -90,14 +90,14 @@ export function openProduction(store,open,toast,id){
         if(issue?!remaining:!x.left)return '';
         const lots=[...(issue?x.stock:x.lots)].filter(([,qty])=>qty>0);
         if(!lots.length)return `<p>${name(x.line.Item_ID)} · 主仓暂无可领批次</p>`;
-        return lots.map(([tag,n])=>`<label class="prod-row"><span>${name(x.line.Item_ID)} · ${h(x.line.Spec_Variant||'')}<small>批次 ${h(tag)} · ${issue?'主仓 '+n+' / 待领 '+remaining:'产线剩余 '+n} ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></span>
+        return lots.map(([tag,n])=>`<label class="prod-row"><span>${name(x.line.Item_ID)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}<small>${tag?'批次 '+h(tag):'常规无批次'} · ${issue?'主仓 '+n+' / 待领 '+remaining:'产线剩余 '+n} ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></span>
           <input type="number" data-take="${i}" data-tag="${h(tag)}" min="0" step="1" max="${issue?Math.min(remaining,n):n}" placeholder="本次数量"></label>`).join('');
       }).join('')||'<p>暂无可操作的物料</p>';
       if(issue)fillAvailable();
       if(finish){
         const cells=inputs().map(el=>{
           const x=lines[+el.dataset.take];
-          return `<tr><td>${name(x.line.Item_ID)}<small style="display:block">${h(el.dataset.tag)} · ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></td>
+          return `<tr><td>${name(x.line.Item_ID)}<small style="display:block">${h(el.dataset.tag||'常规无批次')} · ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></td>
             <td>${el.max}</td><td><input type="number" data-take="${el.dataset.take}" data-tag="${h(el.dataset.tag)}" min="0" max="${el.max}" step="1" aria-label="生产耗用" style="width:5rem"></td>
             <td data-limit></td><td><input type="number" aria-label="本次退回主仓" data-back-qty min="0" step="1" required style="width:6rem"></td><td data-kept></td></tr>`;
         }).join('');

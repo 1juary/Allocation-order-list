@@ -12,6 +12,7 @@ export function planSubcontract(data, p, batch) {
   const related = ledger.filter(r => r.Ref_Order_Line_ID === p.line && r.Custodian_Partner_ID === partner);
   const sum = list => list.reduce((n,r) => n + Number(r.Qty_Delta), 0);
   const location = p.location || '主仓库';
+  const clean = v => { const s = String(v ?? '').trim(); return s === '标准版' ? '' : s; };
   check(!location.startsWith('委外仓·'), '请选择本地库位');
   function add(type, item, delta, tag, external, source = '') {
     rows.push({Movement_Type:type, Item_ID:item, Qty_Delta:delta, Lot_Spec_Tag:tag,
@@ -28,8 +29,8 @@ export function planSubcontract(data, p, batch) {
         r.Custodian_Partner_ID && r.Related_Ledger_ID === src.Ledger_ID));
       const n = Math.min(amount, left);
       if (n <= 0) continue;
-      add(type,item,-n,src.Lot_Spec_Tag,true,src.Ledger_ID);
-      if (type === '504_SUB_RETURN') add(type,item,n,src.Lot_Spec_Tag,false,src.Ledger_ID);
+      add(type,item,-n,clean(src.Lot_Spec_Tag),true,src.Ledger_ID);
+      if (type === '504_SUB_RETURN') add(type,item,n,clean(src.Lot_Spec_Tag),false,src.Ledger_ID);
       amount -= n;
     }
     check(!amount, item + ' 本单委外余料不足，缺少 ' + amount);
@@ -46,9 +47,9 @@ export function planSubcontract(data, p, batch) {
     const parts = recipe.filter(r => r.Supply_Mode !== 'SUPPLIER' && String(r.Is_Optional).toLowerCase() !== 'true');
     if (p.op === 'send') {
       check(parts.some(r => r.Child_Item_ID === p.item), '只能发出本单我司必选子件');
-      const tag = p.tag || '标准版';
+      const tag = clean(p.tag);
       const balance = sum(ledger.filter(r => !r.Custodian_Partner_ID && r.Item_ID === p.item &&
-        (r.Location_Holder || '主仓库') === location && (r.Lot_Spec_Tag || '标准版') === tag));
+        (r.Location_Holder || '主仓库') === location && clean(r.Lot_Spec_Tag) === tag));
       check(balance >= qty, '本地所选规格库存不足，可用 ' + balance);
       add('501_SUB_SEND',p.item,-qty,tag,false);
       add('501_SUB_SEND',p.item,qty,tag,true);
@@ -59,7 +60,7 @@ export function planSubcontract(data, p, batch) {
         check(Number.isSafeInteger(n) && n > 0, 'BOM 用量异常');
         use(r.Child_Item_ID,n,'502_SUB_CONSUME');
       }
-      add('503_SUB_RECEIVE',line.Item_ID,qty,line.Spec_Variant || '标准版',false);
+      add('503_SUB_RECEIVE',line.Item_ID,qty,clean(line.Spec_Variant),false);
     }
   }
   return rows;

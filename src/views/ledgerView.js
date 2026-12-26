@@ -4,6 +4,7 @@ import {matchesPlace,placePicker} from '../warehouse.js';
 import {matches} from '../search.js';
 import {
   buildIndex,
+  cleanLotTag,
   escapeHtml,
   filterLedgerByScope,
   MOVEMENT_META,
@@ -123,7 +124,7 @@ export function renderLedgerView(data, state) {
                     </button>
                     <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
                       <span class="mono muted" style="font-size:11px;">${escapeHtml([r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '))}</span>
-                      <span class="spec-inline mono">${escapeHtml(r.Lot_Spec_Tag || '标准版')}</span>
+                      ${cleanLotTag(r.Lot_Spec_Tag) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}
                     </div>
                   </td>
                   <td class="mono" style="text-align:right;font-size:13.2px;font-weight:600;color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">

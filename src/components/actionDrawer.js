@@ -1,6 +1,6 @@
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
-import { buildIndex, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
+import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
 import { inStockLots, resolveDeductLotTag } from '../search.js';
 
 function todayStr() {
@@ -8,10 +8,19 @@ function todayStr() {
 }
 
 export function deductTagPlaceholder(data, itemId, location = '主仓库') {
-  if (!itemId) return '先选物料自动带出批次';
+  if (!itemId) return '选填变体/批次（常规自动匹配）';
   const lots = inStockLots(data, itemId, location);
-  if (lots.length > 1) return `请选择批次 (${lots.length}项在库)`;
-  if (lots.length === 1) return `在库: ${lots[0].tag}`;
+  if (lots.length > 1) {
+    const untagged = lots.find(l => !l.tag);
+    return untagged
+      ? `默认扣常规(${untagged.qty})，或点选变体(${lots.length}项)`
+      : `请选择批次 (${lots.length}项在库)`;
+  }
+  if (lots.length === 1) {
+    return lots[0].tag
+      ? `在库: ${lots[0].tag}`
+      : `常规可用 ${lots[0].qty} ${lots[0].unit}（无特殊批次）`;
+  }
   return `${location}当前无现货`;
 }
 
@@ -22,10 +31,10 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   const loc = opts.location || '主仓库';
   const resolvedTag = isDeduct && hasItem
     ? resolveDeductLotTag(data, row.Item_ID, loc, row.Lot_Spec_Tag || '')
-    : (row.Lot_Spec_Tag || '');
+    : cleanLotTag(row.Lot_Spec_Tag);
   const tagPh = isDeduct
     ? deductTagPlaceholder(data, row.Item_ID, loc)
-    : '批次标签 (如 标准版)';
+    : '选填变体/批次（常规留空）';
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料（未选不计入） —</option>`;
   const itemOpts = placeholderOpt + (data.Item_Master || []).map(i => {
     const entry = map.get(i.Item_ID);
@@ -136,7 +145,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
           ${renderKitExpandBar(data)}
           <div id="parcel-lines-wrap" style="margin-top:0.35rem;">
-            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap, { deduct: true, location: '主仓库' })).join('')}
+            ${parcelRows.map(r => renderParcelItemRow(data, r, invMap, { deduct: false, location: '主仓库' })).join('')}
           </div>
         </div>
 
@@ -286,7 +295,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <div class="form-grid drawer-group"><h3>入库信息</h3>
           <label class="field">
             <span>产出成品批次标签</span>
-            <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="如 标准组装版">
+            <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="选填变体/批次（常规留空）">
           </label>
           <label class="field">
             <span>完工日期</span>
@@ -409,7 +418,7 @@ export function renderAssyComponentRow(data, comp = {}, location = '主仓库') 
   const hasItem = Boolean(comp.Item_ID);
   const resolvedTag = hasItem
     ? resolveDeductLotTag(data, comp.Item_ID, location, comp.Lot_Spec_Tag || '')
-    : (comp.Lot_Spec_Tag || '');
+    : cleanLotTag(comp.Lot_Spec_Tag);
   const tagPh = deductTagPlaceholder(data, comp.Item_ID, location);
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择耗料（未选不计入） —</option>`;
   const opts = placeholderOpt + (data.Item_Master || []).map(i =>

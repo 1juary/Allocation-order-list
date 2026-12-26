@@ -39,10 +39,10 @@ test('paired issues stay intact and filtered quantities agree in ledger, item, o
 test('a wrong lot shows the exact deficit without treating positive warehouse stock as negative',()=>{
   const data=createMockData(),id=data.Item_Master[0].Item_ID;
   const move=(n,tag,loc='主仓库')=>({Item_ID:id,Qty_Delta:n,Lot_Spec_Tag:tag,Location_Holder:loc,Movement_Type:'202_INTERNAL_MOVE',Txn_Date:'2026-12-21'});
-  data.Inventory_Ledger=[move(78,'批次A'),move(-11,'批次A'),move(-6,'批次A'),move(-1,'标准版'),move(1,'标准版','实验室')];
+  data.Inventory_Ledger=[move(78,'批次A'),move(-11,'批次A'),move(-6,'批次A'),move(-1,''),move(1,'','实验室')];
   const view=place=>renderInspectorContent(data,'item',id,place).html;
   assert.match(view(),/批次余额异常/);
-  assert.match(view(),/主仓库 · 标准版　-1/);
+  assert.match(view(),/主仓库 · 常规无批次　-1/);
   assert.match(view(),/<span>60<\/span>/);
   assert.doesNotMatch(view(),/库存为负/);
   for(const r of data.Inventory_Ledger)r.Lot_Spec_Tag='批次A';

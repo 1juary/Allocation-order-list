@@ -1,5 +1,5 @@
 import {printCovers} from '../photos.js';
-import {escapeHtml as h} from '../model.js';
+import {cleanLotTag, escapeHtml as h} from '../model.js';
 import {businessDate,dispatchTotals} from '../dispatch.js';
 import {printSheet} from './deliveryNoteModal.js';
 
@@ -9,7 +9,7 @@ export function issueNotes(data,o,selected){
   const notes=[],groups=new Map();
   const row=(id,tag,n,date)=>{
     const i=items.get(id);
-    return [[id,i?.Drawing_Number].filter(Boolean).join(' · '),i?.Item_Name||id,tag||'—',String(n),i?.Unit||'pcs',date||'—',id];
+    return [[id,i?.Drawing_Number].filter(Boolean).join(' · '),i?.Item_Name||id,cleanLotTag(tag)||'—',String(n),i?.Unit||'pcs',date||'—',id];
   };
   const actual=[];
   for(const r of data.Inventory_Ledger){

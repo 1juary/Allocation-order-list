@@ -26,6 +26,7 @@ import {
   renderOrderModalHtml
 } from './components/orderModal.js';
 import {
+  cleanLotTag,
   computeDashboardMetrics,
   escapeHtml,
   extractProjectScopes,
@@ -50,7 +51,7 @@ const ROUTES = {
   bom: ['TRACE & MASTER','BOM 配方',renderBomView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v8';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v9';
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
@@ -599,7 +600,6 @@ function bindActionDrawerForm(tab, container, dlg) {
       if (!isMove) {
         if (refOrdInput) refOrdInput.value = '';
         if (refLineInput) refLineInput.value = '';
-        if (tagIn && !tagIn.value) tagIn.value = '标准版';
       } else {
         syncRowDeductTag(itemSel?.value || '', tagIn, tagIn?.value || '');
       }
@@ -635,7 +635,7 @@ function bindActionDrawerForm(tab, container, dlg) {
         Item_ID: row.querySelector('.pi-item').value,
         Lot_Spec_Tag: isStrictOut
           ? row.querySelector('.pi-tag').value.trim()
-          : (row.querySelector('.pi-tag').value.trim() || '标准版'),
+          : cleanLotTag(row.querySelector('.pi-tag').value),
         Qty: Math.max(1, parseNum(row.querySelector('.pi-qty').value)),
         Location_Holder: payload.Location_Holder || '主仓库',
         Ref_Order_ID: row.dataset.refOrder || '',
@@ -690,7 +690,7 @@ function bindActionDrawerForm(tab, container, dlg) {
         }
         payload.Lot_Spec_Tag = moveItems[0].Lot_Spec_Tag;
       } else {
-        payload.Lot_Spec_Tag = String(payload.Lot_Spec_Tag || '').trim() || '标准版';
+        payload.Lot_Spec_Tag = cleanLotTag(payload.Lot_Spec_Tag);
       }
     }
 
@@ -1009,7 +1009,7 @@ function openEditLedgerMetaModal(row) {
       <p class="callout">为确保库存勾稽可审计，本窗口仅修正<strong>批次标签、来源渠道与备注说明</strong>；若数量或物料录错，请使用「红字冲销」生成对冲流水。</p>
       <div class="muted mono" style="font-size:12px;">${escapeHtml(row.Txn_Date)} · ${escapeHtml(it?.Item_Name || row.Item_ID)} · 数量变动: <strong>${parseNum(row.Qty_Delta) > 0 ? '+' + parseNum(row.Qty_Delta) : parseNum(row.Qty_Delta)}</strong></div>
       <div class="form-grid">
-        <label class="field"><span>批次标签 (Lot_Spec_Tag) *</span><input data-suggest="tag" data-item-id="${escapeHtml(row.Item_ID)}" name="Lot_Spec_Tag" value="${escapeHtml(row.Lot_Spec_Tag || '标准版')}" required></label>
+        <label class="field"><span>变体 / 批次标签（常规留空）</span><input data-suggest="tag" data-item-id="${escapeHtml(row.Item_ID)}" name="Lot_Spec_Tag" value="${escapeHtml(cleanLotTag(row.Lot_Spec_Tag))}" placeholder="常规留空"></label>
         <label class="field"><span>来源渠道 (Source_Channel)</span><input data-suggest="source" name="Source_Channel" value="${escapeHtml(row.Source_Channel || '')}"></label>
       </div>
       <label class="field"><span>备注说明 (Notes)</span><textarea name="Notes">${escapeHtml(row.Notes || '')}</textarea></label>

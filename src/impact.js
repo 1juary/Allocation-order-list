@@ -1,5 +1,5 @@
 import {inStockLots} from './search.js';
-import {escapeHtml as h} from './model.js';
+import {cleanLotTag, escapeHtml as h} from './model.js';
 
 export function impact(data,rows){
   const balances=new Map(),items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
@@ -45,7 +45,7 @@ export function drawerPayload(form){
     const Qty=Number(row.querySelector(prefix+'-qty').value);
     if(!(Qty>=1))throw Error('请填写正数数量');
     return {Item_ID:row.querySelector(prefix+'-item').value,Qty,
-      Lot_Spec_Tag:row.querySelector(prefix+'-tag').value.trim()||'标准版',
+      Lot_Spec_Tag:cleanLotTag(row.querySelector(prefix+'-tag').value),
       Location_Holder:p.Location_Holder||'主仓库'};
   });
   if(form.dataset.action==='recordAssembly'){
@@ -81,7 +81,7 @@ export function fillRemaining(form,data,toast){
       if(line.Item_ID!==item)return toast('物料与订单不一致');
       let n=remaining.get(line)??(line.Requested_Qty-Number(line.Fulfilled_Qty||0));
       if(move||form.dataset.action==='recordOutbound'&&!p.Auto_Zero_In){
-        const tag=(move?p.Lot_Spec_Tag:row.querySelector('.pi-tag').value).trim();
+        const tag=cleanLotTag(move?p.Lot_Spec_Tag:row.querySelector('.pi-tag').value);
         const key=JSON.stringify([item,tag]);
         const qty=available.get(key)??(inStockLots(data,item,move?p.From_Location:p.Location_Holder).find(l=>l.tag===tag)?.qty||0);
         n=Math.min(n,qty);

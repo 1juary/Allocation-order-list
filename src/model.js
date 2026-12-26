@@ -103,6 +103,11 @@ export function parseNum(val) {
   return Number.isFinite(n) ? n : 0;
 }
 
+export function cleanLotTag(raw) {
+  const s = String(raw ?? '').trim();
+  return s === '标准版' ? '' : s;
+}
+
 export function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -328,7 +333,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
 
     const item = itemsById[row.Item_ID];
     if (scope !== 'ALL' && item && !matchesScope(item.Project_Code, scope)) continue;
-    const tag = String(row.Lot_Spec_Tag || '标准版').trim() || '标准版';
+    const tag = cleanLotTag(row.Lot_Spec_Tag);
     const loc = String(row.Location_Holder || '主仓库').trim() || '主仓库';
     const key = `${row.Item_ID}__${tag}__${loc}`;
     const entry = sliceMap.get(key) || {

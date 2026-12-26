@@ -7,11 +7,12 @@ export function productionLines(data,order){
     const history=ledger.filter(r=>r.Ref_Order_ID===order.Order_ID&&r.Ref_Order_Line_ID===l.Order_Line_ID&&r.Location_Holder===loc);
     const sum=code=>history.filter(r=>r.Movement_Type.startsWith(code)).reduce((n,r)=>n+Number(r.Qty_Delta),0);
     const issued=sum('601'),returned=-sum('602'),used=-sum('603'),lost=-sum('605');
+    const clean=v=>{const s=String(v??'').trim();return s==='标准版'?'':s};
     const lots=new Map();
-    for(const r of history)lots.set(r.Lot_Spec_Tag,(lots.get(r.Lot_Spec_Tag)||0)+Number(r.Qty_Delta));
+    for(const r of history){const t=clean(r.Lot_Spec_Tag);lots.set(t,(lots.get(t)||0)+Number(r.Qty_Delta));}
     const stock=new Map();
     for(const r of ledger)if(r.Item_ID===l.Item_ID&&(r.Location_Holder||'主仓库')==='主仓库'&&!r.Custodian_Partner_ID){
-      const tag=r.Lot_Spec_Tag||'标准版';
+      const tag=clean(r.Lot_Spec_Tag);
       stock.set(tag,(stock.get(tag)||0)+Number(r.Qty_Delta));
     }
     return {line:l,stock,lots,issued,returned,used,lost,left:issued-returned-used-lost};
@@ -59,10 +60,11 @@ export function planProduction(data,p,group){
   }
   check(items.length,'请填写本次物料数量');
   if(p.op==='loss')check(String(p.notes||'').trim(),'请填写损耗原因');
+  const clean=v=>{const s=String(v??'').trim();return s==='标准版'?'':s};
   for(const item of items){
     const x=lines.find(r=>r.line.Order_Line_ID===item.line);
-    const qty=Number(item.qty),tag=String(item.tag||'标准版').trim();
-    check(x&&valid(qty)&&tag,'明细或数量无效');
+    const qty=Number(item.qty),tag=clean(item.tag);
+    check(x&&valid(qty),'明细或数量无效');
     const id=x.line.Item_ID;
     const key=JSON.stringify([item.line,tag]);
     check(!seen.has(key),'同一明细同一批次请合并数量');seen.add(key);
@@ -84,7 +86,7 @@ export function planProduction(data,p,group){
     const output=data.Item_Master.find(i=>i.Item_ID===p.output);
     check(output&&['FG','SEMI'].includes(output.Item_Type)&&output.Status!=='Deprecated'&&valid(Number(p.qty)),'请选择有效的半成品或成品及数量');
     check(!rows.some(r=>r.Item_ID===p.output),'产出物料不能与本次耗料相同');
-    move('604_PROD_IN',p.output,Number(p.qty),'主仓库',String(p.tag||'').trim()||'标准版');
+    move('604_PROD_IN',p.output,Number(p.qty),'主仓库',clean(p.tag));
   }
   if(p.op==='issue')for(const x of lines)if(x.issued!==Number(x.line.Fulfilled_Qty||0)){
     updates.push({id:x.line.Order_Line_ID,patch:{Fulfilled_Qty:x.issued,Line_Status:x.issued===Number(x.line.Requested_Qty)?'Done':'Partial'}});

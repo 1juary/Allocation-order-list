@@ -44,7 +44,7 @@ test('suggested addresses and lot tags do not leak across partners or items',()=
     {Item_ID:'J',Lot_Spec_Tag:'批次乙',Location_Holder:'代管',Custodian_Partner_ID:'Q'}];
   assert.deepEqual(suggestions('address',d,'','ALL','P').map(r=>r.value),['甲地址']);
   assert.deepEqual(suggestions('address',d),[]);
-  assert.deepEqual(suggestions('tag',d,'I').map(r=>r.value),['标准版','批次甲']);
+  assert.deepEqual(suggestions('tag',d,'I').map(r=>r.value),['批次甲']);
   assert.deepEqual(suggestions('location',d).map(r=>r.value),['主仓库','实验室']);
 });
 
@@ -114,4 +114,13 @@ test('deduction batch tags auto-fill single in-stock lot, filter out zero-stock 
   const okRes=validateBatchDeductions(d,[autoItem],'主仓库');
   assert.equal(okRes.ok,true);
   assert.equal(autoItem.Lot_Spec_Tag,'标准接口批次');
+
+  // 6) 常规无批次物料（Lot_Spec_Tag 为空）不弹出冗余下拉选项、留空直接扣减通过
+  d.Item_Master.push({Item_ID:'ITM-U',Item_Name:'常规线束',Unit:'根',Status:'Active'});
+  d.Inventory_Ledger.push({Item_ID:'ITM-U',Lot_Spec_Tag:'',Qty_Delta:'17',Location_Holder:'主仓库'});
+  assert.equal(resolveDeductLotTag(d,'ITM-U','主仓库',''),'');
+  assert.deepEqual(suggestions('tag',d,'ITM-U','ALL','',{deduct:true,location:'主仓库'}),[]);
+  const untaggedItem={Item_ID:'ITM-U',Lot_Spec_Tag:'',Qty:4};
+  assert.equal(validateBatchDeductions(d,[untaggedItem],'主仓库').ok,true);
+  assert.equal(untaggedItem.Lot_Spec_Tag,'');
 });

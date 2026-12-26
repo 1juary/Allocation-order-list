@@ -1,5 +1,5 @@
 import { icon } from '../icons.js';
-import {escapeHtml as h,computeInventoryModel} from '../model.js';
+import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';
 import {businessDate,dispatchRows,dispatchTotals,groupDispatch} from '../dispatch.js';
 import {createRequestId} from '../submitLock.js';
 
@@ -22,7 +22,7 @@ export function reprintShipment(data,id) {
     Number(r.Qty_Delta)<0 && !String(r.Notes).includes('[已冲销]')).map(r=>{
     const it=data.Item_Master.find(i=>i.Item_ID===r.Item_ID);
     return {id:r.Ledger_ID,item:r.Item_ID,order:r.Ref_Order_ID||'',date:r.Txn_Date,name:it?.Item_Name||r.Item_ID,
-      part:[r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '),unit:it?.Unit||'pcs',spec:r.Lot_Spec_Tag,qty:-Number(r.Qty_Delta)};
+      part:[r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '),unit:it?.Unit||'pcs',spec:cleanLotTag(r.Lot_Spec_Tag),qty:-Number(r.Qty_Delta)};
   });
   if(!rows.length) throw Error('没有未冲销的实际出库明细');
   return {rows,noteNo:id,date:s.Ship_Date,title:'实际出库清单 · 补打',company:data.Partner_Master.find(p=>p.Partner_ID===s.Partner_ID)?.Partner_Name||s.Partner_ID,

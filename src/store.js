@@ -5,7 +5,7 @@ import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
 import { callGas, loadConfig, saveConfig } from './api.js';
 import { createMockData } from './mock.js';
-import { findDuplicateActiveItemName, parseNum } from './model.js';
+import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
@@ -518,7 +518,7 @@ export function createStore(onChange, options = {}) {
         const rec = {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today,
           Movement_Type: payload.Movement_Type || '101_PO_IN',
-          Item_ID: it.Item_ID, Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+          Item_ID: it.Item_ID, Lot_Spec_Tag: cleanLotTag(it.Lot_Spec_Tag),
           Qty_Delta: it.Qty, Location_Holder: it.Location_Holder || payload.Location_Holder || '主仓库',
           Ref_Order_ID: it.Ref_Order_ID || '', Ref_Order_Line_ID: it.Ref_Order_Line_ID || '',
           Shipment_ID: shpId, Source_Channel: payload.Source_Channel || '', Notes: payload.Notes || ''
@@ -547,14 +547,14 @@ export function createStore(onChange, options = {}) {
         if (payload.Auto_Zero_In) {
           state.data.Inventory_Ledger.push({
             Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '102_FREE_IN',
-            Item_ID: it.Item_ID, Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+            Item_ID: it.Item_ID, Lot_Spec_Tag: cleanLotTag(it.Lot_Spec_Tag),
             Qty_Delta: it.Qty, Location_Holder: loc,
             Shipment_ID: shpId, Source_Channel: '无源直发自动补录', Notes: '[系统防呆自动补录] ' + (payload.Notes || '')
           });
         }
         const outRec = {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '201_DIRECT_OUT',
-          Item_ID: it.Item_ID, Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+          Item_ID: it.Item_ID, Lot_Spec_Tag: cleanLotTag(it.Lot_Spec_Tag),
           Qty_Delta: -it.Qty, Location_Holder: loc,
           Ref_Order_ID: it.Ref_Order_ID || '', Ref_Order_Line_ID: it.Ref_Order_Line_ID || '',
           Shipment_ID: shpId, Source_Channel: '发货出库', Notes: payload.Notes || ''
@@ -571,14 +571,14 @@ export function createStore(onChange, options = {}) {
       for (const comp of (payload.Components || [])) {
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '301_ASSY_CONSUME',
-          Item_ID: comp.Item_ID, Lot_Spec_Tag: comp.Lot_Spec_Tag || '标准版',
+          Item_ID: comp.Item_ID, Lot_Spec_Tag: cleanLotTag(comp.Lot_Spec_Tag),
           Qty_Delta: -Math.abs(parseNum(comp.Qty || 1)), Location_Holder: payload.Location_Holder || '主仓库',
           Assembly_Batch_ID: batchId, Source_Channel: '内部组装', Notes: '组装耗料'
         });
       }
       state.data.Inventory_Ledger.push({
         Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '302_ASSY_PRODUCE',
-        Item_ID: payload.Parent_Item_ID, Lot_Spec_Tag: payload.Lot_Spec_Tag || '标准版',
+        Item_ID: payload.Parent_Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
         Qty_Delta: Math.abs(parseNum(payload.Produce_Qty || 1)), Location_Holder: payload.Location_Holder || '主仓库',
         Assembly_Batch_ID: batchId, Source_Channel: '内部组装', Notes: payload.Notes || '组装完工'
       });
@@ -591,14 +591,14 @@ export function createStore(onChange, options = {}) {
         const abs = Math.abs(qty);
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
-          Item_ID: payload.Item_ID, Lot_Spec_Tag: payload.Lot_Spec_Tag || '标准版',
+          Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: -abs, Location_Holder: payload.From_Location || '主仓库',
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
           Source_Channel: '内部调拨', Notes: '调拨转出至 ' + (payload.To_Location || '实验室')
         });
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
-          Item_ID: payload.Item_ID, Lot_Spec_Tag: payload.Lot_Spec_Tag || '标准版',
+          Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: abs, Location_Holder: payload.To_Location || '实验室',
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
           Source_Channel: '内部调拨', Notes: payload.Notes || '调拨接收'
@@ -607,7 +607,7 @@ export function createStore(onChange, options = {}) {
       } else {
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '401_ADJUST',
-          Item_ID: payload.Item_ID, Lot_Spec_Tag: payload.Lot_Spec_Tag || '标准版',
+          Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: qty, Location_Holder: payload.Location_Holder || '主仓库',
           Source_Channel: '盘点修正', Notes: payload.Notes || '盘点盈亏修正'
         });
@@ -618,7 +618,7 @@ export function createStore(onChange, options = {}) {
     if (action === 'updateLedgerMeta') {
       const target = (state.data.Inventory_Ledger || []).find(r => r.Ledger_ID === payload.Ledger_ID);
       if (!target) throw new Error(`未找到流水凭证: ${payload.Ledger_ID}`);
-      if (payload.Lot_Spec_Tag !== undefined) target.Lot_Spec_Tag = String(payload.Lot_Spec_Tag || '标准版').trim() || '标准版';
+      if (payload.Lot_Spec_Tag !== undefined) target.Lot_Spec_Tag = cleanLotTag(payload.Lot_Spec_Tag);
       if (payload.Source_Channel !== undefined) target.Source_Channel = String(payload.Source_Channel || '').trim();
       if (payload.Notes !== undefined) target.Notes = String(payload.Notes || '').trim();
       return { updated: true, Ledger_ID: payload.Ledger_ID };
@@ -655,7 +655,7 @@ export function createStore(onChange, options = {}) {
           Txn_Date: today,
           Movement_Type: orig.Movement_Type,
           Item_ID: orig.Item_ID,
-          Lot_Spec_Tag: orig.Lot_Spec_Tag || '标准版',
+          Lot_Spec_Tag: cleanLotTag(orig.Lot_Spec_Tag),
           Qty_Delta: -parseNum(orig.Qty_Delta),
           Location_Holder: orig.Location_Holder || '主仓库',
           Ref_Order_ID: orig.Ref_Order_ID || '',
@@ -984,7 +984,7 @@ function normalizeLocalParcelItems(p) {
   if (Array.isArray(p.Items) && p.Items.length > 0) {
     return p.Items.map(it => ({
       Item_ID: it.Item_ID,
-      Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+      Lot_Spec_Tag: cleanLotTag(it.Lot_Spec_Tag),
       Qty: Math.abs(parseNum(it.Qty || 1)),
       Location_Holder: it.Location_Holder || p.Location_Holder || '主仓库',
       Ref_Order_ID: it.Ref_Order_ID || p.Ref_Order_ID || '',
@@ -993,7 +993,7 @@ function normalizeLocalParcelItems(p) {
   }
   return [{
     Item_ID: p.Item_ID,
-    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+    Lot_Spec_Tag: cleanLotTag(p.Lot_Spec_Tag),
     Qty: Math.abs(parseNum(p.Qty || 1)),
     Location_Holder: p.Location_Holder || '主仓库',
     Ref_Order_ID: p.Ref_Order_ID || '',

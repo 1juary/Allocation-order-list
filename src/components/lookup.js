@@ -1,6 +1,6 @@
 import {thumb} from '../photos.js';
 import {recent,remember} from '../assist.js';
-import {matches, itemText, optionRows, suggestions} from '../search.js';
+import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js';
 import {escapeHtml as h} from '../model.js';
 
 // Delegation also covers rows inserted after a form opens. Keep the original
@@ -91,7 +91,7 @@ export function installLookups(getState) {
       const rank=r=>!r.value?-1:ids.includes(r.value)?ids.indexOf(r.value):ids.length;
       rows.sort((a,b)=>rank(a)-rank(b));
     }
-    if(!strict&&!rows.length&&!(isDeductTag&&itemId))return;
+    if(!strict&&!rows.length&&!(isDeductTag&&itemId&&!inStockLots(data,itemId,deductLoc).length))return;
     const editor=strict?search:field;
     current={field,editor,rows,strict,page,deduct:isDeductTag,deductLoc,itemId,active:-1};
     search.hidden=!strict;

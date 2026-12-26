@@ -586,6 +586,11 @@ function deleteDbRows_(db, tableName, entriesToDelete) {
   });
 }
 
+function cleanLotTag_(v) {
+  const s = String(v == null ? '' : v).trim();
+  return s === '标准版' ? '' : s;
+}
+
 function appendDbLedgerRows_(db, rows, production=false) {
   const tbl = db.tables.Inventory_Ledger;
   if (!tbl || (db.useApi && tbl.sheetId === undefined)) {
@@ -593,7 +598,7 @@ function appendDbLedgerRows_(db, rows, production=false) {
   }
   // Normal stock actions cannot consume supplier custody or impersonate a subcontract entry.
   const balance = new Map();
-  const stockKey=r=>JSON.stringify([r.Item_ID,r.Location_Holder||'主仓库',r.Lot_Spec_Tag||'标准版']);
+  const stockKey=r=>JSON.stringify([r.Item_ID,r.Location_Holder||'主仓库',cleanLotTag_(r.Lot_Spec_Tag)]);
   for(const {data:r} of tbl.rows)if(!r.Custodian_Partner_ID){
     const key=stockKey(r);
     balance.set(key,(balance.get(key)||0)+Number(r.Qty_Delta));
@@ -624,7 +629,7 @@ function appendDbLedgerRows_(db, rows, production=false) {
       Txn_Date: r.Txn_Date || todayStr_(),
       Movement_Type: r.Movement_Type,
       Item_ID: r.Item_ID,
-      Lot_Spec_Tag: r.Lot_Spec_Tag || '标准版',
+      Lot_Spec_Tag: cleanLotTag_(r.Lot_Spec_Tag),
       Qty_Delta: Number(r.Qty_Delta || 0),
       Location_Holder: r.Location_Holder || '主仓库',
       Ref_Order_ID: r.Ref_Order_ID || '',
@@ -1104,7 +1109,7 @@ function normalizeParcelItems_(p) {
   if (Array.isArray(p.Items) && p.Items.length > 0) {
     return p.Items.map(it => ({
       Item_ID: it.Item_ID,
-      Lot_Spec_Tag: it.Lot_Spec_Tag || '标准版',
+      Lot_Spec_Tag: cleanLotTag_(it.Lot_Spec_Tag),
       Qty: Math.abs(Number(it.Qty || 0)),
       Location_Holder: it.Location_Holder || p.Location_Holder || '主仓库',
       Ref_Order_ID: it.Ref_Order_ID || p.Ref_Order_ID || '',
@@ -1116,7 +1121,7 @@ function normalizeParcelItems_(p) {
   if (!p.Item_ID || singleQty <= 0) return [];
   return [{
     Item_ID: p.Item_ID,
-    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+    Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
     Qty: singleQty,
     Location_Holder: p.Location_Holder || '主仓库',
     Ref_Order_ID: p.Ref_Order_ID || '',
@@ -1229,7 +1234,7 @@ function recordAssembly_(db, p) {
     Txn_Date: txnDate,
     Movement_Type: '301_ASSY_CONSUME',
     Item_ID: c.Item_ID,
-    Lot_Spec_Tag: c.Lot_Spec_Tag || '标准版',
+    Lot_Spec_Tag: cleanLotTag_(c.Lot_Spec_Tag),
     Qty_Delta: -Math.abs(Number(c.Qty || 0)),
     Location_Holder: c.Location_Holder || p.Location_Holder || '主仓库',
     Assembly_Batch_ID: batchId,
@@ -1239,7 +1244,7 @@ function recordAssembly_(db, p) {
     Txn_Date: txnDate,
     Movement_Type: '302_ASSY_PRODUCE',
     Item_ID: p.Parent_Item_ID,
-    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+    Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
     Qty_Delta: produceQty,
     Location_Holder: p.Location_Holder || '主仓库',
     Assembly_Batch_ID: batchId,
@@ -1259,7 +1264,7 @@ function recordTransferOrAdjust_(db, p) {
     const absQty = Math.abs(qty);
     const from=String(p.From_Location||'主仓库').trim(),to=String(p.To_Location||'实验室').trim();
     const balance=db.tables.Inventory_Ledger.rows.reduce((n,{data:r})=>n+(
-      r.Item_ID===p.Item_ID && (r.Location_Holder||'主仓库')===from && (r.Lot_Spec_Tag||'标准版')===(p.Lot_Spec_Tag||'标准版')?Number(r.Qty_Delta):0),0);
+      r.Item_ID===p.Item_ID && (r.Location_Holder||'主仓库')===from && cleanLotTag_(r.Lot_Spec_Tag)===cleanLotTag_(p.Lot_Spec_Tag)?Number(r.Qty_Delta):0),0);
     if(!from||!to||from===to||!Number.isSafeInteger(absQty)||balance<absQty)fail_('INVALID_INPUT','请核对调拨仓位和批次可用量');
     p.From_Location=from;p.To_Location=to;
     const moveId='MOVE-'+Utilities.getUuid();
@@ -1267,7 +1272,7 @@ function recordTransferOrAdjust_(db, p) {
       Txn_Date: txnDate,
       Movement_Type: '202_INTERNAL_MOVE', Movement_Group_ID:moveId,
       Item_ID: p.Item_ID,
-      Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+      Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
       Qty_Delta: -absQty,
       Location_Holder: p.From_Location || '主仓库',
       Ref_Order_ID: p.Ref_Order_ID || '',
@@ -1279,7 +1284,7 @@ function recordTransferOrAdjust_(db, p) {
       Txn_Date: txnDate,
       Movement_Type: '202_INTERNAL_MOVE', Movement_Group_ID:moveId,
       Item_ID: p.Item_ID,
-      Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+      Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
       Qty_Delta: absQty,
       Location_Holder: p.To_Location || '实验室',
       Ref_Order_ID: p.Ref_Order_ID || '',
@@ -1295,7 +1300,7 @@ function recordTransferOrAdjust_(db, p) {
     Txn_Date: txnDate,
     Movement_Type: '401_ADJUST',
     Item_ID: p.Item_ID,
-    Lot_Spec_Tag: p.Lot_Spec_Tag || '标准版',
+    Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
     Qty_Delta: qty,
     Location_Holder: p.Location_Holder || '主仓库',
     Source_Channel: '盘点修正',
@@ -1311,7 +1316,7 @@ function updateLedgerMeta_(db, p) {
   if (/^60[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','生产凭证不可单独修改');
   if (/^50[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','委外流水不可单独修改');
   const patch = {};
-  if (p.Lot_Spec_Tag !== undefined) patch.Lot_Spec_Tag = String(p.Lot_Spec_Tag || '标准版').trim() || '标准版';
+  if (p.Lot_Spec_Tag !== undefined) patch.Lot_Spec_Tag = cleanLotTag_(p.Lot_Spec_Tag);
   if (p.Source_Channel !== undefined) patch.Source_Channel = String(p.Source_Channel || '').trim();
   if (p.Notes !== undefined) patch.Notes = String(p.Notes || '').trim();
   patchDbCells_(db, 'Inventory_Ledger', entry, patch);
@@ -1339,7 +1344,7 @@ function reverseLedgerEntry_(db, p) {
       ? allEntries.filter(e=>e.data.Movement_Group_ID===target.Movement_Group_ID)
       : [allEntries[tIdx - 1], allEntries[tIdx + 1]].filter(Boolean);
     const mates = candidates.filter(c =>
-      c.data.Ref_Order_Line_ID===target.Ref_Order_Line_ID && c.data.Lot_Spec_Tag===target.Lot_Spec_Tag &&
+      c.data.Ref_Order_Line_ID===target.Ref_Order_Line_ID && cleanLotTag_(c.data.Lot_Spec_Tag)===cleanLotTag_(target.Lot_Spec_Tag) &&
       c.data.Movement_Type === '202_INTERNAL_MOVE' &&
       String(c.data.Item_ID) === String(target.Item_ID) &&
       String(c.data.Txn_Date) === String(target.Txn_Date) &&
@@ -1358,7 +1363,7 @@ function reverseLedgerEntry_(db, p) {
       Txn_Date: revDate,
       Movement_Type: orig.Movement_Type,
       Item_ID: orig.Item_ID,
-      Lot_Spec_Tag: orig.Lot_Spec_Tag || '标准版',
+      Lot_Spec_Tag: cleanLotTag_(orig.Lot_Spec_Tag),
       Qty_Delta: -Number(orig.Qty_Delta || 0),
       Location_Holder: orig.Location_Holder || '主仓库',
       Ref_Order_ID: orig.Ref_Order_ID || '',
@@ -1525,6 +1530,7 @@ function planSubcontract(data, p, batch) {
   const related = ledger.filter(r => r.Ref_Order_Line_ID === p.line && r.Custodian_Partner_ID === partner);
   const sum = list => list.reduce((n,r) => n + Number(r.Qty_Delta), 0);
   const location = p.location || '主仓库';
+  const clean = v => { const s = String(v ?? '').trim(); return s === '标准版' ? '' : s; };
   check(!location.startsWith('委外仓·'), '请选择本地库位');
   function add(type, item, delta, tag, external, source = '') {
     rows.push({Movement_Type:type, Item_ID:item, Qty_Delta:delta, Lot_Spec_Tag:tag,
@@ -1541,8 +1547,8 @@ function planSubcontract(data, p, batch) {
         r.Custodian_Partner_ID && r.Related_Ledger_ID === src.Ledger_ID));
       const n = Math.min(amount, left);
       if (n <= 0) continue;
-      add(type,item,-n,src.Lot_Spec_Tag,true,src.Ledger_ID);
-      if (type === '504_SUB_RETURN') add(type,item,n,src.Lot_Spec_Tag,false,src.Ledger_ID);
+      add(type,item,-n,clean(src.Lot_Spec_Tag),true,src.Ledger_ID);
+      if (type === '504_SUB_RETURN') add(type,item,n,clean(src.Lot_Spec_Tag),false,src.Ledger_ID);
       amount -= n;
     }
     check(!amount, item + ' 本单委外余料不足，缺少 ' + amount);
@@ -1559,9 +1565,9 @@ function planSubcontract(data, p, batch) {
     const parts = recipe.filter(r => r.Supply_Mode !== 'SUPPLIER' && String(r.Is_Optional).toLowerCase() !== 'true');
     if (p.op === 'send') {
       check(parts.some(r => r.Child_Item_ID === p.item), '只能发出本单我司必选子件');
-      const tag = p.tag || '标准版';
+      const tag = clean(p.tag);
       const balance = sum(ledger.filter(r => !r.Custodian_Partner_ID && r.Item_ID === p.item &&
-        (r.Location_Holder || '主仓库') === location && (r.Lot_Spec_Tag || '标准版') === tag));
+        (r.Location_Holder || '主仓库') === location && clean(r.Lot_Spec_Tag) === tag));
       check(balance >= qty, '本地所选规格库存不足，可用 ' + balance);
       add('501_SUB_SEND',p.item,-qty,tag,false);
       add('501_SUB_SEND',p.item,qty,tag,true);
@@ -1572,7 +1578,7 @@ function planSubcontract(data, p, batch) {
         check(Number.isSafeInteger(n) && n > 0, 'BOM 用量异常');
         use(r.Child_Item_ID,n,'502_SUB_CONSUME');
       }
-      add('503_SUB_RECEIVE',line.Item_ID,qty,line.Spec_Variant || '标准版',false);
+      add('503_SUB_RECEIVE',line.Item_ID,qty,clean(line.Spec_Variant),false);
     }
   }
   return rows;
@@ -1843,11 +1849,12 @@ function productionLines(data,order){
     const history=ledger.filter(r=>r.Ref_Order_ID===order.Order_ID&&r.Ref_Order_Line_ID===l.Order_Line_ID&&r.Location_Holder===loc);
     const sum=code=>history.filter(r=>r.Movement_Type.startsWith(code)).reduce((n,r)=>n+Number(r.Qty_Delta),0);
     const issued=sum('601'),returned=-sum('602'),used=-sum('603'),lost=-sum('605');
+    const clean=v=>{const s=String(v??'').trim();return s==='标准版'?'':s};
     const lots=new Map();
-    for(const r of history)lots.set(r.Lot_Spec_Tag,(lots.get(r.Lot_Spec_Tag)||0)+Number(r.Qty_Delta));
+    for(const r of history){const t=clean(r.Lot_Spec_Tag);lots.set(t,(lots.get(t)||0)+Number(r.Qty_Delta));}
     const stock=new Map();
     for(const r of ledger)if(r.Item_ID===l.Item_ID&&(r.Location_Holder||'主仓库')==='主仓库'&&!r.Custodian_Partner_ID){
-      const tag=r.Lot_Spec_Tag||'标准版';
+      const tag=clean(r.Lot_Spec_Tag);
       stock.set(tag,(stock.get(tag)||0)+Number(r.Qty_Delta));
     }
     return {line:l,stock,lots,issued,returned,used,lost,left:issued-returned-used-lost};
@@ -1895,10 +1902,11 @@ function planProduction(data,p,group){
   }
   check(items.length,'请填写本次物料数量');
   if(p.op==='loss')check(String(p.notes||'').trim(),'请填写损耗原因');
+  const clean=v=>{const s=String(v??'').trim();return s==='标准版'?'':s};
   for(const item of items){
     const x=lines.find(r=>r.line.Order_Line_ID===item.line);
-    const qty=Number(item.qty),tag=String(item.tag||'标准版').trim();
-    check(x&&valid(qty)&&tag,'明细或数量无效');
+    const qty=Number(item.qty),tag=clean(item.tag);
+    check(x&&valid(qty),'明细或数量无效');
     const id=x.line.Item_ID;
     const key=JSON.stringify([item.line,tag]);
     check(!seen.has(key),'同一明细同一批次请合并数量');seen.add(key);
@@ -1920,7 +1928,7 @@ function planProduction(data,p,group){
     const output=data.Item_Master.find(i=>i.Item_ID===p.output);
     check(output&&['FG','SEMI'].includes(output.Item_Type)&&output.Status!=='Deprecated'&&valid(Number(p.qty)),'请选择有效的半成品或成品及数量');
     check(!rows.some(r=>r.Item_ID===p.output),'产出物料不能与本次耗料相同');
-    move('604_PROD_IN',p.output,Number(p.qty),'主仓库',String(p.tag||'').trim()||'标准版');
+    move('604_PROD_IN',p.output,Number(p.qty),'主仓库',clean(p.tag));
   }
   if(p.op==='issue')for(const x of lines)if(x.issued!==Number(x.line.Fulfilled_Qty||0)){
     updates.push({id:x.line.Order_Line_ID,patch:{Fulfilled_Qty:x.issued,Line_Status:x.issued===Number(x.line.Requested_Qty)?'Done':'Partial'}});

@@ -301,7 +301,6 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </div>
         <div class="quick-chips" id="spec-quick-chips">
           <span class="micro-label muted" style="align-self:center;">快捷填入微变体:</span>
-          <button type="button" data-spec-chip="标准版">标准版</button>
           <button type="button" data-spec-chip="已校准">已校准</button>
           <button type="button" data-spec-chip="未校准">未校准</button>
           <button type="button" data-spec-chip="组装成品">组装成品</button>

@@ -10,6 +10,7 @@ import { businessDate, eligibleLine } from '../dispatch.js';
 import {
   buildIndex,
   classifyOrderAlert,
+  cleanLotTag,
   computeInventoryModel,
   escapeHtml,
   filterOrdersByScope,
@@ -415,9 +416,9 @@ export function renderOrdersView(data, state) {
                             ${dnMode && canSelect(o,l) ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
                             <div class="fulfill-info">
                               <div class="fulfill-name">${thumb(l.Item_ID)}${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
-                              ${(l.Spec_Variant || lineDateHtml) ? `
+                              ${(cleanLotTag(l.Spec_Variant) || lineDateHtml) ? `
                                 <div class="fulfill-sub">
-                                  ${l.Spec_Variant ? `<span class="spec-inline mono">${escapeHtml(l.Spec_Variant)}</span>` : '<span></span>'}
+                                  ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : '<span></span>'}
                                   ${lineDateHtml}
                                 </div>
                               ` : ''}
