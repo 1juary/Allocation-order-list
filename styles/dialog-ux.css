@@ -7,8 +7,13 @@
 }
 
 /* Content-led sizing: grow naturally; viewport is the only hard boundary. */
-dialog.center-modal {
+dialog:not([open]) {
+  display: none;
+}
+dialog.center-modal[open] {
   display: flex;
+}
+dialog.center-modal {
   flex-direction: column;
   width: fit-content;
   min-width: min(46rem, calc(100vw - 2rem));
@@ -256,21 +261,12 @@ dialog .purpose-chip:hover {
 /* Settings dialog has a form as its direct body (rather than a .modal-scroll wrapper).
    Give it an explicit content width so flex intrinsic sizing cannot collapse it. */
 #settings-dialog {
-  display: none;
-
-  flex-direction: column;
   width: min(46rem, calc(100vw - 2rem)) !important;
   min-width: 0 !important;
   max-width: calc(100vw - 2rem) !important;
   max-height: calc(100dvh - 2rem) !important;
   margin: auto;
   overflow: hidden;
-}
-#settings-dialog[open] {
-  display: flex;
-}
-#settings-dialog:not([open]) {
-  display: none;
 }
 #settings-dialog > header {
   display: flex;
