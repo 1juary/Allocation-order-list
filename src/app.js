@@ -1674,6 +1674,39 @@ function init() {
       return;
     }
 
+    const ledgerGroupToggleBtn = e.target.closest('[data-toggle-ledger-group]');
+    if (ledgerGroupToggleBtn) {
+      e.stopPropagation();
+      const gk = ledgerGroupToggleBtn.dataset.toggleLedgerGroup;
+      const list = Array.isArray(store.state.filters.expandedLedgerGroups) ? [...store.state.filters.expandedLedgerGroups] : [];
+      const idx = list.indexOf(gk);
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(gk);
+      store.state.filters.expandedLedgerGroups = list;
+      renderShell();
+      return;
+    }
+
+    const bomSelectParentBtn = e.target.closest('[data-bom-select-parent]');
+    if (bomSelectParentBtn) {
+      store.state.filters.bomSelectedParent = bomSelectParentBtn.dataset.bomSelectParent;
+      renderShell();
+      return;
+    }
+
+    const orderExpandBtn = e.target.closest('[data-toggle-order-expand]');
+    if (orderExpandBtn) {
+      e.stopPropagation();
+      const oid = orderExpandBtn.dataset.toggleOrderExpand;
+      const list = Array.isArray(store.state.filters.expandedOrders) ? [...store.state.filters.expandedOrders] : [];
+      const idx = list.indexOf(oid);
+      if (idx >= 0) list.splice(idx, 1);
+      else list.push(oid);
+      store.state.filters.expandedOrders = list;
+      renderShell();
+      return;
+    }
+
     const orderStatusBtn = e.target.closest('[data-order-status]');
     if (orderStatusBtn) {
       store.state.filters.orderStatus = orderStatusBtn.dataset.orderStatus;
@@ -1697,7 +1730,7 @@ function init() {
     const reset=e.target.closest('[data-reset-page]');
     if(reset){
       const defaults={
-        orders:{orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ALL',orderSortField:'smart',orderSortDir:'asc',orderQuery:''},
+        orders:{orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ACTIVE',orderSortField:'smart',orderSortDir:'asc',orderQuery:'',expandedOrders:[]},
         dashboard:{stockQuery:'',stockScope:'focus',location:'主仓库'},
         ledger:{ledgerPlace:'主仓库',ledgerQuery:'',ledgerGroup:'all'},
         partners:{partnerQuery:'',partnerType:'ALL'},

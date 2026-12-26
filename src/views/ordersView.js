@@ -110,6 +110,7 @@ export function renderOrdersView(data, state) {
   }
 
   const activeCount = scopedOrders.filter(x => !x.alert.isClosed).length;
+  const closedCount = scopedOrders.filter(x => x.alert.isClosed).length;
   const commOpenCount = scopedOrders.filter(({ o }) =>
     (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER') &&
     o.Status !== 'Cancelled' &&
@@ -139,6 +140,7 @@ export function renderOrdersView(data, state) {
 
     // 2) O3: 执行状态二次过滤
     if (statusFilter === 'ACTIVE' && alert.isClosed) return false;
+    if (statusFilter === 'CLOSED' && !alert.isClosed) return false;
     if (statusFilter === 'COMMERCIAL_OPEN') {
       const isComm = (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER') &&
         o.Status !== 'Cancelled' &&
@@ -202,8 +204,9 @@ export function renderOrdersView(data, state) {
   ).join('');
 
   const statusPills = [
+    ['ACTIVE', `进行中 (${activeCount})`],
+    ['CLOSED', `已完结 / 取消 (${closedCount})`],
     ['ALL', '全部状态'],
-    ['ACTIVE', `待处理 (${activeCount})`],
     ['COMMERCIAL_OPEN', `待开票/回款 (${commOpenCount})`],
     ['OVERDUE', `已逾期 (${overdueCount})`]
   ].map(([k, label]) =>
@@ -211,7 +214,8 @@ export function renderOrdersView(data, state) {
   ).join('');
 
   const place=state.filters.orderPlace||'主仓库';
-  const hasActiveFilter = place!=='主仓库'||catFilter !== 'ALL' || statusFilter !== 'ALL' || Boolean(q) || sortField !== 'smart';
+  const expandedOrders = new Set(Array.isArray(state.filters.expandedOrders) ? state.filters.expandedOrders : []);
+  const hasActiveFilter = place!=='主仓库'||catFilter !== 'ALL' || (statusFilter !== 'ACTIVE' && statusFilter !== 'ALL') || Boolean(q) || sortField !== 'smart';
 
   const drillBanner = DRILLDOWN_LABELS[catFilter] ? `
     <div class="summary-strip" style="justify-content:space-between;">
@@ -350,28 +354,82 @@ export function renderOrdersView(data, state) {
               const invRaw = o.Invoice_Status || 'Not_Required';
               const invLabel = INVOICE_CN[invRaw] || invRaw;
               const isNonCommercial = amt <= 0 && invRaw === 'Not_Required' && !o.Invoice_No && !o.Actual_Payment_Date && !o.Expected_Payment_Date;
+              const isExpanded = !dnMode && expandedOrders.has(o.Order_ID);
+              const totalReq = displayLines.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
+              const totalFul = displayLines.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
+              const aggPct = totalReq > 0 ? Math.min(100, Math.round((totalFul / totalReq) * 100)) : 0;
+
+              const renderLineItemsHtml = (showChecks) => displayLines.length ? displayLines.map(l => {
+                const it = itemsById[l.Item_ID];
+                const req = parseNum(l.Requested_Qty);
+                const ful = parseNum(l.Fulfilled_Qty);
+                const pct = req > 0 ? Math.min(100, Math.round((ful / req) * 100)) : 0;
+                const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
+                const readinessHtml = place==='主仓库'&&isOutbound ? renderLineReadinessHint(l,isOutbound,invMap) :
+                  `<span class="muted mono">${escapeHtml(placeName(place))} ${placeQty(invMap.get(l.Item_ID),place)}</span>`;
+                const lineDate = String(l.Planned_Date || '').trim();
+                const todayStr = businessDate();
+                const lineDateLevel = !lineOpen ? 'closed'
+                  : (lineDate && lineDate < todayStr ? 'overdue' : (lineDate === todayStr ? 'today' : 'normal'));
+                const lineDateHtml = lineDate
+                  ? `<span class="fulfill-line-date mono" data-level="${lineDateLevel}" title="计划交货日期">${lineDateLevel === 'overdue' ? '逾期 ' : (lineDateLevel === 'today' ? '今日 ' : '交期 ')}${escapeHtml(lineDate)}</span>`
+                  : '';
+                const isLineChecked = showChecks && dnSelectedSet.has(l.Order_Line_ID);
+                return `
+                  <div class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
+                    ${showChecks && canSelect(o,l) ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
+                    <div class="fulfill-info">
+                      <div class="fulfill-name">${thumb(l.Item_ID)}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
+                      ${(cleanLotTag(l.Spec_Variant) || lineDateHtml) ? `
+                        <div class="fulfill-sub">
+                          ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : '<span></span>'}
+                          ${lineDateHtml}
+                        </div>
+                      ` : ''}
+                    </div>
+                    <div class="fulfill-meter">
+                      <span class="fulfill-nums">
+                        <span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span>
+                        <span class="fulfill-pct">${pct}%</span>
+                        ${openLines.length > 1 && lineOpen
+                          ? (isInbound
+                              ? `<button type="button" class="line-mini-act mono" title="仅登记此单行物料到货" data-exec-in="${escapeHtml(l.Order_Line_ID)}">收</button>`
+                              : (!isInternal ? `<button type="button" class="line-mini-act mono" title="仅发起此单行物料发货" data-exec-out="${escapeHtml(l.Order_Line_ID)}">发</button>` : ''))
+                          : ''}
+                      </span>
+                      <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
+                      ${readinessHtml ? `<div class="fulfill-readiness">${readinessHtml}</div>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('') : `<span class="muted">无明细行</span>`;
 
               return `
-                <tr class="clickable-row ${alert.isClosed ? 'is-closed' : ''}"
+                <tr class="clickable-row ${alert.isClosed ? 'is-closed' : ''} ${isExpanded ? 'is-expanded' : ''}"
                     data-inspect-kind="order"
                     data-inspect-id="${escapeHtml(o.Order_ID)}"
                     data-selected="${isSelected}">
                   <td class="orders-col-id">
-                    <div class="mono" style="font-size:12px;color:var(--ink-primary);" title="${escapeHtml(stamp.latest ? `建单时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`)}">${escapeHtml(stamp.primary)}</div>
-                    <div class="mono muted" style="font-size:11.2px;margin-top:0.12rem;display:flex;align-items:center;gap:0.38rem;">
-                      ${dnMode && displayLines.some(l=>canSelect(o,l)) ? (() => {
-                        const allChecked = displayLines.filter(l=>canSelect(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
-                        return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
-                      })() : ''}
-                      <span>${escapeHtml(o.Order_ID)}</span>
+                    <div style="display:flex;align-items:flex-start;gap:0.35rem;">
+                      ${!dnMode && displayLines.length > 0 ? `<button type="button" class="order-expand-btn" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${isExpanded}" title="${isExpanded ? '收起物料明细' : '展开物料明细'}">${isExpanded ? '▾' : '▸'}</button>` : ''}
+                      <div style="min-width:0;flex:1;">
+                        <div class="mono" style="font-size:12px;color:var(--ink-primary);" title="${escapeHtml(stamp.latest ? `建单时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`)}">${escapeHtml(stamp.primary)}</div>
+                        <div class="mono muted" style="font-size:11.2px;margin-top:0.12rem;display:flex;align-items:center;gap:0.38rem;">
+                          ${dnMode && displayLines.some(l=>canSelect(o,l)) ? (() => {
+                            const allChecked = displayLines.filter(l=>canSelect(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
+                            return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
+                          })() : ''}
+                          <span>${escapeHtml(o.Order_ID)}</span>
+                        </div>
+                        <div style="margin-top:0.2rem;display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                          <span class="status-inline" data-state="${escapeHtml(stateKey)}">
+                            <span class="status-dot" aria-hidden="true"></span>
+                            <span>${escapeHtml(progress.status || STATUS_CN[statusRaw] || statusRaw)}</span>
+                          </span>
+                          <span class="muted" style="font-size:11px;">${escapeHtml(meta.label)}</span>
+                        </div>
+                      </div>
                     </div>
-                    <div style="margin-top:0.22rem;">
-                      <span class="status-inline" data-state="${escapeHtml(stateKey)}">
-                        <span class="status-dot" aria-hidden="true"></span>
-                        <span>${escapeHtml(progress.status || STATUS_CN[statusRaw] || statusRaw)}</span>
-                      </span>
-                    </div>
-                    <div class="muted" style="font-size:11.2px;margin-top:0.14rem;">${escapeHtml(meta.label)}</div>
                   </td>
                   <td class="orders-col-partner">
                     <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
@@ -390,56 +448,16 @@ export function renderOrdersView(data, state) {
                     ` : ''}
                   </td>
                   <td class="orders-col-lines">
-                    <button type="button" class="title-link order-list-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
-                      ${escapeHtml(itemsById[displayLines[0]?.Item_ID]?.Item_Name||displayLines[0]?.Item_ID||'无物料')}${displayLines.length>1?' 等 '+displayLines.length+' 项':''}　› 明细
-                    </button>
-                    <div class="mono muted" style="font-size:12px;margin-top:4px">${escapeHtml(progress.summary)}</div>
+                    <div class="order-summary-head">
+                      <button type="button" class="title-link order-list-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
+                        ${escapeHtml(itemsById[displayLines[0]?.Item_ID]?.Item_Name||displayLines[0]?.Item_ID||'无物料')}${displayLines.length>1?' 等 '+displayLines.length+' 项':''}
+                      </button>
+                      <span class="mono muted" style="font-size:11.5px;white-space:nowrap;">${escapeHtml(progress.summary)}</span>
+                    </div>
+                    ${totalReq > 0 ? `<div class="fulfill-track order-summary-track"><div class="fulfill-fill ${aggPct === 0 ? 'is-zero' : ''} ${aggPct >= 100 ? 'is-done' : ''}" style="width:${aggPct}%"></div></div>` : ''}
                     ${!alert.isClosed&&alert.earliestPlanned?renderDeliveryDateAlert(alert):''}
                     ${dnMode&&displayLines.some(l=>canSelect(o,l))?`<div class="fulfill-bar">
-                      ${displayLines.length ? displayLines.map(l => {
-                        const it = itemsById[l.Item_ID];
-                        const req = parseNum(l.Requested_Qty);
-                        const ful = parseNum(l.Fulfilled_Qty);
-                        const pct = req > 0 ? Math.min(100, Math.round((ful / req) * 100)) : 0;
-                        const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
-                        const readinessHtml = place==='主仓库'&&isOutbound ? renderLineReadinessHint(l,isOutbound,invMap) :
-                          `<span class="muted mono">${escapeHtml(placeName(place))} ${placeQty(invMap.get(l.Item_ID),place)}</span>`;
-                        const lineDate = String(l.Planned_Date || '').trim();
-                        const todayStr = businessDate();
-                        const lineDateLevel = !lineOpen ? 'closed'
-                          : (lineDate && lineDate < todayStr ? 'overdue' : (lineDate === todayStr ? 'today' : 'normal'));
-                        const lineDateHtml = lineDate
-                          ? `<span class="fulfill-line-date mono" data-level="${lineDateLevel}" title="计划交货日期">${lineDateLevel === 'overdue' ? '逾期 ' : (lineDateLevel === 'today' ? '今日 ' : '交期 ')}${escapeHtml(lineDate)}</span>`
-                          : '';
-                        const isLineChecked = dnMode && dnSelectedSet.has(l.Order_Line_ID);
-                        return `
-                          <div class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
-                            ${dnMode && canSelect(o,l) ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
-                            <div class="fulfill-info">
-                              <div class="fulfill-name">${thumb(l.Item_ID)}${escapeHtml(it?.Item_Name || l.Item_ID)}</div>
-                              ${(cleanLotTag(l.Spec_Variant) || lineDateHtml) ? `
-                                <div class="fulfill-sub">
-                                  ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : '<span></span>'}
-                                  ${lineDateHtml}
-                                </div>
-                              ` : ''}
-                            </div>
-                            <div class="fulfill-meter">
-                              <span class="fulfill-nums">
-                                <span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span>
-                                <span class="fulfill-pct">${pct}%</span>
-                                ${openLines.length > 1 && lineOpen
-                                  ? (isInbound
-                                      ? `<button type="button" class="line-mini-act mono" title="仅登记此单行物料到货" data-exec-in="${escapeHtml(l.Order_Line_ID)}">收</button>`
-                                      : (!isInternal ? `<button type="button" class="line-mini-act mono" title="仅发起此单行物料发货" data-exec-out="${escapeHtml(l.Order_Line_ID)}">发</button>` : ''))
-                                  : ''}
-                              </span>
-                              <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
-                              ${readinessHtml ? `<div class="fulfill-readiness">${readinessHtml}</div>` : ''}
-                            </div>
-                          </div>
-                        `;
-                      }).join('') : `<span class="muted">无明细行</span>`}
+                      ${renderLineItemsHtml(true)}
                       ${(() => {
                         const uniqDates = new Set(displayLines.map(l => String(l.Planned_Date || '').trim()).filter(Boolean));
                         if (uniqDates.size > 1 && alert.earliestPlanned) {
@@ -493,6 +511,15 @@ export function renderOrdersView(data, state) {
                     </div>
                   </td>
                 </tr>
+                ${isExpanded ? `
+                <tr class="order-expand-row">
+                  <td colspan="6">
+                    <div class="order-expand-panel">
+                      <div class="order-expand-title mono muted">物料明细（共 ${displayLines.length} 项）</div>
+                      <div class="fulfill-bar">${renderLineItemsHtml(false)}</div>
+                    </div>
+                  </td>
+                </tr>` : ''}
               `;
             }).join('') : `<tr><td colspan="6" class="muted">当前筛选条件下暂无单据记录。</td></tr>`}
           </tbody>

@@ -114,7 +114,7 @@ export function createStore(onChange, options = {}) {
       location: '主仓库',
       stockQuery: '',
       orderCategory: 'ALL',
-      orderStatus: 'ALL',
+      orderStatus: 'ACTIVE',
       orderSortField: 'smart',
       orderSortDir: 'asc',
       orderQuery: '',

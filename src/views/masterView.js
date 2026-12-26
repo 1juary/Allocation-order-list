@@ -173,17 +173,28 @@ export function masterSelection(data, state) {
   const place=state.filters.masterPlace||'主仓库',matrix=state.filters.masterMatrix;
   const kitCount = scopedItems.filter(it => it.Item_Type === 'KIT').length;
   const realCount = scopedItems.length - kitCount;
+  const isLowStock = (it) => {
+    if (it.Item_Type === 'KIT' || it.Status === 'Deprecated') return false;
+    const qty = placeQty(inv.byItemMap.get(it.Item_ID), place);
+    const safety = Number(it.Safety_Stock || 0);
+    return qty < 0 || (safety > 0 && qty < safety);
+  };
+  const isFocusItem = (it) => it.Is_Key_Focus === true || String(it.Is_Key_Focus).toUpperCase() === 'TRUE';
+  const lowCount = scopedItems.filter(isLowStock).length;
+  const focusCount = scopedItems.filter(isFocusItem).length;
   const items = scopedItems.filter(it => {
     if (masterKind === 'KIT') return it.Item_Type === 'KIT';
     if (masterKind === 'REAL') return it.Item_Type !== 'KIT';
+    if (masterKind === 'LOW') return isLowStock(it);
+    if (masterKind === 'FOCUS') return isFocusItem(it);
     return true;
   });
 
-  return {scope,q,inv,masterKind,scopedItems,place,matrix,kitCount,realCount,items};
+  return {scope,q,inv,masterKind,scopedItems,place,matrix,kitCount,realCount,lowCount,focusCount,items};
 }
 
 export function renderMasterView(data, state) {
-  const {scope,q,inv,masterKind,scopedItems,place,matrix,kitCount,realCount,items}=masterSelection(data,state);
+  const {scope,q,inv,masterKind,scopedItems,place,matrix,kitCount,realCount,lowCount,focusCount,items}=masterSelection(data,state);
   const {itemsById,bomByParent}=buildIndex(data);
   return `
     <section class="panel">
@@ -194,8 +205,10 @@ export function renderMasterView(data, state) {
           <button type="button" data-matrix aria-pressed="${!!matrix}">${matrix?'返回物料目录':'分仓库存'}</button>
           <div class="pill-bar" ${matrix?'style="display:none"':''} role="group" aria-label="物料与材料包筛选" >
             <button type="button" data-master-kind="ALL" aria-pressed="${masterKind === 'ALL'}">全部 (${scopedItems.length})</button>
+            <button type="button" data-master-kind="LOW" aria-pressed="${masterKind === 'LOW'}">缺料预警 (${lowCount})</button>
+            <button type="button" data-master-kind="FOCUS" aria-pressed="${masterKind === 'FOCUS'}">重点关注 (${focusCount})</button>
             <button type="button" data-master-kind="REAL" aria-pressed="${masterKind === 'REAL'}">真实物料 (${realCount})</button>
-            <button type="button" data-master-kind="KIT" aria-pressed="${masterKind === 'KIT'}">${icon('kit')} 材料包 (${kitCount})</button>
+            <button type="button" data-master-kind="KIT" aria-pressed="${masterKind === 'KIT'}">${icon('kit')} 虚拟材料包 (${kitCount})</button>
           </div>
         </div>
         <div class="panel-controls">
@@ -212,11 +225,10 @@ export function renderMasterView(data, state) {
         <table>
           <thead>
             <tr>
-              <th>料号 / 图号</th>
-              <th>标准名称与别名映射</th>
+              <th>物料名称 / 料号与图号</th>
               <th>形态 / 单位</th>
               <th>归属项目</th>
-              <th class="num-col">${place==='主仓库'?'主仓库存 / 安全阈值':escapeHtml(placeName(place))+'库存'}</th>
+              <th class="num-col">${place==='主仓库'?'主仓库存 / 水位':escapeHtml(placeName(place))+'库存'}</th>
               <th>BOM 结构</th>
               <th>状态 / 备注</th>
               <th>操作</th>
@@ -226,33 +238,38 @@ export function renderMasterView(data, state) {
             ${items.map(it => {
               const tm = ITEM_TYPE_META[it.Item_Type] || { label: it.Item_Type };
               const stock = inv.byItemMap.get(it.Item_ID);
+              const qty = placeQty(stock, place);
+              const safety = Number(it.Safety_Stock ?? 0);
               const bomCount = (bomByParent[it.Item_ID] || []).length;
               const isFocus = it.Is_Key_Focus === true || String(it.Is_Key_Focus).toUpperCase() === 'TRUE';
               const isDeprecated = it.Status === 'Deprecated';
               const isSelected = state.inspected?.kind === 'item' && state.inspected?.id === it.Item_ID;
               const isKit = it.Item_Type === 'KIT';
+              const level = qty < 0 || (safety > 0 && qty === 0) ? 'critical' : (safety > 0 && qty < safety ? 'low' : 'ok');
+              const meterPct = safety > 0 ? Math.max(0, Math.min(100, Math.round((qty / (safety * 1.5)) * 100))) : (qty > 0 ? 100 : 0);
+              const subMeta = [it.Item_ID, it.Drawing_Number].filter(Boolean).join(' · ');
               return `
                 <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''} ${isKit ? 'is-kit-row' : ''}"
                     data-inspect-kind="item"
                     data-inspect-id="${escapeHtml(it.Item_ID)}"
                     data-selected="${isSelected}">
-                  <td class="mono muted">
-                    <div style="color:var(--ink-primary)">${escapeHtml(it.Item_ID)}</div>
-                    <div class="muted" style="font-size:12px;white-space:pre-line">${escapeHtml(it.Drawing_Number || '—')}</div>
-                  </td>
                   <td>
                     <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
                       ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
                       <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${thumb(it.Item_ID)}${escapeHtml(it.Item_Name)}</button>
+                      ${isFocus ? `<span class="unit-dim mono">· 重点</span>` : ''}
                     </div>
-                    ${it.Alias_Names ? `<div class="muted" style="font-size:11.5px;">别名: ${escapeHtml(it.Alias_Names)}</div>` : ''}
+                    <div class="mono muted" style="font-size:11.5px;margin-top:0.12rem;">
+                      ${escapeHtml(subMeta)}${it.Alias_Names ? ` · 别名: ${escapeHtml(it.Alias_Names)}` : ''}
+                    </div>
                   </td>
                   <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
                   <td class="mono muted">${escapeHtml(it.Project_Code || 'Common')}</td>
                   <td class="mono num-col">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`
-                      : `<strong>${placeQty(stock,place)}</strong> ${place==='主仓库'?`<span class="unit-dim">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>`:''}${isFocus ? ` <span class="unit-dim">· 重点</span>` : ''}`}
+                      : `<div><strong style="${level === 'critical' ? 'color:var(--terracotta);' : (level === 'low' ? 'color:var(--amber);' : '')}">${qty}</strong> ${place==='主仓库'?`<span class="unit-dim">/ 阈值 ${escapeHtml(safety)}</span>`:`<span class="unit-dim">${escapeHtml(it.Unit || 'pcs')}</span>`}</div>
+                         ${place==='主仓库' && safety > 0 ? `<div class="stock-meter-track" title="当前库存 ${qty} / 安全阈值 ${safety}"><div class="stock-meter-fill" data-level="${level}" style="width:${meterPct}%"></div></div>` : ''}`}
                   </td>
                   <td class="mono muted">
                     <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : `${icon('plus')} 配置`}</button>
@@ -306,6 +323,122 @@ export function renderBomView(data,state){
   const recipes=[];
   for(const [pid,list] of groupedByParent)recipes.push(...sortBomChildren(pid,list));
 
+  const bomViewMode = state.filters.bomView || 'split';
+  const parentIds = Array.from(groupedByParent.keys());
+  const customOrder = loadBomTreeOrder();
+  if (customOrder.length) {
+    const rank = new Map(customOrder.map((id, i) => [id, i]));
+    parentIds.sort((a, b) => (rank.has(a) ? rank.get(a) : 999999) - (rank.has(b) ? rank.get(b) : 999999));
+  }
+  const activeParentId = (state.filters.bomSelectedParent && groupedByParent.has(state.filters.bomSelectedParent))
+    ? state.filters.bomSelectedParent
+    : (parentIds[0] || '');
+  const activeParent = activeParentId ? (itemsById[activeParentId] || {}) : null;
+  const activeChildren = activeParentId ? sortBomChildren(activeParentId, groupedByParent.get(activeParentId) || []) : [];
+
+  const renderSplitView = () => {
+    if (!parentIds.length) {
+      return `<div class="panel-body"><p class="muted" style="padding:0.5rem 0;">当前项目范围下暂无组装配方。</p></div>`;
+    }
+    const isParentKit = activeParent?.Item_Type === 'KIT';
+    const parentStock = inv.byItemMap.get(activeParentId);
+    const parentQty = placeQty(parentStock, place);
+    const assemblableSets = parentStock?.assemblableQty ?? 0;
+
+    return `
+      <div class="bom-split">
+        <aside class="bom-split-nav" aria-label="父件与材料包目录">
+          ${parentIds.map(pid => {
+            const p = itemsById[pid] || {};
+            const isKit = p.Item_Type === 'KIT';
+            const cnt = (groupedByParent.get(pid) || []).length;
+            const active = pid === activeParentId;
+            return `
+              <button type="button" class="bom-split-item ${active ? 'is-active' : ''}" data-bom-select-parent="${escapeHtml(pid)}" aria-current="${active ? 'true' : 'false'}">
+                <div class="bom-split-item-main">
+                  <div class="bom-split-item-title">
+                    ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">KIT</span>` : (p.Item_Type ? `<span class="bom-type-pill mono" data-type="${escapeHtml(p.Item_Type)}">${escapeHtml(p.Item_Type)}</span>` : '')}
+                    <span>${escapeHtml(p.Item_Name || pid)}</span>
+                  </div>
+                  <div class="mono muted" style="font-size:11px;">${escapeHtml(pid)}</div>
+                </div>
+                <span class="bom-split-count mono">${cnt}</span>
+              </button>
+            `;
+          }).join('')}
+        </aside>
+        <div class="bom-split-detail">
+          <div class="bom-split-head">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                ${isParentKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 虚拟材料包</span>` : (activeParent?.Item_Type ? `<span class="bom-type-pill mono" data-type="${escapeHtml(activeParent.Item_Type)}">${escapeHtml(activeParent.Item_Type)}</span>` : '')}
+                <button type="button" class="title-link" style="font-size:15px;" data-inspect-kind="item" data-inspect-id="${escapeHtml(activeParentId)}">${thumb(activeParentId)}${escapeHtml(activeParent?.Item_Name || activeParentId)}</button>
+              </div>
+              <div class="mono muted" style="font-size:12px;margin-top:0.2rem;">
+                ${escapeHtml([activeParentId, activeParent?.Drawing_Number, activeParent?.Project_Code].filter(Boolean).join(' · '))}
+                ${isParentKit ? ' · 虚拟包（可展开导入）' : ` · ${escapeHtml(placeName(place))}现存 ${parentQty}${place === '主仓库' ? ` · 齐套可组 ${assemblableSets} 套` : ''}`}
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+              <button type="button" class="row-action-btn" data-print-bom="${escapeHtml(activeParentId)}">打印 / PDF</button>
+              <button type="button" class="row-action-btn" data-clone-kit="${escapeHtml(activeParentId)}">复制配方</button>
+              <button type="button" class="row-action-btn" data-kit="${escapeHtml(activeParentId)}">编辑子件</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>子料名称与料号</th>
+                  <th class="num-col">单套定额</th>
+                  <th class="num-col">${escapeHtml(placeName(place))}现存</th>
+                  <th>齐套状态</th>
+                  <th>备注</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${activeChildren.map(b => {
+                  const child = itemsById[b.Child_Item_ID] || {};
+                  const opt = b.Is_Optional === true || String(b.Is_Optional).toUpperCase() === 'TRUE';
+                  const isChildKit = child.Item_Type === 'KIT';
+                  const cQty = placeQty(inv.byItemMap.get(b.Child_Item_ID), place);
+                  const need = Number(b.Qty_Per_Unit || 0);
+                  const canSets = need > 0 ? Math.floor(Math.max(0, cQty) / need) : 0;
+                  const statusBadge = isChildKit
+                    ? `<span class="bom-kit-badge">虚拟子包</span>`
+                    : (opt
+                        ? `<span class="muted">可选配</span>`
+                        : (b.Supply_Mode === 'SUPPLIER'
+                            ? `<span class="muted">供应商自备</span>`
+                            : (canSets > 0
+                                ? `<span class="mono" style="color:var(--sage);font-weight:600;">齐套 · 可配 ${canSets} 套</span>`
+                                : `<span class="mono" style="color:var(--terracotta);font-weight:600;">缺料（需 ${need}）</span>`)));
+                  return `
+                    <tr>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                          ${isChildKit ? `<span class="bom-type-pill mono" data-type="KIT">KIT</span>` : ''}
+                          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">${thumb(b.Child_Item_ID)}${escapeHtml(child.Item_Name || b.Child_Item_ID)}</button>
+                          ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
+                          ${b.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
+                        </div>
+                        <div class="mono muted" style="font-size:11.5px;margin-top:0.1rem;">${escapeHtml([b.Child_Item_ID, child.Drawing_Number].filter(Boolean).join(' · '))}</div>
+                      </td>
+                      <td class="mono num-col"><strong>${escapeHtml(b.Qty_Per_Unit)}</strong> <span class="unit-dim">${escapeHtml(child.Unit || 'pcs')}</span></td>
+                      <td class="mono num-col">${isChildKit ? '<span class="muted">—</span>' : `<strong>${cQty}</strong> <span class="unit-dim">${escapeHtml(child.Unit || 'pcs')}</span>`}</td>
+                      <td>${statusBadge}</td>
+                      <td class="muted" style="font-size:12px;">${escapeHtml(child.Notes || b.Notes || '—')}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
   return `
     <section class="panel">
       <div class="page-sticky-head">
@@ -314,17 +447,18 @@ export function renderBomView(data,state){
             <span class="section-chip">BOM-RECIPE</span>
             <h2>BOM 配方 (${recipes.length})</h2>
             <div class="pill-bar" role="group" aria-label="BOM 配方展现方式">
-              <button type="button" data-bom-view="tree" aria-pressed="${state.filters.bomView !== 'table'}">树状结构</button>
-              <button type="button" data-bom-view="table" aria-pressed="${state.filters.bomView === 'table'}">明细表</button>
+              <button type="button" data-bom-view="split" aria-pressed="${bomViewMode === 'split'}">双栏结构</button>
+              <button type="button" data-bom-view="tree" aria-pressed="${bomViewMode === 'tree'}">树状总览</button>
+              <button type="button" data-bom-view="table" aria-pressed="${bomViewMode === 'table'}">明细表</button>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-            ${state.filters.bomView !== 'table' && recipes.length ? `
+            ${bomViewMode === 'tree' && recipes.length ? `
               <button type="button" class="ghost-btn sm" data-bom-collapse-all="1">全部收起</button>
               <button type="button" class="ghost-btn sm" data-bom-collapse-all="0">全部展开</button>
             ` : ''}
-            ${state.filters.bomView !== 'table' && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
-            <span class="muted" style="font-size:12px;">${state.filters.bomView !== 'table' ? '拖动卡片可交换位置，点击 ▾/▸ 自由收缩子树' : '编辑料号可批量维护子件'}</span>
+            ${bomViewMode === 'tree' && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
+            <span class="muted" style="font-size:12px;">${bomViewMode === 'split' ? '左侧切换父件/材料包，右侧直览定额与齐套' : (bomViewMode === 'tree' ? '拖动卡片可交换位置，点击 ▾/▸ 自由收缩子树' : '编辑料号可批量维护子件')}</span>
           </div>
         </header>
         <div class="panel-controls" style="padding:10px 16px;flex-wrap:wrap;border-bottom:1px solid var(--border-hairline);">
@@ -335,7 +469,7 @@ export function renderBomView(data,state){
           <button id="btn-add-bom" class="primary">${icon('plus')} 配置 BOM</button>
         </div>
       </div>
-      ${state.filters.bomView !== 'table' ? `
+      ${bomViewMode === 'split' ? renderSplitView() : (bomViewMode === 'tree' ? `
         <div class="panel-body">
           ${renderBomTree(recipes, itemsById, inv.byItemMap, place, Boolean(q))}
         </div>
@@ -388,7 +522,7 @@ export function renderBomView(data,state){
           </tbody>
         </table>
       </div>
-      `}
+      `)}
     </section>
   `;
 }

@@ -508,3 +508,185 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
 @container dispatchQueue (min-width:660px){.pending-queue-grid .pending-queue-item{flex-basis:calc(50% - 5px)}}
 @container dispatchQueue (min-width:1000px){.pending-queue-grid .pending-queue-item{flex-basis:calc(33.333% - 7px)}}
 @container dispatchQueue (min-width:1950px){.pending-queue-grid .pending-queue-item{flex-basis:calc(16.666% - 9px)}}
+
+/* ── Phase 2 (P1): Orders Expandable Rows, BOM Master-Detail, Master Stock Bars, Ledger Grouping ── */
+.order-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: 5px;
+  background: var(--bg-paper);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.order-expand-btn:hover {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+  background: var(--cobalt-soft);
+}
+.order-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.order-summary-track {
+  margin-top: 5px;
+  max-width: 220px;
+}
+.order-expand-row > td {
+  background: #F8FAFC !important;
+  padding: 10px 16px 12px 36px !important;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.order-expand-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.order-expand-title {
+  font-size: 11.5px;
+}
+
+/* Step 5: BOM Master-Detail Split */
+.bom-split {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 460px;
+}
+.bom-split-nav {
+  border-right: 1px solid var(--border-hairline);
+  background: #F8FAFC;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: calc(100dvh - var(--toolbar-h, 52px) - 160px);
+  overflow-y: auto;
+}
+.bom-split-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.bom-split-item:hover {
+  background: #FFFFFF;
+  border-color: var(--border-hairline);
+}
+.bom-split-item.is-active {
+  background: #FFFFFF;
+  border-color: var(--cobalt);
+  box-shadow: 0 1px 3px rgba(11, 87, 208, 0.08);
+}
+.bom-split-item-main {
+  min-width: 0;
+  flex: 1;
+}
+.bom-split-item-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bom-split-count {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+.bom-split-item.is-active .bom-split-count {
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
+  border-color: transparent;
+}
+.bom-split-detail {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+}
+.bom-split-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .bom-split {
+    grid-template-columns: 1fr;
+  }
+  .bom-split-nav {
+    border-right: none;
+    border-bottom: 1px solid var(--border-hairline);
+    max-height: 220px;
+  }
+}
+
+/* Step 6: Master Stock Level Micro-bar */
+.stock-meter-track {
+  width: 84px;
+  height: 4px;
+  border-radius: 999px;
+  background: #E5E9F0;
+  overflow: hidden;
+  margin-top: 4px;
+  margin-left: auto;
+}
+.stock-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sage);
+}
+.stock-meter-fill[data-level="low"] {
+  background: var(--amber);
+}
+.stock-meter-fill[data-level="critical"] {
+  background: var(--terracotta);
+}
+
+/* Step 7: Ledger Time Grouping & Event Folding */
+.ledger-time-group > td {
+  background: #F8FAFC !important;
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 6px 14px !important;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.ledger-event-row > td {
+  background: #FCFDFE;
+}
+.ledger-child-row > td {
+  background: #F8FAFC;
+}
+.ledger-child-row > td:first-child {
+  padding-left: 34px !important;
+  border-left: 3px solid var(--cobalt);
+}
