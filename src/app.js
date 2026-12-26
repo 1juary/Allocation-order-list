@@ -1,3 +1,4 @@
+import {openCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
@@ -1729,6 +1730,13 @@ function init() {
         const lines = (store.state.data.Order_Line || []).filter(l => l.Order_ID === oid);
         openNewOrderModal('SO_FORMAL', { convertFrom: { order: ord, lines } });
       }
+      return;
+    }
+
+    const cancelLine=e.target.closest('[data-cancel-delivery]');
+    if(cancelLine){
+      e.stopPropagation();
+      openCancellation(store,openCenterModal,toast,cancelLine.dataset.cancelDelivery,renderShell);
       return;
     }
 

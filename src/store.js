@@ -443,7 +443,7 @@ export function createStore(onChange, options = {}) {
         for (const line of payload.lines) {
           const lid = line.Order_Line_ID || nextLocalSeqId(state.data.Order_Line, 'Order_Line_ID', 'OL');
           const lIdx = state.data.Order_Line.findIndex(l => l.Order_Line_ID === lid);
-          const req = Math.max(1, parseNum(line.Requested_Qty || 1));
+          const req = line.Line_Status==='Cancelled' && line.Requested_Qty===0 ? 0 : Math.max(1, parseNum(line.Requested_Qty || 1));
           const ful = parseNum(line.Fulfilled_Qty ?? (lIdx >= 0 ? state.data.Order_Line[lIdx].Fulfilled_Qty : 0));
           const computedStatus = line.Line_Status === 'Cancelled'
             ? 'Cancelled'

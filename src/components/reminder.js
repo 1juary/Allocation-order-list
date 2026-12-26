@@ -27,7 +27,8 @@ export function reminders(data,ids,today=businessDate()){
     const received=Number(l.Fulfilled_Qty||0);
     if(!groups.has(o.Partner_ID)) groups.set(o.Partner_ID,[]);
     groups.get(o.Partner_ID).push({company,contact:c?.Partner_ID===o.Partner_ID?c.Contact_Name:'',
-      po:o.External_Order_No||o.Order_ID,name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',
+      purpose:String(o.Purpose_Background||'').trim(),orderId:o.Order_ID,
+      po:/^(?:TBD|待定|—|-)?$/i.test(String(o.External_Order_No||'').trim())?o.Order_ID:String(o.External_Order_No).trim(),name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',
       requested:+l.Requested_Qty,received,qty:+l.Requested_Qty-received,unit:item.Unit||'pcs',
       date:days===Infinity?'待确认':date,days,
       status:days===Infinity?'':days<0?'逾期 '+(-days)+' 天':days===0?'今日到期':'剩 '+days+' 天',
@@ -45,16 +46,26 @@ export function message(rows,tone){
     '请逐项回复预计到货日期，分批交付请注明每批数量。如已发出，请提供物流单号。谢谢！'].join('\n');
 }
 
-function sheet(rows,today){
+export function sheet(rows,today){
+  // Keep the earliest due group first. Empty purposes are scoped to one order.
+  const groups=new Map();
+  for(const row of rows){
+    const key=row.purpose?'purpose:'+row.purpose:'order:'+row.orderId;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  const grouped=[...groups.values()].flatMap(group=>group.map((row,i)=>({
+    ...row,span:i===0?group.length:0
+  })));
   return `<section class="dn-sheet"><div class="dispatch-head"><strong>交期确认</strong>
     <div><h2>物料交期确认单</h2>Material Delivery Schedule Confirmation</div><span>${today}</span></div>
     <div class="dispatch-meta"><div>供应商　${h(rows[0].company)}</div><div>${rows.length} 项　待收 ${h(dispatchTotals(rows))}</div></div>
-    <table class="dn-table" style="width:100%"><thead><tr><th style="width:16%">订单 / PO</th><th style="width:24%">物料 / 料号·图号 / 规格</th>
-    <th>需求</th><th>已收</th><th>待收</th><th>单位</th><th style="width:16%">计划交期</th><th style="width:15%">预计到货<br>供应商填写</th></tr></thead>
-    <tbody>${rows.map(r=>`<tr><td>${h(r.po)}</td><td>${[r.name,r.part,r.spec].filter(Boolean).map(x=>h(x)).join('<br>')}</td>
+    <table class="dn-table" style="width:100%"><thead><tr><th style="width:17%">背景用途</th><th style="width:13%">外部单号<br>/ 订单号</th><th style="width:22%">物料 / 料号·图号 / 规格</th>
+    <th>有效需求</th><th>已收</th><th>待收</th><th>单位</th><th style="width:13%">计划交期</th><th style="width:11%">预计到货<br>供应商填写</th></tr></thead>
+    <tbody>${grouped.map(r=>`<tr>${r.span?`<td rowspan="${r.span}" style="vertical-align:middle;white-space:pre-line">${h(r.purpose||'—')}</td>`:''}<td>${h(r.po)}</td><td>${[r.name,r.part,r.spec].filter(Boolean).map(x=>h(x)).join('<br>')}</td>
     <td>${r.requested}</td><td>${r.received}</td><td><strong>${r.qty}</strong></td><td>${h(r.unit)}</td>
     <td style="color:${r.color}">${r.date}<br>${r.status}</td><td></td></tr>`).join('')}</tbody></table>
-    <footer>待收数量以我方收货记录为准。如已发货，请附物流单号。分批交付请注明数量和日期。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
+    <footer>有效需求已扣除取消数量，待收数量以我方收货记录为准。如已发货，请附物流单号。分批交付请注明数量和日期。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
 }
 
 export function openReminder(store,open,toast,ids){

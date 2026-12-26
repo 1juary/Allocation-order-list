@@ -1,3 +1,4 @@
+import {canCancelDelivery} from '../cancellation.js';
 import {orderProgress} from '../orderProgress.js';
 import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js';
 import {thumb} from '../photos.js';
@@ -342,9 +343,10 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                 <li class="trace-node material-row" data-dir="${done ? 'in' : 'assy'}">
                   <div>
                     <div>${thumb(l.Item_ID)}<strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : ''}</div>
-                    ${l.Notes?`<div class="muted">${escapeHtml(l.Notes)}</div>`:''}
+                    ${l.Notes?`<div class="muted" style="white-space:pre-line;overflow-wrap:anywhere">${escapeHtml(l.Notes)}</div>`:''}
                     <div class="mono muted" style="font-size:11.5px;">交期 ${escapeHtml(l.Planned_Date || '—')} ${readiness} · 单位 ${escapeHtml(it?.Unit||'—')}</div>
                     ${metrics.length?`<div class="qty-scroll"><table class="qty-grid" aria-label="${escapeHtml(it?.Item_Name||l.Item_ID)} 数量"><thead><tr>${metrics.map(([label,,key])=>`<th scope="col" class="${key?'focus-qty':''}">${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody><tr>${metrics.map(([,n,key])=>`<td class="${key?'focus-qty':!Number(n)?'empty-qty':''}">${escapeHtml(String(n??'—'))}</td>`).join('')}</tr></tbody></table></div>`:''}
+                    ${canCancelDelivery(order,l)?`<button type="button" class="ghost-btn sm" style="margin-top:6px;color:var(--terracotta)" data-cancel-delivery="${escapeHtml(l.Order_Line_ID)}">取消未交数量</button>`:''}
                   </div>
                   ${!done && cm.dir==='INTERNAL' ? (order.Order_Category==='PRODUCTION'?'':`<button type="button" data-exec-move="${escapeHtml(l.Order_Line_ID)}">登记调拨</button>`) : !done ? (isInbound
                     ? `<button type="button" class="sage sm" data-exec-in="${escapeHtml(l.Order_Line_ID)}">登记到货</button>`

@@ -449,6 +449,7 @@ export function renderOrdersView(data, state) {
                     </div>` : ''}
                   </td>
                   <td class="orders-col-purpose">
+                    ${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div><span class="tag" data-tone="amber">有取消交付记录</span></div>':''}
                     <div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="${escapeHtml(o.Purpose_Background||'')}">${escapeHtml(o.Purpose_Background || '—')}</div>
                     ${o.External_Order_No ? `<div><span class="po-badge mono">PO · ${escapeHtml(o.External_Order_No)}</span></div>` : ''}
                   </td>
