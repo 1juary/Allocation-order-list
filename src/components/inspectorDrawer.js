@@ -342,100 +342,117 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
           </dl>
         </div>
 
-        ${showCommercial ? `
+        <div class="dossier-tabs ${showCommercial ? 'cols-3' : 'cols-2'}" role="tablist" aria-label="单据详情页签">
+          <button type="button" role="tab" data-dossier-tab="order-lines" aria-selected="true">单据明细 <span class="mono">(${lines.length})</span></button>
+          <button type="button" role="tab" data-dossier-tab="order-ledger" aria-selected="false">${escapeHtml(title)} <span class="mono">(${orderLedger.length})</span></button>
+          ${showCommercial ? `<button type="button" role="tab" data-dossier-tab="order-comm" aria-selected="false">开票与结算</button>` : ''}
+        </div>
+
+        <div class="dossier-pane" data-dossier-pane="order-lines">
           <div class="insp-section">
-            <div class="insp-section-head">
-              <span class="micro-label muted">开票与结算</span>
-              ${!order.Actual_Payment_Date && order.Status !== 'Cancelled'
-                ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">${icon('check')} 记今日回款结清</button>`
-                : `<span class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(order.Actual_Payment_Date || '')}</span>`}
-            </div>
-            <form class="form-grid" data-quick-comm-form="${escapeHtml(order.Order_ID)}" style="margin-top:0.25rem;">
-              <label class="field">
-                <span>开票/收票状态</span>
-                <select name="Invoice_Status">
-                  ${['Pending', 'Invoiced', 'Paid', 'Not_Required'].map(st =>
-                    `<option value="${st}" ${(order.Invoice_Status || 'Pending') === st ? 'selected' : ''}>${st}</option>`
-                  ).join('')}
-                </select>
-              </label>
-              <label class="field">
-                <span>发票号</span>
-                <input name="Invoice_No" value="${escapeHtml(order.Invoice_No || '')}" placeholder="INV-...">
-              </label>
-              <label class="field">
-                <span>单据金额 (元)</span>
-                <input type="number" name="Payment_Amount" min="0" step="0.01" value="${escapeHtml(order.Payment_Amount ?? 0)}">
-              </label>
-              <label class="field">
-                <span>实际回款/付款日</span>
-                <input type="date" name="Actual_Payment_Date" value="${escapeHtml(order.Actual_Payment_Date || '')}">
-              </label>
-              <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
-                <button type="submit" class="sm">保存商务与回款信息</button>
+            <span class="micro-label muted">单据明细 (${lines.length})</span>
+            <div class="callout">${escapeHtml(progress.summary)}${progress.move?'。累计调拨记录本单执行量，仓位现存包含其他单据的出入库。':''}</div>
+            <ul class="trace-list order-materials">
+              ${lines.map(l => {
+                const it = idx.itemsById[l.Item_ID];
+                const done = l.Line_Status === 'Done' || l.Line_Status === 'Cancelled';
+                const rem = Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
+                const metrics=progress.metrics(l,invMap.get(l.Item_ID));
+                const invEntry = invMap.get(l.Item_ID);
+                const onHand = invEntry ? invEntry.localQty : 0;
+                const readiness = place!=='主仓库'||!isOutbound ? `· ${escapeHtml(placeName(place))} ${placeQty(invEntry,place)}` : (!done && isOutbound)
+                  ? (onHand >= rem
+                      ? `<span style="color:var(--sage)">· 现货充足(${onHand})</span>`
+                      : (invEntry?.hasBom && onHand + invEntry.assemblableQty >= rem
+                          ? `<button type="button" class="title-link" style="font-size:11.5px;color:var(--amber);" data-quick-assy-item="${escapeHtml(l.Item_ID)}">· 现存${onHand} 可组${invEntry.assemblableQty}套</button>`
+                          : `<span style="color:var(--terracotta)">· 现存${onHand} 缺${Math.max(0, rem - onHand)}</span>`))
+                  : '';
+
+                return `
+                  <li class="trace-node material-row" data-dir="${done ? 'in' : 'assy'}">
+                    <div style="min-width:0;flex:1;">
+                      <div class="item-cell">
+                        <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
+                        <div class="item-cell-text">
+                          <div><button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button> ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : ''}</div>
+                          <div class="mono muted" style="font-size:11.5px;">交期 ${escapeHtml(l.Planned_Date || '—')} ${readiness} · 单位 ${escapeHtml(it?.Unit||'—')}</div>
+                        </div>
+                      </div>
+                      ${l.Notes?`<div class="muted" style="white-space:pre-line;overflow-wrap:anywhere;margin-top:4px;font-size:12px;">${escapeHtml(l.Notes)}</div>`:''}
+                      ${metrics.length?`<div class="qty-scroll"><table class="qty-grid" aria-label="${escapeHtml(it?.Item_Name||l.Item_ID)} 数量"><thead><tr>${metrics.map(([label,,key])=>`<th scope="col" class="${key?'focus-qty':''}">${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody><tr>${metrics.map(([,n,key])=>`<td class="${key?'focus-qty':!Number(n)?'empty-qty':''}">${escapeHtml(String(n??'—'))}</td>`).join('')}</tr></tbody></table></div>`:''}
+                      ${canCancelDelivery(order,l)?`<button type="button" class="ghost-btn sm" style="margin-top:6px;color:var(--terracotta)" data-cancel-delivery="${escapeHtml(l.Order_Line_ID)}">取消未交数量</button>`:''}
+                    </div>
+                    ${!done && cm.dir==='INTERNAL' ? (order.Order_Category==='PRODUCTION'?'':`<button type="button" data-exec-move="${escapeHtml(l.Order_Line_ID)}">登记调拨</button>`) : !done ? (isInbound
+                      ? `<button type="button" class="sage sm" data-exec-in="${escapeHtml(l.Order_Line_ID)}">登记到货</button>`
+                      : `<button type="button" class="cobalt sm" data-exec-out="${escapeHtml(l.Order_Line_ID)}">继续发货</button>`
+                    ) : `<span class="tag" data-tone="sage">${l.Line_Status === 'Cancelled' ? '已取消' : progress.prod?'已领齐':progress.move?'已调拨':'已完结'}</span>`}
+                  </li>
+                `;
+              }).join('')}
+            </ul>
+          </div>
+        </div>
+
+        <div class="dossier-pane" data-dossier-pane="order-ledger" hidden>
+          <div class="insp-section">
+            <span class="micro-label muted">${title} (${orderLedger.length})</span> ${placePicker(data,'drawer',place)}
+            <ul class="trace-list trace-recent">
+              ${orderLedger.length ? orderLedger.map(r => {
+                const it = idx.itemsById[r.Item_ID];
+                const shp = r.Shipment_ID ? idx.shipmentsById[r.Shipment_ID] : null;
+                const d = parseNum(r.Qty_Delta);
+                return `
+                  <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}">
+                    <div>
+                      <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(it?.Item_Name || r.Item_ID)} (${d > 0 ? '+' + d : d})</div>
+                      <div class="mono muted" style="font-size:11.5px;">${escapeHtml(r.Location_Holder||'主仓库')}${r.Holder_Person ? ' · 领用人：' + escapeHtml(r.Holder_Person) : ''} · ${escapeHtml(MOVEMENT_META[r.Movement_Type]?.short||r.Movement_Type)} · ${shp ? `${escapeHtml(shp.Carrier)}: ${escapeHtml(shp.Tracking_No || shp.Shipment_ID)}` : escapeHtml(r.Notes || '')}</div>
+                    </div>
+                    ${r.Shipment_ID ? `<button type="button" class="sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">查看包裹</button>` : ''}
+                  </li>
+                `;
+              }).join('') : `<li class="muted">尚无关联出入库流水（点击上方明细按钮发起首次执行）</li>`}
+            </ul>
+            ${orderLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${orderLedger.length-1} 条</button>` : ''}
+          </div>
+        </div>
+
+        ${showCommercial ? `
+          <div class="dossier-pane" data-dossier-pane="order-comm" hidden>
+            <div class="insp-section">
+              <div class="insp-section-head">
+                <span class="micro-label muted">开票与结算</span>
+                ${!order.Actual_Payment_Date && order.Status !== 'Cancelled'
+                  ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">${icon('check')} 记今日回款结清</button>`
+                  : `<span class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(order.Actual_Payment_Date || '')}</span>`}
               </div>
-            </form>
+              <form class="form-grid" data-quick-comm-form="${escapeHtml(order.Order_ID)}" style="margin-top:0.25rem;">
+                <label class="field">
+                  <span>开票/收票状态</span>
+                  <select name="Invoice_Status">
+                    ${['Pending', 'Invoiced', 'Paid', 'Not_Required'].map(st =>
+                      `<option value="${st}" ${(order.Invoice_Status || 'Pending') === st ? 'selected' : ''}>${st}</option>`
+                    ).join('')}
+                  </select>
+                </label>
+                <label class="field">
+                  <span>发票号</span>
+                  <input name="Invoice_No" value="${escapeHtml(order.Invoice_No || '')}" placeholder="INV-...">
+                </label>
+                <label class="field">
+                  <span>单据金额 (元)</span>
+                  <input type="number" name="Payment_Amount" min="0" step="0.01" value="${escapeHtml(order.Payment_Amount ?? 0)}">
+                </label>
+                <label class="field">
+                  <span>实际回款/付款日</span>
+                  <input type="date" name="Actual_Payment_Date" value="${escapeHtml(order.Actual_Payment_Date || '')}">
+                </label>
+                <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+                  <button type="submit" class="sm">保存商务与回款信息</button>
+                </div>
+              </form>
+            </div>
           </div>
         ` : ''}
-
-        <div class="insp-section">
-          <span class="micro-label muted">单据明细 (${lines.length})</span>
-          <div class="callout">${escapeHtml(progress.summary)}${progress.move?'。累计调拨记录本单执行量，仓位现存包含其他单据的出入库。':''}</div>
-          <ul class="trace-list order-materials">
-            ${lines.map(l => {
-              const it = idx.itemsById[l.Item_ID];
-              const done = l.Line_Status === 'Done' || l.Line_Status === 'Cancelled';
-              const rem = Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
-              const metrics=progress.metrics(l,invMap.get(l.Item_ID));
-              const invEntry = invMap.get(l.Item_ID);
-              const onHand = invEntry ? invEntry.localQty : 0;
-              const readiness = place!=='主仓库'||!isOutbound ? `· ${escapeHtml(placeName(place))} ${placeQty(invEntry,place)}` : (!done && isOutbound)
-                ? (onHand >= rem
-                    ? `<span style="color:var(--sage)">· 现货充足(${onHand})</span>`
-                    : (invEntry?.hasBom && onHand + invEntry.assemblableQty >= rem
-                        ? `<button type="button" class="title-link" style="font-size:11.5px;color:var(--amber);" data-quick-assy-item="${escapeHtml(l.Item_ID)}">· 现存${onHand} 可组${invEntry.assemblableQty}套</button>`
-                        : `<span style="color:var(--terracotta)">· 现存${onHand} 缺${Math.max(0, rem - onHand)}</span>`))
-                : '';
-
-              return `
-                <li class="trace-node material-row" data-dir="${done ? 'in' : 'assy'}">
-                  <div>
-                    <div>${thumb(l.Item_ID)}<strong>${escapeHtml(it?.Item_Name || l.Item_ID)}</strong> ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono" style="margin-left:0.3rem;">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : ''}</div>
-                    ${l.Notes?`<div class="muted" style="white-space:pre-line;overflow-wrap:anywhere">${escapeHtml(l.Notes)}</div>`:''}
-                    <div class="mono muted" style="font-size:11.5px;">交期 ${escapeHtml(l.Planned_Date || '—')} ${readiness} · 单位 ${escapeHtml(it?.Unit||'—')}</div>
-                    ${metrics.length?`<div class="qty-scroll"><table class="qty-grid" aria-label="${escapeHtml(it?.Item_Name||l.Item_ID)} 数量"><thead><tr>${metrics.map(([label,,key])=>`<th scope="col" class="${key?'focus-qty':''}">${escapeHtml(label)}</th>`).join('')}</tr></thead><tbody><tr>${metrics.map(([,n,key])=>`<td class="${key?'focus-qty':!Number(n)?'empty-qty':''}">${escapeHtml(String(n??'—'))}</td>`).join('')}</tr></tbody></table></div>`:''}
-                    ${canCancelDelivery(order,l)?`<button type="button" class="ghost-btn sm" style="margin-top:6px;color:var(--terracotta)" data-cancel-delivery="${escapeHtml(l.Order_Line_ID)}">取消未交数量</button>`:''}
-                  </div>
-                  ${!done && cm.dir==='INTERNAL' ? (order.Order_Category==='PRODUCTION'?'':`<button type="button" data-exec-move="${escapeHtml(l.Order_Line_ID)}">登记调拨</button>`) : !done ? (isInbound
-                    ? `<button type="button" class="sage sm" data-exec-in="${escapeHtml(l.Order_Line_ID)}">登记到货</button>`
-                    : `<button type="button" class="cobalt sm" data-exec-out="${escapeHtml(l.Order_Line_ID)}">继续发货</button>`
-                  ) : `<span class="tag" data-tone="sage">${l.Line_Status === 'Cancelled' ? '已取消' : progress.prod?'已领齐':progress.move?'已调拨':'已完结'}</span>`}
-                </li>
-              `;
-            }).join('')}
-          </ul>
-        </div>
-
-        <div class="insp-section">
-          <span class="micro-label muted">${title} (${orderLedger.length})</span> ${placePicker(data,'drawer',place)}
-          <ul class="trace-list trace-recent">
-            ${orderLedger.length ? orderLedger.map(r => {
-              const it = idx.itemsById[r.Item_ID];
-              const shp = r.Shipment_ID ? idx.shipmentsById[r.Shipment_ID] : null;
-              const d = parseNum(r.Qty_Delta);
-              return `
-                <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}">
-                  <div>
-                    <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(it?.Item_Name || r.Item_ID)} (${d > 0 ? '+' + d : d})</div>
-                    <div class="mono muted" style="font-size:11.5px;">${escapeHtml(r.Location_Holder||'主仓库')}${r.Holder_Person ? ' · 领用人：' + escapeHtml(r.Holder_Person) : ''} · ${escapeHtml(MOVEMENT_META[r.Movement_Type]?.short||r.Movement_Type)} · ${shp ? `${escapeHtml(shp.Carrier)}: ${escapeHtml(shp.Tracking_No || shp.Shipment_ID)}` : escapeHtml(r.Notes || '')}</div>
-                  </div>
-                  ${r.Shipment_ID ? `<button type="button" class="sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">查看包裹</button>` : ''}
-                </li>
-              `;
-            }).join('') : `<li class="muted">尚无关联出入库流水（点击上方明细按钮发起首次执行）</li>`}
-          </ul>
-          ${orderLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${orderLedger.length-1} 条</button>` : ''}
-        </div>
       `
     };
   }

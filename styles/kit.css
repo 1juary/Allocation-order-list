@@ -774,3 +774,33 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
   justify-content: flex-start;
   gap: 8px;
 }
+
+/* ── Cross-module Consistency: Tab Grids, Compact Cards, Drawer Preview Tables ── */
+.dossier-tabs.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dossier-tabs.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+body.density-compact .order-card,
+body.density-compact .partner-card {
+  padding: 8px 10px;
+  gap: 4px;
+}
+body.density-compact .drawer-scroll .insp-section {
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+.side-drawer table th:nth-child(n+2),
+.side-drawer table td:nth-child(n+2),
+.center-modal .preview-table th:nth-child(n+2),
+.center-modal .preview-table td:nth-child(n+2) {
+  font-variant-numeric: tabular-nums;
+}
+.side-drawer .preview-table th:last-child,
+.side-drawer .preview-table td:last-child,
+.side-drawer .preview-table th:nth-last-child(2),
+.side-drawer .preview-table td:nth-last-child(2) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

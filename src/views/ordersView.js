@@ -232,12 +232,16 @@ export function renderOrdersView(data, state) {
       ${group.map(({o,lines,alert,stamp})=>{
         const active = lines.filter(l => l.Line_Status !== 'Cancelled');
         const progress=orderProgress(data,o,lines,itemsById);
+        const cardReq = active.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
+        const cardFul = active.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
+        const cardPct = cardReq > 0 ? Math.min(100, Math.round((cardFul / cardReq) * 100)) : 0;
         return `<button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
           <small class="mono" style="display:flex;justify-content:space-between;gap:0.4rem;width:100%;"><span>${escapeHtml(o.Order_ID)}</span><span class="muted">${escapeHtml(stamp.day || stamp.primary)}</span></small>
           <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || (o.Order_Category==='INTERNAL' && o.Partner_ID) || o.Project_ID || '内部单据')}</strong>
           <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
           <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
+          ${cardReq > 0 ? `<div class="fulfill-track" style="width:100%;margin:4px 0 2px;"><div class="fulfill-fill ${cardPct === 0 ? 'is-zero' : ''} ${cardPct >= 100 ? 'is-done' : ''}" style="width:${cardPct}%"></div></div>` : ''}
           <small>${escapeHtml(progress.summary)} ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
         </button>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;

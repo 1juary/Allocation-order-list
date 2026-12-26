@@ -127,3 +127,8 @@
 
 #### Step 8：将右侧抽屉升级为“物料数字档案卡”
 - `src/components/inspectorDrawer.js`、`src/app.js`、`styles/kit.css`：点击任意页面的物料名称后，右侧抽屉顶部展示核心 KPI（当前库存、安全阈值、可自由分配 ATP / 齐套可组套数）及全部 4 类快捷库存操作，下方通过 4 个切换页签（`库存与库位` / `关联订单` / `流水轨迹` / `BOM 上下游`）零延迟聚合展示该物料的批次分布、未完结采购/发货/内部单据、出入库时间线与 BOM 上下游关系。
+
+### 2026-12-26 · 全站模块一致性补齐（跨页面推广）
+- **总览驾驶舱 & 分仓库存矩阵**（`src/views/dashboardView.js`、`src/warehouse.js`）：列表态与分仓矩阵全面接入 `.item-thumb-slot` 独立缩略图占位、`.num-col` 等宽右对齐及 `.stock-meter-track` 微型水位进度条。
+- **需求与订单看板 & 客户与伙伴**（`src/views/ordersView.js`、`styles/kit.css`）：看板卡片新增微型综合进度条；看板卡片、客户卡片与抽屉区块全面联动 `body.density-compact` 紧凑视图密度。
+- **单据详情抽屉 & 操作预览表**（`src/components/inspectorDrawer.js`、`styles/kit.css`）：单据抽屉升级为 2/3 页签布局（`单据明细` / `交付流水` / `开票与结算`），内嵌物料行接入 `.item-thumb-slot` 垂直对齐；操作抽屉预计库存变化预览表数值列统一等宽右对齐。

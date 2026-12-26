@@ -343,7 +343,7 @@ export function renderDashboardView(data, state) {
                 <th>物料名称</th>
                 <th>形态 / 项目</th>
                 <th>批次与库位分布</th>
-                <th>在库 / 分配指标 (ATP)</th>
+                <th class="num-col">在库 / 分配指标 (ATP)</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -362,8 +362,13 @@ export function renderDashboardView(data, state) {
                       <div class="muted" style="font-size:12px;white-space:pre-line">${escapeHtml(entry.item.Drawing_Number || '—')}</div>
                     </td>
                     <td>
-                      <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(entry.Item_ID)}">${escapeHtml(entry.item.Item_Name)}</button>
-                      ${entry.item.Alias_Names ? `<div class="muted" style="font-size:11.5px;">${escapeHtml(entry.item.Alias_Names)}</div>` : ''}
+                      <div class="item-cell">
+                        <span class="item-thumb-slot" aria-hidden="true">${thumb(entry.Item_ID)}</span>
+                        <div class="item-cell-text">
+                          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(entry.Item_ID)}">${escapeHtml(entry.item.Item_Name)}</button>
+                          ${entry.item.Alias_Names ? `<div class="muted" style="font-size:11.5px;">${escapeHtml(entry.item.Alias_Names)}</div>` : ''}
+                        </div>
+                      </div>
                     </td>
                     <td class="mono muted" style="font-size:11.8px;">${escapeHtml(typeMeta.label)}<br>${escapeHtml(entry.item.Project_Code || 'Common')}</td>
                     <td>
@@ -385,9 +390,11 @@ export function renderDashboardView(data, state) {
                         </div>
                       ` : '<span class="muted">—</span>'}
                     </td>
-                    <td class="mono">
-                      <strong style="color:${entry.displayed>=0&&entry.severity.level==='negative'?'var(--ink-primary)':stockQtyColor(entry.severity)}">${entry.displayed}</strong> ${escapeHtml(entry.item.Unit || 'pcs')}
-                      <span class="muted">/ 主仓阈值 ${entry.safetyStock}</span>
+                    <td class="mono num-col">
+                      <div>
+                        <strong style="color:${entry.displayed>=0&&entry.severity.level==='negative'?'var(--ink-primary)':stockQtyColor(entry.severity)}">${entry.displayed}</strong> <span class="unit-dim">${escapeHtml(entry.item.Unit || 'pcs')} / 阈值 ${entry.safetyStock}</span>
+                      </div>
+                      ${entry.safetyStock > 0 ? `<div class="stock-meter-track" title="当前库存 ${entry.displayed} / 安全阈值 ${entry.safetyStock}"><div class="stock-meter-fill" data-level="${entry.displayed < 0 || entry.displayed === 0 ? 'critical' : (entry.displayed < entry.safetyStock ? 'low' : 'ok')}" style="width:${Math.max(0, Math.min(100, Math.round((entry.displayed / (entry.safetyStock * 1.5)) * 100)))}%"></div></div>` : ''}
                       ${renderSeverityBadge(entry.severity)}
                       ${entry.totalQty!==entry.localQty||locFilter!=='主仓库' ? `<div class="custody-summary">主仓 <b>${entry.localQty}</b> · 总持有 <b>${entry.totalQty}</b></div>` : ''}
                       ${renderAllocationStrip(entry)}
