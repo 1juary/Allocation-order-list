@@ -1,0 +1,180 @@
+/* Shared secondary-screen visual system: dialogs, drawers and nested forms.
+   Keep the workbench's light industrial style; improve hierarchy without changing workflows. */
+:root {
+  --dialog-ink: #243449;
+  --dialog-line: #d9e2ed;
+  --dialog-soft: #f6f8fb;
+}
+
+/* Consistent reading width and stronger dialog framing. */
+dialog.center-modal {
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: min(92dvh, 58rem);
+  border: 1px solid #cbd6e3;
+  border-radius: 14px;
+  box-shadow: 0 22px 64px rgba(24, 43, 67, .20);
+}
+dialog.side-drawer {
+  width: min(44rem, 100vw);
+  border-left: 1px solid var(--dialog-line);
+  box-shadow: -16px 0 44px rgba(24, 43, 67, .12);
+}
+.drawer-head {
+  min-height: 58px;
+  padding: 1rem 1.35rem;
+}
+.drawer-head strong,
+dialog.center-modal > header strong,
+dialog.center-modal h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.modal-scroll,
+.drawer-scroll {
+  padding: 1.25rem 1.35rem 1.5rem;
+}
+dialog .form-stack {
+  gap: 1rem;
+  color: var(--dialog-ink);
+}
+dialog .field {
+  gap: .42rem;
+}
+dialog .field > span,
+dialog .field > label,
+dialog .drawer-lines-head > span {
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 650;
+  color: #2c4058;
+}
+dialog :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  min-height: 40px;
+  padding: .58rem .72rem;
+  font-size: 14px;
+  line-height: 1.45;
+  border-color: #c7d2df;
+  border-radius: 7px;
+}
+dialog textarea { min-height: 88px; }
+dialog .field small,
+dialog .form-stack > small,
+dialog .callout {
+  font-size: 13px;
+  line-height: 1.65;
+}
+dialog .form-grid {
+  gap: .9rem 1rem;
+}
+dialog .form-stack > .form-grid {
+  padding: 14px 15px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+dialog .form-stack > .drawer-primary-box,
+dialog .form-stack > .drawer-group,
+dialog .form-stack > .order-materials,
+dialog .form-stack > .optional-group,
+dialog .form-stack > .contact-box {
+  padding: 15px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+dialog .drawer-group > h3,
+dialog .drawer-primary-box h3,
+dialog .order-required-guide strong,
+dialog .order-materials > div:first-child > span {
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 700;
+  color: #233b58;
+}
+dialog .drawer-group > h3 {
+  grid-column: 1 / -1;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e1e8f0;
+}
+dialog .dialog-actions {
+  position: sticky;
+  bottom: -1.5rem;
+  z-index: 3;
+  margin: .25rem -1.35rem -1.5rem;
+  padding: 14px 1.35rem;
+  background: rgba(255,255,255,.96);
+  border-top: 1px solid var(--dialog-line);
+  backdrop-filter: blur(8px);
+}
+dialog .dialog-actions button,
+dialog button.primary {
+  min-height: 40px;
+  padding: .58rem 1rem;
+  font-size: 14px;
+  font-weight: 650;
+}
+dialog .ghost-btn.sm,
+dialog button.sm {
+  min-height: 34px;
+  font-size: 13px;
+}
+dialog .order-required-guide {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--dialog-line);
+}
+dialog #ord-cat-hint {
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: #f2f6fb;
+  border: 1px solid #e0e8f1;
+  font-size: 13px;
+}
+dialog #new-order-form .order-materials {
+  padding: 16px;
+  border: 1px solid #cbd9e8;
+  background: #f8fafd;
+}
+dialog #new-order-form .order-materials > div:first-child {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e0e7ef;
+}
+dialog #new-order-form .order-line-row {
+  padding: 9px;
+  margin-top: 8px;
+  border: 1px solid #e0e7ef;
+  border-radius: 8px;
+  background: #fff;
+}
+dialog .optional-group > summary {
+  padding: 3px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+dialog .check-banner {
+  padding: 12px 14px;
+  border: 1px solid var(--dialog-line);
+  border-radius: 9px;
+  background: #f8fafd;
+  font-size: 13px;
+  line-height: 1.6;
+}
+dialog .lookup-popup,
+.lookup-popup {
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  dialog.center-modal {
+    width: calc(100vw - 1rem);
+    max-height: 94dvh;
+    margin: auto;
+  }
+  dialog.side-drawer { width: 100vw; }
+  .modal-scroll, .drawer-scroll { padding: 1rem; }
+  dialog .form-stack > .form-grid,
+  dialog .form-stack > .drawer-group,
+  dialog .form-stack > .drawer-primary-box,
+  dialog .form-stack > .order-materials,
+  dialog .form-stack > .optional-group,
+  dialog .form-stack > .contact-box { padding: 12px; }
+}
