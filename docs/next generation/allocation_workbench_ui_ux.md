@@ -119,3 +119,6 @@
 
 #### Step 7：【库存流水】时间分组 + 关联事件折叠
 - `src/views/ledgerView.js`、`src/app.js`、`styles/kit.css`：按上海业务日自动插入 `今天` / `本周` / `更早` 浅灰时间分组标题行；将共享同一 `Assembly_Batch_ID` 或 `Movement_Group_ID`（2 笔及以上）的流水自动折叠为单条业务事件主行（如 `一键组装 · 产出 ...（消耗 N 项子料）`），点击 `▸` 即可按需展开底层明细凭证。
+
+#### 细节对齐优化：独立缩略图占位槽（文字严格垂直对齐）
+- `src/views/masterView.js`、`src/views/ledgerView.js`、`styles/kit.css`：为【料号管理】、【库存流水】及【BOM 配方】双栏子料表的物料列引入 `.item-cell` + 固定宽度 `28×28px` `.item-thumb-slot` 占位槽，使有图/无图物料的名称与副标题严格沿同一垂直基线对齐。

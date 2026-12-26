@@ -113,12 +113,17 @@ export function renderLedgerView(data, state) {
           </span>
         </td>
         <td>
-          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
-            ${thumb(r.Item_ID)}${escapeHtml(it?.Item_Name || r.Item_ID)}
-          </button>
-          <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
-            <span class="mono muted" style="font-size:11px;">${escapeHtml([r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '))}</span>
-            ${cleanLotTag(r.Lot_Spec_Tag) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}
+          <div class="item-cell">
+            <span class="item-thumb-slot" aria-hidden="true">${thumb(r.Item_ID)}</span>
+            <div class="item-cell-text">
+              <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
+                ${escapeHtml(it?.Item_Name || r.Item_ID)}
+              </button>
+              <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
+                <span class="mono muted" style="font-size:11px;">${escapeHtml([r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '))}</span>
+                ${cleanLotTag(r.Lot_Spec_Tag) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}
+              </div>
+            </div>
           </div>
         </td>
         <td class="mono num-col" style="font-size:13.2px;font-weight:600;color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">

@@ -690,3 +690,37 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
   padding-left: 34px !important;
   border-left: 3px solid var(--cobalt);
 }
+
+/* ── Dedicated Thumbnail Slot for Razor-Sharp Text Column Alignment ── */
+.item-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.item-thumb-slot {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+.item-thumb-slot:empty {
+  background: #F1F5F9;
+  border: 1px dashed #E2E8F0;
+}
+.item-thumb-slot img,
+.item-thumb-slot .item-thumb {
+  width: 28px;
+  height: 28px;
+  margin: 0 !important;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+.item-cell-text {
+  min-width: 0;
+  flex: 1;
+}

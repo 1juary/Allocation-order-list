@@ -254,13 +254,18 @@ export function renderMasterView(data, state) {
                     data-inspect-id="${escapeHtml(it.Item_ID)}"
                     data-selected="${isSelected}">
                   <td>
-                    <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
-                      ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
-                      <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${thumb(it.Item_ID)}${escapeHtml(it.Item_Name)}</button>
-                      ${isFocus ? `<span class="unit-dim mono">· 重点</span>` : ''}
-                    </div>
-                    <div class="mono muted" style="font-size:11.5px;margin-top:0.12rem;">
-                      ${escapeHtml(subMeta)}${it.Alias_Names ? ` · 别名: ${escapeHtml(it.Alias_Names)}` : ''}
+                    <div class="item-cell">
+                      <span class="item-thumb-slot" aria-hidden="true">${thumb(it.Item_ID)}</span>
+                      <div class="item-cell-text">
+                        <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                          ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
+                          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
+                          ${isFocus ? `<span class="unit-dim mono">· 重点</span>` : ''}
+                        </div>
+                        <div class="mono muted" style="font-size:11.5px;margin-top:0.12rem;">
+                          ${escapeHtml(subMeta)}${it.Alias_Names ? ` · 别名: ${escapeHtml(it.Alias_Names)}` : ''}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
@@ -416,13 +421,18 @@ export function renderBomView(data,state){
                   return `
                     <tr>
                       <td>
-                        <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
-                          ${isChildKit ? `<span class="bom-type-pill mono" data-type="KIT">KIT</span>` : ''}
-                          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">${thumb(b.Child_Item_ID)}${escapeHtml(child.Item_Name || b.Child_Item_ID)}</button>
-                          ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
-                          ${b.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
+                        <div class="item-cell">
+                          <span class="item-thumb-slot" aria-hidden="true">${thumb(b.Child_Item_ID)}</span>
+                          <div class="item-cell-text">
+                            <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                              ${isChildKit ? `<span class="bom-type-pill mono" data-type="KIT">KIT</span>` : ''}
+                              <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">${escapeHtml(child.Item_Name || b.Child_Item_ID)}</button>
+                              ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
+                              ${b.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
+                            </div>
+                            <div class="mono muted" style="font-size:11.5px;margin-top:0.1rem;">${escapeHtml([b.Child_Item_ID, child.Drawing_Number].filter(Boolean).join(' · '))}</div>
+                          </div>
                         </div>
-                        <div class="mono muted" style="font-size:11.5px;margin-top:0.1rem;">${escapeHtml([b.Child_Item_ID, child.Drawing_Number].filter(Boolean).join(' · '))}</div>
                       </td>
                       <td class="mono num-col"><strong>${escapeHtml(b.Qty_Per_Unit)}</strong> <span class="unit-dim">${escapeHtml(child.Unit || 'pcs')}</span></td>
                       <td class="mono num-col">${isChildKit ? '<span class="muted">—</span>' : `<strong>${cQty}</strong> <span class="unit-dim">${escapeHtml(child.Unit || 'pcs')}</span>`}</td>
