@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pending,reminders,message} from '../src/components/reminder.js';
+import {pending,remindable,reminders,message,sheet} from '../src/components/reminder.js';
 import {renderOrdersView} from '../src/views/ordersView.js';
 import {createMockData} from '../src/mock.js';
 
@@ -33,11 +33,68 @@ test('split by supplier, keep batches and sort by Shanghai calendar day',()=>{
   assert.doesNotMatch(message(b,2),/大禾|逾期|已过/);
 });
 
-test('purchase view exposes only eligible lines in selection mode',()=>{
+test('purchase view exposes pending lines in selection mode',()=>{
   const filters={orderCategory:'PO_SUPPLIER',orderStatus:'ALL',orderView:'table'};
   const render=()=>renderOrdersView(data,{filters,scope:'ALL'});
   assert.match(render(),/生成催交单/);
   filters.dnKind='in';
   filters.dnSelectMode=true;
   assert.equal(render().match(/data-dn-toggle-line=/g)?.length,6);
+});
+
+test('reminder selection includes completed and cancelled lines; closed cancellation prints as cancelled demand',()=>{
+  const mixed={...data,Order_Master:[{...order,Status:'Open'}],Order_Line:[
+    {Order_ID:'A',Order_Line_ID:'open',Item_ID:'I',Requested_Qty:10,Fulfilled_Qty:4,Line_Status:'Partial',Planned_Date:'2026-12-28',Notes:''},
+    {Order_ID:'A',Order_Line_ID:'done',Item_ID:'I',Requested_Qty:3,Fulfilled_Qty:3,Line_Status:'Done',Planned_Date:'2026-12-20',Notes:'【取消交付】缩量后已交齐'},
+    {Order_ID:'A',Order_Line_ID:'regular',Item_ID:'I',Requested_Qty:4,Fulfilled_Qty:4,Line_Status:'Done',Planned_Date:'2026-12-19',Notes:''},
+    {Order_ID:'A',Order_Line_ID:'cancel',Item_ID:'I',Requested_Qty:0,Fulfilled_Qty:0,Line_Status:'Cancelled',Planned_Date:'2026-12-18',Notes:''},
+    {Order_ID:'A',Order_Line_ID:'partial',Item_ID:'I',Requested_Qty:8,Fulfilled_Qty:6,Line_Status:'Partial',Planned_Date:'2026-12-27',Notes:'【取消交付】只取消了一部分'}
+  ]};
+  for(const line of mixed.Order_Line) assert.ok(remindable(order,line));
+  assert.equal(remindable({...order,Order_Category:'SO_FORMAL'},mixed.Order_Line[0]),false);
+  const rows=reminders(mixed,['open','done','regular','cancel','partial'],'2026-12-26')[0];
+  const byId=id=>reminders(mixed,[id],'2026-12-26')[0][0];
+  assert.equal(rows.length,5);
+  assert.deepEqual(rows.map(r=>r.qty),[2,6,0,0,0]);
+  assert.deepEqual(rows.map(r=>r.cancelled),[true,false,false,true,true]);
+  assert.equal(byId('open').qty,6);
+  assert.equal(byId('done').cancelled,true);
+  assert.equal(byId('done').qty,0);
+  assert.equal(byId('regular').cancelled,false);
+  assert.equal(byId('regular').qty,0);
+  assert.equal(byId('cancel').cancelled,true);
+  assert.equal(byId('partial').cancelled,true);
+  assert.equal(byId('partial').qty,2);
+  const orderCancelled=reminders({...mixed,Order_Master:[{...order,Status:'Cancelled'}]},['regular'],'2026-12-26')[0][0];
+  assert.equal(orderCancelled.cancelled,true);
+  assert.equal(orderCancelled.qty,0);
+
+  const html=sheet(rows,'2026-12-26');
+  assert.match(html,/class="dn-sheet reminder-sheet"/);
+  assert.match(html,/共 5 项　待收 8 套/);
+  assert.match(html,/<th>需求<\/th><th>待收<\/th>/);
+  assert.doesNotMatch(html,/有效需求|<th>已收<\/th>|<th>单位<\/th>/);
+  assert.equal(html.match(/reminder-demand is-cancelled">取消<\/td>/g)?.length,3);
+  assert.match(html,/reminder-demand">10<\/td>/);
+  assert.match(html,/reminder-demand">4<\/td>/);
+  assert.match(html,/reminder-pending"><strong>6<\/strong>/);
+  assert.match(html,/reminder-pending"><strong>2<\/strong>/);
+  assert.match(html,/reminder-pending"><strong>0<\/strong>/);
+  assert.equal(html.match(/reminder-pending">—<\/td>/g)?.length,2);
+
+  const draft=message(rows,2);
+  assert.equal(draft.match(/待收 /g)?.length,2);
+  assert.match(draft,/待收 6 套/);
+  assert.match(draft,/待收 2 套/);
+  assert.doesNotMatch(draft,/待收 0 /);
+  assert.match(draft,/烦请今天逐项确认/);
+  assert.doesNotMatch(draft,/已过计划交期/);
+  const closed=message(rows.filter(r=>r.qty===0),0);
+  assert.match(closed,/均已完成交付或取消/);
+  assert.doesNotMatch(closed,/待收 /);
+
+  const filters={orderCategory:'PO_SUPPLIER',orderStatus:'ALL',orderView:'table',dnKind:'in',dnSelectMode:true,dnSelectedLines:[]};
+  const selection=renderOrdersView(mixed,{filters,scope:'ALL'});
+  assert.equal(selection.match(/data-dn-toggle-line=/g)?.length,5);
+  assert.match(selection,/全选当前结果/);
 });

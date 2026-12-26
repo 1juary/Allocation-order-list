@@ -27,6 +27,16 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
 .dn-table th {color:#222;background:#eee}
 .dn-sheet footer {padding-top:12px}
 .dn-sheet footer p {margin:12px 0}
+/* 催交单：七列版式给物料与交期留出更多宽度，取消项只替换需求口径。 */
+.reminder-sheet {min-width:680px}
+.reminder-table {font-variant-numeric:tabular-nums}
+.reminder-table th,.reminder-table td {padding:7px 6px}
+.reminder-table .reminder-demand,.reminder-table .reminder-pending,.reminder-table .reminder-eta {text-align:center;vertical-align:middle}
+.reminder-table .reminder-demand {font-weight:650}
+.reminder-table .reminder-demand.is-cancelled {color:#9f2f25;font-weight:700;letter-spacing:.08em}
+.reminder-table .reminder-pending strong {font-size:13px;font-weight:700}
+.reminder-table .reminder-date {white-space:nowrap}
+.reminder-sheet footer {color:#333;line-height:1.7}
 .dn-sign-row {display:flex;gap:14px;justify-content:space-between}
 .order-lane summary {display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:600}
 .order-lane summary:before {content:'▸'}

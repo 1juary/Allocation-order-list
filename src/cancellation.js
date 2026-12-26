@@ -55,7 +55,7 @@ export function openCancellation(store,open,toast,id,render){
         await withButtonLock(form.querySelector('[type=submit]'),async requestId=>{
           await store.mutate('saveOrder',payload,'取消未交物料',{requestId,optimistic:false});
           const f=store.state.filters;
-          if(['Done','Cancelled'].includes(payload.lines[0].Line_Status)&&f.dnSelectedLines?.includes(id)){
+          if(f.dnKind!=='in'&&['Done','Cancelled'].includes(payload.lines[0].Line_Status)&&f.dnSelectedLines?.includes(id)){
             f.dnSelectedLines=f.dnSelectedLines.filter(k=>k!==id);
             render();
           }

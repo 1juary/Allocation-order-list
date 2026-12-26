@@ -5,7 +5,7 @@ import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
-import {pending,purchases} from '../components/reminder.js';
+import {purchases,remindable} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
 import {
   buildIndex,
@@ -239,7 +239,7 @@ export function renderOrdersView(data, state) {
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
   const dnKind = state.filters.dnKind || 'out';
-  const canSelect = dnKind==='issue'?issueEligibility(data):dnKind === 'in' ? pending : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
+  const canSelect = dnKind==='issue'?issueEligibility(data):dnKind === 'in' ? remindable : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
   const label = dnKind==='issue'?'领料单':dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
   const issueIds=visibleEntries.filter(({o})=>o.Order_Category==='PRODUCTION').map(({o})=>o.Order_ID);
   const issueButton=`<button type="button" id="btn-dn-toggle-mode" data-kind="issue" ${issueIds.length?'':'disabled'}>${icon('doc')} 生成领料单</button>`;
@@ -267,7 +267,7 @@ export function renderOrdersView(data, state) {
             <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
             ${!board ? (dnMode ? `
               <div class="dn-select-bar">
-                ${dnKind==='issue'?`<button type="button" id="dn-all-visible" ${available.size?'':'disabled'}>全选当前结果</button>`:''}
+                ${['issue','in'].includes(dnKind)?`<button type="button" id="dn-all-visible" ${available.size?'':'disabled'}>全选当前结果</button>`:''}
                 <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
                 ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
                 <button type="button" class="cobalt sm" id="btn-dn-preview"  ${dnSelectedSet.size === 0 || hiddenCount ? 'disabled' : ''}>${icon('doc')} 预览${label} (${dnSelectedSet.size})</button>
@@ -341,7 +341,8 @@ export function renderOrdersView(data, state) {
               const statusRaw = String(o.Status || 'Open');
               const stateKey = statusRaw.toLowerCase();
               const isSelected = state.inspected?.kind === 'order' && state.inspected?.id === o.Order_ID;
-              const displayLines = statusRaw === 'Cancelled'
+              // 催交单可附已完成、已取消明细供供应商核对；平时列表仍隐藏非整单取消的失效行。
+              const displayLines = statusRaw === 'Cancelled' || (dnMode && dnKind === 'in')
                 ? lines
                 : lines.filter(l => l.Line_Status !== 'Cancelled');
               const openLines = displayLines.filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');

@@ -11,6 +11,14 @@ export function pending(o,l){
     Number.isFinite(+l.Requested_Qty) && received>=0 && l.Requested_Qty>received;
 }
 
+// Reminder selection is a document choice, not an execution guard: completed,
+// cancelled and still-open purchase lines can all be placed on the same sheet.
+export function remindable(o,l){
+  const requested=Number(l?.Requested_Qty),received=Number(l?.Fulfilled_Qty||0);
+  return purchases.includes(o?.Order_Category) && !!o.Partner_ID &&
+    Number.isFinite(requested) && requested>=0 && Number.isFinite(received) && received>=0;
+}
+
 export function reminders(data,ids,today=businessDate()){
   const index=(rows,key)=>new Map(rows.map(r=>[r[key],r]));
   const orders=index(data.Order_Master,'Order_ID'), lines=index(data.Order_Line,'Order_Line_ID');
@@ -19,30 +27,42 @@ export function reminders(data,ids,today=businessDate()){
   for(const id of new Set(ids)){
     const l=lines.get(id), o=orders.get(l?.Order_ID);
     const item=items.get(l?.Item_ID), company=partners.get(o?.Partner_ID)?.Partner_Name;
-    if(!company||!item?.Item_Name||!l||!pending(o,l)) throw Error('明细已关闭或资料不全，请核对 '+id);
+    if(!l||!o||!remindable(o,l)) throw Error('明细不存在或不属于采购、零采、委外订单，请核对 '+id);
     const c=contacts.get(o.Contact_ID);
     const date=String(l.Planned_Date||'').trim();
     const days=/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
       new Date(date).toISOString().startsWith(date)?(Date.parse(date)-Date.parse(today))/86400000:Infinity;
-    const received=Number(l.Fulfilled_Qty||0);
+    const requested=Number(l.Requested_Qty),received=Number(l.Fulfilled_Qty||0);
+    const outstanding=Math.max(0,requested-received);
+    const hasCancellation=String(l.Notes||'').includes('【取消交付】');
+    const hardCancelled=[o.Status,l.Line_Status].includes('Cancelled');
+    // Any cancellation record replaces the demand figure with「取消」. If a
+    // partial cancellation still leaves goods owed, keep that real balance in
+    // 待收 so the supplier follow-up is not lost.
+    const cancelled=hardCancelled||hasCancellation;
+    const qty=hardCancelled?0:outstanding;
     if(!groups.has(o.Partner_ID)) groups.set(o.Partner_ID,[]);
-    groups.get(o.Partner_ID).push({company,contact:c?.Partner_ID===o.Partner_ID?c.Contact_Name:'',
+    groups.get(o.Partner_ID).push({company:company||o.Partner_ID,contact:c?.Partner_ID===o.Partner_ID?c.Contact_Name:'',
       purpose:String(o.Purpose_Background||'').trim(),orderId:o.Order_ID,
-      po:/^(?:TBD|待定|—|-)?$/i.test(String(o.External_Order_No||'').trim())?o.Order_ID:String(o.External_Order_No).trim(),name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',
-      requested:+l.Requested_Qty,received,qty:+l.Requested_Qty-received,unit:item.Unit||'pcs',
+      po:/^(?:TBD|待定|—|-)?$/i.test(String(o.External_Order_No||'').trim())?o.Order_ID:String(o.External_Order_No).trim(),name:item?.Item_Name||l.Item_ID,part:[l.Item_ID,item?.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',
+      requested,received,qty,unit:item?.Unit||'pcs',cancelled,
       date:days===Infinity?'待确认':date,days,
-      status:days===Infinity?'':days<0?'逾期 '+(-days)+' 天':days===0?'今日到期':'剩 '+days+' 天',
-      color:days===Infinity?'#486986':days<=0?'#ad3427':days<=2?'#b34c09':days<=5?'#886600':'#626262'});
+      status:qty===0||days===Infinity?'':days<0?'逾期 '+(-days)+' 天':days===0?'今日到期':'剩 '+days+' 天',
+      color:qty===0?'#4f4f4f':days===Infinity?'#486986':days<=0?'#ad3427':days<=2?'#b34c09':days<=5?'#886600':'#626262'});
   }
-  return [...groups.values()].map(rows=>rows.sort((a,b)=>a.days-b.days));
+  const rank=r=>r.qty>0?0:r.cancelled?2:1;
+  return [...groups.values()].map(rows=>rows.sort((a,b)=>rank(a)-rank(b)||a.days-b.days));
 }
 
 export function message(rows,tone){
   const first=rows[0], person=rows.every(r=>r.contact===first.contact)?first.contact:'';
+  const active=rows.filter(r=>r.qty>0);
+  if(!active.length) return [first.company+' '+(person||'团队')+'，您好！',
+    '本次所选明细均已完成交付或取消，无需继续交货，请知悉。谢谢！'].join('\n');
   const intro=['烦请确认以下物料的交期。','以下物料请优先安排，烦请今天回复发货计划。',
-    first.days<0?'以下清单中有物料已过计划交期，请说明原因并回复补交安排。':'烦请今天逐项确认以下物料能否按期交付。'];
+    active[0].days<0?'以下清单中有物料已过计划交期，请说明原因并回复补交安排。':'烦请今天逐项确认以下物料能否按期交付。'];
   return [first.company+' '+(person||'团队')+'，您好！',intro[tone],
-    ...rows.map((r,i)=>[i+1+'.',r.po,r.name,r.part,r.spec,'待收 '+r.qty+' '+r.unit,'交期 '+r.date,r.status].filter(Boolean).join(' ')),
+    ...active.map((r,i)=>[i+1+'.',r.po,r.name,r.part,r.spec,'待收 '+r.qty+' '+r.unit,'交期 '+r.date,r.status].filter(Boolean).join(' ')),
     '请逐项回复预计到货日期，分批交付请注明每批数量。如已发出，请提供物流单号。谢谢！'].join('\n');
 }
 
@@ -57,15 +77,17 @@ export function sheet(rows,today){
   const grouped=[...groups.values()].flatMap(group=>group.map((row,i)=>({
     ...row,span:i===0?group.length:0
   })));
-  return `<section class="dn-sheet"><div class="dispatch-head"><strong>交期确认</strong>
+  const pendingTotals=dispatchTotals(rows.filter(r=>r.qty>0));
+  return `<section class="dn-sheet reminder-sheet"><div class="dispatch-head"><strong>交期确认</strong>
     <div><h2>物料交期确认单</h2>Material Delivery Schedule Confirmation</div><span>${today}</span></div>
-    <div class="dispatch-meta"><div>供应商　${h(rows[0].company)}</div><div>${rows.length} 项　待收 ${h(dispatchTotals(rows))}</div></div>
-    <table class="dn-table" style="width:100%"><thead><tr><th style="width:17%">背景用途</th><th style="width:13%">外部单号<br>/ 订单号</th><th style="width:22%">物料 / 料号·图号 / 规格</th>
-    <th>有效需求</th><th>已收</th><th>待收</th><th>单位</th><th style="width:13%">计划交期</th><th style="width:11%">预计到货<br>供应商填写</th></tr></thead>
-    <tbody>${grouped.map(r=>`<tr>${r.span?`<td rowspan="${r.span}" style="vertical-align:middle;white-space:pre-line">${h(r.purpose||'—')}</td>`:''}<td>${h(r.po)}</td><td>${[r.name,r.part,r.spec].filter(Boolean).map(x=>h(x)).join('<br>')}</td>
-    <td>${r.requested}</td><td>${r.received}</td><td><strong>${r.qty}</strong></td><td>${h(r.unit)}</td>
-    <td style="color:${r.color}">${r.date}<br>${r.status}</td><td></td></tr>`).join('')}</tbody></table>
-    <footer>有效需求已扣除取消数量，待收数量以我方收货记录为准。如已发货，请附物流单号。分批交付请注明数量和日期。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
+    <div class="dispatch-meta"><div>供应商　${h(rows[0].company)}</div><div>共 ${rows.length} 项　待收 ${h(pendingTotals||'0')}</div></div>
+    <table class="dn-table reminder-table"><colgroup><col style="width:19%"><col style="width:16%"><col style="width:24%"><col style="width:8%"><col style="width:8%"><col style="width:13%"><col style="width:12%"></colgroup>
+    <thead><tr><th>背景用途</th><th>外部单号<br>/ 订单号</th><th>物料 / 料号·图号 / 规格</th>
+    <th>需求</th><th>待收</th><th>计划交期</th><th>预计到货<br>供应商填写</th></tr></thead>
+    <tbody>${grouped.map(r=>`<tr>${r.span?`<td rowspan="${r.span}" style="vertical-align:middle;white-space:pre-line">${h(r.purpose||'—')}</td>`:''}<td class="reminder-po">${h(r.po)}</td><td>${[r.name,r.part,r.spec].filter(Boolean).map(x=>h(x)).join('<br>')}</td>
+    <td class="reminder-demand${r.cancelled?' is-cancelled':''}">${r.cancelled?'取消':r.requested}</td><td class="reminder-pending">${r.qty===0&&r.cancelled?'—':`<strong>${r.qty}</strong>`}</td>
+    <td class="reminder-date" style="color:${r.color}">${r.date}${r.status?`<br>${r.status}`:''}</td><td class="reminder-eta"></td></tr>`).join('')}</tbody></table>
+    <footer>标记「取消」表示该行已取消或曾取消部分需求：待收为「—」无需交货，待收为正仍按剩余数量交付，待收为 0 表示已交齐。如已发货，请附物流单号。分批交付请注明数量和日期。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
 }
 
 export function openReminder(store,open,toast,ids){

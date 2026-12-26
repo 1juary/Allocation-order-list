@@ -151,7 +151,7 @@ function startDocument(kind){
   renderShell();
   if(kind==='in'){
     f.dnSelectedLines=Array.from(document.querySelectorAll('[data-dn-toggle-line]'),el=>el.dataset.dnToggleLine);
-    if(!f.dnSelectedLines.length) toast('当前范围没有可催交的待收物料','info');
+    if(!f.dnSelectedLines.length) toast('当前范围没有可列入催交单的采购、零采或委外明细','info');
     renderShell();
   }
 }
