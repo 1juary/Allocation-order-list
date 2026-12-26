@@ -1,6 +1,31 @@
 import {escapeHtml as h} from './model.js';
 
-export const places=[['主仓库','主仓库'],['实验室','实验室'],['PROD','产线仓'],['SUB','委外仓'],['PERSONAL','个人保管'],['ALL','全部仓位']];
+export const DEFAULT_FIXED_LOCATIONS=['主仓库','实验室','个人借用仓'];
+export const places=[['主仓库','主仓库'],['实验室','实验室'],['PROD','产线仓'],['SUB','委外仓'],['PERSONAL','个人借用仓'],['ALL','全部仓位']];
+
+export function fixedLocations(data,{includeProduction=false}={}){
+  const rows=(data?.Location_Master||[])
+    .filter(r=>r.Location_Name&&String(r.Enabled).toLowerCase()==='true'&&(includeProduction||r.Location_Type!=='PRODUCTION'))
+    .map(r=>String(r.Location_Name).trim())
+    .filter(Boolean);
+  const allowed=includeProduction?['主仓库','实验室','产线仓','个人借用仓']:[...DEFAULT_FIXED_LOCATIONS];
+  return data?.Location_Master?.length ? allowed.filter(loc=>rows.includes(loc)) : allowed;
+}
+
+export function internalTargetLocations(data){
+  const all=fixedLocations(data);
+  const nonMain=all.filter(l=>l!=='主仓库');
+  return nonMain;
+}
+
+export function resolveFixedLocation(data,raw,fallback='主仓库'){
+  const allowed=fixedLocations(data);
+  const s=String(raw||'').trim();
+  if(s&&allowed.includes(s))return s;
+  if(s&&s.includes('实验室')&&allowed.includes('实验室'))return '实验室';
+  return allowed.includes(fallback)?fallback:(allowed[0]||'主仓库');
+}
+
 export function matchesPlace(value,place='主仓库'){
   const loc=String(value||'').trim()||'主仓库';
   if(place==='ALL')return true;
@@ -13,9 +38,7 @@ export function placeQty(entry,place){
 }
 export const placeName=p=>places.find(([k])=>k===p)?.[1]||p.replace(/^exact:/,'');
 export function placePicker(data,key,place){
-  const locs=[...new Set((data.Inventory_Ledger||[]).map(r=>String(r.Location_Holder||'').trim()).filter(l=>l&&l!=='主仓库'))];
-  const options=[...places,...locs.filter(l=>!['产线仓','实验室'].includes(l)||locs.some(x=>x!==l&&matchesPlace(x,l==='产线仓'?'PROD':'实验室'))).map(l=>['exact:'+l,'仅 '+l])];
-  if(!options.some(([k])=>k===place))options.push([place,placeName(place)]);
+  const options=places;
   return `<label style="display:inline-flex;align-items:center;gap:.45rem;white-space:nowrap;font-size:13px">仓位<select style="width:auto;max-width:12rem;height:2.1rem;padding:0 1.5rem 0 .6rem" aria-label="查看仓位" data-warehouse="${key}">${options.map(([k,v])=>`<option value="${h(k)}" ${k===place?'selected':''}>${h(v)}</option>`).join('')}</select></label>`;
 }
 export function stockMatrix(items,map){

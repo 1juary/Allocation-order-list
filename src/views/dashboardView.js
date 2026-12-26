@@ -3,6 +3,7 @@ import {matchesPlace as lotMatchesLocation} from '../warehouse.js';
 import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import {
+  cleanLotTag, parseNum,
   classifyStockSeverity,
   buildPendingActionQueue,
   computeDashboardMetrics,
@@ -108,7 +109,7 @@ function renderPendingQueuePanel(queue, byItemMap) {
   `;
 }
 
-const isPersonalHolder=loc=>lotMatchesLocation(loc,'PERSONAL');
+const isPersonalHolder=loc=>loc==='个人借用仓';
 
 export function renderDashboardView(data, state) {
   const scope = state.scope || 'ALL';
@@ -116,29 +117,44 @@ export function renderDashboardView(data, state) {
     ? '委外仓·' + (data.Partner_Master.find(p => p.Partner_ID === loc.slice(4))?.Partner_Name || loc.slice(4)) : loc;
   const m = computeDashboardMetrics(data, scope);
   const pendingQueue = buildPendingActionQueue(data, scope);
-  const locFilter = state.filters.location || '主仓库';
+  let locFilter = state.filters.location || '主仓库';
   const stockScope = state.filters.stockScope || 'focus';
   const viewMode = state.filters.stockView || 'cards';
   const q = (state.filters.stockQuery || '').trim().toLowerCase();
 
-  // D5: 统计各个人保管人及其持有物料种数
+  // D5: 按个人借用仓统计各领用人及其持有物料种数
+  const personItemBalances = new Map();
+  for (const r of (data.Inventory_Ledger || [])) {
+    if (!isPersonalHolder(r.Location_Holder)) continue;
+    const person = String(r.Holder_Person || '').trim();
+    if (!person) continue;
+    const byItem = personItemBalances.get(person) || new Map();
+    const batches = byItem.get(r.Item_ID) || new Map();
+    const tag = cleanLotTag(r.Lot_Spec_Tag);
+    batches.set(tag,(batches.get(tag)||0)+parseNum(r.Qty_Delta));
+    byItem.set(r.Item_ID,batches);
+    personItemBalances.set(person, byItem);
+  }
   const holderCounts = new Map();
-  for (const entry of m.inventory.items) {
-    const seenForEntry = new Set();
-    for (const lot of entry.lots) {
-      if (lot.qty !== 0 && isPersonalHolder(lot.loc)) {
-        seenForEntry.add(lot.loc);
-      }
-    }
-    for (const h of seenForEntry) {
-      holderCounts.set(h, (holderCounts.get(h) || 0) + 1);
+  const holderActiveItems = new Map();
+  for (const [person, byItem] of personItemBalances.entries()) {
+    const itemSet = new Set([...byItem.entries()].filter(([, batches]) => [...batches.values()].some(q=>q!==0)).map(([id]) => id));
+    if (itemSet.size > 0) {
+      holderCounts.set(person, itemSet.size);
+      holderActiveItems.set(person, itemSet);
     }
   }
   const personalHolders = Array.from(holderCounts.entries());
-  const isPersonalActive = locFilter === 'PERSONAL' || holderCounts.has(locFilter);
+  const holder = locFilter.startsWith('holder:') ? locFilter.slice(7) : '';
+  const isPersonSubFilter = holderActiveItems.has(holder);
+  if(holder && !isPersonSubFilter) locFilter='PERSONAL';
+  const isPersonalActive = locFilter === 'PERSONAL' || isPersonSubFilter;
 
   const scoped=m.inventory.items.map(entry=>{
-    const lots=entry.lots.filter(l=>lotMatchesLocation(l.loc,locFilter));
+    if (isPersonSubFilter && !holderActiveItems.get(holder).has(entry.Item_ID)) return null;
+    const lots=isPersonSubFilter
+      ? [...personItemBalances.get(holder).get(entry.Item_ID)].filter(([,qty])=>qty!==0).map(([tag,qty])=>({tag,qty,loc:'个人借用仓'}))
+      : entry.lots.filter(l=>lotMatchesLocation(l.loc,locFilter));
     const displayed=lots.reduce((sum,l)=>sum+l.qty,0);
     let severity=locFilter==='主仓库'?entry.severity:
       classifyStockSeverity({totalQty:displayed,lots,isKey:false,safetyStock:0});
@@ -146,7 +162,7 @@ export function renderDashboardView(data, state) {
       severity={...entry.severity,label:'主仓'+entry.severity.label};
     }
     return {...entry,lots,displayed,severity};
-  }).filter(e=>['主仓库','ALL'].includes(locFilter)||e.lots.length);
+  }).filter(Boolean).filter(e=>['主仓库','ALL'].includes(locFilter)||e.lots.length);
   const inStock=e=>e.displayed>0||(['主仓库','ALL'].includes(locFilter)&&e.inboundQty>0);
   const visibleItems=scoped.filter(entry=>{
     if(stockScope==='alert'&&!entry.severity.isAlert)return false;
@@ -169,17 +185,17 @@ export function renderDashboardView(data, state) {
     ['实验室', '实验室'],
     ['PROD','产线仓'],
     ['SUB', '委外仓'],
-    ['PERSONAL', `个人保管 (${personalHolders.length})`]
+    ['PERSONAL', personalHolders.length ? `个人借用仓 (${personalHolders.length}人)` : '个人借用仓']
   ].map(([val, label]) =>
     `<button type="button" data-loc-pill="${escapeHtml(val)}" aria-pressed="${val === 'PERSONAL' ? isPersonalActive : (locFilter === val)}">${escapeHtml(label)}</button>`
   ).join('');
 
   const holderSubBar = isPersonalActive && personalHolders.length ? `
     <div class="holder-subbar">
-      <span class="micro-label muted">HOLDER</span>
-      <button type="button" data-loc-pill="PERSONAL" aria-pressed="${locFilter === 'PERSONAL'}">全部个人</button>
+      <span class="micro-label muted">领用人</span>
+      <button type="button" data-loc-pill="PERSONAL" aria-pressed="${locFilter === 'PERSONAL'}">全部个人借用</button>
       ${personalHolders.map(([name, cnt]) =>
-        `<button type="button" data-loc-pill="${escapeHtml(name)}" aria-pressed="${locFilter === name}">${escapeHtml(name)} (${cnt})</button>`
+        `<button type="button" data-loc-pill="holder:${escapeHtml(name)}" aria-pressed="${holder === name}">领用人：${escapeHtml(name)} (${cnt})</button>`
       ).join('')}
     </div>
   ` : '';

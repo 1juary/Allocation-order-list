@@ -53,6 +53,7 @@ export function renderPartnersView(data, state) {
   const orderRank = new Map(customOrder.map((id, idx) => [id, idx]));
 
   const partners = (data.Partner_Master || []).filter(p => {
+    if (p.Partner_Type === 'Internal_Loc') return false;
     if (typeFilter !== 'ALL' && p.Partner_Type !== typeFilter) return false;
     if (q) {
       const cText = (contactsByPartner[p.Partner_ID] || []).map(c => `${c.Contact_Name} ${c.Role_Title || ''} ${c.Phone} ${c.Shipping_Address}`).join(' ');
@@ -70,8 +71,7 @@ export function renderPartnersView(data, state) {
     ['ALL', '全部伙伴'],
     ['Customer', '客户'],
     ['Supplier', '供应商'],
-    ['Both', '双向伙伴'],
-    ['Internal_Loc', '内部库位']
+    ['Both', '双向伙伴']
   ].map(([k, label]) =>
     `<button type="button" data-partner-type="${k}" aria-pressed="${typeFilter === k}">${label}</button>`
   ).join('');

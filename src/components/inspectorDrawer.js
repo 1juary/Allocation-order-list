@@ -137,9 +137,30 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
 
         <div class="insp-section">
           <span class="micro-label muted">批次与库位</span>
-          ${lots.length ? `
-            ${drawerTable('批次与库位',['库位 / 保管人','批次','现存数量'],lots.map(l=>[escapeHtml(l.loc),escapeHtml(l.tag||'常规无批次'),`<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`]))}
-          ` : `<p class="insp-empty-note muted">当前各库位均无结余</p>`}
+          ${lots.length ? (() => {
+            const holderMap = new Map();
+            for (const r of allLedger) {
+              if (r.Location_Holder !== '个人借用仓') continue;
+              const hp = String(r.Holder_Person || '').trim();
+              if (!hp) continue;
+              const locKey = `${String(r.Location_Holder || '主仓库').trim() || '主仓库'}\0${cleanLotTag(r.Lot_Spec_Tag)}`;
+              const sub = holderMap.get(locKey) || new Map();
+              sub.set(hp, (sub.get(hp) || 0) + parseNum(r.Qty_Delta));
+              holderMap.set(locKey, sub);
+            }
+            return drawerTable('批次与库位',['库位','批次','现存数量'],lots.map(l=>{
+              const sub = holderMap.get(`${l.loc}\0${cleanLotTag(l.tag)}`);
+              const activeHolders = sub ? [...sub.entries()].filter(([, q]) => q > 0) : [];
+              const holderNote = activeHolders.length
+                ? `<div class="muted" style="font-size:12px;font-weight:400;margin-top:2px;">领用人：${activeHolders.map(([p, q]) => `${escapeHtml(p)}${activeHolders.length > 1 ? '×' + q : ''}`).join('、')}</div>`
+                : '';
+              return [
+                `<div>${escapeHtml(l.loc)}</div>${holderNote}`,
+                escapeHtml(l.tag||'常规无批次'),
+                `<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`
+              ];
+            }));
+          })() : `<p class="insp-empty-note muted">当前各库位均无结余</p>`}
         </div>
 
         ${(bomChildren.length || usedInParents.length || item.Item_Type === 'FG' || item.Item_Type === 'SEMI' || item.Item_Type === 'KIT') ? `
@@ -183,6 +204,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                     <div class="muted" style="font-size:11.5px;display:flex;align-items:center;gap:0.32rem;flex-wrap:wrap;margin-top:0.12rem;">
                       <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                       <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
+                      ${r.Holder_Person ? `<span style="color:var(--ink-secondary);font-weight:500;">· 领用人：${escapeHtml(r.Holder_Person)}</span>` : ''}
                       ${(r.Notes || r.Source_Channel) ? `<span>· ${escapeHtml(r.Notes || r.Source_Channel)}</span>` : ''}
                     </div>
                   </div>
@@ -345,7 +367,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                 <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}">
                   <div>
                     <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(it?.Item_Name || r.Item_ID)} (${d > 0 ? '+' + d : d})</div>
-                    <div class="mono muted" style="font-size:11.5px;">${escapeHtml(r.Location_Holder||'主仓库')} · ${escapeHtml(MOVEMENT_META[r.Movement_Type]?.short||r.Movement_Type)} · ${shp ? `${escapeHtml(shp.Carrier)}: ${escapeHtml(shp.Tracking_No || shp.Shipment_ID)}` : escapeHtml(r.Notes || '')}</div>
+                    <div class="mono muted" style="font-size:11.5px;">${escapeHtml(r.Location_Holder||'主仓库')}${r.Holder_Person ? ' · 领用人：' + escapeHtml(r.Holder_Person) : ''} · ${escapeHtml(MOVEMENT_META[r.Movement_Type]?.short||r.Movement_Type)} · ${shp ? `${escapeHtml(shp.Carrier)}: ${escapeHtml(shp.Tracking_No || shp.Shipment_ID)}` : escapeHtml(r.Notes || '')}</div>
                   </div>
                   ${r.Shipment_ID ? `<button type="button" class="sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">查看包裹</button>` : ''}
                 </li>

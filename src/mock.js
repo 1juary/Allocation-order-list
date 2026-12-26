@@ -131,11 +131,17 @@ export function createMockData() {
       // 正式订单发货 8 套
       { Ledger_ID: 'LED-011', Txn_Date: '2026-12-10', Movement_Type: '201_DIRECT_OUT', Item_ID: 'ITM-001', Lot_Spec_Tag: 'Addr-A / 标准V2', Qty_Delta: -8, Location_Holder: '主仓库', Ref_Order_ID: 'ORD-202612-001', Ref_Order_Line_ID: 'OL-001', Shipment_ID: 'SHP-002', Assembly_Batch_ID: '', Unit_Cost: '', Source_Channel: '正式订单发货', Notes: '客户 X 正式订单交付 8 套' },
       // 实验室领用调拨 1 套
-      { Ledger_ID: 'LED-012', Txn_Date: '2026-12-11', Movement_Type: '202_INTERNAL_MOVE', Item_ID: 'ITM-001', Lot_Spec_Tag: 'Addr-A / 标准V2', Qty_Delta: -1, Location_Holder: '主仓库', Ref_Order_ID: 'ORD-202612-005', Ref_Order_Line_ID: 'OL-006', Shipment_ID: '', Assembly_Batch_ID: '', Unit_Cost: '', Source_Channel: '内部调拨', Notes: '调出至内部测试实验室' },
-      { Ledger_ID: 'LED-013', Txn_Date: '2026-12-11', Movement_Type: '202_INTERNAL_MOVE', Item_ID: 'ITM-001', Lot_Spec_Tag: 'Addr-A / 标准V2', Qty_Delta: 1, Location_Holder: '实验室(赵工)', Ref_Order_ID: 'ORD-202612-005', Ref_Order_Line_ID: 'OL-006', Shipment_ID: '', Assembly_Batch_ID: '', Unit_Cost: '', Source_Channel: '内部调拨', Notes: '实验室接收 1 套可靠性测试样机' },
+      { Ledger_ID: 'LED-012', Txn_Date: '2026-12-11', Movement_Type: '202_INTERNAL_MOVE', Item_ID: 'ITM-001', Lot_Spec_Tag: 'Addr-A / 标准V2', Qty_Delta: -1, Location_Holder: '主仓库', Holder_Person: '赵工', Ref_Order_ID: 'ORD-202612-005', Ref_Order_Line_ID: 'OL-006', Shipment_ID: '', Assembly_Batch_ID: '', Unit_Cost: '', Source_Channel: '内部调拨', Notes: '调出至内部测试实验室' },
+      { Ledger_ID: 'LED-013', Txn_Date: '2026-12-11', Movement_Type: '202_INTERNAL_MOVE', Item_ID: 'ITM-001', Lot_Spec_Tag: 'Addr-A / 标准V2', Qty_Delta: 1, Location_Holder: '实验室', Holder_Person: '赵工', Ref_Order_ID: 'ORD-202612-005', Ref_Order_Line_ID: 'OL-006', Shipment_ID: '', Assembly_Batch_ID: '', Unit_Cost: '', Source_Channel: '内部调拨', Notes: '实验室接收 1 套可靠性测试样机' },
       // 客户退回 2 套整机 + 研发寄送 3 片光学子板
       { Ledger_ID: 'LED-014', Txn_Date: '2026-12-12', Movement_Type: '103_RETURN_IN', Item_ID: 'ITM-001', Lot_Spec_Tag: '前期样机退回', Qty_Delta: 2, Location_Holder: '主仓库', Ref_Order_ID: '', Ref_Order_Line_ID: '', Shipment_ID: '', Assembly_Batch_ID: '', Unit_Cost: '', Source_Channel: '客户退回', Notes: '客户 X 归还前期借测样机 2 套' },
       { Ledger_ID: 'LED-015', Txn_Date: '2026-12-12', Movement_Type: '201_DIRECT_OUT', Item_ID: 'ITM-004', Lot_Spec_Tag: '已校准', Qty_Delta: -3, Location_Holder: '主仓库', Ref_Order_ID: 'ORD-202612-002', Ref_Order_Line_ID: 'OL-002', Shipment_ID: 'SHP-003', Assembly_Batch_ID: '', Unit_Cost: '', Source_Channel: '研发送样', Notes: '寄送伙伴 Z 联调样片 3 片' }
+    ],
+    Location_Master: [
+      { Location_ID: 'LOC-001', Location_Name: '主仓库', Location_Type: 'MAIN', Is_Available: true, Enabled: true },
+      { Location_ID: 'LOC-002', Location_Name: '实验室', Location_Type: 'LAB', Is_Available: false, Enabled: true },
+      { Location_ID: 'LOC-003', Location_Name: '产线仓', Location_Type: 'PRODUCTION', Is_Available: false, Enabled: true },
+      { Location_ID: 'LOC-004', Location_Name: '个人借用仓', Location_Type: 'PERSONAL', Is_Available: false, Enabled: true }
     ],
     Viewer_Access: []
   };

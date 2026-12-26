@@ -231,7 +231,7 @@ export function renderOrdersView(data, state) {
         return `<button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
           <small class="mono" style="display:flex;justify-content:space-between;gap:0.4rem;width:100%;"><span>${escapeHtml(o.Order_ID)}</span><span class="muted">${escapeHtml(stamp.day || stamp.primary)}</span></small>
-          <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || o.Project_ID || '内部单据')}</strong>
+          <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || (o.Order_Category==='INTERNAL' && o.Partner_ID) || o.Project_ID || '内部单据')}</strong>
           <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
           <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
           <small>${escapeHtml(progress.summary)} ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>

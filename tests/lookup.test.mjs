@@ -45,7 +45,7 @@ test('suggested addresses and lot tags do not leak across partners or items',()=
   assert.deepEqual(suggestions('address',d,'','ALL','P').map(r=>r.value),['甲地址']);
   assert.deepEqual(suggestions('address',d),[]);
   assert.deepEqual(suggestions('tag',d,'I').map(r=>r.value),['批次甲']);
-  assert.deepEqual(suggestions('location',d).map(r=>r.value),['主仓库','实验室']);
+  assert.deepEqual(suggestions('location',d).map(r=>r.value),['主仓库','实验室','个人借用仓']);
 });
 
 test('all order categories and operational drawers support searchable references',()=>{

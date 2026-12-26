@@ -34,7 +34,7 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Holder_Person || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -131,10 +131,11 @@ export function renderLedgerView(data, state) {
                     ${delta > 0 ? '+' + delta : delta}
                   </td>
                   <td class="muted">
-                    <span style="display:inline-flex;align-items:center;gap:0.35rem;">
+                    <div style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--ink-primary);">
                       <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                       <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
-                    </span>
+                    </div>
+                    ${r.Holder_Person ? `<div style="font-size:11.8px;margin-top:0.12rem;color:var(--ink-secondary);">领用人：<strong style="font-weight:600;">${escapeHtml(r.Holder_Person)}</strong></div>` : ''}
                   </td>
                   <td>
                     <div style="display:flex;flex-wrap:wrap;gap:0.25rem;">

@@ -15,6 +15,7 @@ import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js
 import { installLookups, bindListKeys } from './components/lookup.js';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
+import { resolveFixedLocation } from './warehouse.js';
 import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js';
 import { renderInspectorContent } from './components/inspectorDrawer.js';
@@ -51,7 +52,7 @@ const ROUTES = {
   bom: ['TRACE & MASTER','BOM 配方',renderBomView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v10';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v11';
 
 let activeItemContext = { itemId: '', place: '' };
 let suppressInspectorContextClear = false;
@@ -449,7 +450,12 @@ function normalizeActionDrawerPrefill(tab, prefill = {}) {
       const ctxId = currentInspectedItemId() || activeItemContext.itemId;
       if (ctxId) next.Item_ID = ctxId;
       const ctxPlace = store.state.inspected?.place || activeItemContext.place;
-      if (ctxPlace && !['ALL', 'PROD', 'SUB', 'LAB', 'OUT'].includes(ctxPlace) && !ctxPlace.startsWith('exact:')) {
+      if (ctxPlace === 'PERSONAL' || ctxPlace?.startsWith('holder:')) {
+        if(tab==='transfer' && !next.Ref_Order_ID){
+          next.From_Location ||= '个人借用仓';
+          if(ctxPlace.startsWith('holder:')) next.Holder_Person ||= ctxPlace.slice(7);
+        }
+      } else if (ctxPlace && !['ALL', 'PROD', 'SUB', 'LAB', 'OUT'].includes(ctxPlace) && !ctxPlace.startsWith('exact:')) {
         next.Location_Holder ||= ctxPlace;
       } else if (ctxPlace?.startsWith('exact:')) {
         next.Location_Holder ||= ctxPlace.slice(6);
@@ -728,6 +734,20 @@ function bindActionDrawerForm(tab, container, dlg) {
     const itemSel = form.querySelector('#tr-item-id');
     const tagIn = form.querySelector('#tr-tag');
     const fromLocIn = form.querySelector('[name="From_Location"]');
+    const toLocIn = form.querySelector('#tr-to-loc');
+    const holderIn = form.querySelector('#tr-holder-person');
+    const holderLabel = form.querySelector('#tr-holder-label');
+
+    const syncHolderRequired = () => {
+      const isMove = typeSel?.value === '202_INTERNAL_MOVE';
+      const need = isMove && (fromLocIn?.value === '个人借用仓' || toLocIn?.value === '个人借用仓');
+      if (holderIn) { holderIn.required = Boolean(need); holderIn.disabled = !isMove; }
+      if (holderLabel) {
+        holderLabel.innerHTML = need
+          ? '领用人 / 保管责任人 <span class="req-star" aria-hidden="true">*</span>'
+          : '领用人 / 保管责任人（选填 · 调入个人借用仓必填）';
+      }
+    };
 
     itemSel?.addEventListener('change', () => {
       itemSel.classList.toggle('is-placeholder', !itemSel.value);
@@ -735,7 +755,9 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
     fromLocIn?.addEventListener('change', () => {
       syncRowDeductTag(itemSel?.value || '', tagIn, tagIn?.value || '');
+      syncHolderRequired();
     });
+    toLocIn?.addEventListener('change', syncHolderRequired);
 
     typeSel?.addEventListener('change', () => {
       const isMove = typeSel.value === '202_INTERNAL_MOVE';
@@ -748,6 +770,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       } else {
         syncRowDeductTag(itemSel?.value || '', tagIn, tagIn?.value || '');
       }
+      syncHolderRequired();
     });
 
     ordLineSel?.addEventListener('change', () => {
@@ -760,11 +783,16 @@ function bindActionDrawerForm(tab, container, dlg) {
       if (refOrdInput) refOrdInput.value = opt.dataset.orderId || '';
       if (refLineInput) refLineInput.value = opt.value;
       const qtyIn = form.querySelector('#tr-qty');
-      const toIn = form.querySelector('#tr-to-loc');
-      if (itemSel && opt.dataset.itemId) itemSel.value = opt.dataset.itemId;
+      if (itemSel && opt.dataset.itemId) {
+        itemSel.value = opt.dataset.itemId;
+        itemSel.classList.toggle('is-placeholder', !itemSel.value);
+      }
       if (tagIn) syncRowDeductTag(itemSel?.value || '', tagIn, opt.dataset.tag || '');
       if (qtyIn && opt.dataset.qty) qtyIn.value = opt.dataset.qty;
-      if (toIn && opt.dataset.to) toIn.value = opt.dataset.to;
+      if (toLocIn && opt.dataset.to) toLocIn.value = opt.dataset.to;
+      if (holderIn) holderIn.value = opt.dataset.holder || '';
+      if (fromLocIn) fromLocIn.value='主仓库';
+      syncHolderRequired();
     });
   }
 
@@ -825,6 +853,16 @@ function bindActionDrawerForm(tab, container, dlg) {
 
     if (action === 'recordTransferOrAdjust') {
       if (payload.Movement_Type === '202_INTERNAL_MOVE') {
+        if (payload.From_Location === payload.To_Location) {
+          toast('调出仓位与调入仓位不能相同', 'error');
+          form.querySelector('#tr-to-loc')?.focus();
+          return false;
+        }
+        if ((payload.From_Location === '个人借用仓' || payload.To_Location === '个人借用仓') && !String(payload.Holder_Person || '').trim()) {
+          toast('调入或调出「个人借用仓」时请填写领用人姓名', 'error');
+          form.querySelector('#tr-holder-person')?.focus();
+          return false;
+        }
         const moveItems = [{
           Item_ID: payload.Item_ID,
           Lot_Spec_Tag: String(payload.Lot_Spec_Tag || '').trim(),
@@ -1025,8 +1063,7 @@ function openPartnerModal(editPartner = null) {
             ${[
               ['Customer', 'Customer 客户'],
               ['Supplier', 'Supplier 供应商（仍可双向寄送研发料）'],
-              ['Both', 'Both 双向商业伙伴'],
-              ['Internal_Loc', 'Internal_Loc 内部库位']
+              ['Both', 'Both 双向商业伙伴']
             ].map(([v, lbl]) => `<option value="${v}" ${(editPartner?.Partner_Type || 'Customer') === v ? 'selected' : ''}>${lbl}</option>`).join('')}
           </select>
         </label>
@@ -1152,6 +1189,8 @@ function openContactModal(defaultPartnerId = '', editContact = null) {
 }
 
 function openEditLedgerMetaModal(row) {
+  const personal=row.Location_Holder==='个人借用仓'||(row.Movement_Group_ID &&
+    store.state.data.Inventory_Ledger.some(r=>r.Movement_Group_ID===row.Movement_Group_ID && r.Location_Holder==='个人借用仓'));
   const it = (store.state.data.Item_Master || []).find(i => i.Item_ID === row.Item_ID);
   openCenterModal(
     'LEDGER AUDIT · META FIX',
@@ -1161,9 +1200,11 @@ function openEditLedgerMetaModal(row) {
       <p class="callout">为确保库存勾稽可审计，本窗口仅修正<strong>批次标签、来源渠道与备注说明</strong>；若数量或物料录错，请使用「红字冲销」生成对冲流水。</p>
       <div class="muted mono" style="font-size:12px;">${escapeHtml(row.Txn_Date)} · ${escapeHtml(it?.Item_Name || row.Item_ID)} · 数量变动: <strong>${parseNum(row.Qty_Delta) > 0 ? '+' + parseNum(row.Qty_Delta) : parseNum(row.Qty_Delta)}</strong></div>
       <div class="form-grid">
-        <label class="field"><span>变体 / 批次标签（常规留空）</span><input data-suggest="tag" data-item-id="${escapeHtml(row.Item_ID)}" name="Lot_Spec_Tag" value="${escapeHtml(cleanLotTag(row.Lot_Spec_Tag))}" placeholder="常规留空"></label>
-        <label class="field"><span>来源渠道 (Source_Channel)</span><input data-suggest="source" name="Source_Channel" value="${escapeHtml(row.Source_Channel || '')}"></label>
+        <label class="field"><span>变体 / 批次标签（常规留空）</span><input data-suggest="tag" data-item-id="${escapeHtml(row.Item_ID)}" name="Lot_Spec_Tag" ${personal?'readonly':''} value="${escapeHtml(cleanLotTag(row.Lot_Spec_Tag))}" placeholder="常规留空"></label>
+        <label class="field"><span>领用人 / 保管责任人</span><input data-suggest="holder" name="Holder_Person" ${personal?'readonly':''} value="${escapeHtml(row.Holder_Person || '')}" placeholder="如 王琴 / 陆逸"></label>
       </div>
+      ${personal?'<small>如需更正个人借用的批次或领用人，请冲销后重新调拨。</small>':''}
+      <label class="field"><span>来源渠道 (Source_Channel)</span><input data-suggest="source" name="Source_Channel" value="${escapeHtml(row.Source_Channel || '')}"></label>
       <label class="field"><span>备注说明 (Notes)</span><textarea name="Notes">${escapeHtml(row.Notes || '')}</textarea></label>
       <div class="dialog-actions"><button type="submit" class="primary">保存凭证备注修正</button></div>
     </form>
@@ -1176,6 +1217,7 @@ function openEditLedgerMetaModal(row) {
           await store.mutate('updateLedgerMeta', {
             Ledger_ID: row.Ledger_ID,
             Lot_Spec_Tag: d.Lot_Spec_Tag,
+            Holder_Person: d.Holder_Person,
             Source_Channel: d.Source_Channel,
             Notes: d.Notes
           }, '修正流水备注', { requestId: reqId });
@@ -2067,14 +2109,15 @@ function init() {
       const line = (store.state.data.Order_Line || []).find(l => l.Order_Line_ID === execMove.dataset.execMove);
       const ord = line ? (store.state.data.Order_Master || []).find(o => o.Order_ID === line.Order_ID) : null;
       const ptn = ord ? (store.state.data.Partner_Master || []).find(p => p.Partner_ID === ord.Partner_ID) : null;
-      const toHolder = ptn?.Partner_Name || (ord?.Our_DRI ? `实验室(${ord.Our_DRI})` : '实验室');
+      const toLoc = resolveFixedLocation(store.state.data, ptn?.Partner_Name || ord?.Partner_ID, '实验室');
       openActionDrawer('transfer', {
         Ref_Order_ID: line?.Order_ID || '',
         Ref_Order_Line_ID: line?.Order_Line_ID || '',
         Item_ID: line?.Item_ID || '',
         Lot_Spec_Tag: line?.Spec_Variant || '',
         Qty: line ? Math.max(1, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) : 1,
-        To_Location: toHolder
+        To_Location: toLoc,
+        Holder_Person: ord?.Our_DRI || ''
       });
       return;
     }

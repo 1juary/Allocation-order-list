@@ -35,6 +35,7 @@ const EMPTY_DATA = {
   Order_Line: [],
   Shipment_Header: [],
   Inventory_Ledger: [],
+  Location_Master: [],
   Viewer_Access: []
 };
 
@@ -587,19 +588,25 @@ export function createStore(onChange, options = {}) {
 
     if (action === 'recordTransferOrAdjust') {
       const qty = parseNum(payload.Qty || 0);
+      const holderPerson = String(payload.Holder_Person || '').trim();
       if (payload.Movement_Type === '202_INTERNAL_MOVE') {
         const abs = Math.abs(qty);
+        const moveId = 'MOVE-' + Date.now();
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
+          Movement_Group_ID: moveId,
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: -abs, Location_Holder: payload.From_Location || '主仓库',
+          Holder_Person: holderPerson,
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
           Source_Channel: '内部调拨', Notes: '调拨转出至 ' + (payload.To_Location || '实验室')
         });
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
+          Movement_Group_ID: moveId,
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: abs, Location_Holder: payload.To_Location || '实验室',
+          Holder_Person: holderPerson,
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
           Source_Channel: '内部调拨', Notes: payload.Notes || '调拨接收'
         });
@@ -609,6 +616,7 @@ export function createStore(onChange, options = {}) {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '401_ADJUST',
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: qty, Location_Holder: payload.Location_Holder || '主仓库',
+          Holder_Person: holderPerson,
           Source_Channel: '盘点修正', Notes: payload.Notes || '盘点盈亏修正'
         });
       }
@@ -619,6 +627,16 @@ export function createStore(onChange, options = {}) {
       const target = (state.data.Inventory_Ledger || []).find(r => r.Ledger_ID === payload.Ledger_ID);
       if (!target) throw new Error(`未找到流水凭证: ${payload.Ledger_ID}`);
       if (payload.Lot_Spec_Tag !== undefined) target.Lot_Spec_Tag = cleanLotTag(payload.Lot_Spec_Tag);
+      if (payload.Holder_Person !== undefined) {
+        target.Holder_Person = String(payload.Holder_Person || '').trim();
+        if (target.Movement_Type === '202_INTERNAL_MOVE' && target.Movement_Group_ID) {
+          (state.data.Inventory_Ledger || []).forEach(other => {
+            if (other !== target && other.Movement_Group_ID === target.Movement_Group_ID) {
+              other.Holder_Person = target.Holder_Person;
+            }
+          });
+        }
+      }
       if (payload.Source_Channel !== undefined) target.Source_Channel = String(payload.Source_Channel || '').trim();
       if (payload.Notes !== undefined) target.Notes = String(payload.Notes || '').trim();
       return { updated: true, Ledger_ID: payload.Ledger_ID };
@@ -658,6 +676,7 @@ export function createStore(onChange, options = {}) {
           Lot_Spec_Tag: cleanLotTag(orig.Lot_Spec_Tag),
           Qty_Delta: -parseNum(orig.Qty_Delta),
           Location_Holder: orig.Location_Holder || '主仓库',
+          Holder_Person: orig.Holder_Person || '',
           Ref_Order_ID: orig.Ref_Order_ID || '',
           Ref_Order_Line_ID: orig.Ref_Order_Line_ID || '',
           Shipment_ID: orig.Shipment_ID || '',
@@ -742,6 +761,22 @@ export function createStore(onChange, options = {}) {
       if(id) {
         payload={...payload,bomBaseline:before,bomLines:rows.map(b=>({...b,Recipe_ID:before.find(r=>r.Child_Item_ID===b.Child_Item_ID)?.Recipe_ID||''}))};
         mutOpts={...mutOpts,optimistic:false};
+      }
+    }
+    if(state.mode==='live' && !(Number(state.schemaVersion)>=2.9) &&
+      (payload.Holder_Person || payload.From_Location==='个人借用仓' || payload.To_Location==='个人借用仓' ||
+       payload.order?.Order_Category==='INTERNAL' || (action==='updateLedgerMeta' && state.data.Inventory_Ledger.some(r=>r.Ledger_ID===payload.Ledger_ID && r.Holder_Person))))
+      throw Error('保存领用人和内部领用单需要部署 GAS 2.9 并刷新页面');
+    if(action==='recordTransferOrAdjust' && payload.Movement_Type==='202_INTERNAL_MOVE' &&
+       [payload.From_Location,payload.To_Location].includes('个人借用仓')){
+      const person=String(payload.Holder_Person||'').trim();
+      if(!person)throw Error('个人借用仓必须填写领用人');
+      if(payload.From_Location==='个人借用仓'){
+        const available=state.data.Inventory_Ledger.reduce((n,r)=>n+(
+          r.Location_Holder==='个人借用仓' && String(r.Holder_Person||'').trim()===person &&
+          r.Item_ID===payload.Item_ID && cleanLotTag(r.Lot_Spec_Tag)===cleanLotTag(payload.Lot_Spec_Tag)
+          ? parseNum(r.Qty_Delta):0),0);
+        if(available<Math.abs(Number(payload.Qty)))throw Error(person+' 在该批次可归还 '+available+'，请核对领用人和数量');
       }
     }
     const prev=action==='saveOrder'?state.data.Order_Master.find(o=>o.Order_ID===payload.order?.Order_ID):null;

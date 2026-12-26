@@ -10,6 +10,7 @@ const scenario={
 const explain=(k,m)=>[scenario[k],m.hint,'建单仅登记需求，执行收发才改变库存。'].filter(Boolean).join(' ');
 import { icon } from '../icons.js';
 import { sortBomChildren } from '../bomOrder.js';
+import { internalTargetLocations, resolveFixedLocation } from '../warehouse.js';
 import { businessDate } from '../dispatch.js';
 import {
   computeInventoryModel,
@@ -70,10 +71,24 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
 
   const scopes = extractProjectScopes(data);
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
-  const firstPartnerId = srcOrd?.Partner_ID || data.Partner_Master?.[0]?.Partner_ID || '';
+  const externalPartners = (data.Partner_Master || []).filter(p =>
+    p.Partner_Type !== 'Internal_Loc' || (activeCat !== 'INTERNAL' && srcOrd?.Partner_ID === p.Partner_ID)
+  );
+  const firstPartnerId = (activeCat !== 'INTERNAL' && srcOrd?.Partner_ID && externalPartners.some(p => p.Partner_ID === srcOrd.Partner_ID))
+    ? srcOrd.Partner_ID
+    : (externalPartners[0]?.Partner_ID || '');
 
-  const partnerOpts = (data.Partner_Master || []).map(p =>
+  const partnerOpts = externalPartners.map(p =>
     `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === firstPartnerId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)} [${escapeHtml(p.Partner_Type)}]</option>`
+  ).join('');
+
+  const internalLocs = internalTargetLocations(data);
+  const legacyInternalName = srcOrd?.Partner_ID
+    ? ((data.Partner_Master || []).find(p => p.Partner_ID === srcOrd.Partner_ID)?.Partner_Name || srcOrd.Partner_ID)
+    : '实验室';
+  const selectedInternalLoc = resolveFixedLocation(data, legacyInternalName, internalLocs[0] || '实验室');
+  const internalLocOpts = internalLocs.map(loc =>
+    `<option value="${escapeHtml(loc)}" ${loc === selectedInternalLoc ? 'selected' : ''}>${escapeHtml(loc)}</option>`
   ).join('');
 
   const contactOpts = buildPartnerContactOptions(
@@ -119,14 +134,18 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       </div>
       <p id="ord-cat-hint" class="callout">${escapeHtml(explain(activeCat,meta))}</p>
 
-      <div class="form-grid">
-        <div class="field">
+      <div class="form-grid" id="ord-partner-row">
+        <div class="field" id="ord-partner-field" ${activeCat === 'INTERNAL' ? 'hidden' : ''}>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span id="ord-partner-label" style="font-weight:600;font-size:12.5px;">${escapeHtml(meta.partnerLabel)} *</span>
             <button type="button" class="ghost-btn sm" id="btn-toggle-inline-partner" style="padding:0.1rem 0.4rem;">${icon('plus')} 新伙伴</button>
           </div>
-          <select data-lookup="partner" name="Partner_ID" id="ord-partner-select" required>${partnerOpts}</select>
+          <select data-lookup="partner" name="Partner_ID" id="ord-partner-select" ${activeCat === 'INTERNAL' ? 'disabled' : 'required'}>${partnerOpts}</select>
         </div>
+        <label class="field" id="ord-internal-loc-wrap" ${activeCat !== 'INTERNAL' ? 'hidden' : ''}>
+          <span>内部目标仓位 *</span>
+          <select name="Internal_Location" id="ord-internal-loc-select" ${activeCat === 'INTERNAL' ? 'required' : 'disabled'}>${internalLocOpts}</select>
+        </label>
         <div class="field" id="ord-contact-wrap" ${hideContact ? 'hidden' : ''}>
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span id="ord-contact-label" style="font-weight:600;font-size:12.5px;">收件 / 对接联系人 ${meta.requireContact ? '*' : ''}</span>
@@ -170,7 +189,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
 
       <div class="form-grid">
         <label class="field">
-          <span>我司负责人 *</span>
+          <span id="ord-dri-label">${activeCat === 'INTERNAL' ? '领用人 / 保管责任人 *' : '我司负责人 *'}</span>
           <input data-suggest="dri" name="Our_DRI" value="${escapeHtml(srcOrd?.Our_DRI || '')}" placeholder="填写负责人或领用人姓名" required>
         </label>
         <label class="field">
@@ -412,9 +431,19 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   // 行内新建伙伴联动
   function syncProduction(){
     const prod=catSel.value==='PRODUCTION';
+    const internal=catSel.value==='INTERNAL';
     form.querySelector('#prod-fields').hidden=!prod;
-    ptnSel.closest('.form-grid').hidden=prod;
-    if(prod){
+    const ptnRow=form.querySelector('#ord-partner-row')||ptnSel.closest('.form-grid');
+    ptnRow.hidden=prod;
+    const ptnField=form.querySelector('#ord-partner-field');
+    const intWrap=form.querySelector('#ord-internal-loc-wrap');
+    const intSel=form.querySelector('#ord-internal-loc-select');
+    if(ptnField)ptnField.hidden=internal;
+    if(intWrap)intWrap.hidden=!internal;
+    if(intSel){intSel.disabled=!internal;intSel.required=internal;}
+    const driLabel=form.querySelector('#ord-dri-label');
+    if(driLabel)driLabel.innerHTML=internal?'领用人 / 保管责任人 <span class="req-star" aria-hidden="true">*</span>':'我司负责人 <span class="req-star" aria-hidden="true">*</span>';
+    if(prod||internal){
       inlinePartnerBox.hidden=true;
       inlineBox.hidden=true;
       icName.required=icAddr.required=false;
@@ -425,7 +454,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   }
   const syncPartnerRequired = () => {
     const usingNewPartner = Boolean(inlinePartnerBox && !inlinePartnerBox.hidden);
-    ptnSel.disabled = usingNewPartner || catSel.value==='PRODUCTION';
+    ptnSel.disabled = usingNewPartner || catSel.value==='PRODUCTION' || catSel.value==='INTERNAL';
     ptnSel.required = !ptnSel.disabled;
     if (ipName) ipName.required = usingNewPartner;
   };
@@ -688,7 +717,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     }
     const lines = [...activeLines, ...removedPersistedLines];
 
-    const inlinePartner = (inlinePartnerBox && !inlinePartnerBox.hidden && ipName?.value.trim()) ? {
+    const inlinePartner = d.Order_Category!=='INTERNAL' && (inlinePartnerBox && !inlinePartnerBox.hidden && ipName?.value.trim()) ? {
       Partner_Name: ipName.value.trim(),
       Partner_Type: ipType?.value || 'Customer',
       Category: (ipCat?.value || '').trim(),
@@ -719,7 +748,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Order_Category: d.Order_Category,
       ...(d.Order_Category==='PRODUCTION'?{Production_Location:d.Production_Location,Output_Item_ID:d.Output_Item_ID,Production_Status:'待领料'}:{}),
       Project_ID: projId,
-      Partner_ID: d.Partner_ID || '',
+      Partner_ID: d.Order_Category === 'INTERNAL' ? (d.Internal_Location || '实验室') : (d.Partner_ID || ''),
       Contact_ID: cntWrap.hidden ? '' : (d.Contact_ID || ''),
       Our_DRI: d.Our_DRI.trim(),
       Stage: d.Stage,

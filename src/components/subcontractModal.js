@@ -2,6 +2,7 @@ import {watchImpact} from '../impact.js';
 import { businessDate } from '../dispatch.js';
 import {cleanLotTag, escapeHtml as h} from '../model.js';
 import { resolveDeductLotTag } from '../search.js';
+import { fixedLocations } from '../warehouse.js';
 import {lockFormOnce} from '../submitLock.js';
 import {planSubcontract} from '../subcontract.js';
 
@@ -28,7 +29,7 @@ export function bindSubcontract(store, open, toast) {
         <label class="field">业务<select name="op"><option value="send">委外发料</option><option value="receive">合格收货并核销原料</option><option value="return">余料退回</option><option value="loss">登记损耗</option></select></label>
         <label class="field">我司原料<select data-lookup="item" name="item"></select></label>
         <label class="field">发料规格<input data-suggest="tag" data-tag-deduct="1" name="tag" placeholder="选择本地在库规格" value=""></label>
-        <label class="field">本地库位<input data-suggest="location" name="location" value="主仓库" required></label>
+        <label class="field">本地库位<select name="location" required>${fixedLocations(data).map(loc=>option(loc,loc)).join('')}</select></label>
         <label class="field">本次数量<input name="qty" type="number" min="1" step="1" required></label>
         <label class="field">业务日期<input name="date" type="date" value="${date}" required></label>
         <label class="field">快递单号（选填）<input name="tracking"></label>

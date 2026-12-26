@@ -2,6 +2,7 @@ import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
 import { inStockLots, resolveDeductLotTag } from '../search.js';
+import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
 
 function todayStr() {
   return businessDate();
@@ -95,7 +96,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const { itemsById, partnersById, contactsById, linesByOrder } = buildIndex(data);
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
   const realItems = (data.Item_Master || []).filter(i => i.Item_Type !== 'KIT' || prefill.Item_ID === i.Item_ID);
-  const partnerOptions = `<option value="">— 未指定（零散渠道填右侧） —</option>` + (data.Partner_Master || []).map(p =>
+  const stdLocs = fixedLocations(data);
+  const renderLocOpts = (selected,transfer=false) => stdLocs.filter(loc=>transfer||loc!=='个人借用仓').map(loc =>
+    `<option value="${escapeHtml(loc)}" ${loc === selected ? 'selected' : ''}>${escapeHtml(loc)}</option>`
+  ).join('');
+  const extPartners = (data.Partner_Master || []).filter(p => p.Partner_Type !== 'Internal_Loc' || prefill.Partner_ID === p.Partner_ID);
+  const partnerOptions = `<option value="">— 未指定（零散渠道填右侧） —</option>` + extPartners.map(p =>
     `<option value="${escapeHtml(p.Partner_ID)}" ${prefill.Partner_ID === p.Partner_ID ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`
   ).join('');
 
@@ -155,8 +161,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
         <div class="form-grid drawer-group"><h3>入库去向</h3>
           <label class="field">
-            <span>物料入库目标仓位 / 接收保管人 *</span>
-            <input data-suggest="location" name="Location_Holder" value="${escapeHtml(prefill.Location_Holder || '主仓库')}" required>
+            <span>物料入库目标仓位 *</span>
+            <select name="Location_Holder" required>${renderLocOpts(resolveFixedLocation(data, prefill.Location_Holder, '主仓库'))}</select>
           </label>
           <label class="field">
             <span>来料快递运单号（选填）</span>
@@ -204,9 +210,9 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       </option>`;
     }).join('');
 
-    const outLoc = prefill.Location_Holder || '主仓库';
+    const outLoc = resolveFixedLocation(data, prefill.Location_Holder, '主仓库');
     const parcelRows = resolveInitialParcelRows(data, prefill);
-    const outPartnerOptions = `<option value="">— 不指定 —</option>` + (data.Partner_Master || []).map(p =>
+    const outPartnerOptions = `<option value="">— 不指定 —</option>` + extPartners.map(p =>
       `<option value="${escapeHtml(p.Partner_ID)}" ${prefill.Partner_ID === p.Partner_ID ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`
     ).join('');
 
@@ -220,8 +226,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <div class="drawer-primary-box">
           <div class="form-grid drawer-group"><h3>出库来源与发货物料</h3>
             <label class="field">
-              <span>物料发出仓位 / 扣减保管人 *</span>
-              <input data-suggest="location" name="Location_Holder" value="${escapeHtml(outLoc)}" required>
+              <span>物料发出仓位 *</span>
+              <select name="Location_Holder" required>${renderLocOpts(outLoc)}</select>
             </label>
             <label class="field">
               <span>发货日期 *</span>
@@ -294,8 +300,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     const parentOpts = (parents.length ? parents : realItems).map(i =>
       `<option value="${escapeHtml(i.Item_ID)}" ${targetParentId === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
     ).join('');
-    const assyLocs = [...new Set(['主仓库','实验室',...(data.Inventory_Ledger||[]).filter(r=>!r.Custodian_Partner_ID).map(r=>r.Location_Holder).filter(l=>l&&!l.startsWith('委外仓·')&&!l.startsWith('产线仓'))])];
-    const selectedAssyLoc = prefill.Location_Holder && assyLocs.includes(prefill.Location_Holder) ? prefill.Location_Holder : '主仓库';
+    const selectedAssyLoc = resolveFixedLocation(data, prefill.Location_Holder, '主仓库');
 
     return `
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack" data-prefill-comp="${escapeHtml(prefill.Component_Item_ID || '')}">
@@ -333,7 +338,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </div>
         <label class="field">
           <span>耗料扣减与成品入库仓位 *</span>
-          <select name="Location_Holder">${assyLocs.map(l=>`<option ${l===selectedAssyLoc?'selected':''}>${escapeHtml(l)}</option>`).join('')}</select>
+          <select name="Location_Holder">${renderLocOpts(selectedAssyLoc)}</select>
         </label>
         <label class="field">
           <span>组装备注（选填）</span>
@@ -358,15 +363,17 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     }
   }
   const internalLineOpts = `<option value="">— 无关联单据（日常自由调拨 / 盘点） —</option>` + openInternalLines.map(({ o, l, ptn, it, rem }) => {
-    const toHolder = ptn?.Partner_Name || (o.Our_DRI ? `实验室(${o.Our_DRI})` : '实验室');
+    const toLoc = resolveFixedLocation(data, ptn?.Partner_Name || o.Partner_ID, '实验室');
+    const holder = String(o.Our_DRI || '').trim();
     return `<option value="${escapeHtml(l.Order_Line_ID)}"
       data-order-id="${escapeHtml(o.Order_ID)}"
       data-item-id="${escapeHtml(l.Item_ID)}"
       data-tag="${escapeHtml(l.Spec_Variant || '')}"
       data-qty="${rem}"
-      data-to="${escapeHtml(toHolder)}"
+      data-to="${escapeHtml(toLoc)}"
+      data-holder="${escapeHtml(holder)}"
       ${prefill.Ref_Order_Line_ID === l.Order_Line_ID ? 'selected' : ''}>
-      [${escapeHtml(o.Order_ID)}] ${escapeHtml(toHolder)} · ${escapeHtml(it?.Item_Name || l.Item_ID)} ×${rem}
+      [${escapeHtml(o.Order_ID)}] ${escapeHtml(toLoc)}${holder ? ' · ' + escapeHtml(holder) : ''} · ${escapeHtml(it?.Item_Name || l.Item_ID)} ×${rem}
     </option>`;
   }).join('');
 
@@ -374,7 +381,9 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const trItemOptions = `<option value="" ${!initTrItemId ? 'selected' : ''}>— 请选择目标物料 —</option>` + realItems.map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${initTrItemId === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
   ).join('');
-  const initFromLoc = prefill.From_Location || '主仓库';
+  const initFromLoc = resolveFixedLocation(data, prefill.From_Location, '主仓库');
+  const initToLoc = resolveFixedLocation(data, prefill.To_Location, initFromLoc === '主仓库' ? '实验室' : '主仓库');
+  const needHolder = initFromLoc === '个人借用仓' || initToLoc === '个人借用仓';
   const initTrTag = resolveDeductLotTag(data, initTrItemId, initFromLoc, prefill.Lot_Spec_Tag || '');
   const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc);
 
@@ -415,19 +424,23 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
         </div>
       </div>
-      <div class="form-grid drawer-group" id="tr-move-fields"><h3>仓位进出流向</h3>
+      <div class="form-grid drawer-group" id="tr-move-fields"><h3>仓位流向与领用人</h3>
         <label class="field">
-          <span>调出仓位 / 原保管人（扣减库存） *</span>
-          <input data-suggest="location" name="From_Location" value="${escapeHtml(prefill.From_Location || '主仓库')}" required>
+          <span>调出仓位（扣减库存） *</span>
+          <select name="From_Location" required>${renderLocOpts(initFromLoc,true)}</select>
         </label>
         <label class="field">
-          <span>调入仓位 / 新保管人（接收库存） *</span>
-          <input data-suggest="location" name="To_Location" id="tr-to-loc" value="${escapeHtml(prefill.To_Location || '实验室')}" required>
+          <span>调入仓位（接收库存） *</span>
+          <select name="To_Location" id="tr-to-loc" required>${renderLocOpts(initToLoc,true)}</select>
+        </label>
+        <label class="field" style="grid-column:1/-1;">
+          <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' *' : '（选填 · 调入个人借用仓必填）'}</span>
+          <input data-suggest="holder" name="Holder_Person" id="tr-holder-person" value="${escapeHtml(prefill.Holder_Person || '')}" placeholder="填写实际领用或保管同事姓名，如 王琴 / 陆逸" ${needHolder ? 'required' : ''}>
         </label>
       </div>
       <label class="field" id="tr-adj-field" hidden>
         <span>盘点修正目标仓位 *</span>
-        <input data-suggest="location" name="Location_Holder" value="${escapeHtml(prefill.Location_Holder || '主仓库')}">
+        <select name="Location_Holder">${renderLocOpts(resolveFixedLocation(data, prefill.Location_Holder, '主仓库'))}</select>
       </label>
       <label class="field">
         <span>调拨用途 / 盘点原因（选填）</span>

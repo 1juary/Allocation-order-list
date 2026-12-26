@@ -1,4 +1,5 @@
 import {buildIndex, cleanLotTag, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js';
+import {fixedLocations} from './warehouse.js';
 
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().trim();
 export function matches(text, query) {
@@ -143,10 +144,11 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
     case 'project':extractProjectScopes(data).forEach(v=>add(v));add('Common');break;
     case 'unit':['pcs','套','台','件',...data.Item_Master.map(i=>i.Unit)].forEach(v=>add(v));break;
     case 'location':
-      add('主仓库');add('实验室');
-      (data.Location_Master||[]).filter(r=>r.Location_Type!=='PRODUCTION'&&String(r.Enabled).toLowerCase()==='true').forEach(r=>add(r.Location_Name));
-      ledger.filter(r=>!r.Custodian_Partner_ID&&!String(r.Location_Holder).startsWith('产线仓')).forEach(r=>add(r.Location_Holder));break;
-    case 'dri':orders.forEach(o=>add(o.Our_DRI));partners.forEach(p=>add(p.Our_Account_DRI));break;
+      fixedLocations(data).forEach(v=>add(v));break;
+    case 'dri':case 'holder':
+      orders.forEach(o=>add(o.Our_DRI));
+      ledger.forEach(r=>add(r.Holder_Person));
+      partners.filter(p=>p.Partner_Type!=='Internal_Loc').forEach(p=>add(p.Our_Account_DRI));break;
     case 'category':partners.forEach(p=>add(p.Category));break;
     case 'role':data.Contact_Master.forEach(c=>add(c.Role_Title));break;
     case 'source':ledger.forEach(r=>add(r.Source_Channel));break;
@@ -190,7 +192,7 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
       const idx=buildIndex(data);
       for(const r of filterLedgerByScope(data,scope)){
         add(idx.itemsById[r.Item_ID]?.Item_Name,r.Item_ID,itemText(idx.itemsById[r.Item_ID]));
-        add(cleanLotTag(r.Lot_Spec_Tag),'批次');add(r.Location_Holder,'库位');add(r.Ref_Order_ID,'关联单据');
+        add(cleanLotTag(r.Lot_Spec_Tag),'批次');add(r.Location_Holder,'库位');add(r.Holder_Person,'领用人');add(r.Ref_Order_ID,'关联单据');
         add(idx.shipmentsById[r.Shipment_ID]?.Tracking_No,'运单');add(r.Assembly_Batch_ID,'组装批次');
       }
       break;
