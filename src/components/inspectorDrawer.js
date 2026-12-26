@@ -66,6 +66,150 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
 
     const hasBom = Boolean(inv?.hasBom || bomChildren.length);
 
+    // 关联订单：聚合所有包含该物料的未完结采购/发货/委外/生产/内部单据
+    const relatedOrderMap = new Map();
+    for (const l of (data.Order_Line || [])) {
+      if (l.Item_ID !== item.Item_ID || l.Line_Status === 'Cancelled') continue;
+      const o = idx.ordersById[l.Order_ID];
+      if (!o || o.Status === 'Done' || o.Status === 'Cancelled') continue;
+      if (!relatedOrderMap.has(o.Order_ID)) relatedOrderMap.set(o.Order_ID, { order: o, lines: [] });
+      relatedOrderMap.get(o.Order_ID).lines.push(l);
+    }
+    const openRelatedOrders = Array.from(relatedOrderMap.values());
+
+    const stockTabHtml = `
+      <div class="insp-section">
+        <span class="micro-label muted">批次与库位</span>
+        ${lots.length ? (() => {
+          const holderMap = new Map();
+          for (const r of allLedger) {
+            if (r.Location_Holder !== '个人借用仓') continue;
+            const hp = String(r.Holder_Person || '').trim();
+            if (!hp) continue;
+            const locKey = `${String(r.Location_Holder || '主仓库').trim() || '主仓库'}\0${cleanLotTag(r.Lot_Spec_Tag)}`;
+            const sub = holderMap.get(locKey) || new Map();
+            sub.set(hp, (sub.get(hp) || 0) + parseNum(r.Qty_Delta));
+            holderMap.set(locKey, sub);
+          }
+          return drawerTable('批次与库位',['库位','批次','现存数量'],lots.map(l=>{
+            const sub = holderMap.get(`${l.loc}\0${cleanLotTag(l.tag)}`);
+            const activeHolders = sub ? [...sub.entries()].filter(([, q]) => q > 0) : [];
+            const holderNote = activeHolders.length
+              ? `<div class="muted" style="font-size:12px;font-weight:400;margin-top:2px;">领用人：${activeHolders.map(([p, q]) => `${escapeHtml(p)}${activeHolders.length > 1 ? '×' + q : ''}`).join('、')}</div>`
+              : '';
+            return [
+              `<div>${escapeHtml(l.loc)}</div>${holderNote}`,
+              escapeHtml(l.tag||'常规无批次'),
+              `<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`
+            ];
+          }));
+        })() : `<p class="insp-empty-note muted">当前各库位均无结余</p>`}
+      </div>
+      <div class="insp-meta-box">
+        <dl class="kv-grid">
+          <dt>别名搜索词</dt>
+          <dd>${escapeHtml(item.Alias_Names || '—')}</dd>
+          <dt>备注说明</dt>
+          <dd>${escapeHtml(item.Notes || '—')}</dd>
+        </dl>
+      </div>
+    `;
+
+    const ordersTabHtml = `
+      <div class="insp-section">
+        <span class="micro-label muted">未完结关联单据 (${openRelatedOrders.length})</span>
+        ${openRelatedOrders.length ? `
+          <ul class="trace-list">
+            ${openRelatedOrders.map(({ order: o, lines: oLines }) => {
+              const catMeta = ORDER_CATEGORY_META[o.Order_Category] || { label: o.Order_Category };
+              const ptn = idx.partnersById[o.Partner_ID];
+              const req = oLines.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
+              const ful = oLines.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
+              const planned = oLines.map(l => String(l.Planned_Date || '').trim()).filter(Boolean).sort()[0] || '';
+              return `
+                <li class="trace-node">
+                  <div>
+                    <div class="mono"><strong>${escapeHtml(o.Order_ID)}</strong> · ${escapeHtml(catMeta.label)}</div>
+                    <div class="muted" style="font-size:11.5px;margin-top:0.12rem;">
+                      ${escapeHtml(o.Production_Location || ptn?.Partner_Name || o.Project_ID || '内部单据')}
+                      ${planned ? ` · 计划 ${escapeHtml(planned)}` : ''}
+                    </div>
+                  </div>
+                  <div style="text-align:right;display:flex;align-items:center;gap:0.45rem;">
+                    <span class="mono" style="font-size:12px;font-weight:600;">${ful}/${req} ${escapeHtml(unit)}</span>
+                    <button type="button" class="sm" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">查看</button>
+                  </div>
+                </li>
+              `;
+            }).join('')}
+          </ul>
+        ` : `<p class="insp-empty-note muted">当前没有未完结的关联采购、发货或内部单据。</p>`}
+      </div>
+    `;
+
+    const bomTabHtml = `
+      <div class="insp-section">
+        <div class="insp-section-head">
+          <span class="micro-label muted">组成子料与父件用途</span>
+          <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? `${icon('edit')} 修改 BOM 子料` : `${icon('plus')} 配置组装子料 (BOM)`}</button>
+        </div>
+        ${(bomChildren.length || usedInParents.length) ? `
+          <ul class="trace-list">
+            ${bomChildren.map(b => {
+              const child = idx.itemsById[b.Child_Item_ID];
+              return `<li class="trace-node" data-dir="assy">
+                <span>子件: ${thumb(b.Child_Item_ID)}<strong>${escapeHtml(child?.Item_Name || b.Child_Item_ID)}</strong> <span class="muted">×${escapeHtml(b.Qty_Per_Unit)}</span></span>
+                <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">查看</button>
+              </li>`;
+            }).join('')}
+            ${usedInParents.map(b => {
+              const parent = idx.itemsById[b.Parent_Item_ID];
+              return `<li class="trace-node">
+                <span>用于组装父项: ${thumb(b.Parent_Item_ID)}<strong>${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}</strong></span>
+                <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">查看</button>
+              </li>`;
+            }).join('')}
+          </ul>
+        ` : `<p class="insp-empty-note muted">尚未关联组成子料或父件（点击右上角可配置 BOM）。</p>`}
+      </div>
+    `;
+
+    const ledgerTabHtml = `
+      <div class="insp-section">
+        <span class="micro-label muted">库存流水 (${itemLedger.length})</span>
+        <ul class="trace-list trace-recent">
+          ${itemLedger.length ? itemLedger.map(r => {
+            const mv = MOVEMENT_META[r.Movement_Type] || { short: r.Movement_Type };
+            const d = parseNum(r.Qty_Delta);
+            const isRev = String(r.Notes || '').includes('[已冲销]') || String(r.Source_Channel || '').includes('红字冲销');
+            return `
+              <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}" style="${isRev ? 'opacity:0.65;' : ''}">
+                <div>
+                  <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(mv.short)}${cleanLotTag(r.Lot_Spec_Tag) ? ` <span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}</div>
+                  <div class="muted" style="font-size:11.5px;display:flex;align-items:center;gap:0.32rem;flex-wrap:wrap;margin-top:0.12rem;">
+                    <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
+                    <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
+                    ${r.Holder_Person ? `<span style="color:var(--ink-secondary);font-weight:500;">· 领用人：${escapeHtml(r.Holder_Person)}</span>` : ''}
+                    ${(r.Notes || r.Source_Channel) ? `<span>· ${escapeHtml(r.Notes || r.Source_Channel)}</span>` : ''}
+                  </div>
+                </div>
+                <div style="text-align:right;">
+                  <strong class="mono" style="color:${d >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${d > 0 ? '+' + d : d}</strong>
+                  ${r.Assembly_Batch_ID && !/^[56]0[1-5]_/.test(r.Movement_Type) ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
+                  ${r.Shipment_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(r.Shipment_ID)}</button></div>` : ''}
+                  <div style="display:flex;gap:0.2rem;justify-content:flex-end;margin-top:0.15rem;">
+                    <button type="button" class="ghost-btn sm" ${/^[56]0[1-5]_/.test(r.Movement_Type) ? 'hidden' : ''} data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
+                    ${!isRev && !/^[56]0[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">冲销</button>` : ''}
+                  </div>
+                </div>
+              </li>
+            `;
+          }).join('') : `<li class="muted">当前仓位暂无流水记录</li>`}
+        </ul>
+        ${itemLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${itemLedger.length-1} 条</button>` : ''}
+      </div>
+    `;
+
     return {
       kicker: `物料 · ${item.Item_ID}`,
       title: item.Item_Name,
@@ -116,15 +260,6 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             </div>
           </div>
 
-          <div class="insp-meta-box">
-            <dl class="kv-grid">
-              <dt>别名搜索词</dt>
-              <dd>${escapeHtml(item.Alias_Names || '—')}</dd>
-              <dt>备注说明</dt>
-              <dd>${escapeHtml(item.Notes || '—')}</dd>
-            </dl>
-          </div>
-
           <div class="insp-quick-actions">
             ${item.Item_Type !== 'KIT' ? `
               <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">${icon('plus')} 收料入库</button>
@@ -136,94 +271,17 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
           </div>
         </div>
 
-        <div class="insp-section">
-          <span class="micro-label muted">批次与库位</span>
-          ${lots.length ? (() => {
-            const holderMap = new Map();
-            for (const r of allLedger) {
-              if (r.Location_Holder !== '个人借用仓') continue;
-              const hp = String(r.Holder_Person || '').trim();
-              if (!hp) continue;
-              const locKey = `${String(r.Location_Holder || '主仓库').trim() || '主仓库'}\0${cleanLotTag(r.Lot_Spec_Tag)}`;
-              const sub = holderMap.get(locKey) || new Map();
-              sub.set(hp, (sub.get(hp) || 0) + parseNum(r.Qty_Delta));
-              holderMap.set(locKey, sub);
-            }
-            return drawerTable('批次与库位',['库位','批次','现存数量'],lots.map(l=>{
-              const sub = holderMap.get(`${l.loc}\0${cleanLotTag(l.tag)}`);
-              const activeHolders = sub ? [...sub.entries()].filter(([, q]) => q > 0) : [];
-              const holderNote = activeHolders.length
-                ? `<div class="muted" style="font-size:12px;font-weight:400;margin-top:2px;">领用人：${activeHolders.map(([p, q]) => `${escapeHtml(p)}${activeHolders.length > 1 ? '×' + q : ''}`).join('、')}</div>`
-                : '';
-              return [
-                `<div>${escapeHtml(l.loc)}</div>${holderNote}`,
-                escapeHtml(l.tag||'常规无批次'),
-                `<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`
-              ];
-            }));
-          })() : `<p class="insp-empty-note muted">当前各库位均无结余</p>`}
+        <div class="dossier-tabs" role="tablist" aria-label="物料数字档案页签">
+          <button type="button" role="tab" data-dossier-tab="stock" aria-selected="true">库存与库位 <span class="mono">(${lots.length})</span></button>
+          <button type="button" role="tab" data-dossier-tab="orders" aria-selected="false">关联订单 <span class="mono">(${openRelatedOrders.length})</span></button>
+          <button type="button" role="tab" data-dossier-tab="ledger" aria-selected="false">流水轨迹 <span class="mono">(${itemLedger.length})</span></button>
+          <button type="button" role="tab" data-dossier-tab="bom" aria-selected="false">BOM 上下游 <span class="mono">(${bomChildren.length + usedInParents.length})</span></button>
         </div>
 
-        ${(bomChildren.length || usedInParents.length || item.Item_Type === 'FG' || item.Item_Type === 'SEMI' || item.Item_Type === 'KIT') ? `
-          <div class="insp-section">
-            <div class="insp-section-head">
-              <span class="micro-label muted">组成与用途</span>
-              <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? `${icon('edit')} 修改 BOM 子料` : `${icon('plus')} 配置组装子料 (BOM)`}</button>
-            </div>
-            ${(bomChildren.length || usedInParents.length) ? `
-              <ul class="trace-list">
-                ${bomChildren.map(b => {
-                  const child = idx.itemsById[b.Child_Item_ID];
-                  return `<li class="trace-node" data-dir="assy">
-                    <span>子件: ${thumb(b.Child_Item_ID)}<strong>${escapeHtml(child?.Item_Name || b.Child_Item_ID)}</strong> <span class="muted">×${escapeHtml(b.Qty_Per_Unit)}</span></span>
-                    <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">查看</button>
-                  </li>`;
-                }).join('')}
-                ${usedInParents.map(b => {
-                  const parent = idx.itemsById[b.Parent_Item_ID];
-                  return `<li class="trace-node">
-                    <span>用于组装父项: ${thumb(b.Parent_Item_ID)}<strong>${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}</strong></span>
-                    <button type="button" class="sm" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">查看</button>
-                  </li>`;
-                }).join('')}
-              </ul>
-            ` : `<p class="insp-empty-note muted">尚未关联组成子料（点击右上角「配置组装子料 (BOM)」可一次性添加多行子料配方）。</p>`}
-          </div>
-        ` : ''}
-
-        <div class="insp-section">
-          <span class="micro-label muted">库存流水 (${itemLedger.length})</span>
-          <ul class="trace-list trace-recent">
-            ${itemLedger.length ? itemLedger.map(r => {
-              const mv = MOVEMENT_META[r.Movement_Type] || { short: r.Movement_Type };
-              const d = parseNum(r.Qty_Delta);
-              const isRev = String(r.Notes || '').includes('[已冲销]') || String(r.Source_Channel || '').includes('红字冲销');
-              return `
-                <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}" style="${isRev ? 'opacity:0.65;' : ''}">
-                  <div>
-                    <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(mv.short)}${cleanLotTag(r.Lot_Spec_Tag) ? ` <span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}</div>
-                    <div class="muted" style="font-size:11.5px;display:flex;align-items:center;gap:0.32rem;flex-wrap:wrap;margin-top:0.12rem;">
-                      <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
-                      <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
-                      ${r.Holder_Person ? `<span style="color:var(--ink-secondary);font-weight:500;">· 领用人：${escapeHtml(r.Holder_Person)}</span>` : ''}
-                      ${(r.Notes || r.Source_Channel) ? `<span>· ${escapeHtml(r.Notes || r.Source_Channel)}</span>` : ''}
-                    </div>
-                  </div>
-                  <div style="text-align:right;">
-                    <strong class="mono" style="color:${d >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">${d > 0 ? '+' + d : d}</strong>
-                    ${r.Assembly_Batch_ID && !/^[56]0[1-5]_/.test(r.Movement_Type) ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button></div>` : ''}
-                    ${r.Shipment_ID ? `<div><button type="button" class="ghost-btn sm mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(r.Shipment_ID)}</button></div>` : ''}
-                    <div style="display:flex;gap:0.2rem;justify-content:flex-end;margin-top:0.15rem;">
-                      <button type="button" class="ghost-btn sm" ${/^[56]0[1-5]_/.test(r.Movement_Type) ? 'hidden' : ''} data-edit-ledger="${escapeHtml(r.Ledger_ID)}">改备注</button>
-                      ${!isRev && !/^[56]0[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="ghost-btn sm" style="padding:0.06rem 0.3rem;font-size:11px;" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">冲销</button>` : ''}
-                    </div>
-                  </div>
-                </li>
-              `;
-            }).join('') : `<li class="muted">当前仓位暂无流水记录</li>`}
-          </ul>
-          ${itemLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${itemLedger.length-1} 条</button>` : ''}
-        </div>
+        <div class="dossier-pane" data-dossier-pane="stock">${stockTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="orders" hidden>${ordersTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="ledger" hidden>${ledgerTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="bom" hidden>${bomTabHtml}</div>
       `
     };
   }

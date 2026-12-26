@@ -1674,6 +1674,21 @@ function init() {
       return;
     }
 
+    const dossierTabBtn = e.target.closest('[data-dossier-tab]');
+    if (dossierTabBtn) {
+      const target = dossierTabBtn.dataset.dossierTab;
+      const body = document.getElementById('inspector-body');
+      if (body) {
+        body.querySelectorAll('[data-dossier-tab]').forEach(btn => {
+          btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === target));
+        });
+        body.querySelectorAll('[data-dossier-pane]').forEach(pane => {
+          pane.hidden = pane.dataset.dossierPane !== target;
+        });
+      }
+      return;
+    }
+
     const ledgerGroupToggleBtn = e.target.closest('[data-toggle-ledger-group]');
     if (ledgerGroupToggleBtn) {
       e.stopPropagation();
