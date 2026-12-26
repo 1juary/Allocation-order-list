@@ -10,7 +10,7 @@ const scenario={
 const explain=(k,m)=>[scenario[k],m.hint,'建单仅登记需求，执行收发才改变库存。'].filter(Boolean).join(' ');
 import { icon } from '../icons.js';
 import { sortBomChildren } from '../bomOrder.js';
-import { internalTargetLocations, resolveFixedLocation } from '../warehouse.js';
+import { internalTargetLocations, fixedLocations } from '../warehouse.js';
 import { businessDate } from '../dispatch.js';
 import {
   computeInventoryModel,
@@ -76,18 +76,19 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
   );
   const firstPartnerId = (activeCat !== 'INTERNAL' && srcOrd?.Partner_ID && externalPartners.some(p => p.Partner_ID === srcOrd.Partner_ID))
     ? srcOrd.Partner_ID
-    : (externalPartners[0]?.Partner_ID || '');
+    : '';
 
-  const partnerOpts = externalPartners.map(p =>
+  const partnerOpts = '<option value="">请选择往来伙伴</option>' + externalPartners.map(p =>
     `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === firstPartnerId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)} [${escapeHtml(p.Partner_Type)}]</option>`
   ).join('');
 
   const internalLocs = internalTargetLocations(data);
   const legacyInternalName = srcOrd?.Partner_ID
     ? ((data.Partner_Master || []).find(p => p.Partner_ID === srcOrd.Partner_ID)?.Partner_Name || srcOrd.Partner_ID)
-    : '实验室';
-  const selectedInternalLoc = resolveFixedLocation(data, legacyInternalName, internalLocs[0] || '实验室');
-  const internalLocOpts = internalLocs.map(loc =>
+    : '';
+  const selectedInternalLoc = editOrder && srcOrd.Order_Category==='INTERNAL'
+    ? (legacyInternalName==='内部实验室'?'实验室':legacyInternalName) : '';
+  const internalLocOpts = '<option value="">请选择内部目标仓位</option>' + internalLocs.map(loc =>
     `<option value="${escapeHtml(loc)}" ${loc === selectedInternalLoc ? 'selected' : ''}>${escapeHtml(loc)}</option>`
   ).join('');
 
@@ -111,6 +112,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           data-convert-from="${escapeHtml(convertFrom ? srcOrd.Order_ID : '')}">
       ${convertFrom ? `<p class="callout">正在将研发寄送需求 <strong class="mono">${escapeHtml(srcOrd.Order_ID)}</strong> 转化为正式客户订单：提交后原需求将自动标记为 <code>Cancelled</code> 并建立双向关联留痕。</p>` : ''}
 
+      <div class="order-required-guide"><strong>单据信息</strong><small>蓝色底框为待填必填项</small></div>
       <div class="form-grid">
         <label class="field">
           <span>单据类型 *</span>
@@ -127,8 +129,10 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       </div>
 
       <div class="form-grid" id="prod-fields" hidden>
-        <label class="field">目标产线<select name="Production_Location">
-        ${[...new Set(['产线仓',...(data.Location_Master||[]).filter(r=>r.Location_Type==='PRODUCTION'&&String(r.Enabled).toLowerCase()==='true').map(r=>r.Location_Name)])].map(loc=>`<option ${loc===srcOrd?.Production_Location?'selected':''}>${escapeHtml(loc)}</option>`).join('')}</select></label>
+        <label class="field"><span>目标产线 *</span><select name="Production_Location" ${activeCat==='PRODUCTION'?'required':'disabled'}>
+          <option value="">请选择目标产线</option>
+          ${fixedLocations(data,{includeProduction:true}).includes('产线仓')?'<option value="产线仓" '+(editOrder && srcOrd.Production_Location==='产线仓'?'selected':'')+'>产线仓</option>':''}
+        </select></label>
         <label class="field">预计产出（可选）<select name="Output_Item_ID" data-lookup="item"><option value="">完工时指定</option>
         ${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${escapeHtml(i.Item_ID)}" ${srcOrd?.Output_Item_ID===i.Item_ID?'selected':''}>${escapeHtml(i.Item_Name)}</option>`).join('')}</select></label>
       </div>
@@ -258,7 +262,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label></div>
       </details>
 
-      <div class="field">
+      <div class="field order-materials">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
           <span>物料明细 *</span>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
@@ -432,7 +436,11 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   function syncProduction(){
     const prod=catSel.value==='PRODUCTION';
     const internal=catSel.value==='INTERNAL';
+    form.elements.Purpose_Background.placeholder=internal?'请填写领用用途，例如样机验证、借用测试':'说明本次寄送背景、联调目标或采购用途';
     form.querySelector('#prod-fields').hidden=!prod;
+    const productionLoc=form.elements.Production_Location;
+    productionLoc.disabled=!prod;
+    productionLoc.required=prod;
     const ptnRow=form.querySelector('#ord-partner-row')||ptnSel.closest('.form-grid');
     ptnRow.hidden=prod;
     const ptnField=form.querySelector('#ord-partner-field');
@@ -658,7 +666,11 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     syncContactRequired();
   });
 
-  catSel.addEventListener('change',syncProduction);
+  catSel.addEventListener('change',()=>{
+    form.elements.Internal_Location.value='';
+    form.elements.Production_Location.value='';
+    syncProduction();
+  });
   syncProduction();
   form.querySelector('#btn-add-order-line').addEventListener('click', () => {
     linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
@@ -690,6 +702,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
 
   lockFormOnce(form, async (_e, sessionReqId) => {
+    if(!form.reportValidity())return false;
     const fd = new FormData(form);
     const d = Object.fromEntries(fd.entries());
     if(d.Order_Category==='PRODUCTION')d.Status='Open';
@@ -748,7 +761,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Order_Category: d.Order_Category,
       ...(d.Order_Category==='PRODUCTION'?{Production_Location:d.Production_Location,Output_Item_ID:d.Output_Item_ID,Production_Status:'待领料'}:{}),
       Project_ID: projId,
-      Partner_ID: d.Order_Category === 'INTERNAL' ? (d.Internal_Location || '实验室') : (d.Partner_ID || ''),
+      Partner_ID: d.Order_Category === 'INTERNAL' ? d.Internal_Location : (d.Partner_ID || ''),
       Contact_ID: cntWrap.hidden ? '' : (d.Contact_ID || ''),
       Our_DRI: d.Our_DRI.trim(),
       Stage: d.Stage,

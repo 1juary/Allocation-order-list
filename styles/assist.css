@@ -24,3 +24,30 @@ dialog.assist {
 .rail-mini #btn-help kbd {display:none}
 #btn-help {margin-bottom:5px}
 #btn-help b {border:1px solid currentColor;border-radius:50%;width:18px;height:18px;display:inline-grid;place-content:center}
+
+/* Only unresolved required fields carry the blue fill. */
+:is(.form-stack,form) :is(input,select,textarea):required:enabled:invalid:not(:focus):not([readonly]) {
+  border-color:#86afe2;
+  background-color:#f0f6ff;
+  box-shadow:inset 3px 0 #3174c8;
+}
+form :is(input,select,textarea):required:enabled:user-invalid:not(:focus):not([readonly]) {
+  border-color:#cf604e;
+  background-color:#fff7f5;
+  box-shadow:inset 3px 0 #c34c38;
+}
+form .field:has(> :required:enabled:invalid) > span:first-child {
+  font-weight:650;
+  color:#214e85;
+}
+#new-order-form {gap:14px}
+#new-order-form .order-required-guide {
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;
+}
+#new-order-form .order-required-guide small {color:#45648a;font-size:12px}
+#new-order-form #ord-cat-hint {margin:0;padding:7px 10px;color:#556579;font-size:12px;line-height:1.6}
+#new-order-form .order-materials {padding-top:14px;border-top:1px solid var(--border,#dce4ee);gap:10px}
+#new-order-form .order-materials > div:first-child > span {font-size:14px;font-weight:650}
+#new-order-form .order-line-row {padding-block:4px}
+#new-order-form textarea[name="Purpose_Background"] {min-height:68px}
+#new-order-form #ord-partner-row:has(#ord-internal-loc-wrap:not([hidden])) {grid-template-columns:1fr}

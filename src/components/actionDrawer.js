@@ -97,7 +97,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
   const realItems = (data.Item_Master || []).filter(i => i.Item_Type !== 'KIT' || prefill.Item_ID === i.Item_ID);
   const stdLocs = fixedLocations(data);
-  const renderLocOpts = (selected,transfer=false) => stdLocs.filter(loc=>transfer||loc!=='个人借用仓').map(loc =>
+  const renderLocOpts = (selected,transfer=false) => '<option value="">请选择仓位</option>' + stdLocs.filter(loc=>transfer||loc!=='个人借用仓').map(loc =>
     `<option value="${escapeHtml(loc)}" ${loc === selected ? 'selected' : ''}>${escapeHtml(loc)}</option>`
   ).join('');
   const extPartners = (data.Partner_Master || []).filter(p => p.Partner_Type !== 'Internal_Loc' || prefill.Partner_ID === p.Partner_ID);
@@ -162,7 +162,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <div class="form-grid drawer-group"><h3>入库去向</h3>
           <label class="field">
             <span>物料入库目标仓位 *</span>
-            <select name="Location_Holder" required>${renderLocOpts(resolveFixedLocation(data, prefill.Location_Holder, '主仓库'))}</select>
+            <select name="Location_Holder" required>${renderLocOpts('')}</select>
           </label>
           <label class="field">
             <span>来料快递运单号（选填）</span>
@@ -227,7 +227,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <div class="form-grid drawer-group"><h3>出库来源与发货物料</h3>
             <label class="field">
               <span>物料发出仓位 *</span>
-              <select name="Location_Holder" required>${renderLocOpts(outLoc)}</select>
+              <select name="Location_Holder" required>${renderLocOpts('')}</select>
             </label>
             <label class="field">
               <span>发货日期 *</span>
@@ -338,7 +338,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </div>
         <label class="field">
           <span>耗料扣减与成品入库仓位 *</span>
-          <select name="Location_Holder">${renderLocOpts(selectedAssyLoc)}</select>
+          <select name="Location_Holder" required>${renderLocOpts('')}</select>
         </label>
         <label class="field">
           <span>组装备注（选填）</span>
@@ -381,9 +381,9 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const trItemOptions = `<option value="" ${!initTrItemId ? 'selected' : ''}>— 请选择目标物料 —</option>` + realItems.map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${initTrItemId === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
   ).join('');
-  const initFromLoc = resolveFixedLocation(data, prefill.From_Location, '主仓库');
-  const initToLoc = resolveFixedLocation(data, prefill.To_Location, initFromLoc === '主仓库' ? '实验室' : '主仓库');
-  const needHolder = initFromLoc === '个人借用仓' || initToLoc === '个人借用仓';
+  const initFromLoc = '';
+  const initToLoc = '';
+  const needHolder = false;
   const initTrTag = resolveDeductLotTag(data, initTrItemId, initFromLoc, prefill.Lot_Spec_Tag || '');
   const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc);
 
@@ -400,7 +400,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <label class="field">
             <span>凭证类型</span>
             <select name="Movement_Type" id="tr-type">
-              <option value="202_INTERNAL_MOVE">202 内部领用 / 库位保管人调拨</option>
+              <option value="202_INTERNAL_MOVE">202 内部领用 / 仓位调拨</option>
               <option value="401_ADJUST">401 盘点盈亏修正</option>
             </select>
           </label>
@@ -440,7 +440,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       </div>
       <label class="field" id="tr-adj-field" hidden>
         <span>盘点修正目标仓位 *</span>
-        <select name="Location_Holder">${renderLocOpts(resolveFixedLocation(data, prefill.Location_Holder, '主仓库'))}</select>
+        <select name="Location_Holder" disabled>${renderLocOpts('')}</select>
       </label>
       <label class="field">
         <span>调拨用途 / 盘点原因（选填）</span>

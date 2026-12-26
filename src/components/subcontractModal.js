@@ -29,7 +29,7 @@ export function bindSubcontract(store, open, toast) {
         <label class="field">业务<select name="op"><option value="send">委外发料</option><option value="receive">合格收货并核销原料</option><option value="return">余料退回</option><option value="loss">登记损耗</option></select></label>
         <label class="field">我司原料<select data-lookup="item" name="item"></select></label>
         <label class="field">发料规格<input data-suggest="tag" data-tag-deduct="1" name="tag" placeholder="选择本地在库规格" value=""></label>
-        <label class="field">本地库位<select name="location" required>${fixedLocations(data).map(loc=>option(loc,loc)).join('')}</select></label>
+        <label class="field">本地库位<select name="location" required><option value="">请选择本地仓位</option>${fixedLocations(data).filter(loc=>loc!=='个人借用仓').map(loc=>option(loc,loc)).join('')}</select></label>
         <label class="field">本次数量<input name="qty" type="number" min="1" step="1" required></label>
         <label class="field">业务日期<input name="date" type="date" value="${date}" required></label>
         <label class="field">快递单号（选填）<input name="tracking"></label>
@@ -46,7 +46,7 @@ export function bindSubcontract(store, open, toast) {
       const out = form.querySelector('output');
       function preview() {
         out.textContent = '';
-        if (!f.qty.value) return;
+        if (!f.qty.value || (!f.location.disabled && !f.location.value)) return;
         try {
           out.textContent = planSubcontract(data,payload(),'preview').map(r =>
             name(r.Item_ID)+' · '+r.Location_Holder+(cleanLotTag(r.Lot_Spec_Tag)?' · '+cleanLotTag(r.Lot_Spec_Tag):'')+' '+(r.Qty_Delta>0?'+':'')+r.Qty_Delta).join('\n');
@@ -75,6 +75,7 @@ export function bindSubcontract(store, open, toast) {
           field.disabled = hide;
           field.parentElement.style.display = hide?'none':'';
         }
+        f.location.value='';
         f.notes.required = op==='loss';
         material.required = op!=='receive';
         f.qty.value = '';
@@ -108,7 +109,7 @@ export function bindSubcontract(store, open, toast) {
         if(!lo)out.textContent='暂无可操作数量，请核对原料余额与订单余量。';
       };
       form.oninput = preview;
-      watchImpact(form,data,()=>f.qty.value?planSubcontract(data,payload(),'preview'):[]);
+      watchImpact(form,data,()=>f.qty.value && (f.location.disabled || f.location.value)?planSubcontract(data,payload(),'preview'):[]);
       sync();
       lockFormOnce(form,async (_,requestId)=>{
         try {

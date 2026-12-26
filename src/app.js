@@ -531,7 +531,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   const form=body.querySelector('#action-drawer-form');
   if(form)form.insertAdjacentHTML('afterbegin',fieldTips());
   if(form)fillRemaining(form,store.state.data,toast);
-  if(form)watchImpact(form,store.state.data,()=>store.previewLedger(form.dataset.action,drawerPayload(form)));
+  if(form)watchImpact(form,store.state.data,()=>form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid') ? [] : store.previewLedger(form.dataset.action,drawerPayload(form)));
   highlightRequiredStars(body);
   openDrawerWithSingleSlide(dlg, hadInspOpen);
 }
@@ -738,6 +738,14 @@ function bindActionDrawerForm(tab, container, dlg) {
     const holderIn = form.querySelector('#tr-holder-person');
     const holderLabel = form.querySelector('#tr-holder-label');
 
+    const restrictRoute = () => {
+      const line=ordLineSel?.selectedOptions?.[0];
+      for(const [field,expected] of [[fromLocIn,'主仓库'],[toLocIn,line?.dataset.to]]){
+        field.value='';
+        for(const option of field.options)option.disabled=Boolean(line?.value && option.value && option.value!==expected);
+      }
+    };
+    restrictRoute();
     const syncHolderRequired = () => {
       const isMove = typeSel?.value === '202_INTERNAL_MOVE';
       const need = isMove && (fromLocIn?.value === '个人借用仓' || toLocIn?.value === '个人借用仓');
@@ -763,6 +771,17 @@ function bindActionDrawerForm(tab, container, dlg) {
       const isMove = typeSel.value === '202_INTERNAL_MOVE';
       form.querySelector('#tr-move-fields').hidden = !isMove;
       form.querySelector('#tr-adj-field').hidden = isMove;
+      const adjustment=form.elements.Location_Holder;
+      adjustment.disabled=isMove;
+      adjustment.required=!isMove;
+      adjustment.value='';
+      for(const field of [fromLocIn,toLocIn]){
+        field.disabled=!isMove;
+        field.value='';
+      }
+      if(holderIn)holderIn.value='';
+      if(ordLineSel)ordLineSel.value='';
+      restrictRoute();
       if (ordWrap) ordWrap.hidden = !isMove;
       if (!isMove) {
         if (refOrdInput) refOrdInput.value = '';
@@ -774,8 +793,11 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
 
     ordLineSel?.addEventListener('change', () => {
+      restrictRoute();
       const opt = ordLineSel.selectedOptions?.[0];
       if (!opt || !opt.value) {
+        fromLocIn.value=toLocIn.value=holderIn.value='';
+        syncHolderRequired();
         if (refOrdInput) refOrdInput.value = '';
         if (refLineInput) refLineInput.value = '';
         return;
@@ -789,14 +811,13 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
       if (tagIn) syncRowDeductTag(itemSel?.value || '', tagIn, opt.dataset.tag || '');
       if (qtyIn && opt.dataset.qty) qtyIn.value = opt.dataset.qty;
-      if (toLocIn && opt.dataset.to) toLocIn.value = opt.dataset.to;
       if (holderIn) holderIn.value = opt.dataset.holder || '';
-      if (fromLocIn) fromLocIn.value='主仓库';
       syncHolderRequired();
     });
   }
 
   lockFormOnce(form, async (_e, sessionReqId) => {
+    if(!form.reportValidity())return false;
     const action = form.dataset.action;
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.Auto_Zero_In = Boolean(form.querySelector('[name="Auto_Zero_In"]')?.checked);
