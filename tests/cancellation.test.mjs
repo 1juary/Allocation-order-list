@@ -14,6 +14,7 @@ test('部分取消后继续催交，取消剩余后结案，保留原收货与�
   const partial=reminders(d,['1'],'2026-12-26')[0][0];
   assert.equal(partial.qty,2);
   assert.equal(partial.cancelled,true);
+  assert.equal(partial.pendingCancelled,false);
   assert.equal(partial.requested,10);
   const b=cancellation(d,'1',2,'停供','13:00');
   assert.equal(b.order.Status,'Done');
@@ -21,12 +22,33 @@ test('部分取消后继续催交，取消剩余后结案，保留原收货与�
   assert.equal(pending(b.order,b.lines[0]),false);
   const closed=reminders({...d,Order_Line:b.lines,Order_Master:[b.order]},['1'],'2026-12-26')[0][0];
   assert.equal(closed.cancelled,true);
+  assert.equal(closed.pendingCancelled,true);
   assert.equal(closed.qty,0);
   assert.equal(closed.requested,10);
-  assert.match(sheet([closed],'2026-12-26'),/reminder-demand is-cancelled"><s>10<\/s><\/td><td class="reminder-pending is-cancelled">取消<\/td>/);
+  assert.match(sheet([closed],'2026-12-26'),/reminder-demand is-cancelled"><s>10<\/s><\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled">取消<\/td>/);
   assert.equal(line.Requested_Qty,10);
   for(const n of [0,-1,1.5,5])assert.throws(()=>cancellation(data,'1',n,'原因',''));
   assert.throws(()=>cancellation(data,'1',1,' ',''));
+});
+test('原始需求 11、已交 6 后取消剩余 5：保留已交 6 与原需 11，仅关闭剩余需求',()=>{
+  const o={...order,Order_ID:'ORD-261213215820-777'};
+  const l={...line,Order_ID:o.Order_ID,Requested_Qty:11,Fulfilled_Qty:6,Line_Status:'Partial',Notes:''};
+  const d={Order_Master:[o],Order_Line:[l],Item_Master:[{Item_ID:'I',Item_Name:'材料',Unit:'pcs'}],Partner_Master:[{Partner_ID:'P',Partner_Name:'供应商'}]};
+  const result=cancellation(d,'1',5,'项目取消剩余需求','2026-12-26 16:20:00');
+  assert.equal(result.lines[0].Requested_Qty,6);
+  assert.equal(result.lines[0].Fulfilled_Qty,6);
+  assert.equal(result.lines[0].Line_Status,'Done');
+  assert.equal(result.order.Status,'Done');
+  assert.match(result.lines[0].Notes,/需求 11 → 6 · 已交 6 · 取消 5 · 剩余待交 0/);
+  assert.equal(l.Requested_Qty,11);
+  assert.equal(l.Fulfilled_Qty,6);
+  const row=reminders({...d,Order_Master:[result.order],Order_Line:result.lines},['1'],'2026-12-26')[0][0];
+  assert.equal(row.requested,11);
+  assert.equal(row.received,6);
+  assert.equal(row.qty,0);
+  assert.equal(row.cancelled,true);
+  assert.equal(row.pendingCancelled,true);
+  assert.match(sheet([row],'2026-12-26'),/reminder-demand is-cancelled"><s>11<\/s><\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled">取消<\/td>/);
 });
 test('全部未交取消，不影响同单其他明细',()=>{
   const fresh={...line,Fulfilled_Qty:0,Line_Status:'Open'};
