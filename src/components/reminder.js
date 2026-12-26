@@ -111,7 +111,7 @@ export function sheet(rows,today){
     <tbody>${grouped.map(r=>`<tr>${r.span?`<td rowspan="${r.span}" style="vertical-align:middle;white-space:pre-line">${h(r.purpose||'—')}</td>`:''}<td class="reminder-po">${h(r.po)}</td><td>${[r.name,r.part,r.spec].filter(Boolean).map(x=>h(x)).join('<br>')}</td>
     <td class="reminder-demand${r.strikeOriginalDemand?' is-cancelled':''}">${demandCell(r)}</td><td class="reminder-received">${h(r.received)}</td><td class="reminder-pending${r.pendingCancelled?' is-cancelled':''}">${pendingCell(r)}</td>
     <td class="reminder-date" style="color:${r.color}">${r.date}${r.status?`<br>${r.status}`:''}</td></tr>`).join('')}</tbody></table>
-    <footer>需求列为取消前的原始数量。已交付一部分后取消剩余需求时，原始需求不划线，待收列以划线数字表示累计取消的待交数量，并在下一行标注「取消」。全部取消且未收货时，已收为 0，待收直接显示「取消」，需求原量划线并在下一行标注「取消」。未划线的待收为实际待交数量，0 表示已交齐。如已发货，请附物流单号。分批交付请注明数量和日期。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
+    <footer>需求列为取消前的原始数量。已交付部分并取消剩余需求时，待收列表示已取消的数量。全部取消且未收货时，待收直接显示「取消」。待收数量为0 表示已交齐。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
 }
 
 export function openReminder(store,open,toast,ids){

@@ -105,7 +105,7 @@ test('reminder selection includes completed and cancelled lines; closed cancella
   assert.match(html,/reminder-demand is-cancelled"><span class="reminder-cancel-mark"><s>5<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td><td class="reminder-received">0<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-word">取消<\/span><\/td>/);
   assert.match(html,/reminder-demand">4<\/td><td class="reminder-received">3<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>1<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
   assert.match(html,/reminder-demand">10<\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>2<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
-  assert.match(html,/已交付一部分后取消剩余需求时，原始需求不划线/);
+  assert.match(html,/需求列为取消前的原始数量。已交付部分并取消剩余需求时，待收列表示已取消的数量。全部取消且未收货时，待收直接显示「取消」。待收数量为0 表示已交齐。/);
 
   const draft=message(rows,2);
   assert.equal(draft.match(/待收 /g)?.length,1);
