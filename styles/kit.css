@@ -891,3 +891,22 @@ body.density-compact .drawer-scroll .insp-section {
   font-size: 10.5px;
   color: var(--terracotta);
 }
+
+/* ── Wider Action Drawer & Prevent Horizontal Overflow from Long Select Options ── */
+dialog#action-drawer.side-drawer {
+  width: clamp(680px, 48vw, 960px);
+  max-width: 100vw;
+}
+#action-drawer-form,
+#action-drawer-form .drawer-primary-box,
+#action-drawer-form .drawer-group,
+#action-drawer-form .field {
+  min-width: 0;
+  max-width: 100%;
+}
+#action-drawer-form select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
