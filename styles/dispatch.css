@@ -27,13 +27,15 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
 .dn-table th {color:#222;background:#eee}
 .dn-sheet footer {padding-top:12px}
 .dn-sheet footer p {margin:12px 0}
-/* 催交单：七列版式给物料与交期留出更多宽度，取消项只替换需求口径。 */
+/* 催交单：七列版式给物料与交期留出更多宽度，取消项保留原始需求并划线。 */
 .reminder-sheet {min-width:680px}
 .reminder-table {font-variant-numeric:tabular-nums}
 .reminder-table th,.reminder-table td {padding:7px 6px}
 .reminder-table .reminder-demand,.reminder-table .reminder-pending,.reminder-table .reminder-eta {text-align:center;vertical-align:middle}
 .reminder-table .reminder-demand {font-weight:650}
-.reminder-table .reminder-demand.is-cancelled {color:#9f2f25;font-weight:700;letter-spacing:.08em}
+.reminder-table .reminder-demand.is-cancelled {color:#7d3c35}
+.reminder-table .reminder-demand.is-cancelled s {text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:#9f2f25}
+.reminder-table .reminder-pending.is-cancelled {color:#9f2f25;font-weight:700;letter-spacing:.08em}
 .reminder-table .reminder-pending strong {font-size:13px;font-weight:700}
 .reminder-table .reminder-date {white-space:nowrap}
 .reminder-sheet footer {color:#333;line-height:1.7}

@@ -32,13 +32,19 @@ export function reminders(data,ids,today=businessDate()){
     const date=String(l.Planned_Date||'').trim();
     const days=/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
       new Date(date).toISOString().startsWith(date)?(Date.parse(date)-Date.parse(today))/86400000:Infinity;
-    const requested=Number(l.Requested_Qty),received=Number(l.Fulfilled_Qty||0);
-    const outstanding=Math.max(0,requested-received);
-    const hasCancellation=String(l.Notes||'').includes('【取消交付】');
+    const effectiveRequested=Number(l.Requested_Qty),received=Number(l.Fulfilled_Qty||0);
+    const outstanding=Math.max(0,effectiveRequested-received);
+    const notes=String(l.Notes||'');
+    const hasCancellation=notes.includes('【取消交付】');
+    // cancellation() records the pre-cancel demand in its first log entry. Keep
+    // that original figure for the printed sheet and strike it through instead of
+    // replacing the requirement with a word.
+    const cancelLog=notes.match(/【取消交付】[^\r\n]*?需求\s+(\d+(?:\.\d+)?)\s*→/);
+    const originalRequested=cancelLog?Number(cancelLog[1]):effectiveRequested;
+    const requested=Number.isFinite(originalRequested)?originalRequested:effectiveRequested;
     const hardCancelled=[o.Status,l.Line_Status].includes('Cancelled');
-    // Any cancellation record replaces the demand figure with「取消」. If a
-    // partial cancellation still leaves goods owed, keep that real balance in
-    // 待收 so the supplier follow-up is not lost.
+    // Any cancellation record marks the row as cancelled for presentation. The
+    // internal balance remains available, while the printed 待收 cell says「取消」.
     const cancelled=hardCancelled||hasCancellation;
     const qty=hardCancelled?0:outstanding;
     if(!groups.has(o.Partner_ID)) groups.set(o.Partner_ID,[]);
@@ -50,13 +56,13 @@ export function reminders(data,ids,today=businessDate()){
       status:qty===0||days===Infinity?'':days<0?'逾期 '+(-days)+' 天':days===0?'今日到期':'剩 '+days+' 天',
       color:qty===0?'#4f4f4f':days===Infinity?'#486986':days<=0?'#ad3427':days<=2?'#b34c09':days<=5?'#886600':'#626262'});
   }
-  const rank=r=>r.qty>0?0:r.cancelled?2:1;
+  const rank=r=>!r.cancelled&&r.qty>0?0:r.cancelled?2:1;
   return [...groups.values()].map(rows=>rows.sort((a,b)=>rank(a)-rank(b)||a.days-b.days));
 }
 
 export function message(rows,tone){
   const first=rows[0], person=rows.every(r=>r.contact===first.contact)?first.contact:'';
-  const active=rows.filter(r=>r.qty>0);
+  const active=rows.filter(r=>!r.cancelled&&r.qty>0);
   if(!active.length) return [first.company+' '+(person||'团队')+'，您好！',
     '本次所选明细均已完成交付或取消，无需继续交货，请知悉。谢谢！'].join('\n');
   const intro=['烦请确认以下物料的交期。','以下物料请优先安排，烦请今天回复发货计划。',
@@ -77,7 +83,7 @@ export function sheet(rows,today){
   const grouped=[...groups.values()].flatMap(group=>group.map((row,i)=>({
     ...row,span:i===0?group.length:0
   })));
-  const pendingTotals=dispatchTotals(rows.filter(r=>r.qty>0));
+  const pendingTotals=dispatchTotals(rows.filter(r=>!r.cancelled&&r.qty>0));
   return `<section class="dn-sheet reminder-sheet"><div class="dispatch-head"><strong>交期确认</strong>
     <div><h2>物料交期确认单</h2>Material Delivery Schedule Confirmation</div><span>${today}</span></div>
     <div class="dispatch-meta"><div>供应商　${h(rows[0].company)}</div><div>共 ${rows.length} 项　待收 ${h(pendingTotals||'0')}</div></div>
@@ -85,9 +91,9 @@ export function sheet(rows,today){
     <thead><tr><th>背景用途</th><th>外部单号<br>/ 订单号</th><th>物料 / 料号·图号 / 规格</th>
     <th>需求</th><th>待收</th><th>计划交期</th><th>预计到货<br>供应商填写</th></tr></thead>
     <tbody>${grouped.map(r=>`<tr>${r.span?`<td rowspan="${r.span}" style="vertical-align:middle;white-space:pre-line">${h(r.purpose||'—')}</td>`:''}<td class="reminder-po">${h(r.po)}</td><td>${[r.name,r.part,r.spec].filter(Boolean).map(x=>h(x)).join('<br>')}</td>
-    <td class="reminder-demand${r.cancelled?' is-cancelled':''}">${r.cancelled?'取消':r.requested}</td><td class="reminder-pending">${r.qty===0&&r.cancelled?'—':`<strong>${r.qty}</strong>`}</td>
+    <td class="reminder-demand${r.cancelled?' is-cancelled':''}">${r.cancelled?`<s>${h(r.requested)}</s>`:h(r.requested)}</td><td class="reminder-pending${r.cancelled?' is-cancelled':''}">${r.cancelled?'取消':`<strong>${h(r.qty)}</strong>`}</td>
     <td class="reminder-date" style="color:${r.color}">${r.date}${r.status?`<br>${r.status}`:''}</td><td class="reminder-eta"></td></tr>`).join('')}</tbody></table>
-    <footer>标记「取消」表示该行已取消或曾取消部分需求：待收为「—」无需交货，待收为正仍按剩余数量交付，待收为 0 表示已交齐。如已发货，请附物流单号。分批交付请注明数量和日期。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
+    <footer>需求数字带删除线且待收为「取消」的行，表示该行已取消或曾取消部分需求；待收为 0 表示已交齐。如已发货，请附物流单号。分批交付请注明数量和日期。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
 }
 
 export function openReminder(store,open,toast,ids){

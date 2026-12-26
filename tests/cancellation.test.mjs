@@ -14,6 +14,7 @@ test('部分取消后继续催交，取消剩余后结案，保留原收货与�
   const partial=reminders(d,['1'],'2026-12-26')[0][0];
   assert.equal(partial.qty,2);
   assert.equal(partial.cancelled,true);
+  assert.equal(partial.requested,10);
   const b=cancellation(d,'1',2,'停供','13:00');
   assert.equal(b.order.Status,'Done');
   assert.match(b.lines[0].Notes,/分批[\s\S]+缩量[\s\S]+停供/);
@@ -21,7 +22,8 @@ test('部分取消后继续催交，取消剩余后结案，保留原收货与�
   const closed=reminders({...d,Order_Line:b.lines,Order_Master:[b.order]},['1'],'2026-12-26')[0][0];
   assert.equal(closed.cancelled,true);
   assert.equal(closed.qty,0);
-  assert.match(sheet([closed],'2026-12-26'),/reminder-demand is-cancelled">取消<\/td>/);
+  assert.equal(closed.requested,10);
+  assert.match(sheet([closed],'2026-12-26'),/reminder-demand is-cancelled"><s>10<\/s><\/td><td class="reminder-pending is-cancelled">取消<\/td>/);
   assert.equal(line.Requested_Qty,10);
   for(const n of [0,-1,1.5,5])assert.throws(()=>cancellation(data,'1',n,'原因',''));
   assert.throws(()=>cancellation(data,'1',1,' ',''));

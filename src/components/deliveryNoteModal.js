@@ -117,5 +117,14 @@ export function printSheet(stage){
   print.id='dispatch-print';
   print.innerHTML=stage.innerHTML;
   document.body.append(print);
-  try{window.print()}finally{print.remove()}
+  // Chromium puts document.title in the browser print header. Clear it only
+  // while the dialog/preview is open, then restore the application tab title.
+  const title=document.title;
+  const restore=()=>{
+    document.title=title;
+    window.removeEventListener('afterprint',restore);
+  };
+  document.title='';
+  window.addEventListener('afterprint',restore);
+  try{window.print()}finally{print.remove();restore()}
 }

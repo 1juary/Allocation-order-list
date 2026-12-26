@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pending,remindable,reminders,message,sheet} from '../src/components/reminder.js';
+import {printSheet} from '../src/components/deliveryNoteModal.js';
 import {renderOrdersView} from '../src/views/ordersView.js';
 import {createMockData} from '../src/mock.js';
 
@@ -45,47 +46,56 @@ test('purchase view exposes pending lines in selection mode',()=>{
 test('reminder selection includes completed and cancelled lines; closed cancellation prints as cancelled demand',()=>{
   const mixed={...data,Order_Master:[{...order,Status:'Open'}],Order_Line:[
     {Order_ID:'A',Order_Line_ID:'open',Item_ID:'I',Requested_Qty:10,Fulfilled_Qty:4,Line_Status:'Partial',Planned_Date:'2026-12-28',Notes:''},
-    {Order_ID:'A',Order_Line_ID:'done',Item_ID:'I',Requested_Qty:3,Fulfilled_Qty:3,Line_Status:'Done',Planned_Date:'2026-12-20',Notes:'【取消交付】缩量后已交齐'},
+    {Order_ID:'A',Order_Line_ID:'done',Item_ID:'I',Requested_Qty:3,Fulfilled_Qty:3,Line_Status:'Done',Planned_Date:'2026-12-20',Notes:'【取消交付】2026-12-20 10:00:00 · 需求 4 → 3 · 已交 3 · 取消 1 · 剩余待交 0 · 缩量后已交齐'},
     {Order_ID:'A',Order_Line_ID:'regular',Item_ID:'I',Requested_Qty:4,Fulfilled_Qty:4,Line_Status:'Done',Planned_Date:'2026-12-19',Notes:''},
-    {Order_ID:'A',Order_Line_ID:'cancel',Item_ID:'I',Requested_Qty:0,Fulfilled_Qty:0,Line_Status:'Cancelled',Planned_Date:'2026-12-18',Notes:''},
-    {Order_ID:'A',Order_Line_ID:'partial',Item_ID:'I',Requested_Qty:8,Fulfilled_Qty:6,Line_Status:'Partial',Planned_Date:'2026-12-27',Notes:'【取消交付】只取消了一部分'}
+    {Order_ID:'A',Order_Line_ID:'cancel',Item_ID:'I',Requested_Qty:0,Fulfilled_Qty:0,Line_Status:'Cancelled',Planned_Date:'2026-12-18',Notes:'【取消交付】2026-12-18 09:00:00 · 需求 5 → 0 · 已交 0 · 取消 5 · 剩余待交 0 · 停供'},
+    {Order_ID:'A',Order_Line_ID:'partial',Item_ID:'I',Requested_Qty:8,Fulfilled_Qty:6,Line_Status:'Partial',Planned_Date:'2026-12-27',Notes:'【取消交付】2026-12-27 11:00:00 · 需求 10 → 8 · 已交 6 · 取消 2 · 剩余待交 2 · 只取消了一部分'}
   ]};
   for(const line of mixed.Order_Line) assert.ok(remindable(order,line));
   assert.equal(remindable({...order,Order_Category:'SO_FORMAL'},mixed.Order_Line[0]),false);
   const rows=reminders(mixed,['open','done','regular','cancel','partial'],'2026-12-26')[0];
   const byId=id=>reminders(mixed,[id],'2026-12-26')[0][0];
   assert.equal(rows.length,5);
-  assert.deepEqual(rows.map(r=>r.qty),[2,6,0,0,0]);
-  assert.deepEqual(rows.map(r=>r.cancelled),[true,false,false,true,true]);
+  assert.deepEqual(rows.map(r=>r.qty),[6,0,0,0,2]);
+  assert.deepEqual(rows.map(r=>r.cancelled),[false,false,true,true,true]);
+  assert.deepEqual(rows.map(r=>r.requested),[10,4,5,4,10]);
   assert.equal(byId('open').qty,6);
+  assert.equal(byId('open').requested,10);
   assert.equal(byId('done').cancelled,true);
   assert.equal(byId('done').qty,0);
+  assert.equal(byId('done').requested,4);
   assert.equal(byId('regular').cancelled,false);
   assert.equal(byId('regular').qty,0);
+  assert.equal(byId('regular').requested,4);
   assert.equal(byId('cancel').cancelled,true);
+  assert.equal(byId('cancel').requested,5);
   assert.equal(byId('partial').cancelled,true);
   assert.equal(byId('partial').qty,2);
+  assert.equal(byId('partial').requested,10);
   const orderCancelled=reminders({...mixed,Order_Master:[{...order,Status:'Cancelled'}]},['regular'],'2026-12-26')[0][0];
   assert.equal(orderCancelled.cancelled,true);
   assert.equal(orderCancelled.qty,0);
 
   const html=sheet(rows,'2026-12-26');
   assert.match(html,/class="dn-sheet reminder-sheet"/);
-  assert.match(html,/共 5 项　待收 8 套/);
+  assert.match(html,/共 5 项　待收 6 套/);
   assert.match(html,/<th>需求<\/th><th>待收<\/th>/);
   assert.doesNotMatch(html,/有效需求|<th>已收<\/th>|<th>单位<\/th>/);
-  assert.equal(html.match(/reminder-demand is-cancelled">取消<\/td>/g)?.length,3);
+  assert.equal(html.match(/reminder-demand is-cancelled"><s>\d+<\/s><\/td>/g)?.length,3);
+  assert.match(html,/reminder-demand is-cancelled"><s>4<\/s><\/td>/);
+  assert.match(html,/reminder-demand is-cancelled"><s>5<\/s><\/td>/);
+  assert.match(html,/reminder-demand is-cancelled"><s>10<\/s><\/td>/);
   assert.match(html,/reminder-demand">10<\/td>/);
   assert.match(html,/reminder-demand">4<\/td>/);
   assert.match(html,/reminder-pending"><strong>6<\/strong>/);
-  assert.match(html,/reminder-pending"><strong>2<\/strong>/);
   assert.match(html,/reminder-pending"><strong>0<\/strong>/);
-  assert.equal(html.match(/reminder-pending">—<\/td>/g)?.length,2);
+  assert.equal(html.match(/reminder-pending is-cancelled">取消<\/td>/g)?.length,3);
+  assert.doesNotMatch(html,/reminder-pending is-cancelled">—|reminder-pending"><strong>2<\/strong>/);
 
   const draft=message(rows,2);
-  assert.equal(draft.match(/待收 /g)?.length,2);
+  assert.equal(draft.match(/待收 /g)?.length,1);
   assert.match(draft,/待收 6 套/);
-  assert.match(draft,/待收 2 套/);
+  assert.doesNotMatch(draft,/待收 2 套/);
   assert.doesNotMatch(draft,/待收 0 /);
   assert.match(draft,/烦请今天逐项确认/);
   assert.doesNotMatch(draft,/已过计划交期/);
@@ -97,4 +107,33 @@ test('reminder selection includes completed and cancelled lines; closed cancella
   const selection=renderOrdersView(mixed,{filters,scope:'ALL'});
   assert.equal(selection.match(/data-dn-toggle-line=/g)?.length,5);
   assert.match(selection,/全选当前结果/);
+});
+
+test('printing clears the browser header title during the print dialog and restores it',()=>{
+  const hadDocument=Object.prototype.hasOwnProperty.call(globalThis,'document');
+  const hadWindow=Object.prototype.hasOwnProperty.call(globalThis,'window');
+  const oldDocument=globalThis.document,oldWindow=globalThis.window;
+  const title='Allocation Workbench｜物料追踪与客户关系工作台';
+  const listeners=new Map(),element={id:'',innerHTML:'',removed:false,remove(){this.removed=true}};
+  const doc={title,body:{append(node){assert.equal(node,element)}},createElement(){return element}};
+  let titleDuringPrint,removedDuringPrint;
+  globalThis.document=doc;
+  globalThis.window={
+    print(){titleDuringPrint=doc.title;removedDuringPrint=element.removed},
+    addEventListener(type,listener){listeners.set(type,listener)},
+    removeEventListener(type,listener){if(listeners.get(type)===listener)listeners.delete(type)}
+  };
+  try{
+    printSheet({innerHTML:'<section class="reminder-sheet">check</section>'});
+    assert.equal(titleDuringPrint,'');
+    assert.equal(removedDuringPrint,false);
+    assert.equal(element.id,'dispatch-print');
+    assert.equal(element.innerHTML,'<section class="reminder-sheet">check</section>');
+    assert.equal(element.removed,true);
+    assert.equal(doc.title,title);
+    assert.equal(listeners.size,0);
+  }finally{
+    if(hadDocument)globalThis.document=oldDocument;else delete globalThis.document;
+    if(hadWindow)globalThis.window=oldWindow;else delete globalThis.window;
+  }
 });
