@@ -1,4 +1,4 @@
-# Allocation Workbench — 数据库表结构设计原则与字段字典（Schema V2.6）
+# Allocation Workbench — 数据库表结构设计原则与字段字典（Schema V2.9）
 
 本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **13 张底层数据表 + 2 张只读自动汇总视图（共 15 张工作表）** 的完整字段规范、业务移动类型（`101–605`）闭环逻辑、工作簿统一排版规范，以及部分业务样例。
 
@@ -13,9 +13,10 @@
 
 2. **数量变动追加记账与仓位权属隔离**
    - `Inventory_Ledger` 是全系统唯一库存真相源。任何库存变动均以带移动类型（`Movement_Type`）的新行追加，**严禁手工直接覆盖历史数量**；录错时通过前端「红字冲销」生成带 `Related_Ledger_ID` 的反向冲正行，或使用 `401_ADJUST` 盘点调整。
-   - 实时库存按 `[Item_ID, Location_Holder, Lot_Spec_Tag]` 三维切片实时聚合，并严格区分：
+   - 实时库存按 `[Item_ID, Location_Holder, Lot_Spec_Tag]` 聚合；`Location_Holder = 个人借用仓` 时再按 `Holder_Person` 分人核算，调入与调出必须填写同一领用人。常规业务只允许使用启用的固定标准仓位，不把同事姓名写进仓位列。
+   - 库存口径严格区分：
      - **本地可用仓位**（如 `主仓库`，参与自由分配 ATP 与安全库存预警）；
-     - **隔离在制 / 代管 / 借测仓位**（`产线仓*`、`委外仓·*`、`实验室*`、个人保管，不混入主仓自由可发余量）。
+     - **隔离在制 / 代管 / 借测仓位**（`产线仓`、`委外仓·*`、`实验室`、`个人借用仓`，不混入主仓自由可发余量）。
 
 3. **标准料号、微变体批次与虚拟材料包（`KIT`）分离**
    - `Item_Master` 中：`Part_Number`（程序内部 `Item_ID`）全局唯一；启用态（`Active`）下 `Item_Name` 唯一；`Drawing_Number` 允许留空（临时散料/打样件）或跨项目共享并配合 `Alias_Names` 检索。
@@ -125,8 +126,8 @@
 | 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
 | :---: | :--- | :--- | :---: | :--- |
 | A | `Location_ID` | String (`LOC-xxx`) | 是 | 仓位主键 |
-| B | `Location_Name` | String | 是 | 仓位标准名称（与 `Inventory_Ledger.Location_Holder` 及 `Order_Master.Production_Location` 对应，产线仓以 `产线仓` 开头） |
-| C | `Location_Type` | Enum | 是 | `MAIN`（主仓库）/ `LAB`（实验室）/ `PRODUCTION`（产线在制仓）/ `SUBCONTRACT`（委外代管仓）/ `PERSONAL`（个人保管） |
+| B | `Location_Name` | String | 是 | 仓位标准名称（与 `Inventory_Ledger.Location_Holder` 及 `Order_Master.Production_Location` 对应，产线仓固定为 `产线仓`） |
+| C | `Location_Type` | Enum | 是 | `MAIN`（主仓库）/ `LAB`（实验室）/ `PRODUCTION`（产线在制仓）/ `SUBCONTRACT`（委外代管仓）/ `PERSONAL`（个人借用仓） |
 | D | `Is_Available` | Boolean | 是 | 仓位可用性标记。当前主仓库存按仓名计算，仅修改此标记不会改变汇总结果 |
 | E | `Enabled` | Boolean | 是 | `TRUE` 启用 / `FALSE` 停用（`recordProduction` 仅允许向 `Location_Type = PRODUCTION` 且 `Enabled = TRUE` 的仓位领料） |
 
@@ -136,6 +137,9 @@
 | `LOC-001` | `主仓库` | `MAIN` | `TRUE` | `TRUE` |
 | `LOC-002` | `实验室` | `LAB` | `FALSE` | `TRUE` |
 | `LOC-003` | `产线仓` | `PRODUCTION` | `FALSE` | `TRUE` |
+| `LOC-004` | `个人借用仓` | `PERSONAL` | `FALSE` | `TRUE` |
+
+`LOC-004` 为 GAS 2.9 新增的固定标准仓位。已有工作簿若已自行维护同义个人借用仓行，应先核对名称并停用旧名称，避免同一业务出现两个个人仓口径；领用人始终记录在流水的 `Holder_Person`。
 
 ---
 
@@ -178,7 +182,7 @@
 | `PO_ADHOC` | 自由零采需求 | 电商/零采 → 主仓 | 零星辅料或打样采购需求，到货走 `101_PO_IN` 或 `102_FREE_IN` |
 | `SUBCONTRACT` | 委外加工单 | 本地仓 ⇄ 委外代管仓 → 主仓 | 保存时冻结 `Subcontract_BOM`；通过「委外管理」执行 `501` 发料、`502+503` 收货核销、`504` 退料、`505` 损耗 |
 | `PRODUCTION` | 产线领料生产单 | 主仓库 ⇄ 产线仓 → 主仓 | 支持打印领料单 PDF；通过「生产管理」执行 `601` 领料、`603+604(+602)` 完工入库及余料退仓、`605` 损耗与结案 |
-| `INTERNAL` | 内部领用单 | 主仓 → 实验室/个人 | 内部测试或同事借领，通过 `202_INTERNAL_MOVE` 调拨履约并可打印内部物料移交单 |
+| `INTERNAL` | 内部领用单 | 主仓 → 实验室 / 个人借用仓 | 内部测试或同事借领，必须指定领用人；通过 `202_INTERNAL_MOVE` 调拨履约并可打印内部物料移交单 |
 
 ---
 
@@ -246,8 +250,8 @@
 
 ---
 
-### 11. `Inventory_Ledger`（库存流水总账 — 19 列 `A:S`）
-**定位**：借鉴 SAP MSEG 物料凭证，承载全系统 **18 种细分移动类型**，正数增加、负数减少，服务端与前端双重执行 `[Item_ID, Location_Holder, Lot_Spec_Tag]` 批次级余额校验。
+### 11. `Inventory_Ledger`（库存流水总账 — 20 列 `A:T`）
+**定位**：借鉴 SAP MSEG 物料凭证，承载全系统 **18 种细分移动类型**，正数增加、负数减少，服务端与前端双重执行批次级余额校验；个人借用仓的余额键还包含 `Holder_Person`。
 
 | 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
 | :---: | :--- | :--- | :---: | :--- |
@@ -257,7 +261,7 @@
 | D | `Item_ID` | String | 是 | 关联 `Item_Master.Item_ID`（严禁写入 `KIT` 虚拟材料包） |
 | E | `Lot_Spec_Tag` | String | 是 | 批次/微变体标签（扣库时前端自动带出在库真实批次并校验该批次可用余量） |
 | F | `Qty_Delta` | Number | 是 | 库存增减量：入库/调入/产出为 `+N`，出库/调出/耗用/损耗为 `-N` |
-| G | `Location_Holder` | String | 是 | 仓位或保管人：`主仓库` / `实验室` / `产线仓` / `委外仓·供应商名` / 个人姓名 |
+| G | `Location_Holder` | String | 是 | 主仓库、实验室、产线仓、个人借用仓或系统生成的委外仓 |
 | H | `Ref_Order_ID` | String | 否 | 关联单据号 `Order_ID` |
 | I | `Ref_Order_Line_ID` | String | 否 | 关联单据明细行号 `Order_Line_ID` |
 | J | `Shipment_ID` | String | 否 | 关联包裹单号 `Shipment_ID` |
@@ -269,6 +273,7 @@
 | Q | `Custodian_Partner_ID` | String | 条件 | 委外代管专用：持有该批物料的委外供应商 `Partner_ID`（本地仓为空） |
 | R | `Related_Ledger_ID` | String | 条件 | 配对流水或红字冲销关联的原 `Ledger_ID` |
 | S | `Movement_Group_ID` | String | 条件 | 生产工单（`PROD-*`）或成组库存移动的原子事务组 ID，用于幂等去重与整批领/退料单补打 |
+| T | `Holder_Person` | String | 条件 | GAS 2.9 新增。个人借用仓调入和调出必填，同一笔调拨两侧填写相同领用人；按领用人、料号和批次计算余额。红字冲销沿用原领用人，个人借用的领用人或批次不可直接改写 |
 
 **全量 `Movement_Type` 字典（18 类）**：
 - **入库（`10x`）**：`101_PO_IN`（关联采购单收货）、`102_FREE_IN`（无单自由入库 / 直发自动补齐）、`103_RETURN_IN`（客户或外部退回入库）。
@@ -312,7 +317,7 @@
 | J、K、M | J 为安全库存，M 等于 H。重点物料在 M ≤ J 时预警。网页计算可自由分配量时另扣未关闭、未取消的正式订单与研发寄送需求，每行待发量最低取 0。 |
 | L | 流水 Q 列有非空文本的委外代管余额，按代管标记统计。 |
 | N、O | N 匹配名称包含「实验室」的仓位，O 匹配名称以「产线仓」开头的仓位。 |
-| P | 个人保管按 I − L − N − O 倒算。未识别仓位或分类重叠会影响结果，异常时应核对流水仓位与代管标记。 |
+| P | 个人借用仓汇总按 I − L − N − O 倒算，仅反映该物料在个人借用仓的合计；分人余额在工作台查看 `Holder_Person`。未识别仓位或分类重叠会影响结果，异常时应核对流水仓位与代管标记。 |
 
 主仓总量为正时，某个批次仍可能为负。请按相同物料、仓位和批次逐笔核对收发，避免用其他批次的正余额掩盖差异。
 

@@ -1,6 +1,6 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (V2.3 High-Performance Batch Engine)
- * 轻量化 SAP MM/SD/PP 模型：11 张底层数据表 + 2 张只读自动视图
+ * Allocation Workbench — Google Apps Script Backend (GAS 2.9 High-Performance Batch Engine)
+ * 轻量化 SAP MM/SD/PP 模型：13 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
  *   - SPREADSHEET_ID: 目标 Google Sheets ID
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.8';
+const SCHEMA_VERSION = '2.9';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -54,7 +54,7 @@ const TABLES = {
   Inventory_Ledger: [
     'Ledger_ID', 'Txn_Date', 'Movement_Type', 'Item_ID', 'Lot_Spec_Tag', 'Qty_Delta',
     'Location_Holder', 'Ref_Order_ID', 'Ref_Order_Line_ID', 'Shipment_ID',
-    'Assembly_Batch_ID', 'Unit_Cost', 'Source_Channel', 'Notes', 'Created_At', 'Created_By', 'Custodian_Partner_ID', 'Related_Ledger_ID','Movement_Group_ID'
+    'Assembly_Batch_ID', 'Unit_Cost', 'Source_Channel', 'Notes', 'Created_At', 'Created_By', 'Custodian_Partner_ID', 'Related_Ledger_ID','Movement_Group_ID', 'Holder_Person'
   ],
   Location_Master:['Location_ID','Location_Name','Location_Type','Is_Available','Enabled'],
   Subcontract_BOM: ['Order_Line_ID','Item_ID','Recipe_JSON','Created_At'],
@@ -243,6 +243,14 @@ function initSchema_(sheetId) {
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.setFrozenRows(1);
       sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#eef2f7');
+      if (name === 'Location_Master') {
+        sheet.getRange(2, 1, 4, 5).setValues([
+          ['LOC-001', '主仓库', 'MAIN', true, true],
+          ['LOC-002', '实验室', 'LAB', false, true],
+          ['LOC-003', '产线仓', 'PRODUCTION', false, true],
+          ['LOC-004', '个人借用仓', 'PERSONAL', false, true]
+        ]);
+      }
     }
   });
 
@@ -591,14 +599,34 @@ function cleanLotTag_(v) {
   return s === '标准版' ? '' : s;
 }
 
+function enabledStandardLocations_(db) {
+  const rows = (db.tables.Location_Master?.rows || [])
+    .map(e => e.data)
+    .filter(r => r.Location_Name && r.Location_Type !== 'PRODUCTION' && String(r.Enabled).toLowerCase() === 'true')
+    .map(r => String(r.Location_Name).trim());
+  const standard=['主仓库','实验室','个人借用仓'];
+  return db.tables.Location_Master?.rows.length ? standard.filter(n=>rows.includes(n)) : standard;
+}
+
+function internalDestination_(db,id) {
+  const partner=db.tables.Partner_Master?.byId.get(id)?.data;
+  const name=partner?.Partner_Type==='Internal_Loc' ? partner.Partner_Name : id;
+  const target=name==='内部实验室'?'实验室':name;
+  if(!['实验室','个人借用仓'].includes(target)||!enabledStandardLocations_(db).includes(target))
+    fail_('INVALID_INPUT','请选择启用的实验室或个人借用仓');
+  return target;
+}
+
 function appendDbLedgerRows_(db, rows, production=false) {
   const tbl = db.tables.Inventory_Ledger;
   if (!tbl || (db.useApi && tbl.sheetId === undefined)) {
     fail_('MISSING_SHEET', '缺少 Inventory_Ledger 工作表');
   }
+  const allowedLocs = enabledStandardLocations_(db);
   // Normal stock actions cannot consume supplier custody or impersonate a subcontract entry.
   const balance = new Map();
-  const stockKey=r=>JSON.stringify([r.Item_ID,r.Location_Holder||'主仓库',cleanLotTag_(r.Lot_Spec_Tag)]);
+  const stockKey=r=>JSON.stringify([r.Item_ID,r.Location_Holder||'主仓库',cleanLotTag_(r.Lot_Spec_Tag),
+    r.Location_Holder==='个人借用仓'?String(r.Holder_Person||'').trim():'']);
   for(const {data:r} of tbl.rows)if(!r.Custodian_Partner_ID){
     const key=stockKey(r);
     balance.set(key,(balance.get(key)||0)+Number(r.Qty_Delta));
@@ -610,6 +638,12 @@ function appendDbLedgerRows_(db, rows, production=false) {
       fail_('INVALID_INPUT','请通过生产管理操作产线库存');
     if (r.Custodian_Partner_ID) continue;
     if (String(r.Location_Holder||'').startsWith('委外仓·')) fail_('INVALID_INPUT','请通过委外管理操作代管仓');
+    const locName = String(r.Location_Holder || '主仓库').trim() || '主仓库';
+    r.Location_Holder=locName;
+    if(locName==='个人借用仓' && !String(r.Holder_Person||'').trim()) fail_('INVALID_INPUT','个人借用仓必须填写领用人');
+    if (!production && !allowedLocs.includes(locName)) {
+      fail_('INVALID_INPUT', '请选择固定标准仓位（' + allowedLocs.join(' / ') + '），领用人请填写在领用人栏');
+    }
     const key=stockKey(r);
     const n=(balance.get(key)||0)+Number(r.Qty_Delta);
     if(n<0 && r.Qty_Delta<0) fail_('INVALID_INPUT','当前仓位对应批次库存不足：'+r.Item_ID);
@@ -640,6 +674,7 @@ function appendDbLedgerRows_(db, rows, production=false) {
       Custodian_Partner_ID: r.Custodian_Partner_ID || '',
       Related_Ledger_ID: r.Related_Ledger_ID || '',
       Movement_Group_ID:r.Movement_Group_ID||'',
+      Holder_Person: String(r.Holder_Person || '').trim(),
       Source_Channel: r.Source_Channel || '',
       Notes: r.Notes || '',
       Created_At: now,
@@ -963,6 +998,12 @@ function deleteBomRecipe_(db, p) {
  */
 function saveOrder_(db, p) {
   const rawOrd = { ...(p.order || p) };
+  if(rawOrd.Order_Category==='INTERNAL'){
+    internalDestination_(db,rawOrd.Partner_ID);
+    if(!String(rawOrd.Our_DRI||'').trim()||p.inlinePartner||p.inlineContact)
+      fail_('INVALID_INPUT','内部领用须指定领用人，不能新增外部伙伴或联系人');
+    rawOrd.Contact_ID='';
+  }
   let createdPartner = null;
   let createdContact = null;
 
@@ -1266,6 +1307,17 @@ function recordTransferOrAdjust_(db, p) {
     const balance=db.tables.Inventory_Ledger.rows.reduce((n,{data:r})=>n+(
       r.Item_ID===p.Item_ID && (r.Location_Holder||'主仓库')===from && cleanLotTag_(r.Lot_Spec_Tag)===cleanLotTag_(p.Lot_Spec_Tag)?Number(r.Qty_Delta):0),0);
     if(!from||!to||from===to||!Number.isSafeInteger(absQty)||balance<absQty)fail_('INVALID_INPUT','请核对调拨仓位和批次可用量');
+    const refOrd = p.Ref_Order_ID ? db.tables.Order_Master?.byId.get(p.Ref_Order_ID)?.data : null;
+    if(p.Ref_Order_ID || p.Ref_Order_Line_ID){
+      const line=db.tables.Order_Line.byId.get(p.Ref_Order_Line_ID)?.data;
+      if(refOrd?.Order_Category!=='INTERNAL'||!line||line.Order_ID!==refOrd.Order_ID||line.Item_ID!==p.Item_ID||
+         from!=='主仓库'||to!==internalDestination_(db,refOrd.Partner_ID))
+        fail_('INVALID_INPUT','请核对内部领用单、物料和调拨方向');
+    }
+    const holderPerson = String(p.Holder_Person || '').trim() || (refOrd?.Order_Category === 'INTERNAL' ? String(refOrd.Our_DRI || '').trim() : '');
+    if ((from === '个人借用仓' || to === '个人借用仓') && !holderPerson) {
+      fail_('INVALID_INPUT', '调入或调出「个人借用仓」时请填写领用人姓名');
+    }
     p.From_Location=from;p.To_Location=to;
     const moveId='MOVE-'+Utilities.getUuid();
     rows.push({
@@ -1275,6 +1327,7 @@ function recordTransferOrAdjust_(db, p) {
       Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
       Qty_Delta: -absQty,
       Location_Holder: p.From_Location || '主仓库',
+      Holder_Person: holderPerson,
       Ref_Order_ID: p.Ref_Order_ID || '',
       Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
       Source_Channel: '内部调拨',
@@ -1287,6 +1340,7 @@ function recordTransferOrAdjust_(db, p) {
       Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
       Qty_Delta: absQty,
       Location_Holder: p.To_Location || '实验室',
+      Holder_Person: holderPerson,
       Ref_Order_ID: p.Ref_Order_ID || '',
       Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
       Source_Channel: '内部调拨',
@@ -1303,6 +1357,7 @@ function recordTransferOrAdjust_(db, p) {
     Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
     Qty_Delta: qty,
     Location_Holder: p.Location_Holder || '主仓库',
+    Holder_Person: String(p.Holder_Person || '').trim(),
     Source_Channel: '盘点修正',
     Notes: p.Notes || '盘点修正'
   });
@@ -1317,9 +1372,23 @@ function updateLedgerMeta_(db, p) {
   if (/^50[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','委外流水不可单独修改');
   const patch = {};
   if (p.Lot_Spec_Tag !== undefined) patch.Lot_Spec_Tag = cleanLotTag_(p.Lot_Spec_Tag);
+  if (p.Holder_Person !== undefined) patch.Holder_Person = String(p.Holder_Person || '').trim();
   if (p.Source_Channel !== undefined) patch.Source_Channel = String(p.Source_Channel || '').trim();
   if (p.Notes !== undefined) patch.Notes = String(p.Notes || '').trim();
+  const related = db.tables.Inventory_Ledger.rows.filter(({data:r})=>r===entry.data ||
+    (entry.data.Movement_Group_ID && r.Movement_Group_ID===entry.data.Movement_Group_ID));
+  if(related.some(({data:r})=>r.Location_Holder==='个人借用仓') &&
+    ((patch.Holder_Person!==undefined && patch.Holder_Person!==String(entry.data.Holder_Person||'').trim()) ||
+     (patch.Lot_Spec_Tag!==undefined && patch.Lot_Spec_Tag!==cleanLotTag_(entry.data.Lot_Spec_Tag))))
+    fail_('INVALID_INPUT','个人借用的领用人和批次请通过冲销后重新调拨更正');
   patchDbCells_(db, 'Inventory_Ledger', entry, patch);
+  if (p.Holder_Person !== undefined && entry.data.Movement_Type === '202_INTERNAL_MOVE' && entry.data.Movement_Group_ID) {
+    db.tables.Inventory_Ledger.rows.forEach(other => {
+      if (other !== entry && other.data.Movement_Group_ID === entry.data.Movement_Group_ID) {
+        patchDbCells_(db, 'Inventory_Ledger', other, { Holder_Person: patch.Holder_Person });
+      }
+    });
+  }
   return { updated: true, Ledger_ID: p.Ledger_ID };
 }
 
@@ -1366,6 +1435,7 @@ function reverseLedgerEntry_(db, p) {
       Lot_Spec_Tag: cleanLotTag_(orig.Lot_Spec_Tag),
       Qty_Delta: -Number(orig.Qty_Delta || 0),
       Location_Holder: orig.Location_Holder || '主仓库',
+      Holder_Person: orig.Holder_Person || '',
       Ref_Order_ID: orig.Ref_Order_ID || '',
       Ref_Order_Line_ID: orig.Ref_Order_Line_ID || '',
       Shipment_ID: orig.Shipment_ID || '',
@@ -1800,7 +1870,7 @@ function readPhoto_(sheetId,p){
 }
 
 function validProductionLocation_(db,loc){
-  return String(loc).startsWith('产线仓') && !loc.includes('实验室') &&
+  return loc==='产线仓' &&
     db.tables.Location_Master.rows.some(({data:r})=>r.Location_Name===loc&&r.Location_Type==='PRODUCTION'&&String(r.Enabled).toLowerCase()==='true');
 }
 function recordProduction_(db,p){

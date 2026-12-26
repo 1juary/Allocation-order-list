@@ -1,9 +1,9 @@
 # Google Sheets 建表核对清单
 
-核对日期为 2026-12-23。以下仅列结构和公式，不含业务记录。[字段含义](DATABASE_DESIGN.md) · [返回首页](../README.md)
+核对日期为 2026-12-23；2026-12-26 补充 GAS 2.9 目标结构。以下仅列结构和公式，不含业务记录。[字段含义](DATABASE_DESIGN.md) · [项目进度](PROJECT_STATUS.md) · [返回首页](../README.md)
 
 1. 在空白副本中运行 `setupSheetsManually`，逐张比对底表 A1 起的表头。下方代码块以制表符分隔，可整行复制。已有数据的表请先备份并按字段映射迁移，避免直接覆盖表头造成错列。
-2. 维护 `Location_Master`。主仓名称使用「主仓库」。产线仓需启用，类型为 `PRODUCTION`，名称以「产线仓」开头且不含「实验室」。
+2. 维护 `Location_Master`。GAS 2.9 的标准固定仓位为 `主仓库`、`实验室`、`产线仓`、`个人借用仓`；产线仓须启用、类型为 `PRODUCTION` 且名称精确为 `产线仓`。领用人写入 `Inventory_Ledger.Holder_Person`，不新建以姓名为名的仓位。
 3. 初始化脚本生成的旧视图从第 1 行开始。在新建副本中先移除旧视图公式和表头，再按下方位置填写两张视图。第 1、2 行可留作说明，第 4 行以下保留足够空行供公式展开，无需向下填充。
 4. 在测试副本中验证一次调拨。主仓 7 件发往产线 3 件，若无其他库存，库存视图 G、H、I、M、O 应依次为 7、4、3、4、3。若该行计划领 3 件，履约视图 J、K、L 应为 3、3、0。
 
@@ -65,11 +65,13 @@ Shipment_ID	Direction	Carrier	Tracking_No	Ship_Date	Partner_ID	Contact_ID	Shippi
 
 ## Inventory_Ledger
 
-按物料、批次和仓位记录数量变动 · 19 列 · 从 A1 粘贴表头
+按物料、批次和仓位记录数量变动 · 20 列 · 从 A1 粘贴表头
 
 ```text
-Ledger_ID	Txn_Date	Movement_Type	Item_ID	Lot_Spec_Tag	Qty_Delta	Location_Holder	Ref_Order_ID	Ref_Order_Line_ID	Shipment_ID	Assembly_Batch_ID	Unit_Cost	Source_Channel	Notes	Created_At	Created_By	Custodian_Partner_ID	Related_Ledger_ID	Movement_Group_ID
+Ledger_ID	Txn_Date	Movement_Type	Item_ID	Lot_Spec_Tag	Qty_Delta	Location_Holder	Ref_Order_ID	Ref_Order_Line_ID	Shipment_ID	Assembly_Batch_ID	Unit_Cost	Source_Channel	Notes	Created_At	Created_By	Custodian_Partner_ID	Related_Ledger_ID	Movement_Group_ID	Holder_Person
 ```
+
+GAS 2.9 使用 T 列 `Holder_Person` 记录领用人。个人借用仓的调入、调出都需要姓名，同一调拨两侧填写相同领用人；余额按物料、批次、领用人分别计算，物料合计仍只统计各流水一次。已有工作簿升级前须备份，并在 `Inventory_Ledger` 末尾追加 T 列表头，不能只替换代码而跳过表结构迁移。
 
 ## Viewer_Access
 
@@ -152,6 +154,13 @@ Note_ID	Request_ID	Partner_ID	Print_Date	Document_JSON	Created_At
 ## Location_Master
 
 仓位名称、类型及启用状态 · 5 列 · 从 A1 粘贴表头
+
+| Location_ID | Location_Name | Location_Type | Is_Available | Enabled |
+| :--- | :--- | :--- | :---: | :---: |
+| `LOC-001` | 主仓库 | `MAIN` | TRUE | TRUE |
+| `LOC-002` | 实验室 | `LAB` | FALSE | TRUE |
+| `LOC-003` | 产线仓 | `PRODUCTION` | FALSE | TRUE |
+| `LOC-004` | 个人借用仓 | `PERSONAL` | FALSE | TRUE |
 
 ```text
 Location_ID	Location_Name	Location_Type	Is_Available	Enabled
