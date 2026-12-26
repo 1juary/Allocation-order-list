@@ -506,15 +506,25 @@ export function renderBomView(data,state){
                 <tr>
                   <td class="mono muted">${escapeHtml(b.Recipe_ID)}</td>
                   <td>
-                    <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">
-                      ${thumb(b.Parent_Item_ID)}${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}
-                    </button>
+                    <div class="item-cell">
+                      <span class="item-thumb-slot" aria-hidden="true">${thumb(b.Parent_Item_ID)}</span>
+                      <div class="item-cell-text">
+                        <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Parent_Item_ID)}">
+                          ${escapeHtml(parent?.Item_Name || b.Parent_Item_ID)}
+                        </button>
+                      </div>
+                    </div>
                   </td>
                   <td>
-                    <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">
-                      ${thumb(b.Child_Item_ID)}${escapeHtml(child?.Item_Name || b.Child_Item_ID)}
-                    </button>
-                    <span class="mono muted" style="font-size:11px;">(${escapeHtml([b.Child_Item_ID,child?.Drawing_Number].filter(Boolean).join(' · '))})</span>
+                    <div class="item-cell">
+                      <span class="item-thumb-slot" aria-hidden="true">${thumb(b.Child_Item_ID)}</span>
+                      <div class="item-cell-text">
+                        <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">
+                          ${escapeHtml(child?.Item_Name || b.Child_Item_ID)}
+                        </button>
+                        <div class="mono muted" style="font-size:11px;">${escapeHtml([b.Child_Item_ID,child?.Drawing_Number].filter(Boolean).join(' · '))}</div>
+                      </div>
+                    </div>
                   </td>
                   <td class="mono">${b.Supply_Mode === 'SUPPLIER' ? '供应商自备 · ' : ''}${escapeHtml(b.Qty_Per_Unit)} ${escapeHtml(child?.Unit || 'pcs')}</td>
                   <td class="muted">${opt ? '可选配' : '必选件'}</td>

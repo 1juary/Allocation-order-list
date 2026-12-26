@@ -761,3 +761,16 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
 .dossier-pane[hidden] {
   display: none !important;
 }
+
+/* ── Fix 3-column grid when .fulfill-item has a selection checkbox ── */
+.fulfill-item:has(> .dn-line-check) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.fulfill-item .fulfill-info {
+  text-align: left;
+}
+.fulfill-item .fulfill-sub {
+  justify-content: flex-start;
+  gap: 8px;
+}

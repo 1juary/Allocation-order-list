@@ -375,17 +375,23 @@ export function renderOrdersView(data, state) {
                   ? `<span class="fulfill-line-date mono" data-level="${lineDateLevel}" title="计划交货日期">${lineDateLevel === 'overdue' ? '逾期 ' : (lineDateLevel === 'today' ? '今日 ' : '交期 ')}${escapeHtml(lineDate)}</span>`
                   : '';
                 const isLineChecked = showChecks && dnSelectedSet.has(l.Order_Line_ID);
+                const hasCheck = showChecks && canSelect(o, l);
                 return `
                   <div class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
-                    ${showChecks && canSelect(o,l) ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
+                    ${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
                     <div class="fulfill-info">
-                      <div class="fulfill-name">${thumb(l.Item_ID)}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
-                      ${(cleanLotTag(l.Spec_Variant) || lineDateHtml) ? `
-                        <div class="fulfill-sub">
-                          ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : '<span></span>'}
-                          ${lineDateHtml}
+                      <div class="item-cell">
+                        <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
+                        <div class="item-cell-text">
+                          <div class="fulfill-name"><button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
+                          ${(cleanLotTag(l.Spec_Variant) || lineDateHtml) ? `
+                            <div class="fulfill-sub">
+                              ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : '<span></span>'}
+                              ${lineDateHtml}
+                            </div>
+                          ` : ''}
                         </div>
-                      ` : ''}
+                      </div>
                     </div>
                     <div class="fulfill-meter">
                       <span class="fulfill-nums">
