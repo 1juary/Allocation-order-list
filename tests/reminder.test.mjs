@@ -59,6 +59,7 @@ test('reminder selection includes completed and cancelled lines; closed cancella
   assert.deepEqual(rows.map(r=>r.qty),[6,0,0,0,2]);
   assert.deepEqual(rows.map(r=>r.cancelled),[false,false,true,true,true]);
   assert.deepEqual(rows.map(r=>r.pendingCancelled),[false,false,true,true,true]);
+  assert.deepEqual(rows.map(r=>r.strikeOriginalDemand),[false,false,true,false,false]);
   assert.deepEqual(rows.map(r=>r.requested),[10,4,5,4,10]);
   assert.deepEqual(rows.map(r=>r.cancelledPending),[0,0,5,1,2]);
   assert.deepEqual(rows.map(r=>r.fullCancelWithoutReceipt),[false,false,true,false,false]);
@@ -69,6 +70,7 @@ test('reminder selection includes completed and cancelled lines; closed cancella
   assert.equal(byId('done').qty,0);
   assert.equal(byId('done').requested,4);
   assert.equal(byId('done').cancelledPending,1);
+  assert.equal(byId('done').strikeOriginalDemand,false);
   assert.equal(byId('done').fullCancelWithoutReceipt,false);
   assert.equal(byId('regular').cancelled,false);
   assert.equal(byId('regular').pendingCancelled,false);
@@ -78,16 +80,19 @@ test('reminder selection includes completed and cancelled lines; closed cancella
   assert.equal(byId('cancel').pendingCancelled,true);
   assert.equal(byId('cancel').requested,5);
   assert.equal(byId('cancel').cancelledPending,5);
+  assert.equal(byId('cancel').strikeOriginalDemand,true);
   assert.equal(byId('cancel').fullCancelWithoutReceipt,true);
   assert.equal(byId('partial').cancelled,true);
   assert.equal(byId('partial').pendingCancelled,true);
   assert.equal(byId('partial').qty,2);
   assert.equal(byId('partial').requested,10);
   assert.equal(byId('partial').cancelledPending,2);
+  assert.equal(byId('partial').strikeOriginalDemand,false);
   assert.equal(byId('partial').fullCancelWithoutReceipt,false);
   const orderCancelled=reminders({...mixed,Order_Master:[{...order,Status:'Cancelled'}]},['regular'],'2026-12-26')[0][0];
   assert.equal(orderCancelled.cancelled,true);
   assert.equal(orderCancelled.pendingCancelled,true);
+  assert.equal(orderCancelled.strikeOriginalDemand,false);
   assert.equal(orderCancelled.qty,0);
 
   const html=sheet(rows,'2026-12-26');
@@ -98,9 +103,9 @@ test('reminder selection includes completed and cancelled lines; closed cancella
   assert.match(html,/reminder-demand">10<\/td><td class="reminder-received">4<\/td><td class="reminder-pending"><strong>6<\/strong>/);
   assert.match(html,/reminder-demand">4<\/td><td class="reminder-received">4<\/td><td class="reminder-pending"><strong>0<\/strong>/);
   assert.match(html,/reminder-demand is-cancelled"><span class="reminder-cancel-mark"><s>5<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td><td class="reminder-received">0<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-word">取消<\/span><\/td>/);
-  assert.match(html,/reminder-demand is-cancelled"><span class="reminder-cancel-mark"><s>4<\/s><\/span><\/td><td class="reminder-received">3<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>1<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
-  assert.match(html,/reminder-demand is-cancelled"><span class="reminder-cancel-mark"><s>10<\/s><\/span><\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>2<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
-  assert.match(html,/需求列为取消前的原始数量/);
+  assert.match(html,/reminder-demand">4<\/td><td class="reminder-received">3<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>1<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
+  assert.match(html,/reminder-demand">10<\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>2<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
+  assert.match(html,/已交付一部分后取消剩余需求时，原始需求不划线/);
 
   const draft=message(rows,2);
   assert.equal(draft.match(/待收 /g)?.length,1);

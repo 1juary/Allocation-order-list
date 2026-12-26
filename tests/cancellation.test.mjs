@@ -17,6 +17,7 @@ test('部分取消后继续催交，取消剩余后结案，保留原收货与�
   assert.equal(partial.pendingCancelled,true);
   assert.equal(partial.requested,10);
   assert.equal(partial.cancelledPending,2);
+  assert.equal(partial.strikeOriginalDemand,false);
   assert.equal(partial.fullCancelWithoutReceipt,false);
   const b=cancellation(d,'1',2,'停供','13:00');
   assert.equal(b.order.Status,'Done');
@@ -28,7 +29,8 @@ test('部分取消后继续催交，取消剩余后结案，保留原收货与�
   assert.equal(closed.qty,0);
   assert.equal(closed.requested,10);
   assert.equal(closed.cancelledPending,4);
-  assert.match(sheet([closed],'2026-12-26'),/reminder-demand is-cancelled"><span class="reminder-cancel-mark"><s>10<\/s><\/span><\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>4<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
+  assert.equal(closed.strikeOriginalDemand,false);
+  assert.match(sheet([closed],'2026-12-26'),/reminder-demand">10<\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>4<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
   assert.equal(line.Requested_Qty,10);
   for(const n of [0,-1,1.5,5])assert.throws(()=>cancellation(data,'1',n,'原因',''));
   assert.throws(()=>cancellation(data,'1',1,' ',''));
@@ -52,8 +54,9 @@ test('原始需求 11、已交 6 后取消剩余 5：保留已交 6 与原需 11
   assert.equal(row.cancelled,true);
   assert.equal(row.pendingCancelled,true);
   assert.equal(row.cancelledPending,5);
+  assert.equal(row.strikeOriginalDemand,false);
   assert.equal(row.fullCancelWithoutReceipt,false);
-  assert.match(sheet([row],'2026-12-26'),/reminder-demand is-cancelled"><span class="reminder-cancel-mark"><s>11<\/s><\/span><\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>5<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
+  assert.match(sheet([row],'2026-12-26'),/reminder-demand">11<\/td><td class="reminder-received">6<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-mark"><s>5<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td>/);
 });
 test('全部未交取消，不影响同单其他明细',()=>{
   const fresh={...line,Fulfilled_Qty:0,Line_Status:'Open'};
@@ -64,6 +67,7 @@ test('全部未交取消，不影响同单其他明细',()=>{
   assert.equal(noReceipt.requested,10);
   assert.equal(noReceipt.received,0);
   assert.equal(noReceipt.qty,0);
+  assert.equal(noReceipt.strikeOriginalDemand,true);
   assert.equal(noReceipt.fullCancelWithoutReceipt,true);
   assert.match(sheet([noReceipt],'2026-12-26'),/reminder-demand is-cancelled"><span class="reminder-cancel-mark"><s>10<\/s><span class="reminder-cancel-word">取消<\/span><\/span><\/td><td class="reminder-received">0<\/td><td class="reminder-pending is-cancelled"><span class="reminder-cancel-word">取消<\/span><\/td>/);
   d.Order_Line.push({...line,Order_Line_ID:'2'});

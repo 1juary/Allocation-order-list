@@ -35,7 +35,7 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
 .reminder-table .reminder-demand {font-weight:650}
 .reminder-table .reminder-received {color:#333;font-weight:650}
 .reminder-table .reminder-demand.is-cancelled {color:#7d3c35}
-.reminder-table .reminder-cancel-mark {display:inline-flex;align-items:baseline;justify-content:center;gap:.22rem;white-space:nowrap}
+.reminder-table .reminder-cancel-mark {display:inline-grid;justify-items:center;gap:1px;line-height:1.3;white-space:nowrap}
 .reminder-table .reminder-cancel-mark s {color:#7d3c35;font-weight:650;text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:#9f2f25}
 .reminder-table .reminder-cancel-word {color:#9f2f25;font-weight:700;letter-spacing:.06em}
 .reminder-table .reminder-pending.is-cancelled {color:#9f2f25}
