@@ -1,42 +1,42 @@
 :root {
-  /* Google Workspace / Material 3 Classic Light Palette (Drive & Slides) */
-  --bg-canvas: #F3F6FB;
+  /* Modern Light SaaS Palette (Unified Design Tokens) */
+  --bg-canvas: #F5F7FA;
   --bg-paper: #FFFFFF;
-  --bg-elevated: #F8FAFD;
-  --bg-table-head: #F3F6FC;
-  --bg-sidebar: #F8FAFD;
+  --bg-elevated: #F8FAFC;
+  --bg-table-head: #F8FAFC;
+  --bg-sidebar: #F8FAFC;
   --bg-carbon: #1F2937;
   --bg-carbon-elevated: #334155;
   --bg-carbon-hover: #475569;
 
-  /* Ink & Hierarchy */
-  --ink-primary: #1F1F1F;
-  --ink-secondary: #444746;
-  --ink-muted: #747775;
+  /* 3-Tier Ink Hierarchy */
+  --ink-primary: #111827;
+  --ink-secondary: #64748B;
+  --ink-muted: #94A3B8;
   --ink-inverse: #FFFFFF;
   --ink-inverse-muted: rgba(255, 255, 255, 0.72);
 
   /* Crisp Hairline Borders */
-  --border-hairline: #E1E6EF;
-  --border-strong: #C4CDD9;
-  --border-carbon: #DDE3EC;
+  --border-hairline: #E5E9F0;
+  --border-strong: #CBD5E1;
+  --border-carbon: #DCE3EC;
 
-  /* Google Workspace Semantic Signals */
-  --signal-yellow: #C2E7FF;
-  --signal-yellow-hover: #A8DCFF;
-  --signal-yellow-border: #7FCFFF;
-  --signal-yellow-soft: #E4F3FF;
+  /* Semantic Signals (High-saturation Red/Orange strictly for exceptions) */
+  --signal-yellow: #DBEAFE;
+  --signal-yellow-hover: #BFDBFE;
+  --signal-yellow-border: #93C5FD;
+  --signal-yellow-soft: #EFF6FF;
 
   --cobalt: #0B57D0;
   --cobalt-soft: #E8F0FE;
-  --sage: #146C2E;
-  --sage-soft: #E6F4EA;
-  --amber: #B06000;
-  --amber-soft: #FEF7E0;
-  --terracotta: #B3261E;
-  --terracotta-soft: #FCE8E6;
-  --purple: #681DA8;
-  --purple-soft: #F3E8FD;
+  --sage: #15803D;
+  --sage-soft: #ECFDF5;
+  --amber: #D97706;
+  --amber-soft: #FFFBEB;
+  --terracotta: #D93025;
+  --terracotta-soft: #FEF2F2;
+  --purple: #6D28D9;
+  --purple-soft: #F5F3FF;
 
   /* Geometry & Typography */
   --radius-sm: 6px;

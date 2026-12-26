@@ -216,7 +216,7 @@ export function renderMasterView(data, state) {
               <th>标准名称与别名映射</th>
               <th>形态 / 单位</th>
               <th>归属项目</th>
-              <th>${place==='主仓库'?'主仓库存 / 安全阈值':escapeHtml(placeName(place))+'库存'}</th>
+              <th class="num-col">${place==='主仓库'?'主仓库存 / 安全阈值':escapeHtml(placeName(place))+'库存'}</th>
               <th>BOM 结构</th>
               <th>状态 / 备注</th>
               <th>操作</th>
@@ -249,10 +249,10 @@ export function renderMasterView(data, state) {
                   </td>
                   <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
                   <td class="mono muted">${escapeHtml(it.Project_Code || 'Common')}</td>
-                  <td class="mono">
+                  <td class="mono num-col">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`
-                      : `<strong>${placeQty(stock,place)}</strong> ${place==='主仓库'?`<span class="muted">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>`:''}${isFocus ? ` <span class="muted" style="font-size:11px;">· 重点</span>` : ''}`}
+                      : `<strong>${placeQty(stock,place)}</strong> ${place==='主仓库'?`<span class="unit-dim">/ 阈值 ${escapeHtml(it.Safety_Stock ?? 0)}</span>`:''}${isFocus ? ` <span class="unit-dim">· 重点</span>` : ''}`}
                   </td>
                   <td class="mono muted">
                     <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : `${icon('plus')} 配置`}</button>

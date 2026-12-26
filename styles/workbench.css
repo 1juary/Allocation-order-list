@@ -1,32 +1,29 @@
-/* Workbench family: paper surfaces, carbon navigation, quiet secondary controls. */
+/* Workbench layout overrides — aligned strictly to unified cool SaaS Design Tokens. */
 :root {
   --font-sans: "Inter", "Noto Sans SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   --font-mono: "JetBrains Mono", Consolas, "Microsoft YaHei UI", monospace;
   --sidebar-width: 244px;
-  --ink-muted: #69665f;
-  --border-hairline: rgb(24 23 20 / 11%);
-  --bg-table-head: #f0eee8;
   --gutter: clamp(14px,1.65vw,28px);
 }
 .brand-copy strong {font-size:14px; white-space:nowrap}
-.brand-copy strong span {font-weight:400; color:#d2cec5}
-.brand-copy small {color:#aaa69c}
-.sidebar nav a {border-left-width:3px; padding-block:10px; gap:11px; color:#c1beb5}
-.sidebar nav a[aria-current=page] {background:#302e29}
-.sidebar .nav-count {color:#e0dcd1;background:#ffffff10;border:0}
-.sidebar .op-trigger {border:1px solid #ffffff19; background:#ffffff06; min-height:36px}
-.sidebar .op-trigger:hover {background:var(--bg-carbon-hover)}
+.brand-copy strong span {font-weight:400; color:var(--ink-secondary)}
+.brand-copy small {color:var(--ink-muted)}
+.sidebar nav a {border-left-width:3px; padding-block:9px; gap:10px; color:var(--ink-secondary)}
+.sidebar nav a[aria-current=page] {background:var(--cobalt-soft); color:var(--cobalt)}
+.sidebar .nav-count {color:var(--ink-secondary);background:#E5E9F0;border:0}
+.sidebar .op-trigger {border:1px solid var(--border-hairline); background:var(--bg-paper); min-height:36px}
+.sidebar .op-trigger:hover {background:var(--cobalt-soft)}
 .sidebar .op-trigger kbd {background:transparent}
 .toolbar,.main-canvas {padding-inline:var(--gutter)}
-.toolbar {min-height:62px;gap:10px 16px}
+.toolbar {min-height:52px;gap:8px 14px}
 #route-kicker,.metric-tile:not([data-kpi-action=receivable]) .micro-label {display:none}
-.route-heading {font-size:17px}
-.toolbar .scope-pills button {border-color:transparent;background:transparent;border-radius:5px}
-.toolbar .scope-pills button[aria-pressed=true] {background:var(--bg-carbon);color:var(--ink-inverse)}
-.toolbar .scope-pills button:hover:not([aria-pressed=true]) {background:#1817140c}
-.main-canvas {grid-template-columns:minmax(0,1fr);gap:14px;padding-top:18px}
-.panel,.metric-tile {box-shadow:0 1px 2px #18171406}
-.panel-head {gap:10px 16px;padding:12px 16px}
+.route-heading {font-size:16px}
+.toolbar .scope-pills button {border-color:transparent;background:transparent;border-radius:6px}
+.toolbar .scope-pills button[aria-pressed=true] {background:var(--cobalt-soft);color:var(--cobalt)}
+.toolbar .scope-pills button:hover:not([aria-pressed=true]) {background:#EDF2FA}
+.main-canvas {grid-template-columns:minmax(0,1fr);gap:14px;padding-top:14px}
+.panel,.metric-tile {box-shadow:0 1px 2px rgba(15,23,42,0.04)}
+.panel-head {gap:10px 14px;padding:10px 16px}
 .panel-head h2 {font-size:14px;letter-spacing:0}
 .section-chip {background:none;color:var(--ink-muted);font-weight:500;padding:0;order:5;letter-spacing:.06em}
 .panel-head .section-chip {display:none}
@@ -52,7 +49,7 @@
 .filter-group .pill-bar {gap:2px}
 .filter-group .pill-bar button {padding:5px 9px;border-radius:4px;color:var(--ink-secondary);font-size:12px}
 .filter-group .pill-bar button[aria-pressed=true],
-.filter-group[data-accent=secondary] .pill-bar button[aria-pressed=true] {color:var(--ink-primary);background:#e6e3da;border-color:transparent;box-shadow:none;font-weight:600}
+.filter-group[data-accent=secondary] .pill-bar button[aria-pressed=true] {color:var(--cobalt);background:var(--cobalt-soft);border-color:transparent;box-shadow:none;font-weight:600}
 .filter-group-label {font-size:12px;letter-spacing:0}
 .stock-matrix {grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
 .stock-tile {padding:14px;border-radius:6px;gap:9px}

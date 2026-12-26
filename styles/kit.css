@@ -1,37 +1,37 @@
 /* PM Workbench UI Kit 1.0 — shared tokens and resource grid, adapted to Allocation. */
 :root {
-  /* Google Workspace / Material 3 Classic Light Tokens (Drive & Slides) */
-  --bg-canvas: #F3F6FB;
+  /* Unified Modern Light SaaS Design Tokens */
+  --bg-canvas: #F5F7FA;
   --bg-paper: #FFFFFF;
-  --bg-elevated: #F8FAFD;
-  --bg-table-head: #F3F6FC;
+  --bg-elevated: #F8FAFC;
+  --bg-table-head: #F8FAFC;
   --bg-carbon: #1F2937;
   --bg-carbon-elevated: #334155;
 
-  /* Typography Ink */
-  --ink-primary: #1F1F1F;
-  --ink-secondary: #444746;
-  --ink-muted: #747775;
+  /* 3-Tier Typography Ink */
+  --ink-primary: #111827;
+  --ink-secondary: #64748B;
+  --ink-muted: #94A3B8;
   --ink-inverse: #FFFFFF;
   --ink-inverse-muted: rgba(255, 255, 255, 0.72);
 
   /* Hairline Borders */
-  --border-hairline: #E1E6EF;
-  --border-strong: #C4CDD9;
-  --border-carbon: #DDE3EC;
+  --border-hairline: #E5E9F0;
+  --border-strong: #CBD5E1;
+  --border-carbon: #DCE3EC;
 
-  /* Semantic Signals */
-  --signal-yellow: #C2E7FF;
-  --signal-yellow-hover: #A8DCFF;
-  --signal-yellow-border: #7FCFFF;
+  /* Semantic Signals (Restrained: Red/Orange strictly for exceptions) */
+  --signal-yellow: #DBEAFE;
+  --signal-yellow-hover: #BFDBFE;
+  --signal-yellow-border: #93C5FD;
   --cobalt: #0B57D0;
   --cobalt-soft: #E8F0FE;
-  --sage: #146C2E;
-  --sage-soft: #E6F4EA;
-  --amber: #B06000;
-  --amber-soft: #FEF7E0;
-  --terracotta: #B3261E;
-  --terracotta-soft: #FCE8E6;
+  --sage: #15803D;
+  --sage-soft: #ECFDF5;
+  --amber: #D97706;
+  --amber-soft: #FFFBEB;
+  --terracotta: #D93025;
+  --terracotta-soft: #FEF2F2;
 
   /* Radii & Typography */
   --radius-sm: 6px;
@@ -92,15 +92,17 @@
 .sidebar nav a {padding:.52rem .78rem;gap:.62rem;border-radius:999px}
 .sidebar nav a[aria-current=page] {background:#C2E7FF;color:#001D35}
 .sidebar .nav-group {letter-spacing:.08em;font-size:10px}
-.toolbar {min-height:4rem;padding:.55rem clamp(.75rem,2.5vw,2.25rem);justify-content:flex-start;gap:.6rem;background:rgb(248 250 253 / 95%);z-index:20}
-.toolbar-end {margin-left:auto;flex-wrap:wrap}
-.toolbar .scope-pills button {border:1px solid var(--line);border-radius:2rem;background:#FFFFFF;padding:.34rem .74rem;color:#444746}
+.toolbar {min-height:52px;padding:6px clamp(.75rem,2vw,1.75rem);justify-content:flex-start;gap:.5rem;background:rgba(245,247,250,0.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--border-hairline);z-index:20}
+.toolbar-end {margin-left:auto;flex-wrap:wrap;gap:6px}
+.toolbar .scope-pills button {border:1px solid var(--line);border-radius:999px;background:#FFFFFF;padding:4px 11px;font-size:12.5px;color:#475569}
 .toolbar .scope-pills button:hover {background:#EDF2FA;border-color:#B6CCF0}
-.toolbar .scope-pills button[aria-pressed=true] {background:#C2E7FF;color:#001D35;border-color:#93D2FA;font-weight:600}
+.toolbar .scope-pills button[aria-pressed=true] {background:var(--cobalt-soft);color:var(--cobalt);border-color:#BFDBFE;font-weight:600}
 .toolbar .badge-btn:not([data-kind=error]) {border-color:transparent;background:transparent;box-shadow:none;color:var(--muted)}
 .toolbar .badge-btn .dot {width:7px;height:7px}
-.toolbar #btn-new-order {background:#C2E7FF;color:#001D35;border-color:#A8DCFF;border-radius:999px;padding:.44rem .95rem;font-weight:600;box-shadow:none}
-.toolbar #btn-new-order:hover {background:#A8DCFF;border-color:#7FCFFF}
+.toolbar #btn-density-toggle {padding:4px 10px;font-size:12px;color:#475569;border-color:var(--border-hairline);background:#FFFFFF}
+.toolbar #btn-density-toggle[aria-pressed=true] {background:var(--cobalt-soft);color:var(--cobalt);border-color:#BFDBFE;font-weight:600}
+.toolbar #btn-new-order {background:var(--cobalt);color:#FFFFFF;border-color:var(--cobalt);border-radius:999px;padding:5px 14px;font-size:12.5px;font-weight:600;box-shadow:none}
+.toolbar #btn-new-order:hover {background:#0842A0;border-color:#0842A0}
 .main-canvas {max-width:none;padding:clamp(1rem,3vw,2.75rem);gap:1rem}
 .main-canvas>* {min-width:0}
 .panel {border-radius:10px;box-shadow:0 1px 3px rgba(15,23,42,.03);min-width:0}
@@ -153,12 +155,53 @@ body[data-page=orders] #btn-new-order {display:none}
 .order-register .panel-controls {justify-content:space-between;gap:.65rem}
 .order-register .panel-controls input {order:-1;margin-right:auto}
 .result-line,.summary-strip {padding:.7rem 0;font-size:12px;color:var(--muted);background:none;border:0;flex-wrap:wrap}
-.table-scroll {max-width:100%;scrollbar-width:thin;scrollbar-color:#C4CDD9 transparent}
-.order-register>.table-scroll,body[data-page=ledger] .table-scroll {border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:.8rem}
-.main-canvas table th {font-size:12px;font-weight:600;color:#444746;background:#F3F6FC;padding:9px 10px}
-.main-canvas table td {padding:10px;overflow-wrap:anywhere;vertical-align:top}
+.table-scroll {max-width:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:#CBD5E1 transparent}
+.main-canvas > .panel > .table-scroll {max-height:calc(100dvh - var(--toolbar-h, 52px) - 118px)}
+.order-register>.table-scroll,body[data-page=ledger] .table-scroll {border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:0}
+.main-canvas table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  background: #F8FAFC;
+  padding: 10px 12px;
+  box-shadow: inset 0 -1px 0 var(--border-hairline);
+}
+.main-canvas table td {padding:11px 12px;overflow-wrap:anywhere;vertical-align:top}
 .main-canvas tr:last-child td {border-bottom:0}
-.main-canvas tr[data-selected=true]>td {background:#E8F0FE}
+.main-canvas tr[data-selected=true]>td {background:var(--cobalt-soft)}
+
+/* Step 2: Compact density mode (toggled via body.density-compact) */
+body.density-compact .main-canvas table thead th {padding: 6px 10px; font-size: 11.5px}
+body.density-compact .main-canvas table td {padding: 6px 10px; line-height: 1.38}
+body.density-compact .panel-head {padding: 7px 14px}
+body.density-compact .summary-strip {padding: 4px 12px}
+body.density-compact .stock-tile {padding: 10px 12px; gap: 6px}
+
+/* Step 3: 3-Tier Typography Hierarchy, Tabular Numeric Columns & Row Action Denoising */
+.main-canvas table .title-link {font-size: 13.5px; font-weight: 600; color: #111827}
+.main-canvas table .title-link:hover {color: var(--cobalt)}
+.num-col {text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap}
+.unit-dim {font-size: 11px; color: #94A3B8; font-weight: 400; margin-left: 2px}
+@media (hover: hover) {
+  .main-canvas tbody td:last-child .row-action-btn:not(:first-child),
+  .main-canvas tbody td:last-child .photo-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+  .main-canvas tbody tr:hover td:last-child .row-action-btn,
+  .main-canvas tbody tr:focus-within td:last-child .row-action-btn,
+  .main-canvas tbody tr[data-selected="true"] td:last-child .row-action-btn,
+  .main-canvas tbody tr:hover td:last-child .photo-btn,
+  .main-canvas tbody tr:focus-within td:last-child .photo-btn,
+  .main-canvas tbody tr[data-selected="true"] td:last-child .photo-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
 .main-canvas tr[data-selected=true]>td:first-child {box-shadow:inset 3px 0 var(--blue)}
 .orders-col-actions {background:var(--paper)}
 .order-board {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:12px}

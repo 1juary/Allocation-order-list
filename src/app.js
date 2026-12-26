@@ -1431,6 +1431,19 @@ function init() {
   document.getElementById('btn-quick-assy').addEventListener('click', () => openActionDrawer('assembly'));
   document.getElementById('btn-command').addEventListener('click', openCommandPalette);
   document.getElementById('btn-new-order').addEventListener('click', () => openNewOrderModal('RD_SAMPLE'));
+  const densityBtn = document.getElementById('btn-density-toggle');
+  if (densityBtn) {
+    const applyDensity = compact => {
+      document.body.classList.toggle('density-compact', compact);
+      densityBtn.setAttribute('aria-pressed', String(compact));
+      densityBtn.innerHTML = `<span>${compact ? '舒适视图' : '紧凑视图'}</span>`;
+      try { localStorage.setItem('allocation_ui_density_v1', compact ? 'compact' : 'comfortable'); } catch (_) {}
+    };
+    applyDensity(localStorage.getItem('allocation_ui_density_v1') === 'compact');
+    densityBtn.addEventListener('click', () => {
+      applyDensity(!document.body.classList.contains('density-compact'));
+    });
+  }
   document.getElementById('btn-refresh').addEventListener('click', async () => {
     const r = await store.refresh();
     if (r.mode === 'live') {
