@@ -215,7 +215,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           <label class="field">
             <span>单据状态 (Status)</span>
             <select name="Status">
-              ${['Open', 'Partial', 'Done', 'Cancelled'].map(st =>
+              ${['Open', 'Partial', 'Done'].map(st =>
                 `<option value="${st}" ${(srcOrd?.Status || 'Open') === st ? 'selected' : ''}>${st}</option>`
               ).join('')}
             </select>
@@ -269,7 +269,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             <button type="button" id="btn-toggle-ord-kit" class="ghost-btn sm">${icon('kit')} 引入材料包</button>
             <button type="button" id="btn-toggle-inline-item" class="ghost-btn sm">${icon('plus')} 快速建新料号</button>
             <button type="button" class="sm" data-pick-many=".ol-item">批量选择</button> <button type="button" id="btn-add-order-line" class="sm">${icon('plus')} 添加一行物料</button>
-            <button type="button" id="btn-clear-ord-lines" class="ghost-btn sm" style="color:var(--terracotta);" title="清空全部物料明细行">${icon('trash')} 清空物料</button>
+            <button type="button" id="btn-clear-ord-lines" class="ghost-btn sm" style="color:var(--terracotta);" title="${editOrder ? '只清空本次新增且尚未保存的明细；已保存明细请在订单详情使用“取消未交数量”' : '清空尚未保存的物料明细行'}">${icon('trash')} ${editOrder ? '清空新增行' : '清空物料'}</button>
           </div>
         </div>
         <div id="ord-kit-box" class="contact-box" hidden style="margin-top:0.3rem;">
@@ -358,6 +358,8 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
   }).join('');
 
   const hasFulfilled = parseNum(line.Fulfilled_Qty) > 0;
+  const persisted = Boolean(line.Order_Line_ID);
+  const removeLocked = hasFulfilled || persisted;
   const lineDate = line.Planned_Date || fallbackDate || '';
   return `
     <div class="bom-edit-row order-line-row"
@@ -367,7 +369,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
       <input data-suggest="spec" class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
       <input class="ol-date" type="date" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
-      <button type="button" class="ghost-btn sm btn-del-ol-row" ${hasFulfilled ? 'disabled title="已有收发流水，不可移除"' : 'title="移除"'}>${icon('close')}</button>
+      <button type="button" class="ghost-btn sm btn-del-ol-row" ${removeLocked ? `disabled title="${persisted ? '已保存明细不可直接删除，请在订单详情使用“取消未交数量”' : '已有收发流水，不可移除'}"` : 'title="移除未保存的新增行"'}>${icon('close')}</button>
     </div>
   `;
 }
@@ -593,21 +595,11 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     if (ordKitBox) ordKitBox.hidden = true;
   });
 
-  // 一键清空未执行的物料明细行（重置为 1 条空白占位行）
+  // 只清除尚未保存的新增行。已保存明细必须走正式取消流程，不能在这里
+  // 静默写成没有取消日志的 Cancelled 占位记录。
   form.querySelector('#btn-clear-ord-lines')?.addEventListener('click', () => {
     linesWrap.querySelectorAll('.order-line-row').forEach(row => {
-      if (parseNum(row.dataset.fulfilled || 0) > 0) return;
-      if (row.dataset.lineId) {
-        removedPersistedLines.push({
-          Order_Line_ID: row.dataset.lineId,
-          Item_ID: row.querySelector('.ol-item')?.value || '',
-          Spec_Variant: row.querySelector('.ol-spec')?.value.trim() || '',
-          Requested_Qty: Math.max(1, parseNum(row.querySelector('.ol-qty')?.value || 1)),
-          Fulfilled_Qty: 0,
-          Planned_Date: row.querySelector('.ol-date')?.value || plannedInput?.value || '',
-          Line_Status: 'Cancelled'
-        });
-      }
+      if (row.dataset.lineId || parseNum(row.dataset.fulfilled || 0) > 0) return;
       row.remove();
     });
     if (!linesWrap.querySelector('.order-line-row')) {
@@ -742,23 +734,10 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     lastFocusedSpec = linesWrap.lastElementChild?.querySelector('.ol-spec') || lastFocusedSpec;
   });
 
-  const removedPersistedLines = [];
-
   linesWrap.addEventListener('click', e => {
     const delBtn = e.target.closest('.btn-del-ol-row');
     if (delBtn && !delBtn.disabled) {
       const row = delBtn.closest('.order-line-row');
-      if (row.dataset.lineId && parseNum(row.dataset.fulfilled || 0) === 0) {
-        removedPersistedLines.push({
-          Order_Line_ID: row.dataset.lineId,
-          Item_ID: row.querySelector('.ol-item').value,
-          Spec_Variant: row.querySelector('.ol-spec').value.trim(),
-          Requested_Qty: Math.max(1, parseNum(row.querySelector('.ol-qty').value)),
-          Fulfilled_Qty: 0,
-          Planned_Date: row.querySelector('.ol-date')?.value || plannedInput?.value || '',
-          Line_Status: 'Cancelled'
-        });
-      }
       row.remove();
       if (!linesWrap.querySelector('.order-line-row')) {
         linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
@@ -786,14 +765,14 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
           Requested_Qty: req,
           Fulfilled_Qty: ful,
           Planned_Date: row.querySelector('.ol-date')?.value || plannedDate,
-          Line_Status: d.Status === 'Cancelled' ? 'Cancelled' : (ful >= req ? 'Done' : (ful > 0 ? 'Partial' : 'Open'))
+          Line_Status: ful >= req ? 'Done' : (ful > 0 ? 'Partial' : 'Open')
         };
       });
-    if (!activeLines.length && d.Status !== 'Cancelled') {
+    if (!activeLines.length) {
       linesWrap.querySelector('.ol-item')?.focus();
       return false;
     }
-    const lines = [...activeLines, ...removedPersistedLines];
+    const lines = activeLines;
 
     const inlinePartner = d.Order_Category!=='INTERNAL' && (inlinePartnerBox && !inlinePartnerBox.hidden && ipName?.value.trim()) ? {
       Partner_Name: ipName.value.trim(),

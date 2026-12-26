@@ -13,6 +13,7 @@ import {
   buildPartnerContactOptions,
   defaultPlannedDateFor,
   renderNewItemFormHtml,
+  renderOrderLineInputRow,
   renderOrderModalHtml
 } from '../src/components/orderModal.js';
 import { renderDashboardView } from '../src/views/dashboardView.js';
@@ -485,7 +486,13 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   const ord2Lines = data.Order_Line.filter(l => l.Order_ID === 'ORD-202612-002');
   const editModalHtml = renderOrderModalHtml(data, 'RD_SAMPLE', { editOrder: { order: ord2, lines: ord2Lines } });
   assert.ok(editModalHtml.includes('data-edit-order-id="ORD-202612-002"'));
-  assert.ok(editModalHtml.includes('disabled title="已有收发流水，不可移除"'));
+  assert.ok(editModalHtml.includes('disabled title="已保存明细不可直接删除，请在订单详情使用“取消未交数量”"'));
+  const statusOptions=editModalHtml.split('name="Status"')[1].split('</select>')[0];
+  assert.doesNotMatch(statusOptions,/value="Cancelled"/);
+  const lockedDraft=renderOrderLineInputRow(data,{Order_Line_ID:'OL-UNFILLED',Item_ID:'ITM-001',Requested_Qty:4,Fulfilled_Qty:0});
+  assert.match(lockedDraft,/disabled title="已保存明细不可直接删除，请在订单详情使用“取消未交数量”"/);
+  const freeDraft=renderOrderLineInputRow(data,{Item_ID:'ITM-001',Requested_Qty:4,Fulfilled_Qty:0});
+  assert.match(freeDraft,/title="移除未保存的新增行"/);
 
   const convModalHtml = renderOrderModalHtml(data, 'SO_FORMAL', { convertFrom: { order: ord2, lines: ord2Lines } });
   assert.ok(convModalHtml.includes('data-convert-from="ORD-202612-002"'));

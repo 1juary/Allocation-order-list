@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cancellation} from '../src/cancellation.js';
+import {cancellation,cancelOrderRemaining} from '../src/cancellation.js';
 import {pending,reminders,sheet} from '../src/components/reminder.js';
 
 const order={Order_ID:'A',Order_Category:'PO_SUPPLIER',Status:'Partial',Partner_ID:'P',Purpose_Background:'<验证>',External_Order_No:'TBD'};
@@ -74,6 +74,31 @@ test('全部未交取消，不影响同单其他明细',()=>{
   const a=cancellation(d,'1',10,'停供','');
   assert.equal(a.order.Status,'Partial');
   assert.equal(a.lines[0].Line_Status,'Cancelled');
+});
+test('整单取消剩余明细统一逐行走正式取消日志，已完成和历史行保持不变',()=>{
+  const o={...order,Order_ID:'ORD-BATCH',Status:'Partial'};
+  const base={Order_ID:o.Order_ID,Item_ID:'I'};
+  const done={...base,Order_Line_ID:'done',Requested_Qty:3,Fulfilled_Qty:3,Line_Status:'Done',Notes:'已完成'},
+    partial={...base,Order_Line_ID:'partial',Requested_Qty:11,Fulfilled_Qty:6,Line_Status:'Partial',Notes:'首批到货'},
+    open={...base,Order_Line_ID:'open',Requested_Qty:4,Fulfilled_Qty:0,Line_Status:'Open',Notes:''},
+    oldCancel={...base,Order_Line_ID:'old',Requested_Qty:0,Fulfilled_Qty:0,Line_Status:'Cancelled',Notes:'历史取消'};
+  const d={Order_Master:[o],Order_Line:[done,partial,open,oldCancel],Item_Master:[],Partner_Master:[],Inventory_Ledger:[]};
+  const payload=cancelOrderRemaining(d,'ORD-BATCH','项目终止','2026-12-26 17:00:00');
+  assert.equal(payload.order.Status,'Done');
+  assert.deepEqual(payload.lines.map(l=>l.Order_Line_ID),['partial','open']);
+  assert.deepEqual(payload.lines.map(l=>[l.Requested_Qty,l.Fulfilled_Qty,l.Line_Status]),[[6,6,'Done'],[0,0,'Cancelled']]);
+  assert.match(payload.lines[0].Notes,/首批到货[\s\S]+【取消交付】2026-12-26 17:00:00 · 需求 11 → 6 · 已交 6 · 取消 5 · 剩余待交 0 · 项目终止/);
+  assert.match(payload.lines[1].Notes,/【取消交付】2026-12-26 17:00:00 · 需求 4 → 0 · 已交 0 · 取消 4 · 剩余待交 0 · 项目终止/);
+  assert.equal(partial.Requested_Qty,11);
+  assert.equal(open.Line_Status,'Open');
+  assert.equal(done.Notes,'已完成');
+  assert.equal(oldCancel.Notes,'历史取消');
+  assert.throws(()=>cancelOrderRemaining(d,'ORD-BATCH','  ',''),/填写取消原因/);
+  const allOpen={...d,Order_Master:[{...o,Status:'Open'}],Order_Line:[{...open,Order_Line_ID:'a'},{...open,Order_Line_ID:'b'}]};
+  const all=cancelOrderRemaining(allOpen,'ORD-BATCH','需求取消','2026-12-26 17:01:00');
+  assert.equal(all.order.Status,'Cancelled');
+  assert.ok(all.lines.every(l=>l.Line_Status==='Cancelled'&&l.Requested_Qty===0&&l.Notes.includes('【取消交付】')));
+  assert.throws(()=>cancelOrderRemaining({...d,Order_Line:[done]},'ORD-BATCH','原因',''),/没有可取消/);
 });
 test('跨订单合并相同用途，保留各自单号，空用途不跨单合并',()=>{
   const d={...data,Order_Master:[order,...['B','C','D'].map(id=>({...order,Order_ID:id,Purpose_Background:id==='C'?order.Purpose_Background:'',External_Order_No:'PO-'+id}))]};

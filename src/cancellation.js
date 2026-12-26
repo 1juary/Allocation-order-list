@@ -28,6 +28,28 @@ export function cancellation(data,id,qty,reason,stamp){
   return {order:{...order,Status},lines:[next]};
 }
 
+// Cancel every remaining open balance on one order through the same audit path
+// as a single-line cancellation. Delivered lines and their inventory history
+// are untouched; the returned payload is one atomic saveOrder mutation.
+export function cancelOrderRemaining(data,orderId,reason,stamp){
+  const source=data.Order_Master.find(o=>o.Order_ID===orderId);
+  if(!source)throw Error('单据不存在，请刷新核对');
+  if(!String(reason||'').trim())throw Error('请填写取消原因');
+  let working={...data,Order_Master:[...data.Order_Master],Order_Line:[...data.Order_Line]};
+  const ids=working.Order_Line.filter(l=>l.Order_ID===orderId&&canCancelDelivery(source,l)).map(l=>l.Order_Line_ID);
+  if(!ids.length)throw Error('当前单据没有可取消的未交明细，请刷新核对');
+  const lines=[];
+  for(const id of ids){
+    const line=working.Order_Line.find(l=>l.Order_Line_ID===id);
+    const remaining=Number(line.Requested_Qty)-Number(line.Fulfilled_Qty||0);
+    const result=cancellation(working,id,remaining,reason,stamp);
+    lines.push(result.lines[0]);
+    working.Order_Master=working.Order_Master.map(o=>o.Order_ID===orderId?result.order:o);
+    working.Order_Line=working.Order_Line.map(l=>l.Order_Line_ID===id?result.lines[0]:l);
+  }
+  return {order:working.Order_Master.find(o=>o.Order_ID===orderId),lines};
+}
+
 export function openCancellation(store,open,toast,id,render){
   const data=store.state.data;
   const line=data.Order_Line.find(l=>l.Order_Line_ID===id);
@@ -61,6 +83,48 @@ export function openCancellation(store,open,toast,id,render){
           }
           if(body.contains(form)&&dlg.open)dlg.close();
           toast('已记录取消交付，剩余待交 '+(payload.lines[0].Requested_Qty-Number(line.Fulfilled_Qty||0)),'success');
+        });
+      }catch(err){toast(err.message,'error')}
+    };
+  });
+}
+
+export function openOrderCancellation(store,open,toast,orderId,render){
+  const data=store.state.data;
+  const order=data.Order_Master.find(o=>o.Order_ID===orderId);
+  if(!order)return toast('请刷新后重试','error');
+  const items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
+  const targets=data.Order_Line.filter(l=>l.Order_ID===orderId&&canCancelDelivery(order,l));
+  if(!targets.length)return toast('当前单据没有可取消的未交明细','info');
+  const detail=targets.map(l=>{
+    const item=items.get(l.Item_ID);
+    const received=Number(l.Fulfilled_Qty||0),remaining=Number(l.Requested_Qty)-received;
+    return h(l.Order_Line_ID)+' · '+h(item?.Item_Name||l.Item_ID)+' · 需求 '+Number(l.Requested_Qty)+'，已交 '+received+'，本次取消 '+remaining+' '+h(item?.Unit||'');
+  }).join('<br>');
+  open('DELIVERY','取消剩余明细',`<form class="form-stack">
+    <strong>${h(order.Order_ID)} · 将统一登记 ${targets.length} 条明细的取消记录</strong>
+    <div class="callout">${detail}</div>
+    <p class="muted" style="font-size:12px;line-height:1.65;">已经交付的数量、库存流水和历史记录保持不变；未交数量将按同一条原因逐行记入取消日志，并重新计算单据状态。</p>
+    <label class="field"><span>取消原因</span><input name="reason" required maxlength="300" placeholder="如项目终止、需求取消、供应商停产"></label>
+    <div class="dialog-actions"><button type="button" data-close="modal-dialog">返回</button><button type="submit" class="primary">确认取消剩余明细</button></div>
+  </form>`,(body,dlg)=>{
+    const form=body.querySelector('form'),{reason}=form.elements;
+    let stamp;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      try{
+        if(store.state.mode==='live'&&!(Number(store.state.schemaVersion)>=2.7))throw Error('请先刷新并确认已连接支持并发校验的 GAS');
+        stamp??=new Date().toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'});
+        const payload=cancelOrderRemaining(data,orderId,reason.value,stamp);
+        await withButtonLock(form.querySelector('[type=submit]'),async requestId=>{
+          await store.mutate('saveOrder',payload,'取消剩余明细',{requestId,optimistic:false});
+          const f=store.state.filters,closed=new Set(payload.lines.map(l=>l.Order_Line_ID));
+          if(f.dnKind!=='in'&&f.dnSelectedLines?.some(id=>closed.has(id))){
+            f.dnSelectedLines=f.dnSelectedLines.filter(id=>!closed.has(id));
+            render();
+          }
+          if(body.contains(form)&&dlg.open)dlg.close();
+          toast(`已登记 ${payload.lines.length} 条明细的取消记录，已交付数量保持不变`,'success');
         });
       }catch(err){toast(err.message,'error')}
     };

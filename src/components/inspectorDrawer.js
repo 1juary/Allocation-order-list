@@ -256,7 +256,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             </div>
             <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
               <button type="button" class="sm" data-duplicate="${escapeHtml(order.Order_ID)}">复制为新单</button>
-              <button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>
+              ${order.Status !== 'Cancelled' ? `<button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>` : ''}
               ${order.Order_Category==='PRODUCTION'?`<button type="button" class="primary sm" data-production="${escapeHtml(order.Order_ID)}">生产管理</button><button type="button" class="sm" data-issue-note="${escapeHtml(order.Order_ID)}">领料单 PDF</button>`:''}
               ${order.Order_Category === 'SUBCONTRACT' ? `<button type="button" class="sm primary" data-sub-order="${escapeHtml(order.Order_ID)}">委外管理</button>` : ''}
               ${order.Order_Category === 'RD_SAMPLE' && order.Status !== 'Cancelled'
@@ -267,8 +267,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
                     ? `<button type="button" class="sage sm" data-exec-order-in="${escapeHtml(order.Order_ID)}">${icon('plus')} 整单批量收货 (${openLines.length})</button>`
                     : `<button type="button" class="cobalt sm" data-exec-order-out="${escapeHtml(order.Order_ID)}">${icon('outbound')} 整单批量发货 (${openLines.length})</button>`)
                 : ''}
-              ${(order.Order_Category!=='PRODUCTION'||order.Status==='Open') && order.Status !== 'Done' && order.Status !== 'Cancelled'
-                ? `<button type="button" class="ghost-btn sm" data-cancel-order="${escapeHtml(order.Order_ID)}">取消单据</button>`
+              ${lines.some(l=>canCancelDelivery(order,l))
+                ? `<button type="button" class="ghost-btn sm" data-cancel-order="${escapeHtml(order.Order_ID)}">取消剩余明细</button>`
                 : ''}
               ${order.Status === 'Cancelled'
                 ? `<button type="button" class="ghost-btn sm" style="color:var(--terracotta)" data-archive-order="${escapeHtml(order.Order_ID)}">归档隐藏</button>`

@@ -1,4 +1,4 @@
-import {openCancellation} from './cancellation.js';
+import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
@@ -1698,7 +1698,7 @@ function init() {
       return;
     }
 
-    // O1: 编辑单据 / 研发需求转正式单 / 取消单据 / 一键记今日回款结清
+    // O1: 编辑单据 / 研发需求转正式单 / 取消剩余明细 / 一键记今日回款结清
     const noteBtn=e.target.closest('[data-issue-note]');
     if(noteBtn){
       e.stopPropagation();
@@ -1743,17 +1743,7 @@ function init() {
     const cancelOrdBtn = e.target.closest('[data-cancel-order]');
     if (cancelOrdBtn) {
       e.stopPropagation();
-      await withButtonLock(cancelOrdBtn, async reqId => {
-        const oid = cancelOrdBtn.dataset.cancelOrder;
-        const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
-        if (ord) {
-          const lines = (store.state.data.Order_Line || [])
-            .filter(l => l.Order_ID === oid)
-            .map(l => ({ ...l, Line_Status: l.Line_Status === 'Done' ? 'Done' : 'Cancelled' }));
-          await store.mutate('saveOrder', { order: { ...ord, Status: 'Cancelled' }, lines }, '取消单据', { requestId: reqId });
-          toast(`单据 ${oid} 已标记为取消`, 'info');
-        }
-      }, '取消中...');
+      openOrderCancellation(store,openCenterModal,toast,cancelOrdBtn.dataset.cancelOrder,renderShell);
       return;
     }
 
