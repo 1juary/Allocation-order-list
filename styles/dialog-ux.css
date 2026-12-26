@@ -252,3 +252,45 @@ dialog .purpose-chip:hover {
     padding: 12px 1rem;
   }
 }
+
+/* Settings dialog has a form as its direct body (rather than a .modal-scroll wrapper).
+   Give it an explicit content width so flex intrinsic sizing cannot collapse it. */
+#settings-dialog {
+  display: flex !important;
+  flex-direction: column;
+  width: min(46rem, calc(100vw - 2rem)) !important;
+  min-width: 0 !important;
+  max-width: calc(100vw - 2rem) !important;
+  max-height: calc(100dvh - 2rem) !important;
+  margin: auto;
+  overflow: hidden;
+}
+#settings-dialog > header {
+  display: flex;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 60px;
+  align-items: center;
+}
+#settings-dialog > #settings-form {
+  display: grid;
+  flex: 0 1 auto;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  overflow: auto;
+  padding: 1.25rem 1.4rem 1.5rem;
+}
+#settings-dialog > #settings-form > * {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  #settings-dialog {
+    width: calc(100vw - 1rem) !important;
+    max-width: calc(100vw - 1rem) !important;
+    max-height: calc(100dvh - 1rem) !important;
+  }
+  #settings-dialog > #settings-form {
+    padding: 1rem;
+  }
+}
