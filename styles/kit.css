@@ -1218,3 +1218,107 @@ dialog.side-drawer > .drawer-scroll {
   width: 0 !important;
   height: 0 !important;
 }
+
+/* ── Fit Secondary Modals & Action Drawers Within One Screen (Zero Bulky Scrollbar) ── */
+.center-modal .field-tips {
+  display: inline-block;
+  width: fit-content;
+  margin: 0 0 6px 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.center-modal .field-tips[open] {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0 0 6px 0;
+}
+.center-modal .field-tips > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.center-modal .field-tips > summary:hover,
+.center-modal .field-tips[open] > summary {
+  color: var(--cobalt);
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+}
+.center-modal .field-tips[open] > *:not(summary) {
+  background: transparent;
+  margin-left: 0;
+  padding-left: 0;
+}
+
+dialog.center-modal {
+  max-height: calc(100dvh - 1.25rem) !important;
+}
+dialog.center-modal > .drawer-head {
+  min-height: 44px;
+  padding: 10px 1.25rem;
+}
+dialog.center-modal > .modal-scroll,
+dialog.side-drawer > .drawer-scroll {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+dialog.center-modal > .modal-scroll::-webkit-scrollbar,
+dialog.side-drawer > .drawer-scroll::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+dialog.center-modal > .modal-scroll {
+  padding: 10px 1.25rem 12px;
+}
+dialog.center-modal .form-stack,
+#action-drawer-form {
+  gap: 9px !important;
+}
+dialog.center-modal .form-grid,
+#action-drawer-form .drawer-group {
+  gap: 8px 12px !important;
+}
+#action-drawer-form .drawer-primary-box {
+  gap: 9px;
+  padding: 10px 12px;
+}
+dialog :is(input:not([type="checkbox"]), select) {
+  min-height: 33px !important;
+  padding: 5px 9px !important;
+}
+dialog textarea {
+  min-height: 3.4rem !important;
+  padding: 6px 9px !important;
+}
+dialog .callout {
+  padding: 6px 10px;
+  line-height: 1.45;
+}
+dialog .dialog-actions {
+  display: flex;
+  align-items: center;
+  padding-block: 8px 10px !important;
+  margin-top: 2px !important;
+}
+dialog .dialog-actions .photo-after {
+  margin: 0 auto 0 0 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}

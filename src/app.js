@@ -546,6 +546,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   if(form)watchImpact(form,store.state.data,()=>form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid') ? [] : store.previewLedger(form.dataset.action,drawerPayload(form)));
   highlightRequiredStars(body);
   openDrawerWithSingleSlide(dlg, false);
+  requestAnimationFrame(() => fitSecondaryDialog(dlg));
 }
 
 function bindActionDrawerForm(tab, container, dlg) {
@@ -957,11 +958,27 @@ function openCenterModal(kicker, title, html, setupFn) {
   const form=body.querySelector('#new-order-form,#master-item-form');
   if(form){
     const footer=form.querySelector('[type=submit]')?.parentElement;
-    footer?.insertAdjacentHTML('beforebegin','<label class="photo-after"><input type="checkbox" data-after-photo> 保存成功后添加或管理图片</label>');
+    footer?.insertAdjacentHTML('afterbegin','<label class="photo-after"><input type="checkbox" data-after-photo> 登记成功后，顺手添加图片资料</label>');
   }
   highlightRequiredStars(body);
   if (!dlg.open) dlg.showModal();
+  requestAnimationFrame(() => fitSecondaryDialog(dlg));
 }
+
+function fitSecondaryDialog(dlg) {
+  if (!dlg?.open) return;
+  const scroller = dlg.querySelector('.modal-scroll, .drawer-scroll');
+  if (!scroller) return;
+  const collapsible = Array.from(scroller.querySelectorAll('details.field-tips[open], details.aux-kit-bar[open], details.optional-group[open]'));
+  for (const d of collapsible) {
+    if (scroller.scrollHeight <= scroller.clientHeight + 2) break;
+    d.open = false;
+  }
+}
+window.addEventListener('resize', () => {
+  fitSecondaryDialog(document.getElementById('modal-dialog'));
+  fitSecondaryDialog(document.getElementById('action-drawer'));
+});
 
 function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
   const nextOpts = (!options.editOrder && !options.convertFrom && !options.copy && !options.prefillItemId && currentInspectedItemId())
