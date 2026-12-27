@@ -1336,18 +1336,9 @@ function canSplit() {
   return desktopDetails.matches && ['orders','ledger','master','bom'].includes(store.state.route);
 }
 
-// Anchor the visible record when the inspector changes the table's available width.
 function setSplit(enabled) {
   if (document.body.classList.contains('split-open') === enabled) return;
-  const tables = [...document.querySelectorAll('#app-main .table-scroll')];
-  const positions = tables.map(el => el.scrollLeft);
-  const top = document.querySelector('.toolbar').getBoundingClientRect().bottom;
-  const rows = [...document.querySelectorAll('#app-main tbody tr')];
-  const anchor = rows.find(row => row.getBoundingClientRect().bottom > top);
-  const y = anchor?.getBoundingClientRect().top;
-  document.body.classList.toggle('split-open',enabled);
-  tables.forEach((el,i)=>{ el.scrollLeft = positions[i]; });
-  if (anchor && scrollY > 0) scrollBy(0,anchor.getBoundingClientRect().top-y);
+  document.body.classList.toggle('split-open', enabled);
 }
 function init() {
   const toolbarEl = document.querySelector('.toolbar');

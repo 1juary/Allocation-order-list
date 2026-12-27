@@ -288,10 +288,12 @@ dialog .callout,.optional-group,.insp-meta-box {background:var(--bg-elevated);bo
   .rail-mini .sidebar-ops button {padding:9px 0;justify-content:center}
 }
 @media(min-width:1180px) {
-  .split-open .workspace {padding-inline-end:var(--split)}
-  .split-open #inspector-drawer {width:var(--split);z-index:10;border-color:var(--border-strong)}
-  .split-open .main-canvas {padding-inline:1rem}
-  .split-open .toolbar {padding-inline:1rem}
+  .split-open #inspector-drawer {
+    width: var(--split);
+    z-index: 25;
+    border-color: var(--border-strong);
+    box-shadow: -14px 0 36px rgba(15, 23, 42, 0.10);
+  }
 }
 @container workspace (width < 970px) {
   .order-board {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -905,12 +907,12 @@ dialog#action-drawer.side-drawer {
 
 /* ── Smooth Drawer Slide-In / Slide-Out & LIFO Stacking Backdrop ── */
 @keyframes drawer-smooth-in {
-  from { transform: translateX(36px); opacity: 0.72; }
-  to { transform: translateX(0); opacity: 1; }
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
 }
 @keyframes drawer-smooth-out {
-  from { transform: translateX(0); opacity: 1; }
-  to { transform: translateX(36px); opacity: 0; }
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
 }
 @keyframes backdrop-fade-in {
   from { opacity: 0; }
