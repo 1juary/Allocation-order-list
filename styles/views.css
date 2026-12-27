@@ -1471,3 +1471,52 @@ tr.is-kit-row td:first-child {
   border-radius: 4px;
   font-weight: 500;
 }
+
+
+/* Master inventory clarity: actual stock and safety stock are separate concepts. */
+.stock-status-head { text-align: left !important; }
+.stock-status-cell { min-width: 220px; text-align: left !important; white-space: normal; }
+.stock-compare {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 1px minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  max-width: 204px;
+}
+.stock-compare-metric { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stock-compare-metric > span {
+  color: var(--ink-muted);
+  font: 500 10.5px/1.35 var(--font-sans, sans-serif);
+  letter-spacing: .01em;
+}
+.stock-compare-metric > strong {
+  color: var(--ink-secondary);
+  font: 600 14px/1.35 var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stock-compare-metric.is-current > strong { color: var(--ink-primary); font-size: 17px; }
+.stock-compare-metric.is-current > strong[data-level="low"] { color: var(--amber); }
+.stock-compare-metric.is-current > strong[data-level="critical"] { color: var(--terracotta); }
+.stock-compare-metric > strong small {
+  margin-left: 3px;
+  color: var(--ink-muted);
+  font: 400 10px/1 var(--font-sans, sans-serif);
+}
+.stock-compare-divider { height: 28px; background: var(--line-subtle, var(--border)); }
+.stock-compare-state {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font: 500 10.5px/1.35 var(--font-sans, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+.stock-compare-state[data-level="low"],
+.stock-compare-state[data-level="critical"] { color: var(--terracotta); }
+.stock-compare-state[data-level="ok"] { color: var(--sage); }
+.stock-place-qty { display:flex; align-items:baseline; gap:4px; }
+.stock-place-qty strong { font:600 15px/1.3 var(--font-mono,monospace); font-variant-numeric:tabular-nums; }
+.stock-place-qty span { color:var(--ink-muted); font-size:11px; }
+@media (max-width: 1100px) {
+  .stock-status-cell { min-width: 190px; }
+  .stock-compare { max-width: 180px; gap: 8px; }
+}

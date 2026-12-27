@@ -229,7 +229,7 @@ export function renderMasterView(data, state) {
               <th>物料名称 / 料号与图号</th>
               <th>形态 / 单位</th>
               <th>归属项目</th>
-              <th class="num-col">${place==='主仓库'?'主仓库存 / 水位':escapeHtml(placeName(place))+'库存'}</th>
+              <th class="num-col stock-status-head" style="width:220px;min-width:220px;">${place==='主仓库'?'库存概况':escapeHtml(placeName(place))+'库存'}</th>
               <th>BOM 结构</th>
               <th>状态 / 备注</th>
               <th>操作</th>
@@ -246,8 +246,13 @@ export function renderMasterView(data, state) {
               const isDeprecated = it.Status === 'Deprecated';
               const isSelected = state.inspected?.kind === 'item' && state.inspected?.id === it.Item_ID;
               const isKit = it.Item_Type === 'KIT';
-              const level = qty < 0 || (safety > 0 && qty === 0) ? 'critical' : (safety > 0 && qty < safety ? 'low' : 'ok');
-              const meterPct = safety > 0 ? Math.max(0, Math.min(100, Math.round((qty / (safety * 1.5)) * 100))) : (qty > 0 ? 100 : 0);
+              const stockState = qty < 0 ? 'critical' : (safety > 0 && qty < safety ? 'low' : 'ok');
+              const stockGap = safety > 0 ? safety - qty : 0;
+              const stockStateText = qty < 0
+                ? `负库存 ${Math.abs(qty)} ${it.Unit || 'pcs'}`
+                : (safety <= 0 ? '未设置安全库存'
+                  : (qty < safety ? `低于安全库存 ${stockGap} ${it.Unit || 'pcs'}`
+                    : (qty === safety ? '达到安全库存' : `高于安全库存 +${qty - safety} ${it.Unit || 'pcs'}`)));
               const subMeta = [it.Item_ID, it.Drawing_Number].filter(Boolean).join(' · ');
               return `
                 <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''} ${isKit ? 'is-kit-row' : ''}"
@@ -273,11 +278,23 @@ export function renderMasterView(data, state) {
                   </td>
                   <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
                   <td class="mono muted">${escapeHtml(it.Project_Code || 'Common')}</td>
-                  <td class="mono num-col">
+                  <td class="num-col stock-status-cell">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`
-                      : `<div><strong style="${level === 'critical' ? 'color:var(--terracotta);' : (level === 'low' ? 'color:var(--amber);' : '')}">${qty}</strong> ${place==='主仓库'?`<span class="unit-dim">/ 阈值 ${escapeHtml(safety)}</span>`:`<span class="unit-dim">${escapeHtml(it.Unit || 'pcs')}</span>`}</div>
-                         ${place==='主仓库' && safety > 0 ? `<div class="stock-meter-track" title="当前库存 ${qty} / 安全阈值 ${safety}"><div class="stock-meter-fill" data-level="${level}" style="width:${meterPct}%"></div></div>` : ''}`}
+                      : (place==='主仓库'
+                        ? `<div class="stock-compare">
+                             <div class="stock-compare-metric is-current">
+                               <span>主仓现存</span>
+                               <strong data-level="${stockState}">${qty}<small>${escapeHtml(it.Unit || 'pcs')}</small></strong>
+                             </div>
+                             <div class="stock-compare-divider" aria-hidden="true"></div>
+                             <div class="stock-compare-metric">
+                               <span>安全库存</span>
+                               <strong>${safety > 0 ? safety : '—'}<small>${safety > 0 ? escapeHtml(it.Unit || 'pcs') : ''}</small></strong>
+                             </div>
+                           </div>
+                           <div class="stock-compare-state" data-level="${stockState}">${escapeHtml(stockStateText)}</div>`
+                        : `<div class="stock-place-qty"><strong>${qty}</strong><span>${escapeHtml(it.Unit || 'pcs')}</span></div>`)}
                   </td>
                   <td class="mono muted">
                     <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : `${icon('plus')} 配置`}</button>

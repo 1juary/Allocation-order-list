@@ -256,9 +256,9 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
             </div>
             <div class="insp-stock-metrics">
               <div class="insp-stat-cell">
-                <span>主仓安全阈值</span>
-                <strong class="mono">${safetyStock} ${escapeHtml(unit)}</strong>
-                <small>${localQty > safetyStock ? `高于阈值 +${localQty - safetyStock}` : (safetyStock > 0 ? `距安全线 ${localQty - safetyStock}` : '未设下限')}</small>
+                <span>主仓安全库存</span>
+                <strong class="mono">${safetyStock > 0 ? `${safetyStock} ${escapeHtml(unit)}` : '未设置'}</strong>
+                <small>${safetyStock <= 0 ? '未设置安全库存标准' : (localQty < 0 ? `库存异常 · 负库存 ${Math.abs(localQty)} ${escapeHtml(unit)}` : (localQty < safetyStock ? `低于安全库存 ${safetyStock-localQty} ${escapeHtml(unit)}` : (localQty === safetyStock ? '达到安全库存' : `高于安全库存 +${localQty-safetyStock} ${escapeHtml(unit)}`)))}</small>
               </div>
               <div class="insp-stat-cell">
                 <span>主仓可自由分配</span>
