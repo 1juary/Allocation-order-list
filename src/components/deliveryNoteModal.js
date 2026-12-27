@@ -6,8 +6,11 @@ import {createRequestId} from '../submitLock.js';
 const copies = {white:'存根联',pink:'客户联',yellow:'回单联'};
 const unique = values=>[...new Set(values.filter(Boolean))].join(' / ');
 const fields = {title:'标题',company:'收货单位',recipient:'收件人及电话',address:'地址',project:'项目',po:'合同 / PO',memo:'备注',dri:'制单人',checker:'仓管核对',sign:'跟进 / 签收'};
-export function drafts(data, ids) {
-  return groupDispatch(dispatchRows(data,ids)).map(rows=>{
+export function drafts(data, ids, manual=false) {
+  const validated=dispatchRows(data,ids);
+  const positions=new Map(ids.map((id,i)=>[id,i]));
+  if(manual)validated.sort((a,b)=>positions.get(a.id)-positions.get(b.id));
+  return groupDispatch(validated).map(rows=>{
     const first=rows[0];
     return {rows,noteNo:'草稿-'+createRequestId('DN'),date:businessDate(),title:'发货通知单',
       company:first.company,recipient:first.recipient,address:first.address,project:unique(rows.map(r=>r.project)),
@@ -47,9 +50,9 @@ function sheet(d,paper='white') {
   <div class="dn-sign-row">${['dri','checker','sign'].map(k=>`<span>${fields[k]}：${h(d[k]||'________')}</span>`).join('')}</div></footer></article>`;
 }
 
-export function openDelivery(store,open,toast,ids,historyDoc=null) {
+export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false) {
   const data=store.state.data;
-  const docs=historyDoc?[historyDoc]:drafts(data,ids);
+  const docs=historyDoc?[historyDoc]:drafts(data,ids,manual);
   const inventory=computeInventoryModel(data).byItemMap;
   const live=store.state.mode==='live' && Number(store.state.schemaVersion)>=2.2;
   open('DELIVERY',historyDoc?'历史单据 · 只读':'核对本次发货 · 不扣库存','<div id="dispatch-editor"></div>',(body,dlg)=>{
@@ -97,9 +100,14 @@ export function openDelivery(store,open,toast,ids,historyDoc=null) {
         if(!confirm('确认归档当前单据并分配正式编号？归档不扣库存，不占用待发数量。'))return;
         container.inert=true;
         try{
-          const result=await store.mutate('archiveNote',{doc:d},'出货单归档',{requestId:d.noteNo,optimistic:false});
+          // Older deployments validate in planned-date order. Keep that wire format.
+          const printOrder=manual?d.rows.map(r=>r.id):undefined;
+          const doc=manual?{...d,rows:[...d.rows].sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999'))||a.id.localeCompare(b.id))}:d;
+          const result=await store.mutate('archiveNote',{doc,printOrder},'出货单归档',{requestId:d.noteNo,optimistic:false});
           docs[index]=JSON.parse(result.result.note.Document_JSON);
-          toast('已归档 '+docs[index].noteNo,'success');
+          if(printOrder && docs[index].rows.some((r,i)=>r.id!==printOrder[i]))
+            toast('已归档，当前 GAS 按交期保存，请更新 GAS 以保留手动顺序','info');
+          else toast('已归档 '+docs[index].noteNo,'success');
           const saved=new Set(d.rows.map(r=>r.id));
           store.state.filters.dnSelectedLines=(store.state.filters.dnSelectedLines||[]).filter(id=>!saved.has(id));
           store.notify();show();

@@ -1,3 +1,4 @@
+import {bindOrderSequence} from './orderSequence.js';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
@@ -12,7 +13,7 @@ import {pending,openReminder} from './components/reminder.js';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=20261227m';
 import { installLookups, bindListKeys } from './components/lookup.js';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
@@ -41,7 +42,7 @@ import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
 import {openBomPrint} from './components/bomPrint.js';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js';
-import { renderOrdersView } from './views/ordersView.js?v=20261227l';
+import { renderOrdersView } from './views/ordersView.js?v=20261227m';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
 
 const ROUTES = {
@@ -1492,6 +1493,7 @@ function init() {
     el.setAttribute('aria-label',label);
   });
   watchDrawerLayout(inspector);
+  bindOrderSequence(store,renderShell,toast);
   document.addEventListener('keydown',e=>{
     if (e.key === 'Escape' && inspector.open && !document.querySelector('dialog:modal,:popover-open')) inspector.close();
     if (!e.target.matches('[data-action-tab]') || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
@@ -1661,7 +1663,7 @@ function init() {
 
   // Delegated click handling across main canvas, drawers, popovers, command palette
   document.addEventListener('click', async e => {
-    if(e.target.closest('.order-more'))return;
+    if(e.target.closest('.order-more,[data-order-grip]'))return;
     if(e.target.closest('.order-menu')){
       if(!e.target.closest('button'))return;
       closeOrderMenu();
@@ -2125,7 +2127,11 @@ function init() {
           return;
         }
         const opener = k === 'in' ? openReminder : (k === 'move' ? openHandoverNote : openDelivery);
-        opener(store, openCenterModal, toast, ids);
+        if(opener===openDelivery && document.querySelector('.orders-table .sequence-caption')){
+          const rank=new Map([...document.querySelectorAll('[data-dn-toggle-line]')].map((el,i)=>[el.dataset.dnToggleLine,i]));
+          const ordered=[...ids].sort((a,b)=>rank.get(a)-rank.get(b));
+          openDelivery(store,openCenterModal,toast,ordered,null,true);
+        }else opener(store, openCenterModal, toast, ids);
       }
       catch(err){ toast(err.message,'error'); }
       return;

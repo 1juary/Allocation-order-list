@@ -1,3 +1,4 @@
+import {readSequence} from '../orderSequence.js';
 import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
 import {issueEligibility} from '../components/issueNote.js';
@@ -200,6 +201,12 @@ export function renderOrdersView(data, state) {
     return String(b.o.Order_ID).localeCompare(String(a.o.Order_ID));
   });
 
+  const sequence=readSequence(state.config);
+  const manual=sequence.length>0 && sortField==='smart';
+  if(manual){
+    const rank=new Map(sequence.map((id,i)=>[id,i]));
+    visibleEntries.sort((a,b)=>(rank.get(a.o.Order_ID)??Infinity)-(rank.get(b.o.Order_ID)??Infinity));
+  }
   const catPills = [
     ['ALL', `全部 (${counts.ALL})`],
     ['RD_SAMPLE', `研发寄送 (${counts.RD_SAMPLE || 0})`],
@@ -313,6 +320,7 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
       ${board ? `<div class="order-board">${cards}</div>` : `
       <div class="table-scroll">
         <table class="orders-table">
+            ${manual?'<caption class="sequence-caption">手动排序 · 仅本浏览器 <button type="button" data-reset-sequence>恢复默认排序</button></caption>':''}
           <thead>
             <tr>
               <th class="orders-col-id">
@@ -388,7 +396,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                         <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
                         <div class="item-cell-text">
                           <div class="fulfill-name"><button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
-                    <div class="fulfill-sub mono">${escapeHtml([l.Item_ID,cleanLotTag(l.Spec_Variant)].filter(Boolean).join(' · '))}</div>
+                    <div class="fulfill-sub mono"><span>料号：${escapeHtml(l.Item_ID)}</span><span>批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
                   </div></div></div>
                   ${showChecks?'':`<span class="line-date mono">${escapeHtml(lineDate||'—')}</span>`}
 
@@ -418,7 +426,8 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                     data-selected="${isSelected}">
                   <td class="orders-col-id">
                     <div style="display:flex;align-items:flex-start;gap:0.35rem;">
-${!dnMode && displayLines.length > 0 ? `<button type="button" class="order-expand-btn" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${isExpanded}" aria-label="${isExpanded?'收起':'展开'}物料明细" title="${isExpanded ? '收起物料明细' : '展开物料明细'}"><span aria-hidden="true"></span></button>` : ''}
+                      <button type="button" class="order-grip" draggable="true" data-order-grip="${escapeHtml(o.Order_ID)}" title="拖动调整订单顺序，也可按 ↑ ↓ 移动" aria-label="调整订单 ${escapeHtml(o.Order_ID)} 顺序">${icon('grip')}</button>
+                      ${!dnMode && displayLines.length > 0 ? `<button type="button" class="order-expand-btn" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${isExpanded}" aria-label="${isExpanded?'收起':'展开'}物料明细" title="${isExpanded ? '收起物料明细' : '展开物料明细'}"><span aria-hidden="true"></span></button>` : ''}
                       <div style="min-width:0;flex:1;">
 
                         <div class="mono muted" style="font-size:11.2px;margin-top:0.12rem;display:flex;align-items:center;gap:0.38rem;">

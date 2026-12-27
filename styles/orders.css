@@ -97,3 +97,17 @@
   .orders-table .orders-col-lines .fulfill-bar { min-width:0; }
   .orders-table .orders-col-actions .orders-actions-wrap { flex-wrap:wrap; }
 }
+
+.orders-table .order-grip {
+  cursor:grab; flex:none; display:inline-grid; place-items:center;
+  color:#71839a; background:transparent; border:0; box-shadow:none;
+  padding:0; width:18px; height:26px; margin-left:-6px;
+}
+.order-grip svg { pointer-events:none; width:16px; height:16px; }
+.orders-table .order-grip:hover,.orders-table .order-grip:focus-visible { color:#155ec4; background:#e7effe; }
+.orders-table .moving-order { opacity:.55; }
+.orders-table tr[data-drop=before]>td { box-shadow:inset 0 3px #2563eb; }
+.orders-table tr[data-drop=after]>td { box-shadow:inset 0 -3px #2563eb; }
+.orders-table .fulfill-sub.mono { justify-content:flex-start; gap:3px 14px; color:#526178; }
+.sequence-caption { text-align:left; padding:5px 12px; background:#f1f6fd; color:#435470; font-size:12px; }
+.sequence-caption button { margin-left:8px; padding:3px 7px; color:#145cc2; }

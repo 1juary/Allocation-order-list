@@ -1711,6 +1711,13 @@ function archiveNote_(db,p) {
   const date=todayStr_();
   const prefix='DN-'+date.replace(/-/g,'')+'-';
   const max=notes.reduce((n,r)=>String(r.Note_ID).startsWith(prefix)?Math.max(n,Number(String(r.Note_ID).slice(prefix.length))||0):n,0);
+  if(p.printOrder!=null){
+    const positions=new Map(rows.map(r=>[r.id,r]));
+    if(!Array.isArray(p.printOrder)||p.printOrder.length!==rows.length||
+       new Set(p.printOrder).size!==rows.length||p.printOrder.some(id=>!positions.has(id)))
+      fail_('INVALID_INPUT','打印顺序与已校验明细不一致');
+    rows.splice(0,rows.length,...p.printOrder.map(id=>positions.get(id)));
+  }
   const doc={rows,archived:true,noteNo:prefix+String(max+1).padStart(3,'0'),date};
   for(const key of ['company','recipient','address','title','dri','po','memo','project','checker','sign'])
     doc[key]=String(draft[key]||'').trim();

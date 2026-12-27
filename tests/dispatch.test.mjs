@@ -1,3 +1,4 @@
+import {reorder} from '../src/orderSequence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -42,7 +43,8 @@ test('split by partner or address, subtotal by unit, copy current draft',()=>{
  assert.equal(dispatchTotals([{qty:1,unit:'pcs'},{qty:2,unit:'套'}]),'1 pcs、2 套');
 });
 test('server archive is idempotent, sequential and does not change stock',()=>{
- const {data,id}=sample(), doc=drafts(data,[id])[0];
+ const {data,id,l}=sample(), doc=drafts(data,[id])[0];
+ data.Order_Line.push({...l,Order_Line_ID:'Z2',Planned_Date:'2099-12-31'});
  doc.recipient='test';doc.address='example';doc.rows[0].qty=1;
  const gas=readFileSync(new URL('../gas/Code.gs',import.meta.url),'utf8');
  for(const fn of [dispatchRows,groupDispatch]) assert.ok(gas.replaceAll('\r','').includes(fn.toString().replaceAll('\r','')));
@@ -60,6 +62,12 @@ test('server archive is idempotent, sequential and does not change stock',()=>{
  assert.equal(ctx.archive({requestId:'x',doc}).deduplicated,true);
  assert.equal(ctx.archive({requestId:'y',doc}).note.Note_ID,'DN-20261217-002');
  assert.equal(ctx.actions.length,2);
+ const both=drafts(data,[id,'Z2'])[0];
+ both.recipient='test';both.address='example';
+ const custom=both.rows.map(r=>r.id).reverse();
+ assert.deepEqual(drafts(data,custom,true)[0].rows.map(r=>r.id),custom);
+ assert.deepEqual(JSON.parse(ctx.archive({requestId:'manual',doc:both,printOrder:custom}).note.Document_JSON).rows.map(r=>r.id),custom);
+ assert.throws(()=>ctx.archive({requestId:'bad',doc:both,printOrder:[id,id]}));
  doc.rows[0].qty=88;
  assert.throws(()=>ctx.archive({requestId:'z',doc}));
 });
@@ -87,4 +95,9 @@ test('actual shipment reprint excludes reversed stock and supplier custody is is
  data.Inventory_Ledger=[r,{...r,Notes:'[已冲销]'},{Custodian_Partner_ID:'p',Movement_Type:'501_SUB_SEND',Qty_Delta:20}];
  assert.equal(reprintShipment(data,'x').rows.length,1);
  assert.equal(warehouseBalance(data,'p')[0].balance,20);
+});
+
+test('手动排序只移动可见订单，保留隐藏订单位置',()=>{
+ assert.deepEqual(reorder(['A','B','C','D'],['A','C','D'],'D','A',false),['D','B','A','C']);
+ assert.deepEqual(reorder([],['A','C','D'],'A','D',true),['C','D','A']);
 });
