@@ -701,8 +701,9 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
   border-radius: 6px;
 }
 .item-thumb-slot:empty {
-  background: #F1F5F9;
-  border: 1px dashed #E2E8F0;
+  background: rgba(220, 237, 255, 0.35);
+  border: 2px dashed rgb(220, 237, 255);
+  box-sizing: border-box;
 }
 .item-thumb-slot img,
 .item-thumb-slot .item-thumb {

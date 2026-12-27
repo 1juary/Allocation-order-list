@@ -3,6 +3,7 @@ dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:va
 .photo-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:10px 0 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:13px}
 .photo-strip-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 200px}
 .photo-strip-main .photo-thumb,.photo-strip-main .photo-empty{width:54px;height:54px;margin:0;border-radius:8px;background:#fff}
+.photo-strip-main .photo-empty{background:rgba(220, 237, 255, 0.35);border:2px dashed rgb(220, 237, 255);box-sizing:border-box}
 .photo-strip-meta{display:grid;gap:3px;min-width:0}
 .photo-strip-meta button{width:fit-content;margin:0}
 .photo-strip-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0}
@@ -21,6 +22,7 @@ dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:va
 .photo-actions select{padding-right:22px}
 .photo-actions b{font-size:12px;color:#176439}
 .photo-thumb,.photo-empty{display:inline-grid;place-content:center;width:33px;height:33px;object-fit:contain;vertical-align:middle;margin-right:7px;background:#edf3fa;border:1px solid #dbe4ed;border-radius:6px;cursor:zoom-in;font-size:10px;color:#5e728c;flex-shrink:0}
+.photo-empty{background:rgba(220, 237, 255, 0.35);border:2px dashed rgb(220, 237, 255);box-sizing:border-box}
 .photo-thumb.tile,.photo-empty{width:64px;height:64px}
 .photo-thumb.large{width:82px;height:82px;margin:0}
 .photo-full{display:block;width:100%;height:min(59vh,620px);object-fit:contain;background:#f2f6fa;margin:14px 0;border-radius:9px}
