@@ -956,3 +956,60 @@ dialog#action-drawer.side-drawer {
   margin-top: 1px;
   line-height: 1.35;
 }
+
+/* ── Global Side Drawer Polish: Pill Field-Tips & Strict Left-Edge Alignment ── */
+.side-drawer .field-tips {
+  display: inline-block;
+  width: fit-content;
+  margin: 0 0 10px 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.side-drawer .field-tips[open] {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0 0 6px 0;
+}
+.side-drawer .field-tips > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.side-drawer .field-tips > summary:hover,
+.side-drawer .field-tips[open] > summary {
+  color: var(--cobalt);
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+}
+.side-drawer .field-tips[open] > *:not(summary) {
+  background: transparent;
+  margin-left: 0;
+  padding-left: 0;
+}
+#inspector-body > .photo-strip {
+  display: flex;
+  margin: 0 0 12px 0;
+}
+#inspector-body > .insp-section,
+#inspector-body > .dossier-tabs,
+#inspector-body > .dossier-pane,
+#inspector-body .insp-section > .insp-place-bar,
+#inspector-body .insp-section > .insp-stock-hero,
+#inspector-body .insp-section > .insp-quick-actions,
+#inspector-body .insp-section > .drawer-matrix,
+#inspector-body .insp-meta-box {
+  margin-left: 0;
+}
