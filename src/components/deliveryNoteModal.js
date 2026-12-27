@@ -33,18 +33,24 @@ export function reprintShipment(data,id) {
     address:s.Shipping_Address_Snapshot,recipient:'',memo:'实际出库流水 · '+(s.Tracking_No||id)};
 }
 
+// 草稿号仅用于归档请求，正式单号和补打流水号照常显示。
+function visibleNumber(d) {
+  return String(d.noteNo || '').startsWith('草稿-') ? '' : d.noteNo;
+}
+
 export function noteText(d) {
-  return [d.title+' · 仅供内部参考',d.noteNo+' · '+d.date,...Object.keys(fields).filter(k=>k!=='title'&&d[k]).map(k=>fields[k]+'：'+d[k]),
+  return [d.title+' · 仅供内部参考',[visibleNumber(d),d.date].filter(Boolean).join(' · '),...Object.keys(fields).filter(k=>k!=='title'&&d[k]).map(k=>fields[k]+'：'+d[k]),
     ...d.rows.map((r,i)=>[i+1,r.date||'待定',r.order,r.name,r.part,r.spec,'× '+r.qty+' '+r.unit].filter(Boolean).join(' ')),
     '合计：'+dispatchTotals(d.rows)].join('\n');
 }
 
 function sheet(d,paper='white') {
+  const number=visibleNumber(d);
   return `<article class="dn-sheet" data-paper="${paper}">
   <header class="dispatch-head"><b>仅供内部参考</b><h2>${h(d.title)}</h2><span>${h(copies[paper])}<br>${h(d.date)}</span></header>
-  <p class="dn-code">单号 · ${h(d.noteNo)}</p>
+  ${number ? `<p class="dn-code">单号 · ${h(number)}</p>` : ''}
   <div class="dispatch-meta">${['company','recipient','address','project','po'].map(k=>`<div><small>${fields[k]}</small> ${h(d[k]||'—')}</div>`).join('')}</div>
-  <table class="dn-table"><colgroup><col style="width:7%"><col style="width:10%"><col style="width:15%"><col style="width:25%"><col style="width:27%"><col style="width:9%"><col style="width:7%"></colgroup><thead><tr><th colspan="7">${h(d.company)} · ${h(d.noteNo)} · ${h(copies[paper])}</th></tr>
+  <table class="dn-table"><colgroup><col style="width:7%"><col style="width:10%"><col style="width:15%"><col style="width:25%"><col style="width:27%"><col style="width:9%"><col style="width:7%"></colgroup><thead><tr><th colspan="7">${[d.company,number,copies[paper]].filter(Boolean).map(h).join(' · ')}</th></tr>
   <tr><th>序号</th><th>日期</th><th>来源单号</th><th>物料 / 料号·图号</th><th>规格</th><th>数量</th><th>单位</th></tr></thead><tbody>
   ${d.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${h(r.date||'待定')}</td><td class="dn-source-order">${h(r.order)}</td><td>${h(r.name)}<br>${h(r.part)}</td><td>${h(r.spec)}</td><td><b>${h(r.qty)}</b></td><td>${h(r.unit)}</td></tr>`).join('')}</tbody></table>
   <footer><strong>合计 · ${h(dispatchTotals(d.rows))}</strong><p>${h(d.memo)}</p>
