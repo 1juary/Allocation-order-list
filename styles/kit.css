@@ -103,11 +103,17 @@
 .main-canvas > .panel > .panel-head,
 .main-canvas > .panel > .page-sticky-head {
   position: sticky;
-  top: var(--toolbar-h, 4rem);
+  top: 0;
   z-index: 14;
-  background: rgba(255, 255, 255, 0.96);
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(8px);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+@media (max-width: 760px) {
+  .main-canvas > .panel > .panel-head,
+  .main-canvas > .panel > .page-sticky-head {
+    top: var(--toolbar-h, 52px);
+  }
 }
 .panel-controls,.panel-title-wrap {min-width:0;flex-wrap:wrap}
 .panel-controls input[type=search],#cmd-input {
@@ -1117,6 +1123,16 @@ dialog.side-drawer .drawer-head {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .panel-head,
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .page-sticky-head {
+    position: relative;
+    top: auto;
+    flex-shrink: 0;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .summary-strip,
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .result-line {
+    flex-shrink: 0;
   }
   body:not([data-page="dashboard"]) .main-canvas > .panel > .table-scroll {
     flex: 1 1 auto;
