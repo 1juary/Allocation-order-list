@@ -57,6 +57,16 @@ function renderDeliveryDateAlert(alert) {
   return `<div class="mono muted" style="font-size:11px;">计划 ${escapeHtml(alert.earliestPlanned)}</div>`;
 }
 
+export function lineDeadline(date,today,closed,cancelled) {
+  if (cancelled || closed) return {level:'closed',text:cancelled?'已取消':'已完成'};
+  const time=Date.parse(date);
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0,10)!==date)
+    return {level:'normal',text:'待确认'};
+  const days=(time-Date.parse(today))/86400000;
+  if (days===0) return {level:'today',text:'今日到期'};
+  return days<0 ? {level:'overdue',text:`逾期 ${-days} 天`} : {level:'normal',text:`剩余 ${days} 天`};
+}
+
 function renderLineReadinessHint(line, isOutbound, invMap) {
   if (!isOutbound || line.Line_Status === 'Done' || line.Line_Status === 'Cancelled') return '';
   const rem = Math.max(0, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty));
@@ -203,6 +213,7 @@ export function renderOrdersView(data, state) {
     `<button type="button" data-order-cat="${k}" aria-pressed="${catFilter === k}">${label}</button>`
   ).join('');
 
+  const today=businessDate();
   const statusOptions = [
     ['ACTIVE', `进行中 (${activeCount})`],
     ['CLOSED', `已完结 / 取消 (${closedCount})`],
@@ -362,15 +373,11 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                 const ful = parseNum(l.Fulfilled_Qty);
                 const pct = req > 0 ? Math.min(100, Math.round((ful / req) * 100)) : 0;
                 const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
-                const readinessHtml = place==='主仓库'&&isOutbound ? renderLineReadinessHint(l,isOutbound,invMap) :
+                const readinessHtml = (place==='主仓库' && isOutbound && lineOpen && renderLineReadinessHint(l,isOutbound,invMap)) ||
                   `<span class="muted mono">${escapeHtml(placeName(place))} ${placeQty(invMap.get(l.Item_ID),place)}</span>`;
                 const lineDate = String(l.Planned_Date || '').trim();
-                const todayStr = businessDate();
-                const lineDateLevel = !lineOpen ? 'closed'
-                  : (lineDate && lineDate < todayStr ? 'overdue' : (lineDate === todayStr ? 'today' : 'normal'));
-                const timing = l.Line_Status==='Cancelled'||statusRaw==='Cancelled'?'已取消':!lineOpen?'已完成':
-                  lineDateLevel==='overdue'?'已逾期':lineDateLevel==='today'?'今日到期':lineDate?'未到期':'待确认';
-
+                const {level:lineDateLevel,text:timing}=lineDeadline(lineDate,today,!lineOpen,
+                  l.Line_Status==='Cancelled'||statusRaw==='Cancelled');
                 const isLineChecked = showChecks && dnSelectedSet.has(l.Order_Line_ID);
                 const hasCheck = showChecks && canSelect(o, l);
                 return `
@@ -388,13 +395,13 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                     <div class="fulfill-meter">
                       <span class="fulfill-nums">
                         <span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span>
-                        <span class="fulfill-pct">${pct}%</span>
 
                       </span>
                       <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
-                      ${readinessHtml ? `<div class="fulfill-readiness">${readinessHtml}</div>` : ''}
+                      ${showChecks ? `<div class="fulfill-readiness">${readinessHtml}</div>` : ''}
                   </div>
                   <span class="line-timing" data-level="${lineDateLevel}">${timing}${showChecks&&lineDate?' '+escapeHtml(lineDate):''}</span>
+                  ${showChecks?'':`<div class="line-stock">${readinessHtml}</div>`}
                   <div class="line-action">
                     ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
                       `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
@@ -518,7 +525,7 @@ ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-productio
                 <tr class="order-expand-row">
                   <td colspan="6">
                     <div class="order-expand-panel">
-                <div class="line-columns"><span>物料与规格（${displayLines.length} 项）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>快捷操作</span></div>
+                <div class="line-columns"><span>物料与规格（${displayLines.length} 项）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>仓位库存 / 缺口</span><span>快捷操作</span></div>
                       <div class="fulfill-bar">${renderLineItemsHtml(false)}</div>
                     </div>
                   </td>

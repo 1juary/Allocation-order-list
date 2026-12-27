@@ -41,7 +41,7 @@ import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
 import {openBomPrint} from './components/bomPrint.js';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js';
-import { renderOrdersView } from './views/ordersView.js?v=20261227j';
+import { renderOrdersView } from './views/ordersView.js?v=20261227l';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
 
 const ROUTES = {

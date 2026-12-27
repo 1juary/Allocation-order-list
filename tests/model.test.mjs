@@ -19,7 +19,7 @@ import {
 import { renderDashboardView } from '../src/views/dashboardView.js';
 import { renderLedgerView } from '../src/views/ledgerView.js';
 import { renderMasterView, renderBomView } from '../src/views/masterView.js';
-import { renderOrdersView } from '../src/views/ordersView.js';
+import { renderOrdersView, lineDeadline } from '../src/views/ordersView.js';
 import { renderPartnersView } from '../src/views/partnersView.js';
 import {
   buildPendingActionQueue,
@@ -301,6 +301,8 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.ok(!ordersHtml.includes('class="fulfill-item"'));
   const expanded=renderOrdersView(data,{...state,filters:{...state.filters,expandedOrders:data.Order_Master.map(o=>o.Order_ID)}});
   assert.match(expanded,/class="line-columns"/);
+  assert.match(expanded,/class="line-stock"/);
+  assert.doesNotMatch(expanded,/class="fulfill-readiness"/);
   assert.match(expanded,/aria-expanded="true"/);
   assert.match(expanded,/class="execution-summary"/);
   assert.match(expanded,/popovertarget="order-menu-0"/);
@@ -940,4 +942,14 @@ test('item inspector exposes all 4 stock movement buttons and secondary drawers/
 
   const ordHtml = renderOrderModalHtml(data, 'RD_SAMPLE', { prefillItemId: 'ITM-004' });
   assert.match(ordHtml, /value="ITM-004" selected/);
+});
+
+test('订单明细交期按业务自然日显示，关闭和取消优先',()=>{
+  const due=(date,closed=false,cancelled=false)=>lineDeadline(date,'2027-01-01',closed,cancelled).text;
+  assert.equal(due('2026-12-28'),'逾期 4 天');
+  assert.equal(due('2027-01-04'),'剩余 3 天');
+  assert.equal(due('2027-01-01'),'今日到期');
+  assert.equal(due(''),'待确认');
+  assert.equal(due('2026-12-28',true),'已完成');
+  assert.equal(due('2026-12-28',true,true),'已取消');
 });
