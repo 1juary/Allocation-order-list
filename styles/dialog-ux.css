@@ -39,7 +39,7 @@ dialog.side-drawer > .drawer-head {
 .drawer-head strong,
 dialog.center-modal > header strong,
 dialog.center-modal h2 {
-  font-size: 16px;
+  font-size: calc(16px + var(--reading-step, 0px));
   font-weight: 700;
   letter-spacing: -.01em;
 }
@@ -66,7 +66,7 @@ dialog .field {
 dialog .field > span,
 dialog .field > label,
 dialog .drawer-lines-head > span {
-  font-size: 14px;
+  font-size: calc(14px + var(--reading-step, 0px));
   line-height: 1.45;
   font-weight: 650;
   color: #2c4058;
@@ -74,7 +74,7 @@ dialog .drawer-lines-head > span {
 dialog :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   min-height: 42px;
   padding: .62rem .76rem;
-  font-size: 14px;
+  font-size: calc(14px + var(--reading-step, 0px));
   line-height: 1.45;
   border-color: #c7d2df;
   border-radius: 7px;
@@ -83,7 +83,7 @@ dialog textarea { min-height: 92px; }
 dialog .field small,
 dialog .form-stack > small,
 dialog .callout {
-  font-size: 13px;
+  font-size: calc(13px + var(--reading-step, 0px));
   line-height: 1.65;
 }
 
@@ -114,7 +114,7 @@ dialog .drawer-group > h3,
 dialog .drawer-primary-box h3,
 dialog .order-required-guide strong,
 dialog .order-materials > div:first-child > span {
-  font-size: 15px;
+  font-size: calc(15px + var(--reading-step, 0px));
   line-height: 1.5;
   font-weight: 700;
   color: #233b58;
@@ -140,13 +140,13 @@ dialog .dialog-actions button,
 dialog button.primary {
   min-height: 42px;
   padding: .62rem 1.05rem;
-  font-size: 14px;
+  font-size: calc(14px + var(--reading-step, 0px));
   font-weight: 650;
 }
 dialog .ghost-btn.sm,
 dialog button.sm {
   min-height: 35px;
-  font-size: 13px;
+  font-size: calc(13px + var(--reading-step, 0px));
 }
 dialog .order-required-guide {
   display: flex;
@@ -161,7 +161,7 @@ dialog #ord-cat-hint {
   border-radius: 8px;
   background: #f2f6fb;
   border: 1px solid #e0e8f1;
-  font-size: 13px;
+  font-size: calc(13px + var(--reading-step, 0px));
 }
 dialog #new-order-form .order-materials {
   padding: 16px;
@@ -181,7 +181,7 @@ dialog #new-order-form .order-line-row {
 }
 dialog .optional-group > summary {
   padding: 3px 0;
-  font-size: 14px;
+  font-size: calc(14px + var(--reading-step, 0px));
   font-weight: 700;
 }
 dialog .check-banner {
@@ -189,12 +189,12 @@ dialog .check-banner {
   border: 1px solid var(--dialog-line);
   border-radius: 9px;
   background: #f8fafd;
-  font-size: 13px;
+  font-size: calc(13px + var(--reading-step, 0px));
   line-height: 1.6;
 }
 dialog .lookup-popup,
 .lookup-popup {
-  font-size: 14px;
+  font-size: calc(14px + var(--reading-step, 0px));
 }
 
 /* Purpose note one-click examples. */
@@ -208,7 +208,7 @@ dialog .purpose-quickfill {
 }
 dialog .purpose-quickfill-label {
   color: #64748b;
-  font-size: 12px;
+  font-size: calc(12px + var(--reading-step, 0px));
   font-weight: 650;
   margin-right: 2px;
 }
@@ -219,7 +219,7 @@ dialog .purpose-chip {
   border-radius: 999px;
   background: #f5f8fc;
   color: #35516f;
-  font-size: 12px;
+  font-size: calc(12px + var(--reading-step, 0px));
   font-weight: 600;
   box-shadow: none;
 }
