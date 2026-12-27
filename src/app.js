@@ -2,7 +2,7 @@ import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './ro
 import {bindOrderSequence} from './orderSequence.js?v=20261227p';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
-import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227p';
+import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227r';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';

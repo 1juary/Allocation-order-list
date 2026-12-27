@@ -3,7 +3,7 @@ import {sortBomChildren} from '../bomOrder.js';
 import {canCancelDelivery} from '../cancellation.js';
 import {orderProgress} from '../orderProgress.js';
 import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js';
-import {thumb} from '../photos.js';
+import {thumb} from '../photos.js?v=20261227r';
 import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
 import { icon } from '../icons.js';

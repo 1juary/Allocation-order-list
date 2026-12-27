@@ -1,5 +1,5 @@
 import {grip,sortedRows} from '../rowMove.js';
-import {thumb,photoButton} from '../photos.js';
+import {thumb,photoButton} from '../photos.js?v=20261227r';
 import {sortBomChildren} from '../bomOrder.js';
 import {placePicker,placeName,placeQty,stockMatrix} from '../warehouse.js';
 import {matches,itemText} from '../search.js';
