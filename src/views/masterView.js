@@ -247,12 +247,6 @@ export function renderMasterView(data, state) {
               const isSelected = state.inspected?.kind === 'item' && state.inspected?.id === it.Item_ID;
               const isKit = it.Item_Type === 'KIT';
               const stockState = qty < 0 ? 'critical' : (safety > 0 && qty < safety ? 'low' : 'ok');
-              const stockGap = safety > 0 ? safety - qty : 0;
-              const stockStateText = qty < 0
-                ? `负库存 ${Math.abs(qty)} ${it.Unit || 'pcs'}`
-                : (safety <= 0 ? '未设置安全库存'
-                  : (qty < safety ? `低于安全库存 ${stockGap} ${it.Unit || 'pcs'}`
-                    : (qty === safety ? '达到安全库存' : `高于安全库存 +${qty - safety} ${it.Unit || 'pcs'}`)));
               const subMeta = [it.Item_ID, it.Drawing_Number].filter(Boolean).join(' · ');
               return `
                 <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''} ${isKit ? 'is-kit-row' : ''}"
@@ -293,7 +287,7 @@ export function renderMasterView(data, state) {
                                <strong>${safety > 0 ? safety : '—'}<small>${safety > 0 ? escapeHtml(it.Unit || 'pcs') : ''}</small></strong>
                              </div>
                            </div>
-                           <div class="stock-compare-state" data-level="${stockState}">${escapeHtml(stockStateText)}</div>`
+`
                         : `<div class="stock-place-qty"><strong>${qty}</strong><span>${escapeHtml(it.Unit || 'pcs')}</span></div>`)}
                   </td>
                   <td class="mono muted">
