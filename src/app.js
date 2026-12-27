@@ -1682,7 +1682,7 @@ function init() {
           btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === target));
         });
         body.querySelectorAll('[data-dossier-pane]').forEach(pane => {
-          pane.hidden = pane.dataset.dossierPane !== target;
+          pane.hidden = target !== 'all' && pane.dataset.dossierPane !== target;
         });
       }
       return;

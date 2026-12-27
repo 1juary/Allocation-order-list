@@ -1013,3 +1013,32 @@ dialog#action-drawer.side-drawer {
 #inspector-body .insp-meta-box {
   margin-left: 0;
 }
+
+/* ── Maximize Vertical Space in Inspector Drawer (5-Tab All-Overview + Tighter Rhythm) ── */
+.dossier-tabs.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+dialog.side-drawer .drawer-head {
+  padding-block: 12px 10px;
+}
+#inspector-body .insp-section {
+  gap: 0.55rem;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+#inspector-body .dossier-pane .insp-section {
+  border-bottom: 1px solid var(--border-hairline);
+}
+#inspector-body .dossier-pane:last-child .insp-section {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+#inspector-body .insp-section > .micro-label,
+#inspector-body .insp-section > .insp-section-head > .micro-label {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+#inspector-body .drawer-matrix table :is(td, th) {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}

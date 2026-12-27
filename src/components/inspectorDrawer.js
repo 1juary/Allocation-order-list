@@ -271,17 +271,18 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
           </div>
         </div>
 
-        <div class="dossier-tabs" role="tablist" aria-label="物料数字档案页签">
-          <button type="button" role="tab" data-dossier-tab="stock" aria-selected="true">库存与库位 <span class="mono">(${lots.length})</span></button>
-          <button type="button" role="tab" data-dossier-tab="orders" aria-selected="false">关联订单 <span class="mono">(${openRelatedOrders.length})</span></button>
-          <button type="button" role="tab" data-dossier-tab="ledger" aria-selected="false">流水轨迹 <span class="mono">(${itemLedger.length})</span></button>
-          <button type="button" role="tab" data-dossier-tab="bom" aria-selected="false">BOM 上下游 <span class="mono">(${bomChildren.length + usedInParents.length})</span></button>
+        <div class="dossier-tabs cols-5" role="tablist" aria-label="物料数字档案页签">
+          <button type="button" role="tab" data-dossier-tab="all" aria-selected="true">全部概览</button>
+          <button type="button" role="tab" data-dossier-tab="stock" aria-selected="false">库位 <span class="mono">(${lots.length})</span></button>
+          <button type="button" role="tab" data-dossier-tab="orders" aria-selected="false">订单 <span class="mono">(${openRelatedOrders.length})</span></button>
+          <button type="button" role="tab" data-dossier-tab="ledger" aria-selected="false">流水 <span class="mono">(${itemLedger.length})</span></button>
+          <button type="button" role="tab" data-dossier-tab="bom" aria-selected="false">BOM <span class="mono">(${bomChildren.length + usedInParents.length})</span></button>
         </div>
 
         <div class="dossier-pane" data-dossier-pane="stock">${stockTabHtml}</div>
-        <div class="dossier-pane" data-dossier-pane="orders" hidden>${ordersTabHtml}</div>
-        <div class="dossier-pane" data-dossier-pane="ledger" hidden>${ledgerTabHtml}</div>
-        <div class="dossier-pane" data-dossier-pane="bom" hidden>${bomTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="orders">${ordersTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="bom">${bomTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="ledger">${ledgerTabHtml}</div>
       `
     };
   }
