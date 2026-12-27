@@ -44,9 +44,9 @@ function sheet(d,paper='white') {
   <header class="dispatch-head"><b>仅供内部参考</b><h2>${h(d.title)}</h2><span>${h(copies[paper])}<br>${h(d.date)}</span></header>
   <p class="dn-code">单号 · ${h(d.noteNo)}</p>
   <div class="dispatch-meta">${['company','recipient','address','project','po'].map(k=>`<div><small>${fields[k]}</small> ${h(d[k]||'—')}</div>`).join('')}</div>
-  <table class="dn-table"><colgroup><col style="width:7%"><col style="width:16%"><col style="width:20%"><col style="width:25%"><col style="width:19%"><col style="width:13%"></colgroup><thead><tr><th colspan="6">${h(d.company)} · ${h(d.noteNo)} · ${h(copies[paper])}</th></tr>
-  <tr><th>序号</th><th>日期</th><th>来源单号</th><th>物料 / 料号·图号</th><th>规格</th><th>本次数量</th></tr></thead><tbody>
-  ${d.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${h(r.date||'待定')}</td><td>${h(r.order)}</td><td>${h(r.name)}<br>${h(r.part)}</td><td>${h(r.spec)}</td><td><b>${h(r.qty)}</b> ${h(r.unit)}</td></tr>`).join('')}</tbody></table>
+  <table class="dn-table"><colgroup><col style="width:7%"><col style="width:10%"><col style="width:15%"><col style="width:25%"><col style="width:19%"><col style="width:14%"><col style="width:10%"></colgroup><thead><tr><th colspan="7">${h(d.company)} · ${h(d.noteNo)} · ${h(copies[paper])}</th></tr>
+  <tr><th>序号</th><th>日期</th><th>来源单号</th><th>物料 / 料号·图号</th><th>规格</th><th>数量</th><th>单位</th></tr></thead><tbody>
+  ${d.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${h(r.date||'待定')}</td><td class="dn-source-order">${h(r.order)}</td><td>${h(r.name)}<br>${h(r.part)}</td><td>${h(r.spec)}</td><td><b>${h(r.qty)}</b></td><td>${h(r.unit)}</td></tr>`).join('')}</tbody></table>
   <footer><strong>合计 · ${h(dispatchTotals(d.rows))}</strong><p>${h(d.memo)}</p>
   <div class="dn-sign-row">${['dri','checker','sign'].map(k=>`<span>${fields[k]}：${h(d[k]||'________')}</span>`).join('')}</div></footer></article>`;
 }
