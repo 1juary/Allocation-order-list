@@ -1,7 +1,7 @@
 dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:var(--ink-primary);background:var(--bg-paper,#fff);border:1px solid #d8e2eb;border-radius:16px;box-shadow:0 18px 70px #12264430;overflow:auto}
-.photo-after{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:calc(13px + 2px);margin:8px 0}
-.photo-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:10px 0 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:calc(13px}
-.photo-strip-main{display:flex + 2px);align-items:center;gap:12px;min-width:0;flex:1 1 200px}
+.photo-after{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin:8px 0}
+.photo-strip{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin:10px 0 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:13px}
+.photo-strip-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 200px}
 .photo-strip-main .photo-thumb,.photo-strip-main .photo-empty{width:54px;height:54px;margin:0;border-radius:8px;background:#fff}
 .photo-strip-main .photo-empty{background:rgba(220, 237, 255, 0.35);border:2px dashed rgb(220, 237, 255);box-sizing:border-box}
 .photo-strip-meta{display:grid;gap:3px;min-width:0}
@@ -12,16 +12,16 @@ dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:va
 .photo-window header,.photo-window footer{justify-content:space-between}
 .photo-window header b{overflow-wrap:anywhere;flex:1}
 .photo-window footer{border-top:1px solid #dce5ed;padding-top:14px}
-.photo-window p{font-size:calc(13px + 2px);margin:12px 0;overflow-wrap:anywhere}
-.photo-window small,.photo-strip small{color:var(--ink-muted);font-size:calc(12px}
-.photo-window .photo-drop{display:block + 2px);width:100%;height:auto;border:1px dashed #85adce;background:#f2f8ff;color:#145ba5;line-height:1.85;padding:20px;margin:16px 0;border-radius:12px}
+.photo-window p{font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+.photo-window small,.photo-strip small{color:var(--ink-muted);font-size:12px}
+.photo-window .photo-drop{display:block;width:100%;height:auto;border:1px dashed #85adce;background:#f2f8ff;color:#145ba5;line-height:1.85;padding:20px;margin:16px 0;border-radius:12px}
 .photo-entry{display:grid;grid-template-columns:90px minmax(0,1fr);gap:14px;margin-top:14px;align-items:center}
 .photo-entry>button{padding:0;border:none;background:none;height:auto}
 .photo-entry input{width:100%;margin-top:7px}
-.photo-actions :is(select,button){width:auto;height:29px;font-size:calc(12px + 2px);padding:3px 8px}
+.photo-actions :is(select,button){width:auto;height:29px;font-size:12px;padding:3px 8px}
 .photo-actions select{padding-right:22px}
-.photo-actions b{font-size:calc(12px + 2px);color:#176439}
-.photo-thumb,.photo-empty{display:inline-grid;place-content:center;width:33px;height:33px;object-fit:contain;vertical-align:middle;margin-right:7px;background:#edf3fa;border:1px solid #dbe4ed;border-radius:6px;cursor:zoom-in;font-size:calc(10px + 2px);color:#5e728c;flex-shrink:0}
+.photo-actions b{font-size:12px;color:#176439}
+.photo-thumb,.photo-empty{display:inline-grid;place-content:center;width:33px;height:33px;object-fit:contain;vertical-align:middle;margin-right:7px;background:#edf3fa;border:1px solid #dbe4ed;border-radius:6px;cursor:zoom-in;font-size:10px;color:#5e728c;flex-shrink:0}
 .photo-empty{background:rgba(220, 237, 255, 0.35);border:2px dashed rgb(220, 237, 255);box-sizing:border-box}
 .photo-thumb.tile,.photo-empty{width:64px;height:64px}
 .photo-thumb.large{width:82px;height:82px;margin:0}
@@ -33,6 +33,6 @@ dialog.photo-window{width:min(680px,94vw);max-height:90dvh;padding:20px;color:va
 @media(max-width:540px){.photo-entry{grid-template-columns: 64px 1fr;gap:6px}.photo-actions{gap:4px}.photo-thumb.large{width:60px;height:60px}.photo-window{padding:12px}}
 
 .write-tray{position:fixed;right:18px;bottom:18px;z-index:9999;display:grid;gap:6px;max-width:min(390px,92vw);max-height:40vh;overflow:auto}
-.write-tray>div{padding:10px 14px;background:#174578;color:white;border-radius:9px;font-size:calc(13px + 2px);overflow-wrap:anywhere}
+.write-tray>div{padding:10px 14px;background:#174578;color:white;border-radius:9px;font-size:13px;overflow-wrap:anywhere}
 .write-tray .write-error{background:#8f3028}
 .write-tray button{margin-left:8px;background:white;color:#263548;border:0;padding:4px 8px;border-radius:5px}
