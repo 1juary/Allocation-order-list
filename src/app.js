@@ -1338,7 +1338,22 @@ function canSplit() {
 
 function setSplit(enabled) {
   if (document.body.classList.contains('split-open') === enabled) return;
+  const scroller = document.querySelector('#app-main .table-scroll') || document.getElementById('app-main');
+  const cur = store.state.inspected;
+  const esc = s => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, '\\$&');
+  let anchor = cur
+    ? document.querySelector(`#app-main tbody tr[data-inspect-kind="${esc(cur.kind)}"][data-inspect-id="${esc(cur.id)}"]`)
+    : null;
+  if (!anchor && scroller) {
+    const topEdge = scroller.getBoundingClientRect().top;
+    anchor = [...document.querySelectorAll('#app-main tbody tr')].find(r => r.getBoundingClientRect().bottom > topEdge + 36);
+  }
+  const beforeTop = anchor ? anchor.getBoundingClientRect().top : null;
   document.body.classList.toggle('split-open', enabled);
+  if (anchor && scroller && beforeTop !== null) {
+    const delta = anchor.getBoundingClientRect().top - beforeTop;
+    if (Math.abs(delta) > 0.5) scroller.scrollTop += delta;
+  }
 }
 function init() {
   const toolbarEl = document.querySelector('.toolbar');

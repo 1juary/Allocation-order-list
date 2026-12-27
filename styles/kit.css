@@ -288,11 +288,45 @@ dialog .callout,.optional-group,.insp-meta-box {background:var(--bg-elevated);bo
   .rail-mini .sidebar-ops button {padding:9px 0;justify-content:center}
 }
 @media(min-width:1180px) {
+  .split-open .workspace {
+    padding-inline-end: var(--split);
+  }
   .split-open #inspector-drawer {
     width: var(--split);
     z-index: 25;
     border-color: var(--border-strong);
-    box-shadow: -14px 0 36px rgba(15, 23, 42, 0.10);
+    box-shadow: -8px 0 24px rgba(15, 23, 42, 0.06);
+  }
+  .split-open .main-canvas {
+    padding-inline: 1rem;
+  }
+  .split-open .toolbar {
+    padding-inline: 1rem;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .split-open .toolbar::-webkit-scrollbar,
+  .split-open .panel-head::-webkit-scrollbar {
+    display: none;
+  }
+  /* Keep panel-head height locked when split-open shrinks horizontal width so the table never jumps down */
+  .split-open .main-canvas > .panel > .panel-head {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .split-open .panel-title-wrap,
+  .split-open .panel-controls {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+  .split-open .panel-controls input[type="search"] {
+    flex: 0 1 11rem;
+    width: 11rem;
+  }
+  .split-open .main-canvas table :is(th, td) {
+    padding-inline: 8px;
   }
 }
 @container workspace (width < 970px) {
