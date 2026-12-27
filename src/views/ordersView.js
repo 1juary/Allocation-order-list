@@ -371,12 +371,14 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
               const invRaw = o.Invoice_Status || 'Not_Required';
               const invLabel = INVOICE_CN[invRaw] || invRaw;
               const isNonCommercial = amt <= 0 && invRaw === 'Not_Required' && !o.Invoice_No && !o.Actual_Payment_Date && !o.Expected_Payment_Date;
-              const isExpanded = !dnMode && expandedOrders.has(o.Order_ID);
+              const selectable = dnMode ? displayLines.filter(l=>canSelect(o,l)) : [];
+              const isExpanded = dnMode ? selectable.length > 0 : expandedOrders.has(o.Order_ID);
+              const dates = dnMode ? new Set(displayLines.map(l=>String(l.Planned_Date||'').trim()).filter(Boolean)).size : 0;
               const totalReq = displayLines.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
               const totalFul = displayLines.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
               const aggPct = totalReq > 0 ? Math.min(100, Math.round((totalFul / totalReq) * 100)) : 0;
 
-              const renderLineItemsHtml = (showChecks) => displayLines.length ? displayLines.map(l => {
+              const renderLineItemsHtml = () => displayLines.length ? displayLines.map(l => {
                 const it = itemsById[l.Item_ID];
                 const req = parseNum(l.Requested_Qty);
                 const ful = parseNum(l.Fulfilled_Qty);
@@ -387,19 +389,20 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                 const lineDate = String(l.Planned_Date || '').trim();
                 const {level:lineDateLevel,text:timing}=lineDeadline(lineDate,today,!lineOpen,
                   l.Line_Status==='Cancelled'||statusRaw==='Cancelled');
-                const isLineChecked = showChecks && dnSelectedSet.has(l.Order_Line_ID);
-                const hasCheck = showChecks && canSelect(o, l);
+                const isLineChecked = dnMode && dnSelectedSet.has(l.Order_Line_ID);
+                const hasCheck = dnMode && canSelect(o, l);
                 return `
                   <div data-movable="lines:${escapeHtml(o.Order_ID)}" data-move-id="${escapeHtml(l.Order_Line_ID)}" class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
-                    ${grip("移动物料明细")}${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
+                    ${grip("移动物料明细")}
                     <div class="fulfill-info">
+                      ${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
                       <div class="item-cell">
                         <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
                         <div class="item-cell-text">
                           <div class="fulfill-name"><button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
                     <div class="fulfill-sub mono"><span>料号：${escapeHtml(l.Item_ID)}</span><span>批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
                   </div></div></div>
-                  ${showChecks?'':`<span class="line-date mono">${escapeHtml(lineDate||'—')}</span>`}
+                  <span class="line-date mono">${escapeHtml(lineDate||'—')}</span>
 
                     <div class="fulfill-meter">
                       <span class="fulfill-nums">
@@ -407,14 +410,13 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
 
                       </span>
                       <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
-                      ${showChecks ? `<div class="fulfill-readiness">${readinessHtml}</div>` : ''}
                   </div>
-                  <span class="line-timing" data-level="${lineDateLevel}">${timing}${showChecks&&lineDate?' '+escapeHtml(lineDate):''}</span>
-                  ${showChecks?'':`<div class="line-stock">${readinessHtml}</div>`}
+                  <span class="line-timing" data-level="${lineDateLevel}">${timing}</span>
+                  <div class="line-stock">${readinessHtml}</div>
                   <div class="line-action">
                     ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
                       `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
-                      !showChecks?`<button type="button" class="line-exec" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情</button>`:''}
+                      `<button type="button" class="line-exec" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情</button>`}
                   </div>
                   </div>
                 `;
@@ -432,8 +434,8 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                       <div style="min-width:0;flex:1;">
 
                         <div class="mono muted" style="font-size:11.2px;margin-top:0.12rem;display:flex;align-items:center;gap:0.38rem;">
-                          ${dnMode && displayLines.some(l=>canSelect(o,l)) ? (() => {
-                            const allChecked = displayLines.filter(l=>canSelect(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
+                          ${selectable.length ? (() => {
+                            const allChecked = selectable.every(l => dnSelectedSet.has(l.Order_Line_ID));
                             return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
                           })() : ''}
                       <button type="button" class="title-link mono order-number" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(o.Order_ID)}</button>
@@ -470,16 +472,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                     ${!alert.isClosed&&alert.earliestPlanned?renderDeliveryDateAlert(alert):''}
                   </div>
 
-                    ${dnMode&&displayLines.some(l=>canSelect(o,l))?`<div class="fulfill-bar">
-                      ${renderLineItemsHtml(true)}
-                      ${(() => {
-                        const uniqDates = new Set(displayLines.map(l => String(l.Planned_Date || '').trim()).filter(Boolean));
-                        if (uniqDates.size > 1 && alert.earliestPlanned) {
-                          return `<div class="fulfill-plan-foot">${renderDeliveryDateAlert(alert)} <span class="muted mono">· 分 ${uniqDates.size} 批交期</span></div>`;
-                        }
-                        return '';
-                      })()}
-                    </div>` : ''}
+
                   </td>
                   <td class="orders-col-purpose">
                     ${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div><span class="tag" data-tone="amber">有取消交付记录</span></div>':''}
@@ -535,8 +528,8 @@ ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-productio
                 <tr class="order-expand-row">
                   <td colspan="6">
                     <div class="order-expand-panel">
-                <div class="line-columns"><span>物料与规格（${displayLines.length} 项）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>仓位库存 / 缺口</span><span>快捷操作</span></div>
-                      <div class="fulfill-bar">${renderLineItemsHtml(false)}</div>
+                <div class="line-columns"><span>物料与规格（${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>仓位库存 / 缺口</span><span>快捷操作</span></div>
+                      <div class="fulfill-bar">${renderLineItemsHtml()}</div>
                     </div>
                   </td>
                 </tr>` : ''}

@@ -68,8 +68,6 @@
 }
 .order-expand-panel .line-date { font-size:12px; }
 .order-expand-panel :is(.fulfill-sub,.title-link) { white-space:normal; overflow-wrap:anywhere; }
-.orders-col-lines .fulfill-item .line-timing { grid-column:1/-2; grid-row:2; font-size:11px; }
-.orders-col-lines .fulfill-item .line-action { grid-column:-2/-1; grid-row:2; }
 .orders-actions-wrap>.row-action-btn,.orders-table .line-exec {
   color:#145cc2; background:#ebf3ff; border:1px solid transparent; font-weight:600;
   padding:5px 8px; border-radius:6px; white-space:nowrap;
@@ -111,3 +109,13 @@
 .orders-table .fulfill-sub.mono { justify-content:flex-start; gap:3px 14px; color:#526178; }
 .sequence-caption { text-align:left; padding:5px 12px; background:#f1f6fd; color:#435470; font-size:12px; }
 .sequence-caption button { margin-left:8px; padding:3px 7px; color:#145cc2; }
+
+.order-expand-panel .fulfill-info:has(.dn-line-check) {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:10px;
+}
+.order-expand-panel .dn-line-check { margin:0; cursor:pointer; }
+.order-expand-panel .fulfill-item.is-dn-selected { background:#eaf3ff; }
+.order-expand-panel .fulfill-item.is-dn-selected:hover { background:#dcecff; }

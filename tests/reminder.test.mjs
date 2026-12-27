@@ -121,6 +121,8 @@ test('reminder selection includes completed and cancelled lines; closed cancella
   const selection=renderOrdersView(mixed,{filters,scope:'ALL'});
   assert.equal(selection.match(/data-dn-toggle-line=/g)?.length,5);
   assert.match(selection,/全选当前结果/);
+  assert.match(selection,/<tr class="order-expand-row">\s*<td colspan="6">[\s\S]*?class="line-columns"[\s\S]*?data-dn-toggle-line=[\s\S]*?class="line-date mono"[\s\S]*?class="line-stock"/);
+  assert.doesNotMatch(selection,/<td class="orders-col-lines">(?:(?!<\/td>)[\s\S])*?fulfill-bar/);
 });
 
 test('printing clears the browser header title during the print dialog and restores it',()=>{
