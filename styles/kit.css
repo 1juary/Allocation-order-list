@@ -1266,8 +1266,10 @@ dialog.center-modal {
   max-height: calc(100dvh - 1.25rem) !important;
 }
 dialog.center-modal > .drawer-head {
-  min-height: 44px;
-  padding: 10px 1.25rem;
+  min-height: 48px;
+  margin: 0 !important;
+  padding: 13px 22px 11px !important;
+  border-bottom: 1px solid var(--border-hairline);
 }
 dialog.center-modal > .modal-scroll,
 dialog.side-drawer > .drawer-scroll {
@@ -1281,7 +1283,7 @@ dialog.side-drawer > .drawer-scroll::-webkit-scrollbar {
   height: 0 !important;
 }
 dialog.center-modal > .modal-scroll {
-  padding: 10px 1.25rem 12px;
+  padding: 12px 22px 16px !important;
 }
 dialog.center-modal .form-stack,
 #action-drawer-form {
@@ -1300,7 +1302,7 @@ dialog :is(input:not([type="checkbox"]), select) {
   padding: 5px 9px !important;
 }
 dialog textarea {
-  min-height: 3.4rem !important;
+  min-height: 3.3rem !important;
   padding: 6px 9px !important;
 }
 dialog .callout {
@@ -1310,8 +1312,24 @@ dialog .callout {
 dialog .dialog-actions {
   display: flex;
   align-items: center;
-  padding-block: 8px 10px !important;
-  margin-top: 2px !important;
+  gap: 10px;
+  border-top: 1px solid var(--border-hairline);
+  background: rgba(255, 255, 255, 0.98);
+}
+dialog.center-modal .dialog-actions {
+  bottom: -16px !important;
+  margin: 6px -22px -16px !important;
+  padding: 12px 22px 14px !important;
+}
+dialog.side-drawer .dialog-actions {
+  bottom: -16px !important;
+  margin: 6px calc(-1 * var(--edge)) -16px !important;
+  padding: 12px var(--edge) 16px !important;
+}
+dialog .dialog-actions button {
+  min-height: 36px !important;
+  padding: 6px 16px !important;
+  font-size: 13.5px !important;
 }
 dialog .dialog-actions .photo-after {
   margin: 0 auto 0 0 !important;
