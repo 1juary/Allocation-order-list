@@ -262,9 +262,11 @@ export function renderMasterView(data, state) {
                           <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
                           ${isFocus ? `<span class="unit-dim mono">· 重点</span>` : ''}
                         </div>
-                        <div class="mono muted" style="font-size:11.5px;margin-top:0.12rem;">
-                          ${escapeHtml(subMeta)}${it.Alias_Names ? ` · 别名: ${escapeHtml(it.Alias_Names)}` : ''}
+                        <div class="item-meta-codes mono muted">
+                          <span class="item-code-slot">料号：${escapeHtml(it.Item_ID)}</span>
+                          <span class="item-draw-slot">图号：${escapeHtml(it.Drawing_Number || '—')}</span>
                         </div>
+                        ${it.Alias_Names ? `<div class="item-meta-alias muted">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
                       </div>
                     </div>
                   </td>

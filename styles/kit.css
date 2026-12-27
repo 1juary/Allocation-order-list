@@ -932,3 +932,27 @@ dialog#action-drawer.side-drawer {
     animation: backdrop-fade-in 200ms ease-out both;
   }
 }
+
+/* ── Plan B: Two-Line Aligned Item Metadata (料号 / 图号 + 别名) ── */
+.item-meta-codes {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.item-code-slot {
+  min-width: 7.4rem;
+  flex-shrink: 0;
+}
+.item-draw-slot {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.item-meta-alias {
+  font-size: 11.5px;
+  margin-top: 1px;
+  line-height: 1.35;
+}
