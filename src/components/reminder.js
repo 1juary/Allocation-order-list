@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import {escapeHtml as h} from '../model.js';
 import {businessDate,dispatchTotals} from '../dispatch.js';
@@ -86,11 +87,15 @@ export function message(rows,tone){
     '请逐项回复预计到货日期，分批交付请注明每批数量。如已发出，请提供物流单号。谢谢！'].join('\n');
 }
 
-export function sheet(rows,today){
+export function sheet(rows,today,manual=false){
   // Keep the earliest due group first. Empty purposes are scoped to one order.
   const groups=new Map();
+  let prior,section=0;
   for(const row of rows){
-    const key=row.purpose?'purpose:'+row.purpose:'order:'+row.orderId;
+    const purpose=row.purpose?'purpose:'+row.purpose:'order:'+row.orderId;
+    if(prior!==purpose)section++;
+    prior=purpose;
+    const key=manual?section:purpose;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(row);
   }
@@ -127,14 +132,23 @@ export function openReminder(store,open,toast,ids){
     <select aria-label="提醒语气" data-tone><option>日常确认</option><option>加急催交</option><option>逾期跟进</option></select>
     <button type="button" data-copy>${icon('copy')} 复制消息</button><button type="button" class="primary" data-print>${icon('print')} 打印本单 / PDF</button></div>
     <label class="field">微信 / 飞书消息 · 可编辑，关闭后不保留<textarea rows="6"></textarea></label>
-    <div class="dn-stage"></div></div>`,body=>{
+    <details class="optional-group"><summary>调整打印顺序</summary><div class="paper-sort"></div></details><div class="dn-stage"></div></div>`,body=>{
     const q=s=>body.querySelector(s), company=q('[data-company]'),tone=q('[data-tone]'),box=q('textarea');
     const key=()=>company.value+':'+tone.selectedIndex;
+    const adjusted=new Set();
     function show(){
       const rows=groups[company.value];
+      const sort=q('.paper-sort');
+      sort.innerHTML=rows.map(r=>`<div data-movable="">${grip("移动打印明细")}${h([r.name,r.spec,r.po||r.orderId].filter(Boolean).join(' · '))}</div>`).join('');
+      sort.onmoveRows=({detail:{from,to}})=>{
+        rows.splice(to,0,rows.splice(from,1)[0]);
+        adjusted.add(company.value);
+        show();
+      };
       box.value=drafts.get(key())??message(rows,tone.selectedIndex);
-      q('.dn-stage').innerHTML=sheet(rows,today);
+      q('.dn-stage').innerHTML=sheet(rows,today,adjusted.has(company.value));
     }
+    q('.paper-sort').addEventListener('rowsmoved',e=>e.currentTarget.onmoveRows(e));
     box.oninput=()=>drafts.set(key(),box.value);
     company.onchange=tone.onchange=show;
     q('[data-copy]').onclick=async()=>{

@@ -1,33 +1,34 @@
-import {bindOrderSequence} from './orderSequence.js';
+import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=20261227p';
+import {bindOrderSequence} from './orderSequence.js?v=20261227p';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
-import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
+import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227p';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
-import {openIssueNote,issueEligibility} from './components/issueNote.js';
-import {openProduction} from './components/productionModal.js';
+import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
+import {openProduction} from './components/productionModal.js?v=20261227p';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
-import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js';
-import {pending,openReminder} from './components/reminder.js';
+import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
+import {pending,openReminder} from './components/reminder.js?v=20261227p';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=20261227m';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=20261227p';
 import { installLookups, bindListKeys } from './components/lookup.js';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=20261227p';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js';
-import { renderInspectorContent } from './components/inspectorDrawer.js';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=20261227p';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js';
+} from './components/orderModal.js?v=20261227p';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -36,14 +37,14 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js';
+import { createStore, queueMatches } from './store.js?v=20261227p';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
-import { renderDashboardView } from './views/dashboardView.js';
-import { renderLedgerView } from './views/ledgerView.js';
-import {openBomPrint} from './components/bomPrint.js';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js';
-import { renderOrdersView } from './views/ordersView.js?v=20261227m';
-import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
+import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
+import { renderLedgerView } from './views/ledgerView.js?v=20261227p';
+import {openBomPrint} from './components/bomPrint.js?v=20261227p';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261227p';
+import { renderOrdersView } from './views/ordersView.js?v=20261227p';
+import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -207,6 +208,7 @@ function documentScope(f){
   return JSON.stringify(f.dnKind==='issue'?base:[...base,f.orderStatus,f.orderQuery]);
 }
 function renderShell() {
+  store.state.data=lineView(store.state.data,store.state.config);
   const f=store.state.filters;
   const scope=documentScope(f);
   if(f.dnScope!==scope){
@@ -286,14 +288,26 @@ function renderShell() {
   // 若右侧检视抽屉处于打开状态，同步原地更新抽屉数据
   const inspDlg = document.getElementById('inspector-drawer');
   if (inspDlg?.open && state.inspected && !state.initialLoading) {
-    const res = renderInspectorContent(state.data, state.inspected.kind, state.inspected.id,state.inspected.place);
+    const res = renderInspectorContent(state.data, state.inspected.kind, state.inspected.id,state.inspected.place,state.config);
     document.getElementById('inspector-kicker').textContent = res.kicker;
     document.getElementById('inspector-title').textContent = res.title;
     const container = document.getElementById('inspector-body');
     const expanded = container.querySelector('.history-toggle[aria-expanded=true]');
+    const activeTab = container.querySelector('[data-dossier-tab][aria-selected="true"]')?.dataset.dossierTab;
     morphInnerHTML(container, res.html);
     decorateInspectorHeader(container, state.inspected.kind, state.inspected.id);
     if (expanded) container.querySelector('.history-toggle')?.setAttribute('aria-expanded','true');
+    if (activeTab && container.querySelector(`[data-dossier-tab="${activeTab}"]`)) {
+      container.querySelectorAll('[data-dossier-tab]').forEach(btn => {
+        btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === activeTab));
+      });
+      container.querySelectorAll('[data-dossier-pane]').forEach(pane => {
+        pane.hidden = activeTab !== 'all' && pane.dataset.dossierPane !== activeTab;
+        if (!pane.hidden && activeTab !== 'all') {
+          pane.querySelectorAll('details.insp-fold').forEach(d => { d.open = true; });
+        }
+      });
+    }
     requestAnimationFrame(() => fitInspectorFolds());
   }
 
@@ -397,7 +411,7 @@ function openInspector(kind, id, place) {
   activeItemContext = kind === 'item' ? { itemId: id, place } : { itemId: '', place: '' };
   syncSelectedRowHighlight();
 
-  const res = renderInspectorContent(store.state.data, kind, id,place);
+  const res = renderInspectorContent(store.state.data, kind, id,place,store.state.config);
   document.getElementById('inspector-kicker').textContent = res.kicker;
   document.getElementById('inspector-title').textContent = res.title;
   const body = document.getElementById('inspector-body');
@@ -1028,6 +1042,8 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
         async ({ order, lines, inlinePartner, inlineContact, convertFromOrderId, requestId, label }) => {
           try {
             // 复合建单事务：单次请求内原子完成新伙伴 + 新收件人 + 订单及多行明细 + 源研发单转化关闭
+            const moved=body.querySelector('#ord-lines-wrap')?.dataset.moved==='true';
+            const cfg=store.state.config;
             const pictures=body.querySelector('[data-after-photo]')?.checked;
             const res = await store.mutate(
               'saveOrder',
@@ -1039,8 +1055,14 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
                 ...(convertFromOrderId ? { convertFromOrderId } : {})
               },
               label,
-              { requestId, ...(pictures?{optimistic:false}:{}) }
+              { requestId, ...((pictures||moved)?{optimistic:false}:{}) }
             );
+            if(moved && res.ok && res.result?.lines?.length){
+              const ids=res.result.lines.map(l=>l.Order_Line_ID);
+              if(!rememberRows(cfg,'lines:'+res.result.order.Order_ID,ids))
+                toast('单据已保存，浏览器无法记住物料顺序','info');
+              renderShell();
+            }
             dlg.close();
             if(pictures&&res.ok&&res.result?.order?.Order_ID)managePhotos('ORDER',res.result.order.Order_ID);
             toast(res.live ? (res.optimistic ? `${label}已提交，后台同步中` : '单据已同步至 Google Sheets') : `${label}已完成`, 'success');
@@ -1494,6 +1516,7 @@ function init() {
   });
   watchDrawerLayout(inspector);
   bindOrderSequence(store,renderShell,toast);
+  bindMoves(store,renderShell,toast);
   document.addEventListener('keydown',e=>{
     if (e.key === 'Escape' && inspector.open && !document.querySelector('dialog:modal,:popover-open')) inspector.close();
     if (!e.target.matches('[data-action-tab]') || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
@@ -1971,6 +1994,7 @@ function init() {
     if (e.target.closest('#btn-reset-bom-order')) {
       e.stopPropagation();
       saveBomTreeOrder([]);
+      rememberRows(store.state.config, 'bom-roots', []);
       renderShell();
       toast('已恢复 BOM 卡片默认排序', 'info');
       return;
@@ -2076,8 +2100,9 @@ function init() {
         if(!rows.length)return;
         const search=body.querySelector('input'), results=body.querySelector('.history-results');
         search.oninput=()=>{
-          results.innerHTML=rows.filter(r=>matches(r.text,search.value)).map(r=>
-            `<p><button data-dn-saved="${escapeHtml(r.id)}">${escapeHtml(r.id)}</button> · ${escapeHtml(r.label)}</p>`).join('')||'<p>未找到匹配的出货单</p>';
+          const ordered=sortedRows(rows,'dn-history',r=>r.id,store.state.config);
+          results.innerHTML=ordered.filter(r=>matches(r.text,search.value)).map(r=>
+            `<div class="history-row" data-movable="dn-history" data-move-id="${escapeHtml(r.id)}">${grip('移动归档出货单')}<button data-dn-saved="${escapeHtml(r.id)}">${escapeHtml(r.id)}</button> · ${escapeHtml(r.label)}</div>`).join('')||'<p>未找到匹配的出货单</p>';
         };
         bindListKeys(search,results,'[data-dn-saved]');
         search.oninput();
@@ -2127,7 +2152,7 @@ function init() {
           return;
         }
         const opener = k === 'in' ? openReminder : (k === 'move' ? openHandoverNote : openDelivery);
-        if(opener===openDelivery && document.querySelector('.orders-table .sequence-caption')){
+        if(opener===openDelivery && (document.querySelector('.orders-table .sequence-caption')||hasLineOrder(store.state.config,store.state.data,ids))){
           const rank=new Map([...document.querySelectorAll('[data-dn-toggle-line]')].map((el,i)=>[el.dataset.dnToggleLine,i]));
           const ordered=[...ids].sort((a,b)=>rank.get(a)-rank.get(b));
           openDelivery(store,openCenterModal,toast,ordered,null,true);

@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import {readSequence} from '../orderSequence.js';
 import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
@@ -253,7 +254,7 @@ export function renderOrdersView(data, state) {
         const cardReq = active.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
         const cardFul = active.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
         const cardPct = cardReq > 0 ? Math.min(100, Math.round((cardFul / cardReq) * 100)) : 0;
-        return `<button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
+        return `<div class="order-card-wrap" data-inspect-id="${escapeHtml(o.Order_ID)}"><button type="button" draggable="true" data-order-grip="${escapeHtml(o.Order_ID)}" class="order-grip" title="同一状态内移动订单" aria-label="调整卡片顺序">${icon('grip')}</button><button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
           <small class="mono" style="display:flex;justify-content:space-between;gap:0.4rem;width:100%;"><span>${escapeHtml(o.Order_ID)}</span><span class="muted">${escapeHtml(stamp.day || stamp.primary)}</span></small>
           <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || (o.Order_Category==='INTERNAL' && o.Partner_ID) || o.Project_ID || '内部单据')}</strong>
@@ -261,7 +262,7 @@ export function renderOrdersView(data, state) {
           <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
           ${cardReq > 0 ? `<div class="fulfill-track" style="width:100%;margin:4px 0 2px;"><div class="fulfill-fill ${cardPct === 0 ? 'is-zero' : ''} ${cardPct >= 100 ? 'is-done' : ''}" style="width:${cardPct}%"></div></div>` : ''}
           <small>${escapeHtml(progress.summary)} ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
-        </button>`;
+        </button></div>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
   const dnKind = state.filters.dnKind || 'out';
@@ -389,8 +390,8 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                 const isLineChecked = showChecks && dnSelectedSet.has(l.Order_Line_ID);
                 const hasCheck = showChecks && canSelect(o, l);
                 return `
-                  <div class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
-                    ${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
+                  <div data-movable="lines:${escapeHtml(o.Order_ID)}" data-move-id="${escapeHtml(l.Order_Line_ID)}" class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
+                    ${grip("移动物料明细")}${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
                     <div class="fulfill-info">
                       <div class="item-cell">
                         <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>

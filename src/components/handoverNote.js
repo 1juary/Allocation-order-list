@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import { escapeHtml as h } from '../model.js';
 import { businessDate, dispatchTotals } from '../dispatch.js';
@@ -131,7 +132,7 @@ export function openHandoverNote(store, open, toast, ids) {
       <button type="button" class="primary" data-print>${icon('print')} 打印移交单 / PDF</button>
     </div>
     <label class="field">内部交接通知文本（微信 / 飞书可直接粘贴，支持临时编辑）<textarea rows="5"></textarea></label>
-    <div class="dn-stage"></div>
+    <details class="optional-group"><summary>调整打印顺序</summary><div class="paper-sort"></div></details><div class="dn-stage"></div>
   </div>`, body => {
     const q = s => body.querySelector(s);
     const grpSel = q('[data-group]');
@@ -140,10 +141,17 @@ export function openHandoverNote(store, open, toast, ids) {
     function show() {
       const idx = Number(grpSel.value || 0);
       const rows = groups[idx];
+      const sort=q('.paper-sort');
+      sort.innerHTML=rows.map(r=>`<div data-movable="">${grip("移动打印明细")}${h([r.name,r.spec,r.po||r.orderId].filter(Boolean).join(' · '))}</div>`).join('');
+      sort.onmoveRows=({detail:{from,to}})=>{
+        rows.splice(to,0,rows.splice(from,1)[0]);
+        show();
+      };
       box.value = drafts.get(idx) ?? handoverMessage(rows);
       q('.dn-stage').innerHTML = renderHandoverSheet(rows, today);
     }
 
+    q('.paper-sort').addEventListener('rowsmoved',e=>e.currentTarget.onmoveRows(e));
     box.oninput = () => drafts.set(Number(grpSel.value || 0), box.value);
     grpSel.onchange = show;
     q('[data-copy]').onclick = async () => {

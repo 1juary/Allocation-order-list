@@ -1,3 +1,4 @@
+import {grip,sortedRows} from '../rowMove.js';
 import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import { escapeHtml } from '../model.js';
@@ -87,7 +88,7 @@ export function renderPartnersView(data, state) {
     }
     const p = activePartner;
     const tm = TYPE_META[p.Partner_Type] || { label: p.Partner_Type, tone: 'carbon' };
-    const contacts = contactsByPartner[p.Partner_ID] || [];
+    const contacts = sortedRows(contactsByPartner[p.Partner_ID] || [],'contacts:'+p.Partner_ID,c=>c.Contact_ID,state.config);
     const orders = ordersByPartner[p.Partner_ID] || [];
     const openOrders = orders.filter(o => o.Status !== 'Done' && o.Status !== 'Cancelled').length;
     const shipments = shipmentsByPartner[p.Partner_ID] || [];
@@ -133,9 +134,7 @@ export function renderPartnersView(data, state) {
                 const copyStr = `${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`.trim();
                 const isDef = c.Is_Default === true || String(c.Is_Default).toUpperCase() === 'TRUE';
                 return `
-                  <tr>
-                    <td>
-                      <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                  <tr data-movable="contacts:${escapeHtml(p.Partner_ID)}" data-move-id="${escapeHtml(c.Contact_ID)}"><td>${grip("移动联系人")}<div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
                         <strong>${escapeHtml(c.Contact_Name)}</strong>
                         ${isDef ? `<span class="tag" data-tone="sage" style="font-size:10px;padding:0.04rem 0.32rem;">默认</span>` : ''}
                       </div>

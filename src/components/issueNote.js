@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import {printCovers} from '../photos.js';
 import {cleanLotTag, escapeHtml as h} from '../model.js';
 import {businessDate,dispatchTotals} from '../dispatch.js';
@@ -57,9 +58,10 @@ export function openIssueNote(data,open,ids,selected){
   open('产线领料','核对领料单 · 打印 / PDF',`<div id="dispatch-editor">
     <div class="dn-toolbar" style="position:static"><button data-set="all">全部计划及汇总</button><button data-set="plan">仅待领计划</button><button data-set="actual">仅实领汇总</button><button data-set="none">清空</button></div>
     <div style="max-height:28vh;overflow:auto;padding:0 8px" data-issue-list>${docs.map(({o,note,limits},i)=>`
-      ${docs[i-1]?.o!==o?`<div style="padding:8px 0;border-top:1px solid var(--border-hairline)"><strong>${h(o.Order_ID)}</strong>　${h(o.Project_ID)} · ${h(o.Our_DRI)}　${h(o.Purpose_Background||'')}</div>`:''}
+      <div data-movable="" data-doc-slot="${i}">${grip('移动领料单')}
+      ${docs[i-1]?.o!==o?`<div style="padding:6px 0;border-top:1px solid var(--border-hairline)"><strong>${h(o.Order_ID)}</strong>　${h(o.Project_ID)} · ${h(o.Our_DRI)}　${h(o.Purpose_Background||'')}</div>`:''}
       <label style="display:flex;align-items:center;gap:8px;padding:5px 0"><input type="checkbox" class="dn-check" data-paper-index="${i}">${h(note.title)} · ${note.rows.length} 行</label>
-      ${note.planned?`<details class="optional-group"><summary>调整本次待领数量</summary><div class="dn-qty">${note.rows.map((r,j)=>`<label><span>${h(r[1])} · ${h(r[2])} · 待领 ${limits[j]}</span><input data-plan-index="${i}" data-row="${j}" min="1" max="${limits[j]}" type="number" step="1" required value="${limits[j]}">${h(r[4])}</label>`).join('')}</div></details>`:''}`).join('')||'当前单据没有可打印的领料记录。'}</div>
+      ${note.planned?`<details class="optional-group"><summary>调整本次待领数量</summary><div class="dn-qty">${note.rows.map((r,j)=>`<label data-movable="">${grip("移动待领物料")}<span>${h(r[1])} · ${h(r[2])} · 待领 ${limits[j]}</span><input data-plan-index="${i}" data-row="${j}" min="1" max="${limits[j]}" type="number" step="1" required value="${limits[j]}">${h(r[4])}</label>`).join('')}</div></details>`:''}</div>`).join('')||'当前单据没有可打印的领料记录。'}</div>
     <details class="optional-group"><summary>备注与签字（应用于本次所选单据）</summary><div class="form-grid">
       ${['备注','仓库发料','仓管核对','产线签收'].map((label,i)=>`<label class="field">${label}<input data-paper-field="${i}" maxlength="${i?10:44}" placeholder="留空可手写" ${i?'data-suggest="dri"':''}></label>`).join('')}
     </div></details>
@@ -71,6 +73,25 @@ export function openIssueNote(data,open,ids,selected){
     const q=s=>body.querySelector(s),stage=q('[data-paper-preview]'),paper=q('#issue-paper');
     const download=q('[data-pdf-save]'),print=q('[data-paper-print]'),copy=q('[data-copy-issue]'),summary=q('[data-issue-summary]');
     let pages=[],filename;
+    const issueListEl=q('[data-issue-list]');
+    issueListEl?.addEventListener('rowsmoved',e=>{
+      if(e.target!==issueListEl)return;
+      const {from,to,rows}=e.detail;
+      docs.splice(to,0,docs.splice(from,1)[0]);
+      rows.forEach((slot,idx)=>{
+        slot.dataset.docSlot=idx;
+        const cb=slot.querySelector('[data-paper-index]');
+        if(cb)cb.dataset.paperIndex=idx;
+        slot.querySelectorAll('[data-plan-index]').forEach(inp=>{inp.dataset.planIndex=idx});
+      });
+      draw();
+    });
+    for(const list of body.querySelectorAll('.dn-qty'))list.addEventListener('rowsmoved',({detail:{from,to,rows}})=>{
+      const d=docs[list.querySelector('[data-plan-index]').dataset.planIndex];
+      for(const items of [d.note.rows,d.limits])items.splice(to,0,items.splice(from,1)[0]);
+      rows.forEach((row,i)=>row.querySelector('input').dataset.row=i);
+      draw();
+    });
     const chosen=()=>docs.filter(d=>d.checked);
     const fields=Array.from(body.querySelectorAll('[data-paper-field]'));
     let revision=0;

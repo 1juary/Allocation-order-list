@@ -439,6 +439,7 @@ export function createStore(onChange, options = {}) {
         savedOrder = { ...ordIn, Order_ID: oid, Record_Version: 1 };
         state.data.Order_Master.unshift(savedOrder);
       }
+      const savedLines=[];
       if (Array.isArray(payload.lines)) {
         for (const line of payload.lines) {
           const lid = line.Order_Line_ID || nextLocalSeqId(state.data.Order_Line, 'Order_Line_ID', 'OL');
@@ -464,6 +465,7 @@ export function createStore(onChange, options = {}) {
             if(!existing) frozen.push({Order_Line_ID:lid,Item_ID:line.Item_ID,
               Recipe_JSON:JSON.stringify(state.data.BOM_Recipe.filter(r=>r.Parent_Item_ID===line.Item_ID))});
           }
+          savedLines.push(nextLine);
           if (lIdx >= 0) state.data.Order_Line[lIdx] = nextLine;
           else state.data.Order_Line.push(nextLine);
         }
@@ -479,7 +481,7 @@ export function createStore(onChange, options = {}) {
         }
       }
       return {
-        order: savedOrder,
+        order: savedOrder, lines:savedLines,
         ...(createdPartner ? { partner: createdPartner } : {}),
         ...(createdContact ? { contact: createdContact } : {})
       };

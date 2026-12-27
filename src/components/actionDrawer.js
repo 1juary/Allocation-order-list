@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
@@ -44,10 +45,10 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   }).join('');
 
   return `
-    <div class="bom-edit-row parcel-item-row"
+    <div class="bom-edit-row parcel-item-row" data-movable=""
          data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
-      <select data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
+      ${grip("移动收发物料")}<select data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
       <input class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量">
       <button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>
@@ -464,7 +465,7 @@ export function renderAssyComponentRow(data, comp = {}, location = '主仓库') 
     `<option value="${escapeHtml(i.Item_ID)}" ${comp.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)}</option>`
   ).join('');
   return `
-    <div class="bom-edit-row">
+    <div class="bom-edit-row" data-movable="">${grip("移动耗料")}
       <select data-lookup="item" class="comp-item ${!hasItem ? 'is-placeholder' : ''}">${opts}</select>
       <input data-suggest="tag" data-tag-deduct="1" class="comp-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
       <input class="comp-qty" type="number" min="1" step="1" value="${escapeHtml(comp.Qty || 1)}">

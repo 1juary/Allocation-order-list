@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';
 import {businessDate,dispatchRows,dispatchTotals,groupDispatch} from '../dispatch.js';
@@ -63,13 +64,20 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false) 
       container.innerHTML=`
         ${docs.length>1?`<label class="field">按单位和收件资料拆为 ${docs.length} 张，请逐张核对
         <select data-lookup="group" id="dn-group">${docs.map((x,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}. ${h(x.company)} · ${h(x.recipient||'待补收件人')} · ${x.rows.length} 项</option>`).join('')}</select></label>`:''}
-        ${locked?'':`<div class="dn-qty">${d.rows.map((r,i)=>`<label><span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div>
+        ${locked?'':`<div class="dn-qty">${d.rows.map((r,i)=>`<label data-movable="">${grip("移动出货物料")}<span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div>
         <details class="optional-group" ${!d.recipient||!d.address?'open':''}><summary>收件信息、备注与签字</summary><div class="form-grid">${Object.keys(fields).map(k=>`<label class="field">${fields[k]}<input ${['checker','dri','sign'].includes(k)?'data-suggest="dri"':k==='project'?'data-suggest="project"':''} maxlength="180"  data-field="${k}" value="${h(d[k])}"></label>`).join('')}</div></details>`}
         <div class="dn-toolbar"><select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>
         <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>
         ${locked?'':live?'<button data-archive>确认归档取号</button>':'<small>草稿预览 · 正式归档需连接 GAS 2.2</small>'}</div>
         <output aria-live="polite"></output><div class="dn-stage"></div>`;
       const q=s=>container.querySelector(s);
+      const quantities=q('.dn-qty');
+      if(quantities)quantities.addEventListener('rowsmoved',({detail:{from,to,rows}})=>{
+        d.rows.splice(to,0,d.rows.splice(from,1)[0]);
+        rows.forEach((el,i)=>el.querySelector('[data-qty]').dataset.qty=i);
+        manual=true;
+        update();
+      });
       const group=q('#dn-group');
       if(group) group.onchange=()=>{index=Number(group.value);show();};
       function update(){
@@ -80,7 +88,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false) 
         for(const row of d.rows) sums.set(row.item,(sums.get(row.item)||0)+row.qty);
         const shortage=!locked && [...sums].some(([key,n])=>n>(inventory.get(key)?.localQty||0));
         error.textContent=bad?'请填写不超过待发量的正整数':missing?'请补全标题、收货单位、收件人和地址':shortage?'本单有物料超过本地可用库存，请确认备货。':'';
-        for(const b of container.querySelectorAll('button')) b.disabled=!!bad||!!missing;
+        for(const b of container.querySelectorAll('button:not(.move-grip)')) b.disabled=!!bad||!!missing;
         q('.dn-stage').innerHTML=bad?'':(paper==='all'?Object.keys(copies):[paper]).map(k=>sheet(d,k)).join('');
       }
       container.oninput=e=>{

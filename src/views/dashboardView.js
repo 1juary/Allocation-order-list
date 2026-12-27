@@ -1,3 +1,4 @@
+import {grip,sortedRows} from '../rowMove.js';
 import {thumb} from '../photos.js';
 import {matchesPlace as lotMatchesLocation} from '../warehouse.js';
 import {matches} from '../search.js';
@@ -52,9 +53,10 @@ function renderAllocationStrip(entry) {
   return `<div class="supply-strip">${pills.join('')}</div>`;
 }
 
-function renderPendingQueuePanel(queue, byItemMap) {
+function renderPendingQueuePanel(queue, byItemMap, cfg) {
   if (!queue.length) return '';
-  const topItems = queue.slice(0, 6);
+  const ordered = sortedRows(queue, 'dashboard-queue', x => x.orderLineId || `${x.orderId}:${x.itemId}`, cfg);
+  const topItems = ordered.slice(0, 6);
   const today = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
   return `
     <section class="panel pending-queue-panel">
@@ -81,8 +83,10 @@ function renderPendingQueuePanel(queue, byItemMap) {
                     : `<span style="color:var(--terracotta)">现存 ${onHand} 不足</span>`))
             : `<span class="muted">当前在库 ${onHand}</span>`;
 
+          const moveId = item.orderLineId || `${item.orderId}:${item.itemId}`;
           return `
-            <div class="pending-queue-item" data-inspect-kind="order" data-inspect-id="${escapeHtml(item.orderId)}">
+            <div class="pending-queue-item" data-inspect-kind="order" data-inspect-id="${escapeHtml(item.orderId)}" data-movable="dashboard-queue" data-move-id="${escapeHtml(moveId)}">
+              ${grip('移动待收发事项')}
               <div class="pq-main">
                 <div class="pq-meta">
                   <span class="pq-kind ${isOut?'':'receipt'}">${isOut?'待发':'待收'}</span>
@@ -164,7 +168,7 @@ export function renderDashboardView(data, state) {
     return {...entry,lots,displayed,severity};
   }).filter(Boolean).filter(e=>['主仓库','ALL'].includes(locFilter)||e.lots.length);
   const inStock=e=>e.displayed>0||(['主仓库','ALL'].includes(locFilter)&&e.inboundQty>0);
-  const visibleItems=scoped.filter(entry=>{
+  const visibleItems=sortedRows(scoped,"dashboard",e=>e.Item_ID,state.config).filter(entry=>{
     if(stockScope==='alert'&&!entry.severity.isAlert)return false;
     if(!q&&stockScope==='in_stock'&&!inStock(entry))return false;
     if(!q&&stockScope==='focus'&&!entry.isKey&&!entry.severity.isAlert)return false;
@@ -229,7 +233,7 @@ export function renderDashboardView(data, state) {
       </button>
     </section>
 
-    ${renderPendingQueuePanel(pendingQueue, m.inventory.byItemMap)}
+    ${renderPendingQueuePanel(pendingQueue, m.inventory.byItemMap, state.config)}
 
     <section class="panel" id="live-stock-panel">
       <header class="panel-head">
@@ -274,9 +278,9 @@ export function renderDashboardView(data, state) {
                 return `
                   <article class="stock-tile ${isCritical ? 'is-critical' : ''} ${isUninit ? 'is-uninit' : ''}"
                            data-inspect-kind="item"
-                           data-inspect-id="${escapeHtml(entry.Item_ID)}"
+                           data-inspect-id="${escapeHtml(entry.Item_ID)}" data-movable="dashboard" data-move-id="${escapeHtml(entry.Item_ID)}"
                            data-selected="${isSelected}">
-                    <div class="stock-meta-row">
+                    ${grip("移动看板物料")}<div class="stock-meta-row">
                       <span class="stock-meta-type mono muted" title="${escapeHtml(typeMeta.label)}${entry.item.Project_Code ? ' · ' + escapeHtml(entry.item.Project_Code) : ''}">${escapeHtml(typeMeta.label)}${entry.item.Project_Code ? ' · ' + escapeHtml(entry.item.Project_Code) : ''}</span>
                       ${renderSeverityBadge(entry.severity)}
                     </div>
@@ -355,10 +359,10 @@ export function renderDashboardView(data, state) {
                 return `
                   <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''}"
                       data-inspect-kind="item"
-                      data-inspect-id="${escapeHtml(entry.Item_ID)}"
+                      data-inspect-id="${escapeHtml(entry.Item_ID)}" data-movable="dashboard" data-move-id="${escapeHtml(entry.Item_ID)}"
                       data-selected="${isSelected}">
                     <td class="mono muted">
-                      <div style="color:var(--ink-primary)">${escapeHtml(entry.Item_ID)}</div>
+                      ${grip("移动库存看板行")}<div style="color:var(--ink-primary)">${escapeHtml(entry.Item_ID)}</div>
                       <div class="muted" style="font-size:12px;white-space:pre-line">${escapeHtml(entry.item.Drawing_Number || '—')}</div>
                     </td>
                     <td>

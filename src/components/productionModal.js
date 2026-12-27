@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import {cleanLotTag, ledgerStamp} from '../model.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {watchImpact} from '../impact.js';
@@ -90,7 +91,7 @@ export function openProduction(store,open,toast,id){
         if(issue?!remaining:!x.left)return '';
         const lots=[...(issue?x.stock:x.lots)].filter(([,qty])=>qty>0);
         if(!lots.length)return `<p>${name(x.line.Item_ID)} · 主仓暂无可领批次</p>`;
-        return lots.map(([tag,n])=>`<label class="prod-row"><span>${name(x.line.Item_ID)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}<small>${tag?'批次 '+h(tag):'常规无批次'} · ${issue?'主仓 '+n+' / 待领 '+remaining:'产线剩余 '+n} ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></span>
+        return lots.map(([tag,n])=>`<label class="prod-row" data-movable="">${grip("移动领退料明细")}<span>${name(x.line.Item_ID)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}<small>${tag?'批次 '+h(tag):'常规无批次'} · ${issue?'主仓 '+n+' / 待领 '+remaining:'产线剩余 '+n} ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></span>
           <input type="number" data-take="${i}" data-tag="${h(tag)}" min="0" step="1" max="${issue?Math.min(remaining,n):n}" placeholder="本次数量"></label>`).join('');
       }).join('')||'<p>暂无可操作的物料</p>';
       if(issue)fillAvailable();

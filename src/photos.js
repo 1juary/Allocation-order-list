@@ -1,3 +1,4 @@
+import {grip} from './rowMove.js';
 import {callGas} from './api.js';
 import {escapeHtml as h} from './model.js';
 
@@ -182,7 +183,7 @@ export function managePhotos(kind,id){
     save.disabled=value||!dirty;
   }
   function draw(){
-    box.innerHTML=list.map((r,i)=>`<div class="photo-entry" data-index="${i}">
+    box.innerHTML=list.map((r,i)=>`<div class="photo-entry" data-movable="" data-index="${i}">${grip("移动图片")}
       <button data-act="view" title="查看大图">${r.src?`<img class="photo-thumb large" alt="本地图片" src="${r.src}">`:imageHTML(r,'large')}</button>
       <div><div class="photo-actions"><select aria-label="图片用途">${types.map(t=>`<option ${t===r.type?'selected':''}>${t}</option>`).join('')}</select>
       ${i?'<button data-act="cover">设为封面</button><button data-act="up" title="前移">↑</button>':'<b>封面</b>'}
@@ -218,6 +219,10 @@ export function managePhotos(kind,id){
     const i=e.target.closest('[data-index]').dataset.index;
     list[i][e.target.tagName==='SELECT'?'type':'note']=e.target.value;dirty=true;save.disabled=false;
   };
+  box.addEventListener('rowsmoved',({detail:{from,to}})=>{
+    if(!busy){list.splice(to,0,list.splice(from,1)[0]);dirty=true}
+    draw();
+  });
   box.onclick=e=>{
     const btn=e.target.closest('[data-act]');if(!btn||busy)return;
     const i=+btn.closest('[data-index]').dataset.index,action=btn.dataset.act;

@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 import {renderPages,issuePdf} from './issueNote.js';
 import {printSheet} from './deliveryNoteModal.js';
 import {printCovers} from '../photos.js';
@@ -48,16 +49,30 @@ export function openBomPrint(data,id,open){
     '<div class="dn-toolbar"><label>父件数量 <input type="number" min="1" step="1" value="1" style="width:76px"></label>'+
     '<select aria-label="展开层级"><option value="all">全部层级</option><option value="direct">仅直接子件</option></select>'+
     '<label class="photo-after"><input type="checkbox"> 包含物料图片</label><button data-print>打印</button><button class="primary" data-save-pdf>下载 PDF</button></div>'+
+    '<details class="optional-group"><summary>调整本次打印顺序</summary><div class="paper-sort"></div></details>'+
     '<p class="muted" role="status"></p><div data-paper-preview style="display:grid;gap:14px;background:#e8edf3;padding:12px"></div></div>',body=>{
-      const q=s=>body.querySelector(s),stage=q('[data-paper-preview]'),status=q('[role=status]');
+      const q=s=>body.querySelector(s),stage=q('[data-paper-preview]'),status=q('[role=status]'),sortBox=q('.paper-sort');
       const print=q('[data-print]'),save=q('[data-save-pdf]');
-      let pages=[],revision=0;
-      async function draw(){
+      let pages=[],revision=0,customRows=null,lastMode='';
+      sortBox.addEventListener('rowsmoved',({detail:{from,to}})=>{
+        if(!customRows)return;
+        customRows.splice(to,0,customRows.splice(from,1)[0]);
+        draw(true);
+      });
+      async function draw(keepOrder=false){
         const ticket=++revision;
         print.disabled=save.disabled=true;
         stage.replaceChildren();pages=[];
         try{
+          const modeKey=q('[type=number]').value+':'+q('select').value;
           const doc=bomDocument(data,id,q('[type=number]').valueAsNumber,q('select').value==='all');
+          if(keepOrder && customRows && lastMode===modeKey && customRows.length===doc.note.rows.length){
+            doc.note.rows=customRows.slice();
+          }else{
+            customRows=doc.note.rows.slice();
+            lastMode=modeKey;
+          }
+          sortBox.innerHTML=customRows.map(r=>`<div data-movable="">${grip('移动打印明细')}${h([r[6],r[1],'×'+r[3]+' '+r[4]].filter(Boolean).join(' · '))}</div>`).join('');
           status.textContent='正在准备清单…';
           const photos=q('[type=checkbox]').checked?await printCovers(doc.note.rows.map(r=>r[6])):null;
           if(ticket!==revision||!body.contains(stage))return;
@@ -67,8 +82,9 @@ export function openBomPrint(data,id,open){
           print.disabled=save.disabled=false;
         }catch(e){status.textContent=e.message}
       }
-      q('[type=number]').oninput=draw;
-      q('select').onchange=q('[type=checkbox]').onchange=draw;
+      q('[type=number]').oninput=()=>draw(false);
+      q('select').onchange=()=>draw(false);
+      q('[type=checkbox]').onchange=()=>draw(true);
       save.onclick=()=>{
         const a=document.createElement('a');
         a.href=URL.createObjectURL(issuePdf(pages));a.download='BOM_'+id+'_'+businessDate()+'.pdf';

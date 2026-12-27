@@ -1,3 +1,4 @@
+import {grip,sortedRows} from '../rowMove.js';
 import {thumb,photoButton} from '../photos.js';
 import {sortBomChildren} from '../bomOrder.js';
 import {placePicker,placeName,placeQty,stockMatrix} from '../warehouse.js';
@@ -361,7 +362,8 @@ export function renderBomView(data,state){
             const cnt = (groupedByParent.get(pid) || []).length;
             const active = pid === activeParentId;
             return `
-              <button type="button" class="bom-split-item ${active ? 'is-active' : ''}" data-bom-select-parent="${escapeHtml(pid)}" aria-current="${active ? 'true' : 'false'}">
+              <div role="button" tabindex="0" class="bom-split-item ${active ? 'is-active' : ''}" data-movable="bom-roots" data-move-id="${escapeHtml(pid)}" data-bom-select-parent="${escapeHtml(pid)}" aria-current="${active ? 'true' : 'false'}">
+                ${grip('移动父件或材料包')}
                 <div class="bom-split-item-main">
                   <div class="bom-split-item-title">
                     ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">KIT</span>` : (p.Item_Type ? `<span class="bom-type-pill mono" data-type="${escapeHtml(p.Item_Type)}">${escapeHtml(p.Item_Type)}</span>` : '')}
@@ -370,7 +372,7 @@ export function renderBomView(data,state){
                   <div class="mono muted" style="font-size:11px;">${escapeHtml(pid)}</div>
                 </div>
                 <span class="bom-split-count mono">${cnt}</span>
-              </button>
+              </div>
             `;
           }).join('')}
         </aside>
@@ -421,8 +423,9 @@ export function renderBomView(data,state){
                                 ? `<span class="mono" style="color:var(--sage);font-weight:600;">齐套 · 可配 ${canSets} 套</span>`
                                 : `<span class="mono" style="color:var(--terracotta);font-weight:600;">缺料（需 ${need}）</span>`)));
                   return `
-                    <tr>
+                    <tr data-movable="bom-children:${escapeHtml(activeParentId)}" data-move-id="${escapeHtml(b.Child_Item_ID)}">
                       <td>
+                        ${grip('移动 BOM 子料')}
                         <div class="item-cell">
                           <span class="item-thumb-slot" aria-hidden="true">${thumb(b.Child_Item_ID)}</span>
                           <div class="item-cell-text">
@@ -473,7 +476,7 @@ export function renderBomView(data,state){
               <button type="button" class="ghost-btn sm" data-bom-collapse-all="1">全部收起</button>
               <button type="button" class="ghost-btn sm" data-bom-collapse-all="0">全部展开</button>
             ` : ''}
-            ${bomViewMode === 'tree' && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
+            ${(bomViewMode === 'tree' || bomViewMode === 'split') && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
             <span class="muted" style="font-size:12px;">${bomViewMode === 'split' ? '左侧切换父件/材料包，右侧直览定额与齐套' : (bomViewMode === 'tree' ? '拖动卡片可交换位置，点击 ▾/▸ 自由收缩子树' : '编辑料号可批量维护子件')}</span>
           </div>
         </header>
@@ -504,13 +507,13 @@ export function renderBomView(data,state){
             </tr>
           </thead>
           <tbody>
-            ${recipes.length ? recipes.map(b => {
+            ${recipes.length ? sortedRows(recipes, 'bom-table', b => b.Recipe_ID, state.config).map(b => {
               const parent = itemsById[b.Parent_Item_ID];
               const child = itemsById[b.Child_Item_ID];
               const opt = b.Is_Optional === true || String(b.Is_Optional).toUpperCase() === 'TRUE';
               return `
-                <tr>
-                  <td class="mono muted">${escapeHtml(b.Recipe_ID)}</td>
+                <tr data-movable="bom-table" data-move-id="${escapeHtml(b.Recipe_ID)}">
+                  <td class="mono muted">${grip('移动 BOM 明细')}${escapeHtml(b.Recipe_ID)}</td>
                   <td>
                     <div class="item-cell">
                       <span class="item-thumb-slot" aria-hidden="true">${thumb(b.Parent_Item_ID)}</span>

@@ -9,8 +9,7 @@ import {
   escapeHtml,
   filterLedgerByScope,
   MOVEMENT_META,
-  parseNum,
-  sortLedgerDesc
+  parseNum
 } from '../model.js';
 
 function movementStateKey(group) {
@@ -27,7 +26,7 @@ export function renderLedgerView(data, state) {
   const q = (state.filters.ledgerQuery || '').trim().toLowerCase();
   const { itemsById, shipmentsById } = buildIndex(data);
 
-  const scopedRows = sortLedgerDesc(filterLedgerByScope(data, scope));
+  const scopedRows = filterLedgerByScope(data, scope).reverse();
   const visibleRows = scopedRows.filter(r => {
     if(!matchesPlace(r.Location_Holder,place))return false;
     const meta = MOVEMENT_META[r.Movement_Type];

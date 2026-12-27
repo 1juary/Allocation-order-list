@@ -1,3 +1,4 @@
+import {grip} from '../rowMove.js';
 const scenario={
   RD_SAMPLE:'寄送测试样品，发货后扣减发出仓库存。',
   SO_FORMAL:'向客户交货，实际发货后扣库，打印不扣库。',
@@ -362,10 +363,10 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
   const removeLocked = hasFulfilled || persisted;
   const lineDate = line.Planned_Date || fallbackDate || '';
   return `
-    <div class="bom-edit-row order-line-row"
+    <div class="bom-edit-row order-line-row" data-movable=""
          data-line-id="${escapeHtml(line.Order_Line_ID || '')}"
          data-fulfilled="${escapeHtml(line.Fulfilled_Qty ?? 0)}">
-      <select data-lookup="item" class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
+      ${grip("移动订单物料")}<select data-lookup="item" class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input data-suggest="spec" class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
       <input class="ol-date" type="date" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
@@ -843,7 +844,7 @@ export function renderItemBomInputRow(data, bomRow = {}, excludeParentId = '') {
   ).join('');
   const isOpt = bomRow.Is_Optional === true || String(bomRow.Is_Optional).toUpperCase() === 'TRUE';
   return `
-    <div class="item-bom-row" data-recipe-id="${escapeHtml(bomRow.Recipe_ID || '')}">
+    <div class="item-bom-row" data-movable="" data-recipe-id="${escapeHtml(bomRow.Recipe_ID || '')}">${grip("移动子料")}
       <select data-lookup="item" class="ib-child" required>${opts}</select>
       <input class="ib-qty" type="number" min="1" step="1" value="${escapeHtml(bomRow.Qty_Per_Unit || 1)}" title="单套消耗定额" required>
       <select class="ib-opt" title="必选或选配">

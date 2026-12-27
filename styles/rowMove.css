@@ -1,0 +1,39 @@
+/* The grip is outside each row's grid tracks, so existing field widths stay intact. */
+[data-movable]:not(tr),tr[data-movable]>td:first-child {
+  position:relative;
+  padding-inline-start:30px !important;
+}
+[data-movable] button.move-grip {
+  position:absolute; left:3px; top:50%; transform:translateY(-50%);
+  display:grid; place-items:center; width:24px; height:30px; min-height:0;
+  margin:0; padding:0; border:0; box-shadow:none; background:transparent;
+  color:#667c96; cursor:grab; user-select:none;
+}
+[data-movable] .move-grip svg { pointer-events:none; width:17px; height:17px; }
+[data-movable] button.move-grip:is(:hover,:focus-visible) { background:#e3efff; color:#1658ac; }
+[data-movable] button.move-grip:active { cursor:grabbing; transform:translateY(-50%); }
+[data-movable].moving-line { opacity:.55; }
+[data-row-drop=before]:not(tr),tr[data-row-drop=before]>td { box-shadow:inset 0 3px #2563eb; }
+[data-row-drop=after]:not(tr),tr[data-row-drop=after]>td { box-shadow:inset 0 -3px #2563eb; }
+.order-expand-panel .line-columns { padding-inline-start:30px; }
+.paper-sort>[data-movable] { padding:8px; border-bottom:1px solid #e1e8f0; font-size:13px; }
+@media print { button.move-grip {display:none !important} }
+
+.order-card-wrap { position:relative; }
+.order-card-wrap .order-card { width:100%; padding-inline-start:29px; }
+.order-card-wrap .order-grip { position:absolute; top:8px; left:10px; }
+.order-card-wrap[data-drop=before] { box-shadow:0 -3px #2563eb; }
+.order-card-wrap[data-drop=after] { box-shadow:0 3px #2563eb; }
+.order-card-wrap.moving-order { opacity:.55; }
+
+.history-row[data-movable] {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-hairline, #e5e9f0);
+  font-size: 13px;
+}
+.bom-split-item[data-movable] {
+  cursor: pointer;
+}
+.pending-queue-item[data-movable] {
+  padding-inline-start: 32px !important;
+}

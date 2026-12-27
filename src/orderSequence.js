@@ -18,7 +18,12 @@ export function reorder(saved,visible,id,target,after){
 }
 
 export function bindOrderSequence(store,render,toast){
-  const rows=()=>[...document.querySelectorAll('.orders-table tbody tr[data-inspect-kind="order"]')];
+  const rows=id=>{
+    const cards=[...document.querySelectorAll('.order-card-wrap')];
+    if(!cards.length)return [...document.querySelectorAll('.orders-table tbody tr[data-inspect-kind="order"]')];
+    const lane=cards.find(el=>el.dataset.inspectId===id)?.parentElement;
+    return cards.filter(el=>el.parentElement===lane);
+  };
   const idOf=row=>row.dataset.inspectId;
   let drag='',mark;
   function clear(){
@@ -27,7 +32,7 @@ export function bindOrderSequence(store,render,toast){
   }
   function reset(){
     clear();
-    document.querySelector('.orders-table .moving-order')?.classList.remove('moving-order');
+    document.querySelector('.moving-order')?.classList.remove('moving-order');
     drag='';
   }
   function save(ids){
@@ -41,7 +46,7 @@ export function bindOrderSequence(store,render,toast){
   function move(id,target,after){
     const all=new Set(store.state.data.Order_Master.map(o=>o.Order_ID));
     const saved=readSequence(store.state.config).filter(x=>all.has(x));
-    const visible=rows().map(idOf);
+    const visible=rows(id).map(idOf);
     if(!visible.includes(id)||!visible.includes(target)||id===target)return;
     save(reorder(saved,visible,id,target,after));
   }
@@ -52,11 +57,11 @@ export function bindOrderSequence(store,render,toast){
     const handle=e.target.closest('[data-order-grip]');
     if(!handle||!['ArrowUp','ArrowDown'].includes(e.key))return;
     e.preventDefault();
-    const id=handle.dataset.orderGrip,visible=rows().map(idOf),down=e.key==='ArrowDown';
+    const id=handle.dataset.orderGrip,visible=rows(id).map(idOf),down=e.key==='ArrowDown';
     const target=visible[visible.indexOf(id)+(down?1:-1)];
     if(target){
       move(id,target,down);
-      rows().find(r=>idOf(r)===id)?.querySelector('[data-order-grip]').focus();
+      rows(id).find(r=>idOf(r)===id)?.querySelector('[data-order-grip]').focus();
     }
   });
   document.addEventListener('dragstart',e=>{
@@ -65,11 +70,11 @@ export function bindOrderSequence(store,render,toast){
     drag=handle.dataset.orderGrip;
     e.dataTransfer.effectAllowed='move';
     e.dataTransfer.setData('text/plain',drag);
-    handle.closest('tr').classList.add('moving-order');
+    handle.closest('tr,.order-card-wrap').classList.add('moving-order');
   });
   function locate(e){
-    const row=e.target.closest('.orders-table tbody tr');
-    if(!row)return null;
+    const row=e.target.closest('.orders-table tbody tr,.order-card-wrap');
+    if(!row||row.matches('.order-card-wrap')&&!rows(drag).includes(row))return null;
     const sub=row.classList.contains('order-expand-row');
     const parent=sub?row.previousElementSibling:row;
     if(!parent?.dataset.inspectId||idOf(parent)===drag)return null;
