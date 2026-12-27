@@ -111,3 +111,28 @@ test('跨订单合并相同用途，保留各自单号，空用途不跨单合�
   assert.match(html,/PO-C/);
   assert.doesNotMatch(html,/TBD|分批<\/td>/);
 });
+
+test('取消前原始需求字段与正则日志双重校验：多次部分取消保留首次值，不一致或缺失直接拦截',()=>{
+  const baseLine={Order_Line_ID:'OL-DUAL',Order_ID:'A',Item_ID:'I',Requested_Qty:11,Fulfilled_Qty:6,Line_Status:'Partial',Planned_Date:'2026-12-20',Notes:''};
+  const d0={...data,Order_Master:[{...order,Status:'Partial'}],Order_Line:[baseLine]};
+  const first=cancellation(d0,'OL-DUAL',3,'首次缩量','2026-12-26 15:00:00');
+  assert.equal(first.lines[0].Original_Requested_Qty,11);
+  assert.equal(first.lines[0].Requested_Qty,8);
+  const d1={...d0,Order_Master:[first.order],Order_Line:first.lines};
+  const second=cancellation(d1,'OL-DUAL',2,'二次缩量','2026-12-26 16:00:00');
+  assert.equal(second.lines[0].Original_Requested_Qty,11);
+  assert.equal(second.lines[0].Requested_Qty,6);
+  const d2={...d0,Order_Master:[second.order],Order_Line:second.lines};
+  const okRow=reminders(d2,['OL-DUAL'],'2026-12-27')[0][0];
+  assert.equal(okRow.requested,11);
+  assert.equal(okRow.cancelledPending,5);
+  // 字段与日志不一致 -> 阻断
+  const mismatch={...d2,Order_Line:[{...second.lines[0],Original_Requested_Qty:10}]};
+  assert.throws(()=>reminders(mismatch,['OL-DUAL'],'2026-12-27'),/校验不一致/);
+  // 有取消日志但字段为空 -> 阻断
+  const missingField={...d2,Order_Line:[{...second.lines[0],Original_Requested_Qty:''}]};
+  assert.throws(()=>reminders(missingField,['OL-DUAL'],'2026-12-27'),/校验不一致/);
+  // 有字段但无取消日志 -> 阻断
+  const missingLog={...d2,Order_Line:[{...baseLine,Original_Requested_Qty:11,Notes:'手工备注'}]};
+  assert.throws(()=>reminders(missingLog,['OL-DUAL'],'2026-12-27'),/校验不一致/);
+});

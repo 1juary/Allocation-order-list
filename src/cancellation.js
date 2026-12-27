@@ -16,7 +16,9 @@ export function cancellation(data,id,qty,reason,stamp){
   if(!reason.trim())throw Error('请填写取消原因');
   const target=before-qty;
   const status=!target?'Cancelled':target===received?'Done':received?'Partial':'Open';
-  const next={...line,Requested_Qty:target,Line_Status:status,
+  const hasPrevOrig=line.Original_Requested_Qty!==''&&line.Original_Requested_Qty!=null&&Number.isFinite(Number(line.Original_Requested_Qty));
+  const originalRequestedQty=hasPrevOrig?Number(line.Original_Requested_Qty):before;
+  const next={...line,Requested_Qty:target,Original_Requested_Qty:originalRequestedQty,Line_Status:status,
     Notes:[line.Notes,'【取消交付】'+stamp+' · 需求 '+before+' → '+target+' · 已交 '+received+' · 取消 '+qty+' · 剩余待交 '+(target-received)+' · '+reason.trim().replace(/[\r\n]+/g,' ')].filter(Boolean).join('\n')};
   const active=data.Order_Line.filter(l=>l.Order_ID===order.Order_ID).map(l=>l===line?next:l).filter(l=>l.Line_Status!=='Cancelled');
   const Status=!active.length?'Cancelled':active.every(l=>l.Line_Status==='Done')?'Done':

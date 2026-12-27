@@ -46,10 +46,10 @@ test('purchase view exposes pending lines in selection mode',()=>{
 test('reminder selection includes completed and cancelled lines; closed cancellation prints as cancelled demand',()=>{
   const mixed={...data,Order_Master:[{...order,Status:'Open'}],Order_Line:[
     {Order_ID:'A',Order_Line_ID:'open',Item_ID:'I',Requested_Qty:10,Fulfilled_Qty:4,Line_Status:'Partial',Planned_Date:'2026-12-28',Notes:''},
-    {Order_ID:'A',Order_Line_ID:'done',Item_ID:'I',Requested_Qty:3,Fulfilled_Qty:3,Line_Status:'Done',Planned_Date:'2026-12-20',Notes:'【取消交付】2026-12-20 10:00:00 · 需求 4 → 3 · 已交 3 · 取消 1 · 剩余待交 0 · 缩量后已交齐'},
+    {Order_ID:'A',Order_Line_ID:'done',Item_ID:'I',Requested_Qty:3,Original_Requested_Qty:4,Fulfilled_Qty:3,Line_Status:'Done',Planned_Date:'2026-12-20',Notes:'【取消交付】2026-12-20 10:00:00 · 需求 4 → 3 · 已交 3 · 取消 1 · 剩余待交 0 · 缩量后已交齐'},
     {Order_ID:'A',Order_Line_ID:'regular',Item_ID:'I',Requested_Qty:4,Fulfilled_Qty:4,Line_Status:'Done',Planned_Date:'2026-12-19',Notes:''},
-    {Order_ID:'A',Order_Line_ID:'cancel',Item_ID:'I',Requested_Qty:0,Fulfilled_Qty:0,Line_Status:'Cancelled',Planned_Date:'2026-12-18',Notes:'【取消交付】2026-12-18 09:00:00 · 需求 5 → 0 · 已交 0 · 取消 5 · 剩余待交 0 · 停供'},
-    {Order_ID:'A',Order_Line_ID:'partial',Item_ID:'I',Requested_Qty:8,Fulfilled_Qty:6,Line_Status:'Partial',Planned_Date:'2026-12-27',Notes:'【取消交付】2026-12-27 11:00:00 · 需求 10 → 8 · 已交 6 · 取消 2 · 剩余待交 2 · 只取消了一部分'}
+    {Order_ID:'A',Order_Line_ID:'cancel',Item_ID:'I',Requested_Qty:0,Original_Requested_Qty:5,Fulfilled_Qty:0,Line_Status:'Cancelled',Planned_Date:'2026-12-18',Notes:'【取消交付】2026-12-18 09:00:00 · 需求 5 → 0 · 已交 0 · 取消 5 · 剩余待交 0 · 停供'},
+    {Order_ID:'A',Order_Line_ID:'partial',Item_ID:'I',Requested_Qty:8,Original_Requested_Qty:10,Fulfilled_Qty:6,Line_Status:'Partial',Planned_Date:'2026-12-27',Notes:'【取消交付】2026-12-27 11:00:00 · 需求 10 → 8 · 已交 6 · 取消 2 · 剩余待交 2 · 只取消了一部分'}
   ]};
   for(const line of mixed.Order_Line) assert.ok(remindable(order,line));
   assert.equal(remindable({...order,Order_Category:'SO_FORMAL'},mixed.Order_Line[0]),false);

@@ -36,12 +36,18 @@ export function reminders(data,ids,today=businessDate()){
     const outstanding=Math.max(0,effectiveRequested-received);
     const notes=String(l.Notes||'');
     const hasCancellation=notes.includes('【取消交付】');
-    // cancellation() records the pre-cancel demand in its first log entry. Keep
-    // that original figure for the printed sheet and strike it through instead of
-    // replacing the requirement with a word.
+    const hasFieldOrig=l.Original_Requested_Qty!==''&&l.Original_Requested_Qty!=null;
+    const fieldOrig=hasFieldOrig?Number(l.Original_Requested_Qty):NaN;
+    // Cross-check structured Original_Requested_Qty against the first 【取消交付】 log entry.
+    // Both must exist and match before trusting the pre-cancel demand on the printed sheet.
     const cancelLog=notes.match(/【取消交付】[^\r\n]*?需求\s+(\d+(?:\.\d+)?)\s*→/);
-    const originalRequested=cancelLog?Number(cancelLog[1]):effectiveRequested;
-    const requested=Number.isFinite(originalRequested)?originalRequested:effectiveRequested;
+    const logOrig=cancelLog?Number(cancelLog[1]):NaN;
+    if(hasCancellation||hasFieldOrig){
+      if(!hasFieldOrig||!Number.isFinite(fieldOrig)||!Number.isFinite(logOrig)||fieldOrig!==logOrig){
+        throw Error(`明细 ${id} 的取消前原始需求校验不一致（字段 ${hasFieldOrig?l.Original_Requested_Qty:'空'} ≠ 日志 ${cancelLog?cancelLog[1]:'无'}），请先核对数据库 Order_Line`);
+      }
+    }
+    const requested=hasFieldOrig?fieldOrig:effectiveRequested;
     const hardCancelled=[o.Status,l.Line_Status].includes('Cancelled');
     // Any cancellation record strikes the original demand. A partial
     // cancellation prints the cancelled outstanding quantity struck through

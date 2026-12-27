@@ -44,7 +44,7 @@ const TABLES = {
   ],
   Order_Line: [
     'Order_Line_ID', 'Order_ID', 'Item_ID', 'Spec_Variant', 'Requested_Qty',
-    'Fulfilled_Qty', 'Planned_Date', 'Line_Status', 'Notes'
+    'Fulfilled_Qty', 'Planned_Date', 'Line_Status', 'Notes', 'Original_Requested_Qty'
   ],
   Shipment_Header: [
     'Shipment_ID', 'Direction', 'Carrier', 'Tracking_No', 'Ship_Date', 'Partner_ID',
@@ -1095,13 +1095,17 @@ function saveOrder_(db, p) {
         upsertDbRow_(db,'Subcontract_BOM',{Order_Line_ID:lid,Item_ID:line.Item_ID,Recipe_JSON:JSON.stringify(recipe)},false);
       }
     }
+    const prevOrig = originalLine && originalLine.Original_Requested_Qty !== '' && originalLine.Original_Requested_Qty != null
+      ? Number(originalLine.Original_Requested_Qty)
+      : (line.Original_Requested_Qty !== '' && line.Original_Requested_Qty != null ? Number(line.Original_Requested_Qty) : '');
     const lRec = {
       ...line,
       Order_Line_ID: lid,
       Order_ID: savedOrder.Order_ID,
       Requested_Qty: Number(line.Requested_Qty || 0),
       Fulfilled_Qty: Number(line.Fulfilled_Qty || 0),
-      Line_Status: line.Line_Status || 'Open'
+      Line_Status: line.Line_Status || 'Open',
+      Original_Requested_Qty: prevOrig
     };
     return upsertDbRow_(db, 'Order_Line', lRec, false);
   });
