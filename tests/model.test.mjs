@@ -320,10 +320,12 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
 
   // UI-03: CSS contains no row/panel fade-in animation and enforces prefers-reduced-motion
   const baseCss = fs.readFileSync(path.join(process.cwd(), 'styles/base.css'), 'utf8');
-  const layoutCss = fs.readFileSync(path.join(process.cwd(), 'styles/layout.css'), 'utf8');
+  const kitCss = fs.readFileSync(path.join(process.cwd(), 'styles/kit.css'), 'utf8');
   const viewsCss = fs.readFileSync(path.join(process.cwd(), 'styles/views.css'), 'utf8');
   assert.ok(baseCss.includes('prefers-reduced-motion: reduce'));
-  assert.ok(layoutCss.includes('data-animate-in="true"'));
+  assert.match(kitCss, /prefers-reduced-motion: no-preference[^]*?padding-inline-end var\(--drawer-motion\)/);
+  assert.ok(kitCss.includes('transform var(--drawer-motion)'));
+  assert.ok(kitCss.includes('overlay var(--drawer-motion) allow-discrete'));
   assert.ok(!viewsCss.includes('transition: width'));
 });
 

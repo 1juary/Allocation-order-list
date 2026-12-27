@@ -345,19 +345,10 @@ function syncSelectedRowHighlight() {
   });
 }
 
-function openDrawerWithSingleSlide(dlg, skipSlide = false) {
-  if (dlg.open) {
-    dlg.dataset.animateIn = 'false';
-    return;
-  }
-  dlg.dataset.animateIn = skipSlide ? 'false' : 'true';
-  if (dlg.id === 'inspector-drawer' && canSplit()) {
-    setSplit(true);
-    dlg.show();
-  } else dlg.showModal();
-  dlg.addEventListener('animationend', () => {
-    dlg.dataset.animateIn = 'false';
-  }, { once: true });
+function showDrawer(dlg) {
+  if (dlg.open) return;
+  if (dlg.id === 'inspector-drawer' && desktopDetails.matches) dlg.show();
+  else dlg.showModal();
 }
 
 function decorateInspectorHeader(body, kind, id) {
@@ -419,7 +410,7 @@ function openInspector(kind, id, place) {
   if (hadActionOpen) actionDlg.close();
 
   const dlg = document.getElementById('inspector-drawer');
-  openDrawerWithSingleSlide(dlg, hadActionOpen);
+  showDrawer(dlg);
   requestAnimationFrame(() => fitInspectorFolds());
 }
 
@@ -566,7 +557,6 @@ function normalizeActionDrawerPrefill(tab, prefill = {}) {
 function openActionDrawer(tab = 'inbound', prefill = {}) {
   const resolvedPrefill = normalizeActionDrawerPrefill(tab, prefill);
   const dlg = document.getElementById('action-drawer');
-  dlg.classList.remove('is-closing');
   document.querySelectorAll('#drawer-tabs button').forEach(btn => {
     btn.setAttribute('aria-selected', String(btn.dataset.actionTab === tab));
   });
@@ -581,7 +571,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   if(form)fillRemaining(form,store.state.data,toast);
   if(form)watchImpact(form,store.state.data,()=>form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid') ? [] : store.previewLedger(form.dataset.action,drawerPayload(form)));
   highlightRequiredStars(body);
-  openDrawerWithSingleSlide(dlg, false);
+  showDrawer(dlg);
   requestAnimationFrame(() => fitSecondaryDialog(dlg));
 }
 
@@ -1385,28 +1375,68 @@ function openCommandPalette() {
 /* ==================== Global Event Delegation & Init ==================== */
 
 const desktopDetails = matchMedia('(min-width:1180px)');
-function canSplit() {
-  return desktopDetails.matches && ['orders','ledger','master','bom'].includes(store.state.route);
-}
-
-function setSplit(enabled) {
-  if (document.body.classList.contains('split-open') === enabled) return;
-  const scroller = document.querySelector('#app-main .table-scroll') || document.getElementById('app-main');
-  const cur = store.state.inspected;
-  const esc = s => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, '\\$&');
-  let anchor = cur
-    ? document.querySelector(`#app-main tbody tr[data-inspect-kind="${esc(cur.kind)}"][data-inspect-id="${esc(cur.id)}"]`)
-    : null;
-  if (!anchor && scroller) {
-    const topEdge = scroller.getBoundingClientRect().top;
-    anchor = [...document.querySelectorAll('#app-main tbody tr')].find(r => r.getBoundingClientRect().bottom > topEdge + 36);
+// Both drawers occupy the same right edge, even when an action overlays a detail.
+function watchDrawerLayout(inspector) {
+  const workspace = document.querySelector('.workspace');
+  let unlock = () => {};
+  function sync() {
+    const action = document.getElementById('action-drawer');
+    const wide = desktopDetails.matches;
+    const split = wide && (inspector.open || !!action?.open);
+    const editing = wide && !!action?.open;
+    const classes = document.body.classList;
+    if (classes.contains('split-open') === split && classes.contains('action-open') === editing) return;
+    unlock();
+    const main = document.getElementById('app-main');
+    const selected = main.querySelector('tbody tr[data-selected="true"]');
+    const scroller = selected?.closest('.table-scroll') || main.querySelector('.table-scroll') || main;
+    const edge = scroller.getBoundingClientRect();
+    const visible = row => {
+      const rect = row.getBoundingClientRect();
+      return rect.bottom > edge.top + 36 && rect.top < edge.bottom;
+    };
+    const anchor = selected && visible(selected) ? selected :
+      Array.from(scroller.querySelectorAll('tbody tr')).find(visible);
+    const top = anchor?.getBoundingClientRect().top;
+    classes.toggle('split-open', split);
+    classes.toggle('action-open', editing);
+    if (!anchor) return;
+    // Column wrapping can change row heights several times during a slide.
+    const align = () => {
+      if (!anchor.isConnected) return;
+      const delta = anchor.getBoundingClientRect().top - top;
+      if (Math.abs(delta) > 0.5) scroller.scrollTop += delta;
+    };
+    const observer = new ResizeObserver(align);
+    observer.observe(workspace);
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      scroller.removeEventListener('wheel', stop);
+      scroller.removeEventListener('touchstart', stop);
+    };
+    const timer = setTimeout(stop, 320);
+    unlock = stop;
+    scroller.addEventListener('wheel', stop, {passive:true});
+    scroller.addEventListener('touchstart', stop, {passive:true});
+    align();
   }
-  const beforeTop = anchor ? anchor.getBoundingClientRect().top : null;
-  document.body.classList.toggle('split-open', enabled);
-  if (anchor && scroller && beforeTop !== null) {
-    const delta = anchor.getBoundingClientRect().top - beforeTop;
-    if (Math.abs(delta) > 0.5) scroller.scrollTop += delta;
+  // Saving replaces the action dialog with a fresh node. Observe its replacement too.
+  const changes = new MutationObserver(sync);
+  changes.observe(document.body, {attributes:true, attributeFilter:['open'], subtree:true});
+  function adapt() {
+    if (inspector.open && !document.querySelector('dialog:modal:not(#inspector-drawer)') &&
+        inspector.matches(':modal') === desktopDetails.matches) {
+      inspector.close();
+      showDrawer(inspector);
+    }
+    sync();
   }
+  desktopDetails.addEventListener('change', adapt);
+  document.addEventListener('close', e => {
+    if (e.target instanceof HTMLDialogElement) adapt();
+  }, true);
+  sync();
 }
 function init() {
   const toolbarEl = document.querySelector('.toolbar');
@@ -1461,13 +1491,7 @@ function init() {
     el.title ||= label;
     el.setAttribute('aria-label',label);
   });
-  desktopDetails.addEventListener('change',()=>{
-    if (!inspector.open || document.querySelector('dialog:modal:not(#inspector-drawer)')) return;
-    if (canSplit() === document.body.classList.contains('split-open')) return;
-    inspector.close();
-    setSplit(canSplit());
-    if (canSplit()) inspector.show(); else inspector.showModal();
-  });
+  watchDrawerLayout(inspector);
   document.addEventListener('keydown',e=>{
     if (e.key === 'Escape' && inspector.open && !document.querySelector('dialog:modal,:popover-open')) inspector.close();
     if (!e.target.matches('[data-action-tab]') || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
@@ -1533,7 +1557,6 @@ function init() {
   // 关闭检视抽屉时原地清除选中高亮，不触发整表重建跳动
   document.getElementById('inspector-drawer').addEventListener('close', () => {
     if (inspector.open) return;
-    setSplit(false);
     store.state.inspected = null;
     if (!suppressInspectorContextClear) {
       activeItemContext = { itemId: '', place: '' };
@@ -1654,13 +1677,7 @@ function init() {
     if (closeBtn) {
       const target=document.getElementById(closeBtn.dataset.close);
       if(target?.querySelector('#bom-kit'))target.requestClose();
-      else if (target?.classList.contains('side-drawer') && target.open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        target.classList.add('is-closing');
-        setTimeout(() => {
-          target.classList.remove('is-closing');
-          if (target.open) target.close();
-        }, 170);
-      } else target?.close();
+      else target?.close();
       return;
     }
 
