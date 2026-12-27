@@ -1042,3 +1042,47 @@ dialog.side-drawer .drawer-head {
   padding: 7px 10px;
   font-size: 12.5px;
 }
+
+/* ── Larger Module Route Title & Auto-Fit Inspector Folds (No Bulky Scrollbar) ── */
+#route-title {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+}
+#inspector-body {
+  scrollbar-width: none;
+}
+#inspector-body::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.insp-fold > summary.insp-fold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  padding: 2px 0;
+}
+.insp-fold > summary.insp-fold-head::-webkit-details-marker {
+  display: none;
+}
+.insp-fold > summary.insp-fold-head .micro-label {
+  margin-bottom: 0 !important;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.insp-fold-chevron {
+  font-size: 12px;
+  color: var(--ink-muted);
+  transition: transform 150ms ease;
+}
+.insp-fold:not([open]) .insp-fold-chevron {
+  transform: rotate(-90deg);
+}
+.insp-fold[open] > summary.insp-fold-head {
+  margin-bottom: 8px;
+}

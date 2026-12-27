@@ -116,8 +116,11 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
     `;
 
     const ordersTabHtml = `
-      <div class="insp-section">
-        <span class="micro-label muted">未完结关联单据 (${openRelatedOrders.length})</span>
+      <details class="insp-section insp-fold" open data-fold-priority="3">
+        <summary class="insp-fold-head">
+          <span class="micro-label muted">未完结关联单据 (${openRelatedOrders.length})</span>
+          <span class="insp-fold-chevron" aria-hidden="true">▾</span>
+        </summary>
         ${openRelatedOrders.length ? `
           <ul class="trace-list">
             ${openRelatedOrders.map(({ order: o, lines: oLines }) => {
@@ -144,15 +147,18 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             }).join('')}
           </ul>
         ` : `<p class="insp-empty-note muted">当前没有未完结的关联采购、发货或内部单据。</p>`}
-      </div>
+      </details>
     `;
 
     const bomTabHtml = `
-      <div class="insp-section">
-        <div class="insp-section-head">
-          <span class="micro-label muted">组成子料与父件用途</span>
-          <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? `${icon('edit')} 修改 BOM 子料` : `${icon('plus')} 配置组装子料 (BOM)`}</button>
-        </div>
+      <details class="insp-section insp-fold" open data-fold-priority="2">
+        <summary class="insp-fold-head">
+          <span class="micro-label muted">组成子料与父件用途 (${bomChildren.length + usedInParents.length})</span>
+          <span style="display:inline-flex;align-items:center;gap:0.4rem;">
+            <button type="button" class="ghost-btn sm" data-edit-item="${escapeHtml(item.Item_ID)}">${bomChildren.length ? `${icon('edit')} 修改 BOM 子料` : `${icon('plus')} 配置组装子料 (BOM)`}</button>
+            <span class="insp-fold-chevron" aria-hidden="true">▾</span>
+          </span>
+        </summary>
         ${(bomChildren.length || usedInParents.length) ? `
           <ul class="trace-list">
             ${bomChildren.map(b => {
@@ -171,12 +177,15 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
             }).join('')}
           </ul>
         ` : `<p class="insp-empty-note muted">尚未关联组成子料或父件（点击右上角可配置 BOM）。</p>`}
-      </div>
+      </details>
     `;
 
     const ledgerTabHtml = `
-      <div class="insp-section">
-        <span class="micro-label muted">库存流水 (${itemLedger.length})</span>
+      <details class="insp-section insp-fold" open data-fold-priority="1">
+        <summary class="insp-fold-head">
+          <span class="micro-label muted">库存流水 (${itemLedger.length})</span>
+          <span class="insp-fold-chevron" aria-hidden="true">▾</span>
+        </summary>
         <ul class="trace-list trace-recent">
           ${itemLedger.length ? itemLedger.map(r => {
             const mv = MOVEMENT_META[r.Movement_Type] || { short: r.Movement_Type };
@@ -207,7 +216,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库') {
           }).join('') : `<li class="muted">当前仓位暂无流水记录</li>`}
         </ul>
         ${itemLedger.length>1 ? `<button type="button" class="history-toggle" aria-expanded="false">历史记录 · ${itemLedger.length-1} 条</button>` : ''}
-      </div>
+      </details>
     `;
 
     return {
