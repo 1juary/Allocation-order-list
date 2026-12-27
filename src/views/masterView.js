@@ -532,6 +532,7 @@ export function renderBomView(data,state){
                           <span class="item-code-slot">料号：${escapeHtml(b.Child_Item_ID)}</span>
                           <span class="item-draw-slot">图号：${escapeHtml(child?.Drawing_Number || '—')}</span>
                         </div>
+                        ${child?.Alias_Names ? `<div class="item-meta-alias muted">别名：${escapeHtml(child.Alias_Names)}</div>` : ''}
                       </div>
                     </div>
                   </td>
