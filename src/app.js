@@ -53,7 +53,7 @@ const ROUTES = {
   bom: ['TRACE & MASTER','BOM 配方',renderBomView]
 };
 
-const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v11';
+const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v12';
 
 let activeItemContext = { itemId: '', place: '' };
 let suppressInspectorContextClear = false;
@@ -257,6 +257,7 @@ function renderShell() {
     morphInnerHTML(container, res.html);
     decorateInspectorHeader(container, state.inspected.kind, state.inspected.id);
     if (expanded) container.querySelector('.history-toggle')?.setAttribute('aria-expanded','true');
+    requestAnimationFrame(() => fitInspectorFolds());
   }
 
   schedulePaintSnapshot();

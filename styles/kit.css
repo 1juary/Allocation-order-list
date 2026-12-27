@@ -1086,3 +1086,91 @@ dialog.side-drawer .drawer-head {
 .insp-fold[open] > summary.insp-fold-head {
   margin-bottom: 8px;
 }
+
+/* ── Lock Viewport to 100dvh (Eliminate Outer Window Scrollbar Over Right Drawer) ── */
+@media (min-width: 761px) {
+  html, body {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+  .workspace {
+    height: 100dvh;
+    max-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .main-canvas {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  body:not([data-page="dashboard"]) .main-canvas {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .table-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .bom-split {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .bom-split > .bom-split-nav {
+    max-height: none;
+    overflow-y: auto;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .bom-split > .bom-split-detail {
+    min-height: 0;
+    overflow: hidden;
+  }
+  body:not([data-page="dashboard"]) .main-canvas > .panel > .bom-split > .bom-split-detail > .table-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: auto;
+  }
+}
+
+dialog.side-drawer {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+}
+dialog.side-drawer:not([open]) {
+  display: none !important;
+}
+dialog.side-drawer > .drawer-head {
+  min-height: 48px;
+  padding: 10px var(--edge);
+}
+dialog.side-drawer > .drawer-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px var(--edge) 16px;
+}
+#inspector-body {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+#inspector-body::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
