@@ -41,7 +41,7 @@ import { renderDashboardView } from './views/dashboardView.js';
 import { renderLedgerView } from './views/ledgerView.js';
 import {openBomPrint} from './components/bomPrint.js';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js';
-import { renderOrdersView } from './views/ordersView.js';
+import { renderOrdersView } from './views/ordersView.js?v=20261227j';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js';
 
 const ROUTES = {
@@ -156,6 +156,15 @@ function startDocument(kind){
   }
 }
 document.addEventListener('change',e=>{
+  if(e.target.id==='order-status-filter'){
+    store.state.filters.orderStatus=e.target.value;
+    renderShell();
+    return;
+  }
+  if(e.target.id==='scope-select'){
+    changeScope(e.target.value);
+    return;
+  }
   const key=e.target.dataset.warehouse;
   if(key==='drawer'&&store.state.inspected){
     store.state.inspected.place=e.target.value;
@@ -166,6 +175,31 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='dn-kind' && e.target.value) startDocument(e.target.value);
 });
+
+function changeScope(scope){
+  if(store.state.scope!==scope && store.state.filters.dnSelectedLines?.length){
+    store.state.filters.dnSelectedLines=[];
+    toast('切换项目，已清空单据勾选','info');
+  }
+  store.state.scope=scope;
+  renderShell();
+}
+
+document.addEventListener('toggle',e=>{
+  const menu=e.target;
+  if(e.newState!=='open'||!menu.matches?.('.order-menu'))return;
+  const rect=menu.previousElementSibling.getBoundingClientRect();
+  menu.style.left=Math.max(8,rect.right-menu.offsetWidth)+'px';
+  menu.style.top=(rect.bottom+menu.offsetHeight+10>innerHeight
+    ? Math.max(8,rect.top-menu.offsetHeight-4) : rect.bottom+4)+'px';
+},true);
+function closeOrderMenu(){
+  document.querySelector('.order-menu:popover-open')?.hidePopover();
+}
+window.addEventListener('resize',closeOrderMenu);
+document.addEventListener('scroll',e=>{
+  if(e.target.matches?.('.order-register .table-scroll'))closeOrderMenu();
+},true);
 
 function documentScope(f){
   const base=[store.state.route,store.state.scope,f.orderCategory,f.orderView];
@@ -196,7 +230,9 @@ function renderShell() {
     state.scope = 'ALL';
   }
   const pillsEl = document.getElementById('scope-pills');
-  const nextScopeHtml = [
+  const nextScopeHtml = scopes.length>4 || scopes.join('').length>36
+    ? `<select id="scope-select" aria-label="项目范围"><option value="ALL">全部项目</option>${scopes.map(s=>`<option value="${escapeHtml(s)}" ${state.scope===s?'selected':''}>${escapeHtml(s)}</option>`).join('')}</select>`
+    : [
     `<button type="button" data-scope="ALL" aria-pressed="${state.scope === 'ALL'}">全部项目</button>`,
     ...scopes.map(s =>
       `<button type="button" data-scope="${escapeHtml(s)}" aria-pressed="${state.scope === s}">${escapeHtml(s)}</button>`
@@ -1602,6 +1638,12 @@ function init() {
 
   // Delegated click handling across main canvas, drawers, popovers, command palette
   document.addEventListener('click', async e => {
+    if(e.target.closest('.order-more'))return;
+    if(e.target.closest('.order-menu')){
+      if(!e.target.closest('button'))return;
+      closeOrderMenu();
+      if(e.target.closest('[data-duplicate]'))return;
+    }
     const historyToggle = e.target.closest('.history-toggle');
     if (historyToggle) {
       const expanded = historyToggle.getAttribute('aria-expanded') !== 'true';
@@ -1624,12 +1666,7 @@ function init() {
 
     const scopeBtn = e.target.closest('[data-scope]');
     if (scopeBtn) {
-      if(store.state.scope!==scopeBtn.dataset.scope && store.state.filters.dnSelectedLines?.length){
-        store.state.filters.dnSelectedLines=[];
-        toast('切换项目，已清空单据勾选','info');
-      }
-      store.state.scope = scopeBtn.dataset.scope;
-      renderShell();
+      changeScope(scopeBtn.dataset.scope);
       return;
     }
 
@@ -1769,13 +1806,6 @@ function init() {
       if (idx >= 0) list.splice(idx, 1);
       else list.push(oid);
       store.state.filters.expandedOrders = list;
-      renderShell();
-      return;
-    }
-
-    const orderStatusBtn = e.target.closest('[data-order-status]');
-    if (orderStatusBtn) {
-      store.state.filters.orderStatus = orderStatusBtn.dataset.orderStatus;
       renderShell();
       return;
     }

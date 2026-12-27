@@ -238,7 +238,7 @@ test('all 5 views, drawers, modals, and command palette render cleanly without r
   assert.ok(dashHtml.includes('LIVE-STOCK'));
 
   const ordersHtml = renderOrdersView(data, mockState);
-  assert.ok(ordersHtml.includes('ORDERS &amp; DEMANDS'));
+  assert.ok(ordersHtml.includes('aria-label="单据类型筛选"'));
   assert.ok(ordersHtml.includes('自由零采'));
 
   const partnersHtml = renderPartnersView(data, mockState);
@@ -299,6 +299,11 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.ok(ordersHtml.includes('data-selected="true"'));
   assert.ok(ordersHtml.includes('order-list-link'));
   assert.ok(!ordersHtml.includes('class="fulfill-item"'));
+  const expanded=renderOrdersView(data,{...state,filters:{...state.filters,expandedOrders:data.Order_Master.map(o=>o.Order_ID)}});
+  assert.match(expanded,/class="line-columns"/);
+  assert.match(expanded,/aria-expanded="true"/);
+  assert.match(expanded,/class="execution-summary"/);
+  assert.match(expanded,/popovertarget="order-menu-0"/);
   const selection = renderOrdersView(data,{...state,filters:{...state.filters,dnSelectMode:true,dnKind:'out'}});
   assert.ok(selection.includes('fulfill-nums'));
   assert.ok(ordersHtml.includes('class="orders-table"'));
@@ -543,7 +548,7 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
     scope: 'ALL',
     filters: { dnSelectMode:true,dnKind:'out', orderCategory: 'ALL', orderStatus: 'ACTIVE', orderSortField: 'amount', orderSortDir: 'desc', orderQuery: '' }
   });
-  assert.ok(activeOrdersHtml.includes('data-order-status="ACTIVE" aria-pressed="true"'));
+  assert.ok(activeOrdersHtml.includes('<option value="ACTIVE" selected>'));
   assert.ok(activeOrdersHtml.includes('data-order-sort="amount"'));
   assert.ok(!activeOrdersHtml.includes('data-inspect-id="ORD-202612-001"')); // Done order hidden in ACTIVE filter
   assert.ok(activeOrdersHtml.includes('现货充足(7)')); // ORD-202612-002 ITM-004 (7 on hand >= 3 remaining)

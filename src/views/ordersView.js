@@ -203,14 +203,14 @@ export function renderOrdersView(data, state) {
     `<button type="button" data-order-cat="${k}" aria-pressed="${catFilter === k}">${label}</button>`
   ).join('');
 
-  const statusPills = [
+  const statusOptions = [
     ['ACTIVE', `进行中 (${activeCount})`],
     ['CLOSED', `已完结 / 取消 (${closedCount})`],
     ['ALL', '全部状态'],
     ['COMMERCIAL_OPEN', `待开票/回款 (${commOpenCount})`],
     ['OVERDUE', `已逾期 (${overdueCount})`]
   ].map(([k, label]) =>
-    `<button type="button" data-order-status="${k}" aria-pressed="${statusFilter === k}">${label}</button>`
+    `<option value="${k}"${statusFilter===k?" selected":""}>${label}</option>`
   ).join('');
 
   const place=state.filters.orderPlace||'主仓库';
@@ -266,11 +266,12 @@ export function renderOrdersView(data, state) {
   return `
     <section class="panel order-register">
       <header class="panel-head">
-        <div class="orders-tools" style="padding-bottom:0.55rem;border-bottom:1px solid var(--border-hairline);">
+        <div class="orders-tools">
           <div class="switch-set" role="group" aria-label="单据视图">
             <button type="button" data-order-view="table" aria-pressed="${!board}">表格</button>
             <button type="button" data-order-view="board" aria-pressed="${board}">看板</button>
           </div>
+          <div class="pill-bar order-types" role="group" aria-label="单据类型筛选">${catPills}</div>
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
             ${!board ? (dnMode ? `
@@ -286,26 +287,18 @@ export function renderOrdersView(data, state) {
             <button type="button" class="primary" data-create-order>${icon('plus')} 新建单据</button>
           </div>
         </div>
-        <div class="panel-title-wrap">
-          <span class="section-chip">ORDERS &amp; DEMANDS</span>
-          <div class="filter-group" role="group" aria-label="单据类型筛选">
-            <span class="filter-group-label">类型</span>
-            <div class="pill-bar">${catPills}</div>
-          </div>
-        </div>
         <div class="panel-controls">
-          <div class="filter-group" data-accent="secondary" role="group" aria-label="执行状态筛选">
-            <span class="filter-group-label">状态</span>
-            <div class="pill-bar">${statusPills}</div>
-          </div>
-          ${placePicker(data,'orderPlace',place)}
           <input data-suggest="" autocomplete="off" aria-label="检索单据"  id="orders-q" type="search" placeholder="单号、PO、伙伴、料号、图号或别名" value="${escapeHtml(state.filters.orderQuery || '')}">
-          ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
+          <select id="order-status-filter" aria-label="执行状态">${statusOptions}</select>
+
+          ${placePicker(data,'orderPlace',place)}
+
+${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
+          <span class="muted result-count">共 ${visibleEntries.length} 笔单据</span>
         </div>
       </header>
       ${drillBanner}
 
-      <div class="result-line">共 ${visibleEntries.length} 笔单据</div>
       ${board ? `<div class="order-board">${cards}</div>` : `
       <div class="table-scroll">
         <table class="orders-table">
@@ -338,7 +331,7 @@ export function renderOrdersView(data, state) {
             </tr>
           </thead>
           <tbody>
-            ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }) => {
+${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowIndex) => {
               const meta = ORDER_CATEGORY_META[o.Order_Category] || { label: o.Order_Category, dir: 'OUTBOUND' };
               const ptn = partnersById[o.Partner_ID];
               const cnt = contactsById[o.Contact_ID];
@@ -375,9 +368,9 @@ export function renderOrdersView(data, state) {
                 const todayStr = businessDate();
                 const lineDateLevel = !lineOpen ? 'closed'
                   : (lineDate && lineDate < todayStr ? 'overdue' : (lineDate === todayStr ? 'today' : 'normal'));
-                const lineDateHtml = lineDate
-                  ? `<span class="fulfill-line-date mono" data-level="${lineDateLevel}" title="计划交货日期">${lineDateLevel === 'overdue' ? '逾期 ' : (lineDateLevel === 'today' ? '今日 ' : '交期 ')}${escapeHtml(lineDate)}</span>`
-                  : '';
+                const timing = l.Line_Status==='Cancelled'||statusRaw==='Cancelled'?'已取消':!lineOpen?'已完成':
+                  lineDateLevel==='overdue'?'已逾期':lineDateLevel==='today'?'今日到期':lineDate?'未到期':'待确认';
+
                 const isLineChecked = showChecks && dnSelectedSet.has(l.Order_Line_ID);
                 const hasCheck = showChecks && canSelect(o, l);
                 return `
@@ -388,28 +381,25 @@ export function renderOrdersView(data, state) {
                         <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
                         <div class="item-cell-text">
                           <div class="fulfill-name"><button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
-                          ${(cleanLotTag(l.Spec_Variant) || lineDateHtml) ? `
-                            <div class="fulfill-sub">
-                              ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : '<span></span>'}
-                              ${lineDateHtml}
-                            </div>
-                          ` : ''}
-                        </div>
-                      </div>
-                    </div>
+                    <div class="fulfill-sub mono">${escapeHtml([l.Item_ID,cleanLotTag(l.Spec_Variant)].filter(Boolean).join(' · '))}</div>
+                  </div></div></div>
+                  ${showChecks?'':`<span class="line-date mono">${escapeHtml(lineDate||'—')}</span>`}
+
                     <div class="fulfill-meter">
                       <span class="fulfill-nums">
                         <span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span>
                         <span class="fulfill-pct">${pct}%</span>
-                        ${openLines.length > 1 && lineOpen
-                          ? (isInbound
-                              ? `<button type="button" class="line-mini-act mono" title="仅登记此单行物料到货" data-exec-in="${escapeHtml(l.Order_Line_ID)}">收</button>`
-                              : (!isInternal ? `<button type="button" class="line-mini-act mono" title="仅发起此单行物料发货" data-exec-out="${escapeHtml(l.Order_Line_ID)}">发</button>` : ''))
-                          : ''}
+
                       </span>
                       <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
                       ${readinessHtml ? `<div class="fulfill-readiness">${readinessHtml}</div>` : ''}
-                    </div>
+                  </div>
+                  <span class="line-timing" data-level="${lineDateLevel}">${timing}${showChecks&&lineDate?' '+escapeHtml(lineDate):''}</span>
+                  <div class="line-action">
+                    ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
+                      `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
+                      !showChecks?`<button type="button" class="line-exec" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情</button>`:''}
+                  </div>
                   </div>
                 `;
               }).join('') : `<span class="muted">无明细行</span>`;
@@ -421,22 +411,23 @@ export function renderOrdersView(data, state) {
                     data-selected="${isSelected}">
                   <td class="orders-col-id">
                     <div style="display:flex;align-items:flex-start;gap:0.35rem;">
-                      ${!dnMode && displayLines.length > 0 ? `<button type="button" class="order-expand-btn" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${isExpanded}" title="${isExpanded ? '收起物料明细' : '展开物料明细'}">${isExpanded ? '▾' : '▸'}</button>` : ''}
+${!dnMode && displayLines.length > 0 ? `<button type="button" class="order-expand-btn" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${isExpanded}" aria-label="${isExpanded?'收起':'展开'}物料明细" title="${isExpanded ? '收起物料明细' : '展开物料明细'}"><span aria-hidden="true"></span></button>` : ''}
                       <div style="min-width:0;flex:1;">
-                        <div class="mono" style="font-size:12px;color:var(--ink-primary);" title="${escapeHtml(stamp.latest ? `建单时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`)}">${escapeHtml(stamp.primary)}</div>
+
                         <div class="mono muted" style="font-size:11.2px;margin-top:0.12rem;display:flex;align-items:center;gap:0.38rem;">
                           ${dnMode && displayLines.some(l=>canSelect(o,l)) ? (() => {
                             const allChecked = displayLines.filter(l=>canSelect(o,l)).every(l => dnSelectedSet.has(l.Order_Line_ID));
                             return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked ? 'checked' : ''} title="全选/取消本单全部明细">`;
                           })() : ''}
-                          <span>${escapeHtml(o.Order_ID)}</span>
+                      <button type="button" class="title-link mono order-number" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(o.Order_ID)}</button>
                         </div>
                         <div style="margin-top:0.2rem;display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
-                          <span class="status-inline" data-state="${escapeHtml(stateKey)}">
+                      <span class="mono" style="font-size:12px;color:var(--ink-primary);" title="${escapeHtml(stamp.latest ? `建单时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`)}">${escapeHtml(String(stamp.primary).split(" ")[0].replace(/^\d{4}-/,""))}</span>
+                      <span class="status-inline" data-state="${escapeHtml(stateKey)}">
                             <span class="status-dot" aria-hidden="true"></span>
-                            <span>${escapeHtml(progress.status || STATUS_CN[statusRaw] || statusRaw)}</span>
+                        <span>${escapeHtml(progress.status || (statusRaw==='Partial'?(isInbound?'部分到货':isOutbound?'部分发货':'部分执行'):STATUS_CN[statusRaw]||statusRaw))}</span>
                           </span>
-                          <span class="muted" style="font-size:11px;">${escapeHtml(meta.label)}</span>
+                      ${catFilter==='ALL'?`<span class="muted">${escapeHtml(meta.label)}</span>`:''}
                         </div>
                       </div>
                     </div>
@@ -445,27 +436,23 @@ export function renderOrdersView(data, state) {
                     <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
                       ${escapeHtml(o.Production_Location || ptn?.Partner_Name || o.Partner_ID || '内部流转')}
                     </button>
-                    <div class="orders-meta-line mono muted">
-                      <span class="nowrap-seg">${escapeHtml(o.Project_ID || '—')}</span>
-                      ${o.Stage ? `<span>·</span><span class="nowrap-seg">${escapeHtml(o.Stage)}</span>` : ''}
-                      ${o.Our_DRI ? `<span>·</span><span class="nowrap-seg">${escapeHtml(o.Our_DRI)}</span>` : ''}
-                    </div>
-                    ${cnt ? `
-                      <div class="muted" style="font-size:11.5px;margin-top:0.18rem;">
-                        <span class="nowrap-seg">${escapeHtml(cnt.Contact_Name)}</span>
-                        ${cnt.Phone ? ` <span class="mono nowrap-seg">${escapeHtml(cnt.Phone)}</span>` : ''}
-                      </div>
-                    ` : ''}
+                  <div class="orders-meta-line muted" title="${escapeHtml([o.Stage,o.Our_DRI,cnt?.Contact_Name,cnt?.Phone].filter(Boolean).join(' · '))}">
+                    ${escapeHtml([o.Project_ID||'—',o.Our_DRI].filter(Boolean).join(' · '))}
+                  </div>
+
                   </td>
                   <td class="orders-col-lines">
                     <div class="order-summary-head">
                       <button type="button" class="title-link order-list-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
                         ${escapeHtml(itemsById[displayLines[0]?.Item_ID]?.Item_Name||displayLines[0]?.Item_ID||'无物料')}${displayLines.length>1?' 等 '+displayLines.length+' 项':''}
                       </button>
-                      <span class="mono muted" style="font-size:11.5px;white-space:nowrap;">${escapeHtml(progress.summary)}</span>
-                    </div>
+                  </div>
+                  <div class="execution-summary">
                     ${totalReq > 0 ? `<div class="fulfill-track order-summary-track"><div class="fulfill-fill ${aggPct === 0 ? 'is-zero' : ''} ${aggPct >= 100 ? 'is-done' : ''}" style="width:${aggPct}%"></div></div>` : ''}
+                    <span class="mono">${escapeHtml(progress.summary)}</span>
                     ${!alert.isClosed&&alert.earliestPlanned?renderDeliveryDateAlert(alert):''}
+                  </div>
+
                     ${dnMode&&displayLines.some(l=>canSelect(o,l))?`<div class="fulfill-bar">
                       ${renderLineItemsHtml(true)}
                       ${(() => {
@@ -499,7 +486,7 @@ export function renderOrdersView(data, state) {
                   </td>
                   <td class="orders-col-actions">
                     <div class="orders-actions-wrap">
-                      ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button><button type="button" class="row-action-btn" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:o.Order_Category === 'SUBCONTRACT'
+${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category === 'SUBCONTRACT'
                         ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`
                         : !alert.isClosed && openLines.length > 0
                         ? (openLines.length > 1
@@ -514,10 +501,16 @@ export function renderOrdersView(data, state) {
                                     ? `<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(openLines[0].Order_Line_ID)}">登记到货</button>`
                                     : `<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(openLines[0].Order_Line_ID)}">发起发货</button>`)))
                         : ''}
+                    <button type="button" class="order-more" popovertarget="order-menu-${rowIndex}" aria-label="更多操作">更多 ⋯</button>
+                    <div class="order-menu" id="order-menu-${rowIndex}" popover="auto">
                       <button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">${o.Order_Category==='PRODUCTION'&&o.Status!=='Open'?'详情':'编辑'}</button>
-                      ${o.Order_Category === 'RD_SAMPLE' && statusRaw !== 'Cancelled'
+                      ${o.Order_Category==='PRODUCTION'?`<button type="button" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:''}
+                      <button type="button" data-duplicate="${escapeHtml(o.Order_ID)}">复制为新单</button>
+                                            ${o.Order_Category === 'RD_SAMPLE' && statusRaw !== 'Cancelled'
                         ? `<button type="button" class="row-action-btn" data-convert-order="${escapeHtml(o.Order_ID)}" title="转化为正式商业订单">转正式</button>`
                         : ''}
+                    </div>
+
                     </div>
                   </td>
                 </tr>
@@ -525,7 +518,7 @@ export function renderOrdersView(data, state) {
                 <tr class="order-expand-row">
                   <td colspan="6">
                     <div class="order-expand-panel">
-                      <div class="order-expand-title mono muted">物料明细（共 ${displayLines.length} 项）</div>
+                <div class="line-columns"><span>物料与规格（${displayLines.length} 项）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>快捷操作</span></div>
                       <div class="fulfill-bar">${renderLineItemsHtml(false)}</div>
                     </div>
                   </td>
