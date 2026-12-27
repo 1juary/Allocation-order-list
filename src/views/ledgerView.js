@@ -119,8 +119,9 @@ export function renderLedgerView(data, state) {
               <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
                 ${escapeHtml(it?.Item_Name || r.Item_ID)}
               </button>
-              <div style="margin-top:0.16rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
-                <span class="mono muted" style="font-size:11px;">${escapeHtml([r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '))}</span>
+              <div class="item-meta-codes mono muted">
+                <span class="item-code-slot">料号：${escapeHtml(r.Item_ID)}</span>
+                <span class="item-draw-slot">图号：${escapeHtml(it?.Drawing_Number || '—')}</span>
                 ${cleanLotTag(r.Lot_Spec_Tag) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}
               </div>
             </div>

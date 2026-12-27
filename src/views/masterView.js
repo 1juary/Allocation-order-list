@@ -432,7 +432,11 @@ export function renderBomView(data,state){
                               ${opt ? `<span class="bom-opt-tag">可选</span>` : ''}
                               ${b.Supply_Mode === 'SUPPLIER' ? `<span class="bom-opt-tag">自备</span>` : ''}
                             </div>
-                            <div class="mono muted" style="font-size:11.5px;margin-top:0.1rem;">${escapeHtml([b.Child_Item_ID, child.Drawing_Number].filter(Boolean).join(' · '))}</div>
+                            <div class="item-meta-codes mono muted">
+                              <span class="item-code-slot">料号：${escapeHtml(b.Child_Item_ID)}</span>
+                              <span class="item-draw-slot">图号：${escapeHtml(child.Drawing_Number || '—')}</span>
+                            </div>
+                            ${child.Alias_Names ? `<div class="item-meta-alias muted">别名：${escapeHtml(child.Alias_Names)}</div>` : ''}
                           </div>
                         </div>
                       </td>
@@ -524,7 +528,10 @@ export function renderBomView(data,state){
                         <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(b.Child_Item_ID)}">
                           ${escapeHtml(child?.Item_Name || b.Child_Item_ID)}
                         </button>
-                        <div class="mono muted" style="font-size:11px;">${escapeHtml([b.Child_Item_ID,child?.Drawing_Number].filter(Boolean).join(' · '))}</div>
+                        <div class="item-meta-codes mono muted">
+                          <span class="item-code-slot">料号：${escapeHtml(b.Child_Item_ID)}</span>
+                          <span class="item-draw-slot">图号：${escapeHtml(child?.Drawing_Number || '—')}</span>
+                        </div>
                       </div>
                     </div>
                   </td>
