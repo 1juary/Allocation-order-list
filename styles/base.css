@@ -344,4 +344,5 @@ textarea {
   body:not(.density-compact) [style*="font-size:13.2px"] { font-size: calc(13.2px + var(--reading-step)) !important; }
   body:not(.density-compact) [style*="font-size:15px"] { font-size: calc(15px + var(--reading-step)) !important; }
   body:not(.density-compact) [style*="font-size:16px"] { font-size: calc(16px + var(--reading-step)) !important; }
+  body:not(.density-compact) .toolbar { flex-shrink: 0; }
 }
