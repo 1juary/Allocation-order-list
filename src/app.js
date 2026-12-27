@@ -42,7 +42,7 @@ import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=20261227p';
 import {openBomPrint} from './components/bomPrint.js?v=20261227p';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261227p';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261227r';
 import { renderOrdersView } from './views/ordersView.js?v=20261227q';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';
 

@@ -739,8 +739,8 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
   border-radius: 6px;
 }
 .item-thumb-slot:empty {
-  background: rgba(220, 237, 255, 0.35);
-  border: 2px dashed rgb(220, 237, 255);
+  background: rgba(219, 234, 254, 0.48);
+  border: 2.5px dashed #8FB3DA;
   box-sizing: border-box;
 }
 .item-thumb-slot img,
@@ -1345,4 +1345,18 @@ dialog .dialog-actions .photo-after {
   font-size: 12.5px;
   color: var(--ink-secondary);
   cursor: pointer;
+}
+
+
+/* Key-focus marker: quiet blue capsule with a clear boundary. */
+.focus-item-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.48rem;
+  border: 1px solid #BFDBFE;
+  border-radius: 999px;
+  background: #EFF6FF;
+  color: #2563EB;
+  font: 600 10.5px/1.45 var(--font-sans);
+  white-space: nowrap;
 }

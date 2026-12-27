@@ -261,7 +261,7 @@ export function renderMasterView(data, state) {
                         <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
                           ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
                           <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
-                          ${isFocus ? `<span class="unit-dim mono">· 重点</span>` : ''}
+                          ${isFocus ? `<span class="focus-item-pill">重点</span>` : ''}
                         </div>
                         <div class="item-meta-codes mono muted">
                           <span class="item-code-slot">料号：${escapeHtml(it.Item_ID)}</span>
