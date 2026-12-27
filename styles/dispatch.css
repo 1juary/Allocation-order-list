@@ -71,6 +71,9 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
   #dispatch-print .issue-a4 img {display:block;width:210mm;height:296.9mm}
 }
 
-/* 发货通知单：数量与单位独立成列；压缩日期和来源单号列，长单号允许断行。 */
+/* 发货通知单：数量与单位独立成列；日期单行显示，长单号允许断行。 */
 .dn-table .dn-source-order {overflow-wrap:anywhere;word-break:break-word;}
-.dn-table td:nth-child(2) {overflow-wrap:anywhere;}
+.dn-table col:nth-child(2):nth-last-child(6) {width:13% !important;}
+.dn-table col:nth-child(6):nth-last-child(2) {width:6% !important;}
+.dn-table td:nth-child(2):nth-last-child(6) {white-space:nowrap; padding-inline:2px;}
+.dn-table :is(th,td):nth-child(6):nth-last-child(2) {padding-inline:2px;}
