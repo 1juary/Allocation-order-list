@@ -64,16 +64,16 @@
 .orders-table .orders-col-purpose { width:auto; overflow-wrap:anywhere; }
 .orders-table .order-expand-row>td {
   padding:10px clamp(12px,1.4vw,24px) 12px !important;
-  background:#f8fafc !important;
-  box-shadow:inset 3px 0 #659ce5;
+  background:#fff !important;
+  border-bottom:1px solid #cbd5e1;
 }
 .order-expand-panel { width:100%; container:lines / inline-size; }
 .order-expand-panel .line-columns,.order-expand-panel .fulfill-item {
   display:grid; grid-template-columns:minmax(0,1fr) 12% 14% 13% 17% 9%;
   gap:10px; align-items:center; padding:8px 10px;
 }
-.order-expand-panel .line-columns { background:#ebf0f7; color:#435470; font-size:calc(12px + var(--reading-step, 0px)); font-weight:600; border-radius:6px; }
-.order-expand-panel .fulfill-item:hover { background:#eef5ff; }
+.order-expand-panel .line-columns { background:#f8fafc; color:#475569; font-size:calc(12px + var(--reading-step, 0px)); font-weight:600; border-radius:6px; }
+.order-expand-panel .fulfill-item:is(:hover,:focus-within) { background:#f1f6fc; }
 .order-expand-panel .fulfill-meter { align-items:flex-start; min-width:0; }
 .order-expand-panel .line-stock { white-space:normal; overflow-wrap:anywhere; font-size:calc(12px + var(--reading-step, 0px)); }
 .order-expand-panel .fulfill-track { width:min(85%,10rem); }
@@ -123,7 +123,7 @@
 .orders-table .moving-order { opacity:.55; }
 .orders-table tr[data-drop=before]>td { box-shadow:inset 0 3px #2563eb; }
 .orders-table tr[data-drop=after]>td { box-shadow:inset 0 -3px #2563eb; }
-.orders-table .fulfill-sub.mono { justify-content:flex-start; gap:3px 14px; color:#526178; }
+.orders-table .fulfill-sub.mono { justify-content:flex-start; gap:3px 12px; color:#475569; min-width:0; max-width:100%; }
 .sequence-caption { text-align:left; padding:5px 12px; background:#f1f6fd; color:#435470; font-size:calc(12px + var(--reading-step, 0px)); }
 .sequence-caption button { margin-left:8px; padding:3px 7px; color:#145cc2; }
 
@@ -134,7 +134,7 @@
   gap:10px;
 }
 .order-expand-panel .dn-line-check { margin:0; cursor:pointer; }
-.order-expand-panel .fulfill-item.is-dn-selected { background:#eaf3ff; }
+.order-expand-panel .fulfill-item.is-dn-selected { background:#e5f0ff; }
 .order-expand-panel .fulfill-item.is-dn-selected:hover { background:#dcecff; }
 
 .order-register > .table-scroll { container:register / inline-size; }
@@ -166,4 +166,34 @@
     white-space:nowrap;
     text-overflow:ellipsis;
   }
+}
+
+/* Expanded orders anchor each group. Reserve stronger fills for selection. */
+.orders-table tr.is-expanded > td { background:#edf3fa; }
+.orders-table tr.is-expanded:hover > td { background:#e5eef9; }
+.orders-table tr.is-expanded:not([data-drop]) > td:first-child { box-shadow:inset 3px 0 #5886bf; }
+.orders-table tr.is-expanded > td .order-number,
+.orders-table tr.is-expanded .orders-col-partner .title-link { color:#172b4d; font-weight:600; }
+.orders-table .order-expand-panel .fulfill-item + .fulfill-item { border-top:1px solid #e8edf3; }
+.orders-table .fulfill-name .title-link { color:#1e293b; font-weight:500; }
+.orders-table .fulfill-sub span:first-child { color:#64748b; }
+.orders-table .line-date,.orders-table .fulfill-nums { color:#334155; font-weight:500; }
+.orders-table .stock-gap { color:#475569; }
+.orders-table .stock-gap strong { color:#a14b12; font-weight:600; }
+.orders-table .line-timing[data-level=normal] { background:#f1f5f9; }
+.orders-table .order-expand-panel .item-thumb-slot:empty {
+  border:none;
+  background: center / 18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='1.5'%3E%3Crect x='3' y='3' width='18' height='18' rx='3'/%3E%3Ccircle cx='9' cy='9' r='2'/%3E%3Cpath d='M4 18l5-5 3 3 4-5 5 6'/%3E%3C/svg%3E");
+}
+.orders-table .line-exec { background:transparent; color:#1558c0; }
+.orders-table .fulfill-item:is(:hover,:focus-within) .line-exec { background:#deebfc; }
+.orders-table .fulfill-item:is(:hover,:focus-within) :is(.line-stock,.line-date) { color:#172b4d; }
+.orders-table .fulfill-item:hover .fulfill-name .title-link:not(:hover) { color:#1e293b; text-decoration:none; }
+@container lines (min-width:741px) {
+  .order-expand-panel .fulfill-name { min-width:0; max-width:100%; }
+  .order-expand-panel .fulfill-sub > span { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .orders-table .order-expand-btn span { transition:transform 150ms ease; }
+  .orders-table :is(.fulfill-item,.line-exec) { transition:background-color 120ms ease; }
 }

@@ -82,7 +82,7 @@ function renderLineReadinessHint(line, isOutbound, invMap) {
     return `<button type="button" class="title-link mono" style="font-size:11px;color:var(--amber);" data-quick-assy-item="${escapeHtml(line.Item_ID)}">现存${onHand}·可组${invEntry.assemblableQty}套</button>`;
   }
   const inboundNote = invEntry?.inboundQty > 0 ? ` 在途+${invEntry.inboundQty}` : '';
-  return `<span class="mono" style="font-size:11px;color:var(--terracotta);">现存${onHand}·缺${rem - onHand}${inboundNote}</span>`;
+  return `<span class="mono stock-gap" aria-label="现存${onHand}·缺${rem - onHand}${inboundNote}">现存 ${onHand} · <strong>缺 ${rem - onHand}</strong>${inboundNote}</span>`;
 }
 
 function sortArrow(activeField, activeDir, field) {
@@ -400,7 +400,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                         <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
                         <div class="item-cell-text">
                           <div class="fulfill-name">${progress.prod&&(l.Line_Type==='SUPPLEMENT'||(!l.Line_Type&&String(l.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':''}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
-                    <div class="fulfill-sub mono"><span>料号：${escapeHtml(l.Item_ID)}</span><span>批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
+                    <div class="fulfill-sub mono"><span title="料号：${escapeHtml(l.Item_ID)}">${escapeHtml(l.Item_ID)}</span><span title="批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}">${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
                   </div></div></div>
                   <span class="line-date mono">${escapeHtml(lineDate||'—')}</span>
 
@@ -528,7 +528,7 @@ ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-productio
                 <tr class="order-expand-row">
                   <td colspan="6">
                     <div class="order-expand-panel">
-                <div class="line-columns"><span>物料与规格（${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>仓位库存 / 缺口</span><span>快捷操作</span></div>
+                <div class="line-columns"><span>物料 / 料号 / 批次（${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>仓位库存 / 缺口</span><span>快捷操作</span></div>
                       <div class="fulfill-bar">${renderLineItemsHtml()}</div>
                     </div>
                   </td>
