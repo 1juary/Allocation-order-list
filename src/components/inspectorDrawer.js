@@ -527,7 +527,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               <span class="tag" data-tone="${isDelivered ? 'sage' : 'amber'}">${escapeHtml(shipment.Logistics_Status || 'Pending')}</span>
             </div>
             <div style="display:flex;gap:0.35rem;">
-              ${shipment.Direction==='OUTBOUND' && packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT') ? `<button type="button" class="sm" data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打实际出库单</button>`:''}
+              ${shipment.Direction==='OUTBOUND' && packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT') ? `<button type="button" class="sm" data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打实际出库单</button>${packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT'&&r.Ref_Order_ID)?`<button type="button" class="sm" data-formal-reprint data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打正式送货单</button>`:''}`:''}
               ${!isDelivered
                 ? `<button type="button" class="primary sm" data-deliver-shipment="${escapeHtml(shipment.Shipment_ID)}">${icon('check')} 标记已签收</button>`
                 : ''}

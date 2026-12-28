@@ -1,0 +1,57 @@
+import {escapeHtml as h} from '../model.js';
+import {dispatchTotals} from '../dispatch.js';
+import {grip} from '../rowMove.js';
+
+export function formalDraft(d,data){
+  const contact=data.Contact_Master.find(c=>c.Contact_ID===d.rows[0].contact);
+  return {...d,templateType:'formal',templateVersion:1,title:'送货单',deliveryDate:d.date,
+    recipientName:contact?.Contact_Name||'',recipientPhone:contact?.Phone||'',dri:'',memo:'',
+    rows:d.rows.map(r=>({...r,printType:'',printSpec:'',printRemark:''}))};
+}
+
+const labels={company:'收货单位',recipientName:'联系人',recipientPhone:'联系电话',deliveryDate:'送货日期',address:'送货地址',memo:'整单备注'};
+const columns=['NO','客户订单号','产品物料名称','类型','规格型号','单位','数量','备注'];
+const cells=(r,i)=>[i+1,r.po||'/',[r.name,r.part].filter(Boolean).join('\n'),r.printType||'/',r.printSpec||'/',r.unit,r.qty,r.printRemark||''];
+
+export function shipmentDraft(doc,data){
+  const shipment=data.Shipment_Header.find(s=>s.Shipment_ID===doc.noteNo);
+  const orders=new Map(data.Order_Master.map(o=>[o.Order_ID,o]));
+  const contact=data.Contact_Master.find(c=>c.Contact_ID===shipment?.Contact_ID&&c.Partner_ID===shipment?.Partner_ID);
+  const rows=doc.rows.map(r=>{
+    const order=orders.get(r.order);
+    if(!order||!['SO_FORMAL','RD_SAMPLE'].includes(order.Order_Category)||order.Partner_ID!==shipment?.Partner_ID)
+      throw Error('正式补打要求整包均为同一收货单位的订单出库，请核对关联订单');
+    return {...r,po:order.External_Order_No||'',contact:contact?.Contact_ID,remaining:r.qty};
+  });
+  return formalDraft({...doc,rows,actual:true,recipient:[contact?.Contact_Name,contact?.Phone].filter(Boolean).join(' ')},data);
+}
+
+export function formalEditor(d){
+  return `<div class="formal-fields">${Object.entries(labels).map(([k,label])=>`<label class="field">${label}
+    <input type="${k==='deliveryDate'?'date':'text'}" data-field="${k}" maxlength="180" value="${h(d[k])}"></label>`).join('')}</div>
+  <small class="muted">仅修改本单。类型、规格留空打印为 /，内部批次不会自动带出。单据编号、送货单位信息和签字栏留空。</small>
+  <div class="dn-qty formal-lines">${d.rows.map((r,i)=>`<div data-movable="">
+    ${grip('移动送货物料')}<span>${h(r.name)}<small>${h(r.part)} · PO ${h(r.po||'/')} · ${d.actual?'实发':'待发'} ${r.remaining} ${h(r.unit)}</small></span>
+    <label>本次数量<input type="number" min="1" max="${r.remaining}" required ${d.actual?'readonly':''} data-qty="${i}" value="${r.qty}"></label>
+    ${[['printType','类型'],['printSpec','规格型号'],['printRemark','备注']].map(([k,label])=>`<label>${label}<input data-print-field="${k}" maxlength="120" value="${h(r[k])}"></label>`).join('')}
+    </div>`).join('')}</div>`;
+}
+
+export function formalSheet(d,copy){
+  const left=[['日期',d.deliveryDate.replaceAll('-','.')],['客户名称',d.company],['联系人',d.recipientName],['联系电话',d.recipientPhone],['送货地址',d.address]];
+  const right=['单据编号','送货单位','联系人','联系电话','联系地址'];
+  return `<article class="dn-sheet formal-sheet">
+    <header><span></span><h2>送货单</h2><span>${h(copy)}</span></header>
+    <section>${left.map(([label,value],i)=>`<div><span>${label}：${h(value)}</span><span>${right[i]}：</span></div>`).join('')}</section>
+    <table class="dn-table"><colgroup>${[5,18,24,9,15,6,7,16].map(w=>`<col style="width:${w}%">`).join('')}</colgroup>
+    <thead><tr>${columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
+    <tbody>${d.rows.map((r,i)=>`<tr>${cells(r,i).map(v=>`<td>${h(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <footer><strong>合计：${h(dispatchTotals(d.rows))}</strong><p>备注：${h(d.memo)}</p>
+    <div class="dn-sign-row"><span>制单人：____________</span><span>发货人：____________</span><span>收货人：____________</span><span>签收日期：____年____月____日</span></div></footer></article>`;
+}
+
+export function formalText(d){
+  return ['送货单',...Object.keys(labels).filter(k=>k!=='memo').map(k=>labels[k]+'：'+d[k]),
+    columns.join(' | '),...d.rows.map((r,i)=>cells(r,i).join(' | ').replaceAll('\n',' ')),
+    '合计：'+dispatchTotals(d.rows),'备注：'+d.memo].join('\n');
+}

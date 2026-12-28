@@ -1,3 +1,4 @@
+import {formalDraft,formalSheet,formalEditor,shipmentDraft} from '../src/components/formalDelivery.js';
 import {reorder} from '../src/orderSequence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -67,6 +68,22 @@ test('server archive is idempotent, sequential and does not change stock',()=>{
  const custom=both.rows.map(r=>r.id).reverse();
  assert.deepEqual(drafts(data,custom,true)[0].rows.map(r=>r.id),custom);
  assert.deepEqual(JSON.parse(ctx.archive({requestId:'manual',doc:both,printOrder:custom}).note.Document_JSON).rows.map(r=>r.id),custom);
+ const official=formalDraft(both,data);
+ official.recipientName='客户';
+ official.recipientPhone='123';
+ official.recipient='客户 123';
+ official.address='测试地址';
+ official.deliveryDate='2026-12-26';
+ official.rows[0].printSpec='公开型号';
+ official.rows[1].printRemark='第二条';
+ const saved=JSON.parse(ctx.archive({requestId:'formal',doc:official,printOrder:custom}).note.Document_JSON);
+ assert.equal(saved.templateType,'formal');
+ assert.equal(saved.deliveryDate,'2026-12-26');
+ assert.equal(saved.recipientPhone,'123');
+ assert.equal(saved.rows[0].printRemark,'第二条');
+ assert.equal(saved.rows[1].printSpec,'公开型号');
+ assert.equal(saved.dri,'');
+ assert.equal(ctx.archive({requestId:'formal',doc:official}).deduplicated,true);
  assert.throws(()=>ctx.archive({requestId:'bad',doc:both,printOrder:[id,id]}));
  doc.rows[0].qty=88;
  assert.throws(()=>ctx.archive({requestId:'z',doc}));
@@ -100,4 +117,32 @@ test('actual shipment reprint excludes reversed stock and supplier custody is is
 test('手动排序只移动可见订单，保留隐藏订单位置',()=>{
  assert.deepEqual(reorder(['A','B','C','D'],['A','C','D'],'D','A',false),['D','B','A','C']);
  assert.deepEqual(reorder([],['A','C','D'],'A','D',true),['C','D','A']);
+});
+
+test('正式单按行显示客户 PO，默认隐藏内部编号、批次和制单人',()=>{
+ const {data,o,id,l}=sample();
+ o.External_Order_No='PO-A123';
+ o.Our_DRI='内部负责人';
+ l.Spec_Variant='内部版本';
+ const doc=formalDraft(drafts(data,[id])[0],data);
+ doc.noteNo='DN-999';
+ doc.rows[0].printRemark='<script>';
+ const html=formalSheet(doc,'客户联');
+ assert.match(html,/客户联/);
+ assert.match(html,/&lt;script&gt;/);
+ assert.match(html,/制单人：____/);
+ for(const text of [html,noteText(doc)]){
+   assert.match(text,/PO-A123/);
+   assert.doesNotMatch(text,/内部负责人|内部版本|DN-999|仅供内部参考|ORD-/);
+ }
+ const markup=renderOrdersView(data,{filters:{orderCategory:'SO_FORMAL'},scope:'ALL'});
+ assert.match(markup,/生成出货单<\/button><button[^>]*id="btn-formal-delivery"/);
+});
+test('正式补打锁定实际发货量，排除已冲销记录',()=>{
+ const {data}=sample();
+ const doc=shipmentDraft(reprintShipment(data,'SHP-003'),data);
+ assert.equal(doc.rows[0].qty,3);
+ assert.match(formalEditor(doc),/readonly data-qty/);
+ data.Inventory_Ledger.find(r=>r.Shipment_ID==='SHP-003').Notes='[已冲销]';
+ assert.throws(()=>reprintShipment(data,'SHP-003'));
 });

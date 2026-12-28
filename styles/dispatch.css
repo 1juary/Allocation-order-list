@@ -112,3 +112,31 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
     .prod-extra-row select { grid-column:1/-1; }
   }
 }
+
+/* Customer delivery note. Keep the internal portrait template independent. */
+dialog.center-modal:has(.formal-sheet,.formal-fields){width:min(1180px,100vw - 24px)}
+.formal-fields {display:grid;grid-template-columns:2fr 1fr 1.3fr 1fr;gap:10px}
+.formal-fields label:nth-child(n+5){grid-column:span 2}
+.formal-lines>div {display:grid;grid-template-columns:2fr 90px .8fr 1.3fr 1.3fr;gap:10px;align-items:center;background:var(--bg-elevated);padding:8px;border-radius:6px;overflow-wrap:anywhere}
+.dn-qty.formal-lines label {display:grid;grid-template-columns:1fr;min-width:0;padding:0;gap:3px;border:none;color:var(--ink-secondary);font-size:12px}
+.formal-lines input {width:100%;min-width:0;color:var(--ink-primary)}
+.formal-sheet {color:#111;min-width:820px;line-height:1.5}
+.formal-sheet header,.formal-sheet section {break-inside:avoid}
+.formal-sheet header {display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;text-align:right;margin-bottom:8px}
+.formal-sheet h2 {text-align:center;letter-spacing:.4em;font-size:21px;color:inherit}
+.formal-sheet section>div {display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:1px solid #ccc;padding:4px}
+.formal-sheet .dn-table {width:100%;border-collapse:collapse}
+.formal-sheet .dn-table :is(th,td) {border:1px solid #111;text-align:center;vertical-align:middle;white-space:pre-line;overflow-wrap:anywhere;padding:7px 4px}
+.formal-sheet .dn-table td:nth-child(7){font-weight:bold}
+.formal-sheet footer {break-inside:avoid}
+@media screen and (max-width:880px){
+  .formal-fields,.formal-lines>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .formal-lines>div>span {grid-column:1/-1}
+}
+@media print {
+  @page formalDelivery {size:A4 landscape;margin:11mm}
+  #dispatch-print:has(.formal-sheet){page:formalDelivery}
+  #dispatch-print .formal-sheet {font-size:10pt}
+  #dispatch-print .formal-sheet .dn-table {font-size:9.5pt}
+  #dispatch-print .formal-sheet .dn-table th {position:static}
+}

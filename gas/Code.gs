@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.2 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.3 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：14 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.2';
+const SCHEMA_VERSION = '3.3';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -1889,6 +1889,25 @@ function archiveNote_(db,p) {
   for(const key of ['company','recipient','address','title','dri','po','memo','project','checker','sign'])
     doc[key]=String(draft[key]||'').trim();
   if(!doc.title||!doc.company||!doc.recipient||!doc.address) fail_('INVALID_INPUT','请补全收件资料');
+  if(draft.templateType==='formal'){
+    if(draft.templateVersion!==1)fail_('INVALID_INPUT','送货单模板版本不兼容');
+    doc.templateType='formal';
+    doc.templateVersion=1;
+    doc.title='送货单';
+    doc.dri=doc.checker=doc.sign='';
+    for(const key of ['deliveryDate','recipientName','recipientPhone'])doc[key]=String(draft[key]||'').trim();
+    if(!doc.recipientName||!/^\d{4}-\d{2}-\d{2}$/.test(doc.deliveryDate)||
+      !Number.isFinite(Date.parse(doc.deliveryDate))||new Date(doc.deliveryDate).toISOString().slice(0,10)!==doc.deliveryDate)
+      fail_('INVALID_INPUT','请检查送货日期和收货联系人');
+    doc.recipient=[doc.recipientName,doc.recipientPhone].filter(Boolean).join(' ');
+    const inputs=new Map(draft.rows.map(r=>[r.id,r]));
+    for(const row of rows){
+      for(const key of ['printType','printSpec','printRemark']){
+        row[key]=String(inputs.get(row.id)[key]||'').trim();
+        if(row[key].length>120)fail_('INVALID_INPUT','单行打印内容超过 120 字');
+      }
+    }
+  }
   const json=JSON.stringify(doc);
   if(json.length>48000)fail_('INVALID_INPUT','单据过长，请拆单');
   const note=upsertDbRow_(db,'Delivery_Note',{Note_ID:doc.noteNo,Request_ID:p.requestId,Print_Date:date,

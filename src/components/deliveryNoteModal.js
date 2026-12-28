@@ -1,3 +1,4 @@
+import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';
@@ -39,12 +40,14 @@ function visibleNumber(d) {
 }
 
 export function noteText(d) {
+  if(d.templateType==='formal')return formalText(d);
   return [d.title+' · 仅供内部参考',[visibleNumber(d),d.date].filter(Boolean).join(' · '),...Object.keys(fields).filter(k=>k!=='title'&&d[k]).map(k=>fields[k]+'：'+d[k]),
     ...d.rows.map((r,i)=>[i+1,r.date||'待定',r.order,r.name,r.part,r.spec,'× '+r.qty+' '+r.unit].filter(Boolean).join(' ')),
     '合计：'+dispatchTotals(d.rows)].join('\n');
 }
 
 function sheet(d,paper='white') {
+  if(d.templateType==='formal')return formalSheet(d,copies[paper]);
   const number=visibleNumber(d);
   return `<article class="dn-sheet" data-paper="${paper}">
   <header class="dispatch-head"><b>仅供内部参考</b><h2>${h(d.title)}</h2><span>${h(copies[paper])}<br>${h(d.date)}</span></header>
@@ -57,24 +60,28 @@ function sheet(d,paper='white') {
   <div class="dn-sign-row">${['dri','checker','sign'].map(k=>`<span>${fields[k]}：${h(d[k]||'________')}</span>`).join('')}</div></footer></article>`;
 }
 
-export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false) {
+export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,formal=false) {
   const data=store.state.data;
-  const docs=historyDoc?[historyDoc]:drafts(data,ids,manual);
+  const actual=!!historyDoc&&formal;
+  if(actual)historyDoc=shipmentDraft(historyDoc,data);
+  if(historyDoc)formal=historyDoc.templateType==='formal';
+  const docs=historyDoc?[historyDoc]:drafts(data,ids,manual).map(d=>formal?formalDraft(d,data):d);
   const inventory=computeInventoryModel(data).byItemMap;
-  const live=store.state.mode==='live' && Number(store.state.schemaVersion)>=2.2;
-  open('DELIVERY',historyDoc?'历史单据 · 只读':'核对本次发货 · 不扣库存','<div id="dispatch-editor"></div>',(body,dlg)=>{
+  const minimum=formal?'3.3':'2.2';
+  const live=store.state.mode==='live' && Number(store.state.schemaVersion)>=Number(minimum);
+  open('DELIVERY',actual?'补打正式送货单 · 实发数量已锁定':historyDoc?'历史单据 · 只读':formal?'正式送货单 · 预览和归档不扣库存':'核对本次发货 · 不扣库存','<div id="dispatch-editor"></div>',(body,dlg)=>{
     const container=body.querySelector('#dispatch-editor');
     let index=0,paper='white';
     function show(){
-      const d=docs[index], locked=historyDoc||d.archived;
+      const d=docs[index], locked=(historyDoc&&!actual)||d.archived;
       container.innerHTML=`
         ${docs.length>1?`<label class="field">按单位和收件资料拆为 ${docs.length} 张，请逐张核对
         <select data-lookup="group" id="dn-group">${docs.map((x,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}. ${h(x.company)} · ${h(x.recipient||'待补收件人')} · ${x.rows.length} 项</option>`).join('')}</select></label>`:''}
-        ${locked?'':`<div class="dn-qty">${d.rows.map((r,i)=>`<label data-movable="">${grip("移动出货物料")}<span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div>
+        ${locked?'':formal?formalEditor(d):`<div class="dn-qty">${d.rows.map((r,i)=>`<label data-movable="">${grip("移动出货物料")}<span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div>
         <details class="optional-group" ${!d.recipient||!d.address?'open':''}><summary>收件信息、备注与签字</summary><div class="form-grid">${Object.keys(fields).map(k=>`<label class="field">${fields[k]}<input ${['checker','dri','sign'].includes(k)?'data-suggest="dri"':k==='project'?'data-suggest="project"':''} maxlength="180"  data-field="${k}" value="${h(d[k])}"></label>`).join('')}</div></details>`}
         <div class="dn-toolbar"><select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>
         <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>
-        ${locked?'':live?'<button data-archive>确认归档取号</button>':'<small>草稿预览 · 正式归档需连接 GAS 2.2</small>'}</div>
+        ${locked||actual?'':live?'<button data-archive>确认归档取号</button>':`<small>可直接打印，归档需连接 GAS ${minimum}</small>`}</div>
         <output aria-live="polite"></output><div class="dn-stage"></div>`;
       const q=s=>container.querySelector(s);
       const quantities=q('.dn-qty');
@@ -89,18 +96,24 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false) 
       function update(){
         const error=q('output');
         const bad=container.querySelector('input:invalid');
-        const missing=!locked && (!d.title.trim()||!d.company.trim()||!d.recipient.trim()||!d.address.trim());
+        const missing=!locked && (!d.title.trim()||!d.company.trim()||!d.recipient.trim()||!d.address.trim()||
+          (formal&&(!d.deliveryDate||!d.recipientName.trim())));
         const sums=new Map();
         for(const row of d.rows) sums.set(row.item,(sums.get(row.item)||0)+row.qty);
-        const shortage=!locked && [...sums].some(([key,n])=>n>(inventory.get(key)?.localQty||0));
-        error.textContent=bad?'请填写不超过待发量的正整数':missing?'请补全标题、收货单位、收件人和地址':shortage?'本单有物料超过本地可用库存，请确认备货。':'';
+        const shortage=!actual&&!locked && [...sums].some(([key,n])=>n>(inventory.get(key)?.localQty||0));
+        error.textContent=bad?'请填写不超过待发量的正整数':missing?(formal?'请补全送货日期、收货单位、联系人和地址':'请补全标题、收货单位、收件人和地址'):shortage?'本单有物料超过本地可用库存，请确认备货。':'';
         for(const b of container.querySelectorAll('button:not(.move-grip)')) b.disabled=!!bad||!!missing;
         q('.dn-stage').innerHTML=bad?'':(paper==='all'?Object.keys(copies):[paper]).map(k=>sheet(d,k)).join('');
       }
       container.oninput=e=>{
         const el=e.target;
-        if(el.dataset.qty!=null)d.rows[Number(el.dataset.qty)].qty=Number(el.value);
+        if(!actual&&el.dataset.qty!=null)d.rows[Number(el.dataset.qty)].qty=Number(el.value);
         if(el.dataset.field)d[el.dataset.field]=el.value;
+        if(formal&&el.dataset.printField){
+          const i=el.closest('[data-movable]').querySelector('[data-qty]').dataset.qty;
+          d.rows[i][el.dataset.printField]=el.value;
+        }
+        if(formal&&!locked)d.recipient=[d.recipientName,d.recipientPhone].filter(Boolean).join(' ');
         update();
       };
       q('#dn-paper').onchange=e=>{paper=e.target.value;update()};

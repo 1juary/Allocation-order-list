@@ -267,16 +267,16 @@ export function renderOrdersView(data, state) {
   }).join('') : '';
   const dnKind = state.filters.dnKind || 'out';
   const canSelect = dnKind==='issue'?issueEligibility(data):dnKind === 'in' ? remindable : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
-  const label = dnKind==='issue'?'领料单':dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
+  const label = dnKind==='formal'?'正式送货单':dnKind==='issue'?'领料单':dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
   const issueIds=visibleEntries.filter(({o})=>o.Order_Category==='PRODUCTION').map(({o})=>o.Order_ID);
   const issueButton=`<button type="button" id="btn-dn-toggle-mode" data-kind="issue" ${issueIds.length?'':'disabled'}>${icon('doc')} 生成领料单</button>`;
   const generate = catFilter==='PRODUCTION'?issueButton:catFilter === 'INTERNAL'
     ? `<button type="button" id="btn-dn-toggle-mode" data-kind="move">${icon('doc')} 生成移交单</button>`
     : catFilter === 'ALL'
-      ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option><option value="issue">生成领料单</option></select>'
+      ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="formal">正式送货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option><option value="issue">生成领料单</option></select>'
       : [...purchases, 'INBOUND_OPEN'].includes(catFilter)
         ? `<button type="button" id="btn-dn-toggle-mode" data-kind="in">${icon('doc')} 生成催交单</button>`
-        : `<button type="button" id="btn-dn-toggle-mode">${icon('doc')} 生成出货单</button>`;
+        : `<button type="button" id="btn-dn-toggle-mode">${icon('doc')} 生成出货单</button><button type="button" id="btn-formal-delivery" data-kind="formal">${icon("print")} 正式送货单</button>`;
   const available = new Set(visibleEntries.flatMap(({o,lines})=>lines.filter(l=>canSelect(o,l)).map(l=>l.Order_Line_ID)));
   const dnMode = Boolean(state.filters.dnSelectMode) && !board;
   const dnSelectedSet = new Set(Array.isArray(state.filters.dnSelectedLines) ? state.filters.dnSelectedLines : []);

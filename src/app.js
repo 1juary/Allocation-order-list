@@ -17,14 +17,14 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=ui1';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=20261227dn2';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=formal33';
 import { installLookups, bindListKeys } from './components/lookup.js?v=ui1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
 import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=receipt32';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ui1';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=20261227p';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=formal33';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -46,7 +46,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=ship31';
 import {openBomPrint} from './components/bomPrint.js?v=20261227p';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261228layout';
-import { renderOrdersView } from './views/ordersView.js?v=ship31';
+import { renderOrdersView } from './views/ordersView.js?v=formal33';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';
 
 const ROUTES = {
@@ -2200,7 +2200,7 @@ function init() {
         let doc={};
         try{doc=JSON.parse(n.Document_JSON)||{}}catch{/* Keep older entries accessible by ID. */}
         const company=doc.company||store.state.data.Partner_Master.find(p=>p.Partner_ID===n.Partner_ID)?.Partner_Name||n.Partner_ID;
-        const label=[company,doc.date,doc.po].filter(Boolean).join(' · ');
+        const label=[doc.templateType==='formal'?'正式送货单':'',company,doc.deliveryDate||doc.date,doc.po].filter(Boolean).join(' · ');
         const text=[n.Note_ID,label,doc.recipient,...(Array.isArray(doc.rows)?doc.rows:[]).map(r=>[r?.order,r?.name,r?.part].join(' '))].join(' ');
         return {id:n.Note_ID,label,text};
       });
@@ -2225,12 +2225,12 @@ function init() {
         const data=store.state.data;
         const doc=savedNote.dataset.dnSaved ? JSON.parse(data.Delivery_Note.find(n=>n.Note_ID===savedNote.dataset.dnSaved).Document_JSON)
           : reprintShipment(data,savedNote.dataset.reprintShipment);
-        openDelivery(store,openCenterModal,toast,[],doc);
+        openDelivery(store,openCenterModal,toast,[],doc,false,savedNote.hasAttribute('data-formal-reprint'));
       }catch(err){toast(err.message,'error')}
       return;
     }
     // 出货单跨单勾选模式与预览弹窗
-    if (e.target.closest('#btn-dn-toggle-mode')) {
+    if (e.target.closest('#btn-dn-toggle-mode,#btn-formal-delivery')) {
       e.stopPropagation();
       if(!store.state.filters.dnSelectMode) return startDocument(e.target.closest('button').dataset.kind||'out');
       store.state.filters.dnSelectMode = false;
@@ -2273,8 +2273,9 @@ function init() {
         if(opener===openDelivery && (document.querySelector('.orders-table .sequence-caption')||hasLineOrder(store.state.config,store.state.data,ids))){
           const rank=new Map([...document.querySelectorAll('[data-dn-toggle-line]')].map((el,i)=>[el.dataset.dnToggleLine,i]));
           const ordered=[...ids].sort((a,b)=>rank.get(a)-rank.get(b));
-          openDelivery(store,openCenterModal,toast,ordered,null,true);
-        }else opener(store, openCenterModal, toast, ids);
+          openDelivery(store,openCenterModal,toast,ordered,null,true,k==='formal');
+        }else if(k==='formal')openDelivery(store,openCenterModal,toast,ids,null,false,true);
+        else opener(store, openCenterModal, toast, ids);
       }
       catch(err){ toast(err.message,'error'); }
       return;
