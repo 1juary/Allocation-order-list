@@ -1457,6 +1457,25 @@ function openReverseLedgerModal(row) {
 
 /* ==================== Ctrl+K Command Palette ==================== */
 
+function revealCommandItem(id) {
+  const state=store.state, f=state.filters;
+  const findRow=()=>document.querySelector(`#app-main tr[data-inspect-kind="item"][data-inspect-id="${CSS.escape(id)}"]`);
+  if(state.route!=='master'){
+    history.pushState(null,'','#master');
+    state.route='master';
+    renderShell();
+  }
+  if(!findRow()){
+    Object.assign(f,{masterMatrix:false,masterKind:'ALL',masterQuery:''});
+    renderShell();
+    if(!findRow() && state.scope!=='ALL')changeScope('ALL');
+  }
+  // Center before the split drawer records its scroll anchor.
+  const row=findRow();
+  row?.cells[0]?.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+  openInspector('item',id);
+}
+
 function openCommandPalette() {
   const dlg = document.getElementById('command-dialog');
   const input = document.getElementById('cmd-input');
@@ -2525,7 +2544,8 @@ function init() {
       if (k === 'route') {
         location.hash = '#' + id;
       } else if (k === 'inspect') {
-        openInspector(cmdBtn.dataset.cmdInspect, id);
+        if(cmdBtn.dataset.cmdInspect==='item')revealCommandItem(id);
+        else openInspector(cmdBtn.dataset.cmdInspect, id);
       } else if (id === 'new-order') {
         openNewOrderModal('RD_SAMPLE');
       } else if (id === 'new-item') {

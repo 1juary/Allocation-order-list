@@ -265,7 +265,7 @@ dialog .callout,.optional-group,.insp-meta-box {background:var(--bg-elevated);bo
 .history-toggle {font-size:calc(12px + var(--reading-step, 0px));min-height:30px;margin-top:8px;color:var(--muted);background:none;box-shadow:none}
 .history-toggle::after {content:"＋"}
 .history-toggle[aria-expanded=true]::after {content:"−"}
-#cmd-input {max-width:none}
+#cmd-input {max-width:none;background-image:none;padding-left:.8rem}
 .cmd-search-bar {padding:14px;border-bottom:1px solid var(--line)}
 #cmd-results {padding:8px;max-height:60dvh;overflow:auto}
 .cmd-item {gap:12px;padding:10px;text-align:left}
