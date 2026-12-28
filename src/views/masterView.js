@@ -378,7 +378,7 @@ export function renderBomView(data,state){
                 <div class="bom-split-item-main">
                   <div class="bom-split-item-title">
                     ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">KIT</span>` : (p.Item_Type ? `<span class="bom-type-pill mono" data-type="${escapeHtml(p.Item_Type)}">${escapeHtml(p.Item_Type)}</span>` : '')}
-                    <span>${escapeHtml(p.Item_Name || pid)}</span>
+                    <span class="bom-parent-name" title="${escapeHtml(p.Item_Name || pid)}">${escapeHtml(p.Item_Name || pid)}</span>
                   </div>
                   <div class="mono muted" style="font-size:11px;">${escapeHtml(pid)}</div>
                 </div>

@@ -965,7 +965,7 @@ export function renderNewItemFormHtml(data, options = {}) {
               for (const b of (data.BOM_Recipe || [])) counts.set(b.Parent_Item_ID, (counts.get(b.Parent_Item_ID) || 0) + 1);
               const kits = (data.Item_Master || []).filter(i => counts.has(i.Item_ID) && i.Item_ID !== editItem?.Item_ID);
               if (!kits.length) return '';
-              return `<span style="display:inline-flex;align-items:center;gap:0.3rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="item-bom-kit-select" style="height:2.1rem;min-height:2.1rem;padding:0.2rem 1.65rem 0.2rem 0.55rem;line-height:1.3;font-size:12.5px;width:190px;max-width:210px;"><option value="">选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select></span><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
+              return `<span style="display:inline-flex;align-items:center;gap:0.3rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="item-bom-kit-select" style="height:2.1rem;min-height:2.1rem;padding:0.2rem 1.65rem 0.2rem 0.55rem;line-height:1.3;font-size:12.5px;"><option value="">选材料包追加...</option>${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}">${k.Item_Type === 'KIT' ? '[材料包] ' : ''}${escapeHtml(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}</select></span><button type="button" class="sm" id="btn-item-bom-import-kit">追加</button>`;
             })()}
             <button type="button" class="sm" data-pick-many=".ib-child">批量选择</button>
             <button type="button" class="sm" id="btn-add-item-bom-row">${icon('plus')} 添加组成子料</button>

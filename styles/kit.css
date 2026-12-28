@@ -276,7 +276,33 @@ dialog .callout,.optional-group,.insp-meta-box {background:var(--bg-elevated);bo
 #sub-form output:empty {display:none}
 #sub-form output:not(:empty) {border:1px solid var(--line);border-left:3px solid var(--sage);font:calc(12px + var(--reading-step, 0px))/1.65 var(--mono)}
 .bom-edit-row>* {min-width:0}
-.item-bom-row {grid-template-columns:minmax(0,1fr) 60px 85px 115px minmax(0,.75fr) 30px}
+dialog.center-modal:has(#master-item-form) { width:min(1200px, 100vw - 24px); }
+dialog.center-modal:has(#new-order-form, #sub-form) { width:min(1080px, 100vw - 24px); }
+#item-bom-section { container:recipe / inline-size; min-width:0; }
+#item-bom-section :has(> #item-bom-kit-select) { flex:1 1 300px; min-width:0; }
+#item-bom-section #item-bom-kit-select { width:100%; max-width:100%; }
+#item-bom-rows-wrap { grid-template-columns:minmax(0,1fr); }
+#master-item-form .item-bom-row {
+  grid-template-columns:minmax(0, 1fr) 80px 106px 146px minmax(150px, .42fr) 32px;
+  align-items:center;
+}
+dialog :is(select, input:not([type=checkbox],[type=radio])) { text-overflow:ellipsis; }
+@container recipe (max-width:850px) {
+  #master-item-form .item-bom-row {
+    grid-template-columns:76px 104px 145px minmax(0,1fr) 32px !important;
+    padding-block:8px;
+    border-bottom:1px solid var(--border-hairline);
+  }
+  #master-item-form .item-bom-row .ib-child { grid-column:1/-2; }
+  #master-item-form .item-bom-row .btn-del-item-bom-row { grid-area:1/-2; }
+  #master-item-form .item-bom-row :is(.ib-supply,.ib-notes) { grid-column:auto; }
+  #master-item-form .item-bom-row .ib-notes { grid-column:4/-1; }
+}
+@container recipe (max-width:540px) {
+  #master-item-form .item-bom-row { grid-template-columns:minmax(0,1fr) 106px 32px !important; }
+  #master-item-form .item-bom-row .ib-opt { grid-column:2/-1; }
+  #master-item-form .item-bom-row :is(.ib-supply,.ib-notes) { grid-column:1/-1; }
+}
 .order-line-row {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 60px 134px 30px!important}
 @media(min-width:761px) {
   body.rail-mini {--sidebar-width:68px}
@@ -380,7 +406,7 @@ dialog .callout,.optional-group,.insp-meta-box {background:var(--bg-elevated);bo
   .split-open .orders-table .orders-col-lines {width:auto;min-width:16rem}
   .split-open .orders-table .orders-col-actions {position:static}
   .split-open .orders-table .fulfill-bar {min-width:0}
-  .split-open .orders-table .orders-col-id {width:9rem}
+
   .split-open .orders-table :is(td,th) {padding:9px 7px}
 }
 @container workspace (width < 690px) {
@@ -589,7 +615,7 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
 /* Step 5: BOM Master-Detail Split */
 .bom-split {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: clamp(280px, 21%, 480px) minmax(0, 1fr);
   min-height: 460px;
 }
 .bom-split-nav {
@@ -635,6 +661,16 @@ dialog.side-drawer .drawer-head{padding-block:20px 16px}
   font-size: calc(13px + var(--reading-step, 0px));
   font-weight: 600;
   color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bom-type-pill {
+  flex: none;
+  white-space: nowrap;
+}
+.bom-split-item-title .bom-parent-name {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

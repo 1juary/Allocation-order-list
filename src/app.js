@@ -28,7 +28,7 @@ import {
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=20261227p';
+} from './components/orderModal.js?v=20261228layout';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -42,7 +42,7 @@ import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=20261227p';
 import {openBomPrint} from './components/bomPrint.js?v=20261227p';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261227r';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261228layout';
 import { renderOrdersView } from './views/ordersView.js?v=20261227q';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';
 
@@ -2708,3 +2708,20 @@ function init() {
 }
 
 init();
+
+// Resolve the current selection on hover, including rows added after opening a dialog.
+document.addEventListener('pointerover', event => {
+  const field = event.target.closest('dialog select, dialog input:is([type=text], :not([type]))');
+  if (field) {
+    const value = field.selectedOptions?.[0]?.textContent || field.value || field.placeholder;
+    if (!field.hasAttribute('title') || field.hasAttribute('data-value-hint')) {
+      field.dataset.valueHint = '';
+      field.title = value || '';
+    }
+    return;
+  }
+  const label = event.target.closest('.orders-table th, .orders-table .title-link, .execution-summary .alert-pill, .execution-summary > .mono, .orders-col-comm > div, .po-badge');
+  if (label && !label.title && label.scrollWidth > label.clientWidth) {
+    label.title = label.textContent.trim();
+  }
+});
