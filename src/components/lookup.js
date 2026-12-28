@@ -180,7 +180,7 @@ export function installLookups(getState) {
 function pickMany(button,data) {
   const form=button.form;
   const add=form.querySelector({'.ol-item':'#btn-add-order-line','.ib-child':'#btn-add-item-bom-row',
-    '.pi-item':'#btn-add-parcel-row','.comp-item':'#btn-add-assy-row'}[button.dataset.pickMany]);
+    '.prod-material':'[data-add-extra]', '.pi-item':'#btn-add-parcel-row','.comp-item':'#btn-add-assy-row'}[button.dataset.pickMany]);
   const selector=button.dataset.pickMany;
   const present=()=>Array.from(form.querySelectorAll(selector));
   const existing=new Set(present().map(s=>s.value));

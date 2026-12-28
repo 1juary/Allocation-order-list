@@ -6,7 +6,7 @@ import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
-import {openProduction} from './components/productionModal.js?v=prod30sync';
+import {openProduction} from './components/productionModal.js?v=prodPick';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
@@ -15,7 +15,7 @@ import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=20261227dn2';
-import { installLookups, bindListKeys } from './components/lookup.js';
+import { installLookups, bindListKeys } from './components/lookup.js?v=prodPick';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';

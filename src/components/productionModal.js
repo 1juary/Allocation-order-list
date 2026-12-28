@@ -1,3 +1,4 @@
+import {icon} from '../icons.js';
 import {inStockLots} from '../search.js';
 import {grip} from '../rowMove.js';
 import {cleanLotTag, ledgerStamp} from '../model.js';
@@ -38,7 +39,7 @@ export async function openProduction(store,open,toast,id){
   const groups=[...new Set(returns.filter(r=>!reversed.has(r.Ledger_ID)).map(r=>r.Movement_Group_ID))].reverse();
   const lineName=x=>(String(x.line.Notes||'').startsWith('【生产补料】')?'<b class="prod-extra">补料</b> ':'')+name(x.line.Item_ID);
   open('生产管理 · '+id,id+' · '+loc+' · '+(order.Production_Status||'待领料'),`
-    <div id="dispatch-editor"><div class="table-scroll" data-history-table><table class="dn-table" style="width:100%">
+    <div id="dispatch-editor"><div class="table-scroll" data-history-table><table class="prod-balance prod-history">
     <thead><tr><th>物料 / 规格</th><th>计划</th><th>已领</th><th>组装</th><th>已退</th><th>损耗</th><th>产线剩余</th></tr></thead>
     <tbody>${lines.map(x=>`<tr><td>${thumb(x.line.Item_ID)}${lineName(x)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}</td><td>${x.line.Requested_Qty}</td>
       <td>${x.issued}</td><td>${x.used}</td><td>${x.returned}</td><td>${x.lost}</td><td><b>${x.left}</b></td></tr>`).join('')}</tbody></table></div>
@@ -104,15 +105,18 @@ export async function openProduction(store,open,toast,id){
     function addSupplement(){
       const row=document.createElement('div');
       row.className='prod-extra-row';
-      row.innerHTML=`<select aria-label="补料物料" required><option value="">选择补料物料</option>${data.Item_Master
+      row.innerHTML=`<select class="prod-material is-placeholder" data-lookup="item" aria-label="补料物料" required><option value="">选择补料物料</option>${data.Item_Master
         .filter(item=>item.Item_Type!=='KIT'&&item.Status!=='Deprecated')
         .map(item=>`<option value="${h(item.Item_ID)}">${name(item.Item_ID)} · ${h(item.Item_ID)}</option>`).join('')}</select>
-        <select aria-label="主仓批次" required></select><input aria-label="补料数量" type="number" min="1" step="1" required placeholder="数量">
-        <button type="button">移除</button>`;
+        <select data-lookup="lot" aria-label="主仓批次" required disabled><option value="">请先选择物料</option></select><input aria-label="补料数量" type="number" min="1" step="1" required placeholder="数量">
+        <button type="button" class="ghost-btn sm" aria-label="移除补料明细" title="移除补料明细">${icon("close")}</button>`;
       const [material,lot,amount,remove]=row.children;
       material.onchange=()=>{
+        material.classList.toggle('is-placeholder',!material.value);
         const lots=inStockLots(data,material.value);
-        lot.innerHTML=lots.length===0?'<option value="">主仓无库存</option>':
+        lot.disabled=!lots.length;
+        amount.disabled=!lots.length;
+        lot.innerHTML=!material.value?'<option value="">请先选择物料</option>':!lots.length?'<option value="">主仓无库存</option>':
           (lots.length>1?'<option value="">选择批次</option>':'')+lots.map((l,i)=>
             `<option value="${i+1}" data-tag="${h(l.tag)}" data-max="${l.qty}">${h(l.tag||'常规无批次')} · 可领 ${l.qty} ${h(l.unit)}</option>`).join('');
         lot.onchange();
@@ -121,7 +125,11 @@ export async function openProduction(store,open,toast,id){
         amount.value='';
         amount.max=lot.selectedOptions[0]?.dataset.max||'0';
       };
-      remove.onclick=()=>row.remove();
+      amount.disabled=true;
+      remove.onclick=()=>{
+        row.remove();
+        if(!area.querySelector('.prod-extra-row'))addSupplement();
+      };
       area.append(row);
     }
     let editedQty=false;
@@ -143,14 +151,17 @@ export async function openProduction(store,open,toast,id){
       product.required=finish;
       if(op.value==='supplement'){
         q('[data-help]').textContent='补料会在本单追加明细并从主仓发料。原计划尚未领齐的物料请先登记领料。请填写补料原因。';
-        area.innerHTML='<button type="button" data-add-extra>＋ 添加补料明细</button>';
+        area.innerHTML=`<div class="prod-extra-tools"><strong>补料明细</strong>
+          <button type="button" class="sm" data-pick-many=".prod-material">批量选择</button>
+          <button type="button" class="sm" data-add-extra>${icon('plus')} 添加一行物料</button></div>
+          <div class="prod-extra-head" aria-hidden="true"><span>物料 / 料号</span><span>主仓批次 / 可领量</span><span>补料数量</span></div>`;
         q('[data-add-extra]').onclick=addSupplement;
         addSupplement();
         return;
       }
       if(op.value==='undoReturn'){
         q('[data-help]').textContent='按原批次将整笔退料从主仓恢复至本单产线，保留完工和耗料记录。请填写撤销原因。';
-        area.innerHTML=`<label class="field">选择本单退料记录<select name="sourceGroup" required><option value="">请选择</option>${groups.map(group=>{
+        area.innerHTML=`<label class="field">选择本单退料记录<select name="sourceGroup" data-lookup="group" required><option value="">请选择</option>${groups.map(group=>{
           const rows=returns.filter(r=>r.Movement_Group_ID===group);
           return `<option value="${h(group)}">${h(ledgerStamp(rows[0]))} · ${rows.length} 行 · ${name(rows[0].Item_ID)} · ${h(group.slice(-8))}</option>`;
         }).join('')}</select></label><div data-undo-list></div>`;
