@@ -398,9 +398,13 @@ function decorateInspectorHeader(body, kind, id) {
   if (kind === 'item') body.insertAdjacentHTML('afterbegin', fieldTips());
 }
 
-const itemTabKey = 'allocation.lastItemTab';
-let lastItemTab = 'stock';
-try { lastItemTab = localStorage.getItem(itemTabKey) || 'stock'; } catch {}
+const dossierTabs = new Map([
+  ['item', { key: 'allocation.lastItemTab', selected: 'stock' }],
+  ['order', { key: 'allocation.lastOrderTab', selected: 'order-lines' }]
+]);
+for (const tab of dossierTabs.values()) {
+  try { tab.selected = localStorage.getItem(tab.key) || tab.selected; } catch {}
+}
 
 function selectDossierTab(body, target) {
   const tabs = [...body.querySelectorAll('[data-dossier-tab]')];
@@ -425,7 +429,7 @@ function openInspector(kind, id, place) {
   const body = document.getElementById('inspector-body');
   body.innerHTML = res.html;
   decorateInspectorHeader(body, kind, id);
-  if (kind === 'item') selectDossierTab(body, lastItemTab);
+  if (dossierTabs.has(kind)) selectDossierTab(body, dossierTabs.get(kind).selected);
   remember(kind,id);
   body.scrollTop = 0;
 
@@ -1904,9 +1908,10 @@ function init() {
       const target = dossierTabBtn.dataset.dossierTab;
       const body = document.getElementById('inspector-body');
       if (body) selectDossierTab(body, target);
-      if (store.state.inspected?.kind === 'item') {
-        lastItemTab = target;
-        try { localStorage.setItem(itemTabKey, target); } catch {}
+      const tab = dossierTabs.get(store.state.inspected?.kind);
+      if (tab) {
+        tab.selected = target;
+        try { localStorage.setItem(tab.key, target); } catch {}
       }
       return;
     }
