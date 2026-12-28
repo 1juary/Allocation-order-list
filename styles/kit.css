@@ -244,7 +244,6 @@ dialog :is(input:not([type=checkbox]),select,textarea) {min-width:0;max-width:10
 dialog textarea {font-size:calc(14px + var(--reading-step, 0px));line-height:1.65;min-height:6.3rem;max-height:34vh}
 dialog :is(input,select,textarea):focus {outline:2px solid #345da829;border-color:var(--blue)}
 dialog form>.dialog-actions {position:sticky;z-index:2;bottom:0;margin-top:2px;padding:12px 0 max(14px,env(safe-area-inset-bottom));background:var(--paper);flex-wrap:wrap;gap:6px}
-dialog form>.dialog-actions button {min-height:34px}
 dialog form>.dialog-actions [type=submit] {min-width:7rem}
 dialog .callout,.optional-group,.insp-meta-box {background:var(--bg-elevated);border:1px solid var(--line);border-radius:6px;padding:10px 11px;font-size:calc(12px + var(--reading-step, 0px));line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 .optional-group summary {cursor:pointer;color:var(--ink);font-weight:600}
@@ -1034,47 +1033,6 @@ dialog#action-drawer::backdrop {
 }
 
 /* ── Global Side Drawer Polish: Pill Field-Tips & Strict Left-Edge Alignment ── */
-.side-drawer .field-tips {
-  display: inline-block;
-  width: fit-content;
-  margin: 0 0 10px 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  font-size: calc(12px + var(--reading-step, 0px));
-  line-height: 1.55;
-}
-.side-drawer .field-tips[open] {
-  display: block;
-  width: 100%;
-  background: transparent;
-  border: none;
-  padding: 0 0 6px 0;
-}
-.side-drawer .field-tips > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #F1F5F9;
-  border: 1px solid var(--border-hairline);
-  color: var(--ink-secondary);
-  font-size: calc(11.5px + var(--reading-step, 0px));
-  font-weight: 500;
-  cursor: pointer;
-}
-.side-drawer .field-tips > summary:hover,
-.side-drawer .field-tips[open] > summary {
-  color: var(--cobalt);
-  border-color: #BFDBFE;
-  background: #EFF6FF;
-}
-.side-drawer .field-tips[open] > *:not(summary) {
-  background: transparent;
-  margin-left: 0;
-  padding-left: 0;
-}
 #inspector-body > .photo-strip {
   display: flex;
   margin: 0 0 12px 0;
@@ -1262,48 +1220,6 @@ dialog.side-drawer > .drawer-scroll {
 }
 
 /* ── Fit Secondary Modals & Action Drawers Within One Screen (Zero Bulky Scrollbar) ── */
-.center-modal .field-tips {
-  display: inline-block;
-  width: fit-content;
-  margin: 0 0 6px 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  font-size: calc(12px + var(--reading-step, 0px));
-  line-height: 1.5;
-}
-.center-modal .field-tips[open] {
-  display: block;
-  width: 100%;
-  background: transparent;
-  border: none;
-  padding: 0 0 6px 0;
-}
-.center-modal .field-tips > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #F1F5F9;
-  border: 1px solid var(--border-hairline);
-  color: var(--ink-secondary);
-  font-size: calc(11.5px + var(--reading-step, 0px));
-  font-weight: 500;
-  cursor: pointer;
-}
-.center-modal .field-tips > summary:hover,
-.center-modal .field-tips[open] > summary {
-  color: var(--cobalt);
-  border-color: #BFDBFE;
-  background: #EFF6FF;
-}
-.center-modal .field-tips[open] > *:not(summary) {
-  background: transparent;
-  margin-left: 0;
-  padding-left: 0;
-}
-
 dialog.center-modal {
   max-height: calc(100dvh - 1.25rem) !important;
 }
@@ -1333,14 +1249,14 @@ dialog.center-modal .form-stack,
 }
 dialog.center-modal .form-grid,
 #action-drawer-form .drawer-group {
-  gap: 8px 12px !important;
+  gap: var(--ui-gap) !important;
 }
 #action-drawer-form .drawer-primary-box {
   gap: 9px;
   padding: 10px 12px;
 }
-dialog :is(input:not([type="checkbox"]), select) {
-  min-height: 33px !important;
+dialog :is(input:not([type="checkbox"],[type="radio"],[type="hidden"]), select) {
+  min-height: var(--ui-control) !important;
   padding: 5px 9px !important;
 }
 dialog textarea {
@@ -1369,7 +1285,7 @@ dialog.side-drawer .dialog-actions {
   padding: 12px var(--edge) 16px !important;
 }
 dialog .dialog-actions button {
-  min-height: 36px !important;
+  min-height: var(--ui-control) !important;
   padding: 6px 16px !important;
   font-size: calc(13.5px + var(--reading-step, 0px)) !important;
 }

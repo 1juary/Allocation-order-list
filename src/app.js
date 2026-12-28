@@ -13,15 +13,15 @@ import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
 import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
-import { openRecipeEditor } from './components/bomEditor.js';
+import { openRecipeEditor } from './components/bomEditor.js?v=ui1';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=20261227dn2';
-import { installLookups, bindListKeys } from './components/lookup.js?v=ship31';
+import { installLookups, bindListKeys } from './components/lookup.js?v=ui1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=ship31';
-import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=ui1';
+import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ui1';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=20261227p';
 import {
   bindDynamicOrderModal,
@@ -29,7 +29,7 @@ import {
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=20261228layout';
+} from './components/orderModal.js?v=ui1';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -2825,7 +2825,7 @@ document.addEventListener('pointerover', event => {
     }
     return;
   }
-  const label = event.target.closest('.orders-table th, .orders-table .title-link, .execution-summary .alert-pill, .execution-summary > .mono, .orders-col-comm > div, .po-badge');
+  const label = event.target.closest('.choice-name > span, .choice-name > strong, .cmd-detail, .kit-options small, .multi-list small, #lookup-results small, .table-scroll .tag, .drawer-scroll .tag, .orders-table th, .orders-table .title-link, .table-scroll th, .table-scroll .title-link, .execution-summary .alert-pill, .execution-summary > .mono, .orders-col-comm > div, .po-badge');
   if (label && !label.title && label.scrollWidth > label.clientWidth) {
     label.title = label.textContent.trim();
   }

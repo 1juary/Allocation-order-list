@@ -1172,7 +1172,7 @@ input[data-suggest] {
 .lookup-popup small {display:block;color:var(--ink-secondary);font-size:calc(11px + var(--reading-step, 0px))}
 .lookup-popup > small {padding:6px 10px 2px;flex:none}
 #lookup-results [aria-selected=true] {color:var(--cobalt);font-weight:600}
-#lookup-results [aria-selected=true] span::before {content:"✓  "}
+#lookup-results [aria-selected=true] > .choice-name::before {content:"✓  "}
 #lookup-results .is-current, #lookup-results [role=option]:hover, #cmd-results .is-current {
   background:var(--cobalt-soft);
   color:var(--cobalt);

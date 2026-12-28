@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>控件预览 · Allocation</title>
+  <link rel="stylesheet" href="../styles/base.css?v=20261227type4">
+  <link rel="stylesheet" href="../styles/layout.css?v=20261227type3">
+  <link rel="stylesheet" href="../styles/views.css?v=ui1">
+  <link rel="stylesheet" href="../styles/workbench.css?v=20261227type3">
+  <link rel="stylesheet" href="../styles/dispatch.css?v=prodPick">
+  <link rel="stylesheet" href="../styles/bom.css?v=20261227type3">
+  <link rel="stylesheet" href="../styles/assist.css?v=20261227type3">
+  <link rel="stylesheet" href="../styles/photos.css?v=20261227type3">
+  <link rel="stylesheet" href="../styles/dialog-ux.css?v=20261227type3">
+  <link rel="stylesheet" href="../styles/kit.css?v=ui1">
+  <link rel="stylesheet" href="../styles/orders.css?v=20261228po">
+  <link rel="stylesheet" href="../styles/rowMove.css?v=20261227type3">
+  <link rel="stylesheet" href="../styles/components.css?v=ui1">
+  <style>
+    body { overflow:auto; height:auto; }
+    main { max-width:880px; margin:5vh auto; padding:16px; display:grid; gap:16px; }
+    main section { display:grid; gap:var(--ui-space); background:white; padding:20px; border:1px solid var(--border-hairline); border-radius:12px; min-width:0; }
+    main header,.samples { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    .samples { justify-content:flex-start; }
+    main select { min-height:var(--ui-control); width:100%; min-width:0; }
+    main p,main output { color:var(--ink-secondary); }
+  </style>
+</head>
+<body>
+<main id="app-main">
+  <header><div><p>ALLOCATION　/　UI</p><h1>控件预览</h1></div><button id="density" aria-pressed="false">紧凑模式</button></header>
+  <p>仅使用模拟物料，不连接 GAS，不保存业务数据或搜索记录。</p>
+  <section>
+    <h2>物料和批次</h2>
+    <div class="form-grid">
+      <label class="field"><span>物料</span><select data-lookup="item"><option value="">选择物料</option></select></label>
+      <label class="field"><span>主仓批次</span><select data-lookup="lot"><option>常规无批次 · 可领 10 pcs</option><option>测试批次 · 可领 3 pcs</option></select></label>
+    </div>
+    <output aria-live="polite">可按料号、名称、图号、别名或项目搜索 120 项候选。试试输入 120 或使用方向键。</output>
+  </section>
+  <section>
+    <h2>状态和操作</h2>
+    <div class="samples"><span class="tag" data-tone="cobalt">待执行</span><span class="tag" data-tone="amber">部分完成</span><span class="tag" data-tone="sage">已完成</span><span class="tag" data-tone="terracotta">库存不足</span></div>
+    <div class="samples panel-controls"><button class="primary" id="show">打开确认弹窗</button><button id="reset">重置选择</button><button disabled>保存中…</button></div>
+  </section>
+  <section><h2>配方候选项</h2><p>点击卡片切换选中状态。</p><div class="kit-options"></div></section>
+</main>
+<dialog class="center-modal">
+  <header class="drawer-head"><h2>确认选择</h2></header>
+  <form method="dialog" class="modal-scroll form-stack"><p></p><div class="dialog-actions"><button>取消</button><button class="primary">确认并关闭</button></div></form>
+</dialog>
+<script type="module">
+  import {installLookups} from '../src/components/lookup.js?v=ui1';
+  import {showChoices,materialChoice} from '../src/ui/choices.js';
+  import {createMockData} from '../src/mock.js';
+  const data=createMockData(), q=s=>document.querySelector(s), field=q('[data-lookup=item]');
+  data.Item_Master=Array.from({length:120},(_,i)=>({
+    Item_ID:'DEMO-'+String(i+1).padStart(3,'0'),Item_Name:['左侧线束','导光柱','右侧线束'][i%3]+' '+(i+1),
+    Project_Code:'Preview',Drawing_Number:'A-'+(i+1),Alias_Names:'样件'
+  }));
+  for(const item of data.Item_Master)field.add(new Option(item.Item_Name,item.Item_ID));
+  installLookups(()=>({data,scope:'ALL'}),{history:false});
+  field.onchange=()=>q('output').textContent=field.value||'未选择物料';
+  q('#density').onclick=e=>e.currentTarget.setAttribute('aria-pressed',document.body.classList.toggle('density-compact'));
+  q('#show').onclick=()=>{
+    q('dialog p').textContent=field.selectedOptions[0].text+' · '+q('[data-lookup=lot]').selectedOptions[0].text;
+    q('dialog').showModal();
+  };
+  q('#reset').onclick=()=>{
+    document.querySelectorAll('main select').forEach(s=>s.selectedIndex=0);
+    document.querySelectorAll('[data-choice]').forEach(b=>b.setAttribute('aria-pressed','false'));
+    field.onchange();
+  };
+  const cards=q('.kit-options');
+  showChoices(cards,data.Item_Master.slice(0,6),i=>`<button data-choice aria-pressed="false">${materialChoice(i)}</button>`);
+  cards.onclick=e=>{
+    const btn=e.target.closest('button');
+    if(btn)btn.setAttribute('aria-pressed',btn.getAttribute('aria-pressed')!=='true');
+  };
+</script>
+</body>
+</html>

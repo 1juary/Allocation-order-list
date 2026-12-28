@@ -1,12 +1,12 @@
 import {holderStock} from '../shipping.js';
-import {thumb} from '../photos.js';
+import {showChoices,ensureChoice,choiceContent,materialChoice} from '../ui/choices.js';
 import {recent,remember} from '../assist.js';
 import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js';
 import {escapeHtml as h} from '../model.js';
 
 // Delegation also covers rows inserted after a form opens. Keep the original
 // select as the only source of submitted IDs, validation and change events.
-export function installLookups(getState) {
+export function installLookups(getState,{history=true}={}) {
   document.addEventListener('click',e=>{
     const multi=e.target.closest('[data-pick-many]');
     if(multi)pickMany(multi,getState().data);
@@ -28,6 +28,7 @@ export function installLookups(getState) {
     for(const key of ['role','aria-expanded','aria-controls','aria-activedescendant','aria-autocomplete'])editor.removeAttribute(key);
     popup.hidePopover();
     popup.remove();
+    showChoices(list,[],null);
     if(restore && field.isConnected)field.focus({preventScroll:true});
   }
   const observer=new MutationObserver(()=>{
@@ -39,7 +40,7 @@ export function installLookups(getState) {
     const vp=window.visualViewport;
     const top=vp?.offsetTop||0, left=vp?.offsetLeft||0;
     const w=vp?.width||innerWidth, bottom=top+(vp?.height||innerHeight);
-    const width=Math.min(w-16,Math.max(rect.width,340));
+    const width=Math.min(w-16,Math.max(rect.width,current.field.dataset.lookup==='item'?460:340));
     const up=bottom-rect.bottom<240&&rect.top-top>bottom-rect.bottom;
     Object.assign(popup.style,{width:width+'px',left:Math.max(left+8,Math.min(rect.left,left+w-width-8))+'px',
       maxHeight:Math.max(100,Math.min(390,(up?rect.top-top:bottom-rect.bottom)-14))+'px'});
@@ -49,6 +50,7 @@ export function installLookups(getState) {
     const s=current;
     list.children[s.active]?.classList.remove('is-current');
     s.active=i;
+    if(i>=0)ensureChoice(list,i);
     const row=list.children[i];
     if(row){
       row.classList.add('is-current');
@@ -61,7 +63,11 @@ export function installLookups(getState) {
     const s=current;
     s.visible=s.rows.filter(r=>matches(r.text,query));
     const selected=r=>s.strict?r.index===s.field.selectedIndex:r.value===s.field.value;
-    list.innerHTML=s.visible.map((r,i)=>`<div role="option" id="lookup-opt-${i}" data-choice-index="${i}" aria-selected="${selected(r)}"><span>${thumb(s.field.dataset.lookup==='line'?getState().data.Order_Line.find(l=>l.Order_Line_ID===r.value)?.Item_ID:r.value)}${h(r.label)}</span>${r.detail?`<small>${h(r.detail)}</small>`:''}</div>`).join('');
+    const kind=s.field.dataset.lookup;
+    showChoices(list,s.visible,(r,i)=>{
+      const id=kind==='item'?r.value:s.lineItems?.get(r.value);
+      return `<div role="option" id="lookup-opt-${i}" data-choice-index="${i}" aria-posinset="${i+1}" aria-setsize="${s.visible.length}" aria-selected="${selected(r)}">${choiceContent(id,r.label,r.detail)}</div>`;
+    });
     hint.textContent=s.visible.length?s.visible.length+' 项 · ↑ ↓ 选择 · Enter 确认 · Esc 收起':
       s.deduct?(s.itemId?`${s.deductLoc}当前无匹配可用批次，请核对物料或调出仓位`:'请先选择物料'):
       s.strict?'没有匹配项，请换个关键词':s.page?'无候选项，仍可自由检索':'无历史选项，可直接填写新值';
@@ -89,7 +95,7 @@ export function installLookups(getState) {
       suggestions(field.dataset.suggest||field.id,data,itemId,scope,
         field.dataset.partner||field.form?.querySelector('#out-partner-id')?.value,
         {deduct:isDeductTag,location:deductLoc});
-    if(strict&&['item','partner','contact'].includes(field.dataset.lookup)){
+    if(history&&strict&&['item','partner','contact'].includes(field.dataset.lookup)){
       const ids=recent(field.dataset.lookup);
       const rank=r=>!r.value?-1:ids.includes(r.value)?ids.indexOf(r.value):ids.length;
       rows.sort((a,b)=>rank(a)-rank(b));
@@ -97,6 +103,7 @@ export function installLookups(getState) {
     if(!strict&&!rows.length&&!(isDeductTag&&itemId&&!inStockLots(data,itemId,deductLoc).length))return;
     const editor=strict?search:field;
     current={field,editor,rows,strict,page,deduct:isDeductTag,deductLoc,itemId,active:-1};
+    if(field.dataset.lookup==='line')current.lineItems=new Map(data.Order_Line.map(l=>[l.Order_Line_ID,l.Item_ID]));
     search.hidden=!strict;
     search.value=initial;
     search.placeholder=({item:'搜名称、料号、图号、别名或项目',order:'搜订单、PO、伙伴或物料',contact:'搜姓名、电话、公司或地址',partner:'搜公司、分类或负责人',line:'搜单号、规格或物料'})[field.dataset.lookup]||'输入关键词筛选';
@@ -119,7 +126,7 @@ export function installLookups(getState) {
       const opt=field.options[row.index];
       if(!opt||opt.value!==row.value||opt.matches(':disabled')||field.selectedIndex===row.index)return;
       field.selectedIndex=row.index;
-      remember(field.dataset.lookup,row.value);
+      if(history)remember(field.dataset.lookup,row.value);
     }else{
       field.value=row.value;
       field.removeAttribute('data-auto-default');
@@ -205,10 +212,10 @@ function pickMany(button,data) {
     confirm.textContent='添加所选 ('+chosen.size+')';
   }
   function draw(){
-    list.innerHTML=items.filter(i=>matches(itemText(i),box.value)).map(i=>
+    showChoices(list,items.filter(i=>matches(itemText(i),box.value)),i=>
       `<label><input type="checkbox" value="${h(i.Item_ID)}" ${chosen.has(i.Item_ID)?'checked':''}>
-      <span>${thumb(i.Item_ID)}${h(i.Item_Name)} ${existing.has(i.Item_ID)?'（已在明细中）':''}<small>${h([i.Drawing_Number,i.Item_ID,i.Project_Code].filter(Boolean).join(' · '))}</small></span></label>`
-    ).join('')||'<p>没有匹配的可添加物料</p>';
+      <span>${materialChoice(i,existing.has(i.Item_ID)?'已在明细中':'')}</span></label>`,
+      '<p class="ui-empty">没有匹配的可添加物料</p>');
     count();
   }
   list.onchange=e=>{if(e.target.checked)chosen.add(e.target.value);else chosen.delete(e.target.value);count()};
@@ -239,10 +246,14 @@ export function bindListKeys(input,container,selector){
   input.onkeydown=e=>{
     if(e.isComposing||e.keyCode===229||!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;
     e.preventDefault();
-    const rows=[...container.querySelectorAll(selector)];
+    let rows=[...container.querySelectorAll(selector)];
     if(!rows.length)return;
     const i=rows.findIndex(r=>r.classList.contains('is-current'));
     if(e.key==='Enter'){rows[Math.max(0,i)].click();return}
+    if((i===rows.length-1&&e.key==='ArrowDown')||(i<=0&&e.key==='ArrowUp')){
+      ensureChoice(container,e.key==='ArrowUp'?-1:i+1);
+      rows=[...container.querySelectorAll(selector)];
+    }
     const next=i<0?(e.key==='ArrowDown'?0:rows.length-1):(i+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;
     rows.forEach((r,n)=>r.classList.toggle('is-current',n===next));
     rows[next].scrollIntoView({block:'nearest'});

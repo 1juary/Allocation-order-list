@@ -1,6 +1,7 @@
+import {showChoices,materialChoice} from '../ui/choices.js';
 import {thumb} from '../photos.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
-import {bindListKeys} from './lookup.js';
+import {bindListKeys} from './lookup.js?v=ui1';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
 import {escapeHtml as h,computeInventoryModel} from '../model.js';
@@ -16,7 +17,9 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   const label=id=>byId.get(id)?.Item_Name || id;
   const code=id=>[id,byId.get(id)?.Drawing_Number].filter(Boolean).join(' · ');
   const describe=r=>[r.Qty_Per_Unit+' '+(byId.get(r.Child_Item_ID)?.Unit||'pcs'),r.Supply_Mode==='SUPPLIER'?'供应商自备':'我司供料',r.Is_Optional?'可选':'必选',r.Notes].filter(Boolean).join(' · ');
-  const kitParents=catalog.filter(i=>data.BOM_Recipe.some(b=>b.Parent_Item_ID===i.Item_ID));
+  const counts=new Map();
+  for(const b of data.BOM_Recipe)counts.set(b.Parent_Item_ID,(counts.get(b.Parent_Item_ID)||0)+1);
+  const kitParents=catalog.filter(i=>counts.has(i.Item_ID));
   let parent=initial, before=recipeLines(data,parent), rows=sortBomChildren(parent,structuredClone(before)), picker=null,review=false, multiSel=new Set();
   let activePref=getBomChildPref(parent);
   const persistOrder=(sortKey='manual',sortDir='asc')=>{
@@ -30,9 +33,9 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     ${placePicker(data,'bom','主仓库')}
     <div class="kit-top"><button type="button" data-pick="parent"></button>
     <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
-      ${kitParents.length ? `<span style="display:inline-flex;align-items:center;gap:0.25rem;color:var(--ink-secondary);">${icon('kit')}<select data-lookup="item" id="bom-quick-kit" aria-label="快捷导入材料包" style="height:2.1rem;min-height:2.1rem;padding:0.2rem 1.65rem 0.2rem 0.55rem;line-height:1.3;font-size:12.5px;max-width:210px;">
+      ${kitParents.length ? `<span class="kit-select-wrap">${icon('kit')}<select data-lookup="item" id="bom-quick-kit" aria-label="快捷导入材料包" class="kit-select">
         <option value="">快捷选材料包追加...</option>
-        ${kitParents.map(k=>`<option value="${h(k.Item_ID)}">${k.Item_Type==='KIT'?'[材料包] ':''}${h(k.Item_Name)} (${data.BOM_Recipe.filter(b=>b.Parent_Item_ID===k.Item_ID).length}项)</option>`).join('')}
+        ${kitParents.map(k=>`<option value="${h(k.Item_ID)}">${k.Item_Type==='KIT'?'[材料包] ':''}${h(k.Item_Name)} (${counts.get(k.Item_ID)}项)</option>`).join('')}
       </select></span><button type="button" class="sm" id="btn-bom-quick-import">追加导入</button>` : ''}
       <button type="button" data-pick="copy">复制其他 BOM</button>
     </div></div>
@@ -60,22 +63,24 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     const submit=q('[type=submit]');
     let place='主仓库';
     q('[data-warehouse]').onchange=e=>{place=e.target.value;summary();if(picker!==null)filter()};
-    function filter(){
+    function filter(keep=false){
+      const existing=new Set(rows.map(r=>r.Child_Item_ID));
       const term=search.value.trim().toLowerCase();
       const isMulti=picker==='add';
       const confirmBtn=q('#btn-kit-multi-confirm');
       if(confirmBtn){confirmBtn.hidden=!isMulti;confirmBtn.disabled=multiSel.size===0;confirmBtn.textContent=`确认添加 (${multiSel.size})`}
       const items=catalog.filter(i=>{
         const id=i.Item_ID;
-        if((picker==='copy'||picker==='importKit') && (id===parent||!data.BOM_Recipe.some(b=>b.Parent_Item_ID===id)))return false;
-        if(!['copy','importKit','parent'].includes(picker) && (id===parent || rows.some(r=>r.Child_Item_ID===id) || i.Status==='Deprecated'))return false;
+        if((picker==='copy'||picker==='importKit') && (id===parent||!counts.has(id)))return false;
+        if(!['copy','importKit','parent'].includes(picker) && (id===parent || existing.has(id) || i.Status==='Deprecated'))return false;
         return matches(itemText(i),term);
       });
-      q('.kit-options').innerHTML=items.map(i=>{
+      showChoices(q('.kit-options'),items,i=>{
         const picked=isMulti && multiSel.has(i.Item_ID);
-        const childCnt=(picker==='copy'||picker==='importKit') ? data.BOM_Recipe.filter(b=>b.Parent_Item_ID===i.Item_ID).length : 0;
-        return `<button type="button" data-choice="${h(i.Item_ID)}" style="${picked?'border-color:var(--cobalt);background:var(--cobalt-soft);':''}"><span style="display:inline-flex;align-items:center;gap:0.28rem;">${thumb(i.Item_ID)}${picked?icon('check'):''}${h(i.Item_Name)} ${i.Status==='Deprecated'?'（停用）':''}</span><small>${h(code(i.Item_ID))} · ${h(i.Project_Code)}${childCnt?` · 含 ${childCnt} 项子料`:` · ${h(placeName(place))} ${placeQty(inv.get(i.Item_ID),place)}`}</small></button>`;
-      }).join('')||'<p>没有匹配的可选物料</p>';
+        const count=(picker==='copy'||picker==='importKit') && counts.get(i.Item_ID);
+        const extra=count?`含 ${count} 项子料`:`${placeName(place)} ${placeQty(inv.get(i.Item_ID),place)}`;
+        return `<button type="button" data-choice="${h(i.Item_ID)}" ${isMulti?`aria-pressed="${picked}"`:''}>${materialChoice(i,extra,picked?icon('check'):'')}</button>`;
+      },'<p class="ui-empty">没有匹配的可选物料</p>',keep);
     }
     function pick(key){
       picker=key;multiSel.clear();panel.hidden=false;search.value='';
@@ -247,7 +252,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         }else if(picker==='add'){
           if(multiSel.has(choice))multiSel.delete(choice);
           else multiSel.add(choice);
-          filter();
+          filter(true);
           return;
         }else{
           const next=rows.slice();

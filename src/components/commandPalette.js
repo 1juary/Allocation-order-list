@@ -97,15 +97,15 @@ export function renderCommandResults(entries, query = '') {
   const q = query.trim().toLowerCase();
   const matched = entries.filter(e => !q || matches([e.id,e.title,e.sub,e.keywords].join(' '),q)).slice(0, q ? 80 : 18);
   if (!matched.length) {
-    return `<p class="muted" style="padding:0.75rem;">未找到与「${escapeHtml(query)}」匹配的物料、单号或命令。</p>`;
+    return `<p class="ui-empty">未找到与「${escapeHtml(query)}」匹配的物料、单号或命令。</p>`;
   }
   return matched.map(e => `
     <button type="button" class="cmd-item"
       data-cmd-kind="${escapeHtml(e.kind)}"
       data-cmd-id="${escapeHtml(e.id)}"
       data-cmd-inspect="${escapeHtml(e.inspectKind || '')}">
-      <span style="display:inline-flex;align-items:center;gap:0.5rem;">${(e.inspectKind==='item'&&thumb(e.id))||icon(e.icon || 'doc')}<strong>${escapeHtml(e.title)}</strong></span>
-      <span class="mono muted" style="font-size:11px;max-width:15rem;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(e.sub)}</span>
+      <span class="choice-name">${(e.inspectKind==='item'&&thumb(e.id))||icon(e.icon || 'doc')}<strong>${escapeHtml(e.title)}</strong></span>
+      <span class="mono muted cmd-detail">${escapeHtml(e.sub)}</span>
     </button>
   `).join('');
 }

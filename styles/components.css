@@ -1,0 +1,115 @@
+/* Shared dimensions. Local grids own column widths, never the control heights. */
+:root {
+  --ui-control:36px;
+  --ui-small:30px;
+  --ui-space:12px;
+  --ui-gap:8px var(--ui-space);
+  --ui-radius:6px;
+  --ui-font:14px;
+}
+body.density-compact {
+  --ui-control:30px;
+  --ui-small:26px;
+  --ui-space:8px;
+  --ui-font:13px;
+}
+@media screen {
+  :is(.panel-controls,.form-grid,.dialog-actions,.multi-pick,.kit-top,.kit-picker,.prod-extra-row) > button:not(.sm,.title-link),
+  :is(.multi-pick,.kit-picker,.lookup-popup) input[type=search],
+  .panel-controls select {
+    min-height:var(--ui-control);
+    border-radius:var(--ui-radius);
+  }
+  :is(.panel-controls,.dialog-actions,.multi-pick,.form-grid,.drawer-group) button.sm,
+  .table-scroll .row-action-btn {
+    min-height:var(--ui-small);
+    border-radius:var(--ui-radius);
+  }
+  dialog .field { min-width:0; gap:5px; }
+  dialog .field > span { overflow-wrap:anywhere; }
+  dialog :is(select,input:not([type=checkbox],[type=radio]),textarea) { border-radius:var(--ui-radius); }
+  :is(.kit-select-wrap,.choice-name) {
+    display:flex; align-items:center; min-width:0; gap:6px;
+  }
+  .kit-select-wrap { color:var(--ink-secondary); max-width:100%; }
+  .kit-select { min-width:0; flex:1 1 12rem; }
+  #bom-quick-kit { max-width:min(100%,16rem); }
+  .choice-name > :is(span,strong),.cmd-detail,.multi-list label > span,
+  .lookup-popup [role=option] small,.multi-list small {
+    display:block; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  }
+  .choice-name :is(img,svg),.cmd-item .cmd-detail { flex-shrink:0; }
+  .cmd-item .cmd-detail { font-size:12px; max-width:min(38%,15rem); }
+  .cmd-item .choice-name { flex:1; }
+  .choice-name { font-size:var(--ui-font); line-height:1.45; }
+  .kit-options button[aria-pressed=true] { background:var(--cobalt-soft); border-color:var(--cobalt); }
+  .kit-options button > small,.multi-list small,#lookup-results [role=option] small {
+    color:var(--ink-secondary); line-height:1.45; font-size:12px; margin-top:2px;
+  }
+  .kit-options { grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr)); }
+  .kit-options button,.multi-list label,#lookup-results [role=option] {
+    border-radius:var(--ui-radius); padding:7px 10px;
+  }
+  .multi-list label > span { flex:1; }
+  .ui-empty { padding:var(--ui-space); color:var(--ink-secondary); }
+  :is(.table-scroll,.modal-scroll,.drawer-scroll) { min-height:0; min-width:0; }
+  .table-scroll { scroll-padding-top:3rem; }
+  .table-scroll th { vertical-align:middle; }
+  .table-scroll :is(.num-col,.mono,.tag),.prod-extra-row input[type=number] {
+    font-variant-numeric:tabular-nums;
+  }
+  .table-scroll .num-col { text-align:right; white-space:nowrap; }
+  .table-scroll :is(.tag,.po-badge,.status-inline),.drawer-scroll .tag {
+    width:fit-content; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  :is(.center-modal,.side-drawer) .drawer-head { gap:var(--ui-space); flex-shrink:0; }
+  .drawer-head > :first-child { min-width:0; overflow-wrap:anywhere; }
+  .drawer-head [data-close] { flex-shrink:0; }
+  dialog .dialog-actions { flex-wrap:wrap; }
+  dialog .dialog-actions button { max-width:100%; white-space:normal; }
+  @media (max-height:580px) {
+    dialog.center-modal .dialog-actions,dialog.side-drawer .dialog-actions { position:static; }
+    .kit-options { max-height:42dvh; }
+  }
+}
+:is(.side-drawer,.center-modal) .field-tips {
+  display: inline-block;
+  width: fit-content;
+  margin: 0 0 var(--ui-space);
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: calc(12px + var(--reading-step, 0px));
+  line-height: 1.55;
+}
+:is(.side-drawer,.center-modal) .field-tips[open] {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0 0 6px 0;
+}
+:is(.side-drawer,.center-modal) .field-tips > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+  font-size: calc(11.5px + var(--reading-step, 0px));
+  font-weight: 500;
+  cursor: pointer;
+}
+:is(.side-drawer,.center-modal) .field-tips > summary:hover,
+:is(.side-drawer,.center-modal) .field-tips[open] > summary {
+  color: var(--cobalt);
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+}
+:is(.side-drawer,.center-modal) .field-tips[open] > *:not(summary) {
+  background: transparent;
+  margin-left: 0;
+  padding-left: 0;
+}

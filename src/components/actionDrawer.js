@@ -81,7 +81,7 @@ function renderKitExpandBar(data, selectedKitId = '') {
     <details class="aux-kit-bar" ${selectedKitId ? 'open' : ''}>
       <summary>${icon('kit')} <span>辅助：按材料包 / 套件批量导入子料，或清空重选</span></summary>
       <div class="aux-kit-controls">
-        <select data-lookup="item" id="kit-expand-select" style="flex:1;min-width:160px;height:2.1rem;min-height:2.1rem;padding:0.2rem 1.65rem 0.2rem 0.55rem;line-height:1.3;font-size:12.5px;">
+        <select data-lookup="item" id="kit-expand-select" class="kit-select">
           <option value="">选择材料包 / 套件一键展开全部子料...</option>
           ${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}" ${selectedKitId === k.Item_ID ? 'selected' : ''}>${escapeHtml(k.Item_Name)} (${parentCounts.get(k.Item_ID)} 项子料)</option>`).join('')}
         </select>
