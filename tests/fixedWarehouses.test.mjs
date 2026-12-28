@@ -35,18 +35,18 @@ test('同料同批分人显示',()=>{
 });
 test('借用归还分人校验且成对记账',()=>{
   const db=database({Inventory_Ledger:[row('甲',2),row('乙',7)]});
-  const move=(Holder_Person,Qty)=>gas.recordTransferOrAdjust_(db,{Movement_Type:'202_INTERNAL_MOVE',Item_ID:'I',Lot_Spec_Tag:'X',Txn_Date:'2026-12-26',From_Location:'个人借用仓',To_Location:'主仓库',Holder_Person,Qty});
+  const move=(Holder_Person,Qty)=>gas.recordTransferOrAdjust_(db,{Movement_Type:'202_INTERNAL_MOVE',Item_ID:'I',Lot_Spec_Tag:'X',Txn_Date:'2026-12-26',From_Location:'个人借用仓',To_Location:'主仓库',Holder_Person,Qty,Operator_Person:'代办',Notes:'本次归还'});
   assert.throws(()=>move('',1),/领用人/);
   assert.throws(()=>move('甲',3),/不足/);
   assert.equal(db.requests.length,0);
   const {ledger}=move('甲',2);
   assert.equal(ledger.length,2);
-  assert.ok(ledger.every(r=>r.Holder_Person==='甲'));
+  assert.ok(ledger.every(r=>r.Holder_Person==='甲'&&r.Operator_Person==='代办'&&r.Notes.includes('本次归还')));
   assert.equal(ledger[0].Qty_Delta+ledger[1].Qty_Delta,0);
 });
 
 test('订单发货仅主仓，合并校验待发数量并禁止自动补录',()=>{
-  const db=database({Order_Master:[{Order_ID:'O',Order_Category:'SO_FORMAL',Status:'Open'}],
+  const db=database({Order_Master:[{Order_ID:'O',Partner_ID:'A',Order_Category:'SO_FORMAL',Status:'Open'}],
     Order_Line:[{Order_ID:'O',Order_Line_ID:'L',Item_ID:'I',Requested_Qty:2,Fulfilled_Qty:0}],
     Inventory_Ledger:[{...row('',4),Location_Holder:'主仓库'}]});
   const item={Item_ID:'I',Qty:2,Lot_Spec_Tag:'X',Ref_Order_ID:'O',Ref_Order_Line_ID:'L'};
@@ -56,7 +56,10 @@ test('订单发货仅主仓，合并校验待发数量并禁止自动补录',()=
   assert.throws(()=>gas.recordOutbound_(db,{...item,Auto_Zero_In:true}),/主仓库/);
   assert.throws(()=>gas.recordOutbound_(db,{Items:[item,item]}),/待发/);
   assert.equal(db.requests.length,0);
-  gas.recordOutbound_(db,item);
+  const {shipment}=gas.recordOutbound_(db,{...item,Partner_ID:'A',Ship_To_Partner_ID:'B',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123'});
+  assert.equal(shipment.Partner_ID,'A');
+  assert.equal(shipment.Ship_To_Company,'代收公司');
+  assert.equal(shipment.Ship_To_Phone,'00123');
   assert.equal(db.tables.Order_Line.byId.get('L').data.Fulfilled_Qty,2);
   assert.equal(db.tables.Order_Master.byId.get('O').data.Status,'Done');
 });
@@ -92,22 +95,31 @@ test('迁移先核对所有旧表，再追加表头，重复运行不再写入',
       assert.equal(row,1);assert.equal(col,headers.length+1);headers.push(...values);writes++;
     }})
   };
+  create('Shipment_Header',gas.tables.Shipment_Header.slice(0,16));
   create('Order_Line',gas.tables.Order_Line.slice(0,9));
   create('Inventory_Ledger',gas.tables.Inventory_Ledger.slice(0,20));
   gas.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};
   gas.PropertiesService={getScriptProperties:()=>({getProperty:()=>'test'})};
   gas.SpreadsheetApp={openById:()=>({getSheetByName:name=>sheets[name],insertSheet:create}),flush(){}};
   sheets.Inventory_Ledger.headers[19]='unexpected';
-  assert.throws(()=>gas.migrateAllocation31(),/表头/);
+  assert.throws(()=>gas.migrateAllocation34(),/表头/);
   assert.equal(writes,0);
   sheets.Inventory_Ledger.headers[19]='Holder_Person';
-  gas.migrateAllocation31();
-  gas.migrateAllocation31();
-  assert.equal(writes,3);
+  gas.migrateAllocation34();
+  gas.migrateAllocation34();
+  assert.equal(writes,4);
   for(const [k,sheet] of Object.entries(sheets))assert.deepEqual([...sheet.headers],[...gas.tables[k]]);
 });
 
 test('前端与 GAS 发货校验、个人库存分摊逻辑一致',()=>{
   const shared=readFileSync('src/shipping.js','utf8').replaceAll('\r','').split('export function holderStock')[0].replaceAll('export function','function').trim();
   assert.ok(readFileSync('gas/Code.gs','utf8').replaceAll('\r','').includes(shared));
+});
+
+test('代还只显示有余额的保管人和批次，部分归还保留余量',async()=>{
+  const {returnBalances}=await import('../src/routing.js');
+  const data={Inventory_Ledger:[row('甲',4),row('甲',-2),row('乙',5),row('乙',-5),{...row('甲',3),Lot_Spec_Tag:'Y'}]};
+  const people=returnBalances(data,'I');
+  assert.deepEqual([...people.keys()],['甲']);
+  assert.deepEqual([...people.get('甲')],[['X',2],['Y',3]]);
 });

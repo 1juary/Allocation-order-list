@@ -1,5 +1,5 @@
 import {checkReceipt} from './receiving.js';
-import {checkShipment,personalAllocations} from './shipping.js';
+import {checkShipment,personalAllocations} from './shipping.js?v=route34';
 import {createWriteLane} from './writeLane.js';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
@@ -559,6 +559,10 @@ export function createStore(onChange, options = {}) {
         Shipment_ID: shpId, Direction: 'OUTBOUND', Carrier: payload.Carrier || '顺丰',
         Tracking_No: payload.Tracking_No || '', Ship_Date: payload.Txn_Date || today,
         Partner_ID: payload.Partner_ID || '', Contact_ID: payload.Contact_ID || '',
+        Ship_To_Partner_ID: String(payload.Ship_To_Partner_ID||'').trim(),
+        Ship_To_Company: String(payload.Ship_To_Company||'').trim(),
+        Ship_To_Name: String(payload.Ship_To_Name||'').trim(),
+        Ship_To_Phone: String(payload.Ship_To_Phone||'').trim(),
         Shipping_Address_Snapshot: payload.Shipping_Address_Snapshot || '',
         Logistics_Status: payload.Tracking_No ? 'In_Transit' : 'Pending', Notes: payload.Notes || ''
       };
@@ -620,17 +624,17 @@ export function createStore(onChange, options = {}) {
           Movement_Group_ID: moveId,
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: -abs, Location_Holder: payload.From_Location || '主仓库',
-          Holder_Person: holderPerson,
+          Holder_Person: holderPerson, Operator_Person:String(payload.Operator_Person||"").trim(),
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
           Business_Type:payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
-          Source_Channel: '内部调拨', Notes: '调拨转出至 ' + (payload.To_Location || '实验室')
+          Source_Channel: '内部调拨', Notes: '调拨转出至 ' + (payload.To_Location || '实验室') + (payload.Notes?' | '+payload.Notes:'')
         });
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
           Movement_Group_ID: moveId,
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
           Qty_Delta: abs, Location_Holder: payload.To_Location || '实验室',
-          Holder_Person: holderPerson,
+          Holder_Person: holderPerson, Operator_Person:String(payload.Operator_Person||"").trim(),
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
           Business_Type:payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
           Source_Channel: '内部调拨', Notes: payload.Notes || '调拨接收'
@@ -789,6 +793,9 @@ export function createStore(onChange, options = {}) {
         mutOpts={...mutOpts,optimistic:false};
       }
     }
+    if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.4)&&
+       ((action==='recordOutbound'&&payload.Ship_To_Company)||(action==='recordTransferOrAdjust'&&payload.Operator_Person)))
+      throw Error('保存收货快照和调拨经办人需要 GAS 3.4，请升级并刷新');
     if(action==='recordInbound')checkReceipt(state.data,payload);
     if(action==='recordOutbound'){
       const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));

@@ -165,3 +165,15 @@ test('正式送货单 Excel 按联次保留编辑值和客户长单号',async()=
  assert.ok(xml.includes('r="G8" s="4"><v>'+doc.rows[0].qty+'</v>'));
  assert.ok(!xml.includes(o.Order_ID));
 });
+
+test('第三方收货补打优先使用包裹快照，不改原客户',()=>{
+ const {data}=sample();
+ const s=data.Shipment_Header.find(r=>r.Shipment_ID==='SHP-003');
+ const partner=s.Partner_ID;
+ Object.assign(s,{Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'0123',Shipping_Address_Snapshot:'第三方地址'});
+ const doc=reprintShipment(data,s.Shipment_ID);
+ const official=shipmentDraft(doc,data);
+ for(const text of [noteText(doc),formalSheet(official,'客户联')])
+   for(const v of ['代收公司','李工','0123','第三方地址'])assert.ok(text.includes(v));
+ assert.equal(s.Partner_ID,partner);
+});

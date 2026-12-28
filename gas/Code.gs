@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.3 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.4 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：14 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.3';
+const SCHEMA_VERSION = '3.4';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -49,12 +49,13 @@ const TABLES = {
   Shipment_Header: [
     'Shipment_ID', 'Direction', 'Carrier', 'Tracking_No', 'Ship_Date', 'Partner_ID',
     'Contact_ID', 'Shipping_Address_Snapshot', 'Logistics_Status', 'Notes',
-    'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived'
+    'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived',
+    'Ship_To_Partner_ID','Ship_To_Company','Ship_To_Name','Ship_To_Phone'
   ],
   Inventory_Ledger: [
     'Ledger_ID', 'Txn_Date', 'Movement_Type', 'Item_ID', 'Lot_Spec_Tag', 'Qty_Delta',
     'Location_Holder', 'Ref_Order_ID', 'Ref_Order_Line_ID', 'Shipment_ID',
-    'Assembly_Batch_ID', 'Unit_Cost', 'Source_Channel', 'Notes', 'Created_At', 'Created_By', 'Custodian_Partner_ID', 'Related_Ledger_ID','Movement_Group_ID', 'Holder_Person', 'Business_Type', 'Reason_Code'
+    'Assembly_Batch_ID', 'Unit_Cost', 'Source_Channel', 'Notes', 'Created_At', 'Created_By', 'Custodian_Partner_ID', 'Related_Ledger_ID','Movement_Group_ID', 'Holder_Person', 'Business_Type', 'Reason_Code','Operator_Person'
   ],
   Inventory_Allocation:['Allocation_ID','Source_Ledger_ID','Target_Ledger_ID','Allocated_Qty','Allocation_Type','Created_At','Created_By','Notes'],
   Location_Master:['Location_ID','Location_Name','Location_Type','Is_Available','Enabled'],
@@ -223,16 +224,17 @@ function dispatch_(req) {
 /* ==================== 一键初始化表结构 ==================== */
 
 // Run once on the existing workbook before publishing 3.1. Never rewrite business rows.
-function migrateAllocation31(){
+function migrateAllocation31(){return migrateAllocation34()}
+function migrateAllocation34(){
   const lock=LockService.getScriptLock();
   lock.waitLock(30000);
   try{
     const book=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
     const changes=[];
-    for(const name of ['Order_Line','Inventory_Ledger','Inventory_Allocation']){
+    for(const name of ['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header']){
       const sheet=book.getSheetByName(name);
       const headers=TABLES[name];
-      const min={Order_Line:9,Inventory_Ledger:20,Inventory_Allocation:0}[name];
+      const min={Order_Line:9,Inventory_Ledger:20,Inventory_Allocation:0,Shipment_Header:16}[name];
       if(!sheet&&min)throw Error('缺少 '+name);
       const width=sheet?sheet.getLastColumn():0;
       const actual=width?sheet.getRange(1,1,1,width).getValues()[0]:[];
@@ -245,7 +247,7 @@ function migrateAllocation31(){
       sheet.getRange(1,width+1,1,headers.length-width).setValues([headers.slice(width)]);
     }
     SpreadsheetApp.flush();
-    console.log('3.1 表结构核对完成，更新表数 '+changes.length);
+    console.log('3.4 表结构核对完成，更新表数 '+changes.length);
   }finally{lock.releaseLock()}
 }
 
@@ -431,9 +433,9 @@ function readSheetTable_(name, gid, expectedHeaders, rawValues) {
       fail_('CONFIGURATION','Item_Master 表头不匹配，请核对 A:Q 列顺序');
     actualHeaders.splice(0,2,'Item_ID','Drawing_Number');
   }
-  if(['Order_Line','Inventory_Ledger','Inventory_Allocation'].includes(name)&&
+  if(['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header'].includes(name)&&
     (!rawValues.length||expectedHeaders.some((field,i)=>actualHeaders[i]!==field)))
-    fail_('CONFIGURATION',name+' 请先运行 migrateAllocation31 核对表头');
+    fail_('CONFIGURATION',name+' 请先运行 migrateAllocation34 核对表头');
   return buildMemoryTable_(name,gid,expectedHeaders,rawValues,actualHeaders);
 }
 
@@ -707,6 +709,7 @@ function appendDbLedgerRows_(db, rows, production=false) {
       Business_Type:r.Business_Type||r.Movement_Type,
       Reason_Code:r.Reason_Code||'',
       Movement_Group_ID:r.Movement_Group_ID||'',
+      Operator_Person:String(r.Operator_Person||"").trim(),
       Holder_Person: String(r.Holder_Person || '').trim(),
       Source_Channel: r.Source_Channel || '',
       Notes: r.Notes || '',
@@ -1387,6 +1390,10 @@ function recordOutbound_(db, p) {
     Ship_Date: p.Txn_Date || todayStr_(),
     Partner_ID: p.Partner_ID || '',
     Contact_ID: p.Contact_ID || '',
+    Ship_To_Partner_ID: String(p.Ship_To_Partner_ID||'').trim(),
+    Ship_To_Company: String(p.Ship_To_Company||'').trim(),
+    Ship_To_Name: String(p.Ship_To_Name||'').trim(),
+    Ship_To_Phone: String(p.Ship_To_Phone||'').trim(),
     Shipping_Address_Snapshot: p.Shipping_Address_Snapshot || '',
     Logistics_Status: p.Tracking_No ? 'In_Transit' : 'Pending',
     Notes: p.Notes || ''
@@ -1495,7 +1502,7 @@ function recordTransferOrAdjust_(db, p) {
       Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
       Qty_Delta: -absQty,
       Location_Holder: p.From_Location || '主仓库',
-      Holder_Person: holderPerson,
+      Holder_Person: holderPerson, Operator_Person:p.Operator_Person,
       Ref_Order_ID: p.Ref_Order_ID || '',
       Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
       Business_Type:from==='个人借用仓'?'PERSONAL_RETURN':to==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
@@ -1509,7 +1516,7 @@ function recordTransferOrAdjust_(db, p) {
       Lot_Spec_Tag: cleanLotTag_(p.Lot_Spec_Tag),
       Qty_Delta: absQty,
       Location_Holder: p.To_Location || '实验室',
-      Holder_Person: holderPerson,
+      Holder_Person: holderPerson, Operator_Person:p.Operator_Person,
       Ref_Order_ID: p.Ref_Order_ID || '',
       Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
       Business_Type:from==='个人借用仓'?'PERSONAL_RETURN':to==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',

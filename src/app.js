@@ -1,3 +1,4 @@
+import {bindDestination,bindReturn} from './routing.js?v=route34';
 import {possibleRepeat} from './receiving.js';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=match1';
 import {holderStock} from './shipping.js';
@@ -17,14 +18,14 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=ui1';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=excel34';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=route34';
 import { installLookups, bindListKeys } from './components/lookup.js?v=ui1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=receipt32';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=route34';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ui1';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=formal33';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=route34';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -40,10 +41,10 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=receipt32';
+import { createStore, queueMatches } from './store.js?v=route34';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
-import { renderLedgerView } from './views/ledgerView.js?v=ship31';
+import { renderLedgerView } from './views/ledgerView.js?v=route34';
 import {openBomPrint} from './components/bomPrint.js?v=20261227p';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261228layout';
 import { renderOrdersView } from './views/ordersView.js?v=formal33';
@@ -747,6 +748,8 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
   }
 
+  const upgraded=store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.4;
+  const applyDestination=tab==='outbound'?bindDestination(form,store.state.data,upgraded):null;
   if(tab==='inbound')bindReceiptLinks(form,store.state.data,toast);
 
   // 材料包一键递归展开填入（收料/发货/组装三页统一支持，自动展平多层嵌套材料包为底层散料）
@@ -866,6 +869,8 @@ function bindActionDrawerForm(tab, container, dlg) {
     const toLocIn = form.querySelector('#tr-to-loc');
     const holderIn = form.querySelector('#tr-holder-person');
     const holderLabel = form.querySelector('#tr-holder-label');
+    form.querySelector('[data-operator]').hidden=!upgraded;
+    const syncReturn=bindReturn(form,store.state.data);
 
     const restrictRoute = () => {
       const line=ordLineSel?.selectedOptions?.[0];
@@ -878,7 +883,9 @@ function bindActionDrawerForm(tab, container, dlg) {
     const syncHolderRequired = () => {
       const isMove = typeSel?.value === '202_INTERNAL_MOVE';
       const need = isMove && (fromLocIn?.value === '个人借用仓' || toLocIn?.value === '个人借用仓');
-      if (holderIn) { holderIn.required = Boolean(need); holderIn.disabled = !isMove; }
+      form.elements.Operator_Person.disabled=!isMove||!upgraded;
+      if (holderIn) { holderIn.required = Boolean(need&&fromLocIn.value!=='个人借用仓'); holderIn.disabled = !isMove; }
+      syncReturn();
       if (holderLabel) {
         holderLabel.innerHTML = need
           ? '领用人 / 保管责任人 <span class="req-star" aria-hidden="true">*</span>'
@@ -889,9 +896,10 @@ function bindActionDrawerForm(tab, container, dlg) {
     itemSel?.addEventListener('change', () => {
       itemSel.classList.toggle('is-placeholder', !itemSel.value);
       syncRowDeductTag(itemSel.value, tagIn);
+      syncReturn();
     });
     fromLocIn?.addEventListener('change', () => {
-      syncRowDeductTag(itemSel?.value || '', tagIn, tagIn?.value || '');
+      syncRowDeductTag(itemSel?.value || '', tagIn);
       syncHolderRequired();
     });
     toLocIn?.addEventListener('change', syncHolderRequired);
@@ -978,6 +986,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
       if(action==='recordOutbound'){
         const selected=form.querySelector('#out-order-select').value;
+        applyDestination(payload);
         if(selected&&items.some(i=>i.Ref_Order_ID!==selected||!i.Ref_Order_Line_ID)){
           toast('请重新选择订单并核对发货明细','error');
           return false;
@@ -1032,7 +1041,7 @@ function bindActionDrawerForm(tab, container, dlg) {
           Qty: Math.max(1, Math.abs(parseNum(payload.Qty))),
           Location_Holder: payload.From_Location || '主仓库'
         }];
-        const chk = validateBatchDeductions(store.state.data, moveItems, payload.From_Location || '主仓库');
+        const chk = validateBatchDeductions(payload.From_Location==='个人借用仓'?holderStock(store.state.data,payload.Holder_Person):store.state.data, moveItems, payload.From_Location || '主仓库');
         if (!chk.ok) {
           toast(chk.message, 'error');
           form.querySelector('#tr-tag')?.focus();

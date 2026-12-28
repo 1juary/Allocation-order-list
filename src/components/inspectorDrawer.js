@@ -536,6 +536,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                 : ''}
             </div>
           </div>
+          ${shipment.Ship_To_Company?`<div class="drawer-group">实际收货：${escapeHtml([shipment.Ship_To_Company,shipment.Ship_To_Name,shipment.Ship_To_Phone].filter(Boolean).join(' · '))}</div>`:''}
           <form class="form-grid" data-quick-ship-form="${escapeHtml(shipment.Shipment_ID)}" style="margin-top:0.25rem;">
             <label class="field">
               <span>承运方式</span>
@@ -567,7 +568,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
             </label>
             <label class="field" style="grid-column:1 / -1;">
               <span>收件地址快照</span>
-              <input data-suggest="address" data-partner="${escapeHtml(shipment.Partner_ID || '')}" name="Shipping_Address_Snapshot" value="${escapeHtml(shipment.Shipping_Address_Snapshot || '')}" placeholder="收件人及地址快照">
+              <input data-suggest="address" data-partner="${escapeHtml(shipment.Ship_To_Partner_ID || shipment.Partner_ID || '')}" name="Shipping_Address_Snapshot" value="${escapeHtml(shipment.Shipping_Address_Snapshot || '')}" placeholder="收件人及地址快照">
             </label>
             <label class="field" style="grid-column:1 / -1;">
               <span>包裹备注</span>

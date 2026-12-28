@@ -39,7 +39,7 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${(allocations.get(r.Ledger_ID)||[]).map(a=>a.Source_Ledger_ID).join(' ')} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Holder_Person || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${(allocations.get(r.Ledger_ID)||[]).map(a=>a.Source_Ledger_ID).join(' ')} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Operator_Person||''} ${r.Holder_Person || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -141,6 +141,7 @@ export function renderLedgerView(data, state) {
             <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
           </div>
           ${(allocations.get(r.Ledger_ID)||[]).map(a=>`<div><small>${a.Allocated_Qty<0?'恢复':'核销'} ${escapeHtml(a.Source_Ledger_ID)} × ${Math.abs(a.Allocated_Qty)}</small></div>`).join('')}
+          ${r.Operator_Person?`<div>经办人：${escapeHtml(r.Operator_Person)}</div>`:''}
           ${r.Holder_Person ? `<div style="font-size:11.8px;margin-top:0.12rem;color:var(--ink-secondary);">领用人：<strong style="font-weight:600;">${escapeHtml(r.Holder_Person)}</strong></div>` : ''}
         </td>
         <td>

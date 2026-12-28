@@ -264,9 +264,21 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
         <div class="form-grid drawer-group"><h3>接收方与物流信息</h3>
           <label class="field">
-            <span>接收伙伴（客户 / 供应商）</span>
+            <span id="partner-label">接收伙伴（客户 / 供应商）</span>
             <select data-lookup="partner" name="Partner_ID" id="out-partner-id">${outPartnerOptions}</select>
           </label>
+          <div id="ship-to" hidden style="grid-column:1/-1">
+            <strong data-contract></strong>
+            <div class="form-grid">
+              <label class="field">实际收货单位<input name="Ship_To_Company" placeholder="选择伙伴带入或手填"></label>
+              <label class="field">通讯录<select data-contacts></select></label>
+              <label class="field">收件人<input name="Ship_To_Name" placeholder="可手填"></label>
+              <label class="field">联系电话<input name="Ship_To_Phone" type="tel"></label>
+            </div>
+            <div data-different hidden role="status" style="padding:10px;background:#fff5dc;color:#814800;border-radius:8px">
+              <span></span> <button type="button" class="sm" data-restore>恢复订单收货信息</button>
+            </div>
+          </div>
           <label class="field">
             <span>承运方式</span>
             <select name="Carrier">
@@ -448,8 +460,11 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' *' : '（选填 · 调入个人借用仓必填）'}</span>
           <input data-suggest="holder" name="Holder_Person" id="tr-holder-person" value="${escapeHtml(prefill.Holder_Person || '')}" placeholder="填写实际领用或保管同事姓名，如 王琴 / 陆逸" ${needHolder ? 'required' : ''}>
         </label>
+        <label class="field" hidden data-return-holder>原保管人 *<select disabled></select></label>
+        <label class="field" hidden data-return-lot>归还批次及可用量 *<select disabled></select></label>
+        <label class="field" data-operator>本次经办人（选填）<input name="Operator_Person" placeholder="可代他人归还"></label>
       </div>
-      <label class="field" id="tr-adj-field" hidden>
+      <label class="field" id="tr-adj-field"  hidden>
         <span>盘点修正目标仓位 *</span>
         <select name="Location_Holder" disabled>${renderLocOpts('')}</select>
       </label>

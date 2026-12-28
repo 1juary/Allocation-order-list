@@ -24,7 +24,13 @@ export function shipmentDraft(doc,data){
       throw Error('正式补打要求整包均为同一收货单位的订单出库，请核对关联订单');
     return {...r,po:order.External_Order_No||'',contact:contact?.Contact_ID,remaining:r.qty};
   });
-  return formalDraft({...doc,rows,actual:true,recipient:[contact?.Contact_Name,contact?.Phone].filter(Boolean).join(' ')},data);
+  const draft=formalDraft({...doc,rows,actual:true},data);
+  if(shipment.Ship_To_Company){
+    draft.recipientName=shipment.Ship_To_Name||'';
+    draft.recipientPhone=shipment.Ship_To_Phone||'';
+  }
+  draft.recipient=[draft.recipientName,draft.recipientPhone].filter(Boolean).join(' ');
+  return draft;
 }
 
 export function formalEditor(d){
