@@ -19,7 +19,7 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=parentFilter1';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=staff35';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=fold36';
 import { installLookups, bindListKeys } from './components/lookup.js?v=staff35';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
