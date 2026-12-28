@@ -16,7 +16,7 @@ import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
 import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
-import { openRecipeEditor } from './components/bomEditor.js?v=ui1';
+import { openRecipeEditor } from './components/bomEditor.js?v=guide1';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=route34';
 import { installLookups, bindListKeys } from './components/lookup.js?v=ui1';

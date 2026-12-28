@@ -42,3 +42,30 @@ dialog.center-modal:has(#bom-kit){width:min(990px,100vw - 28px)}
  .kit-stock::before {content:'本地可用 · '}
  .kit-top {flex-wrap:wrap}
 }
+
+/* Guide the user from parent selection to the editable recipe. */
+#bom-kit .recipe-guide {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+}
+.recipe-guide ol { display:flex; align-items:center; gap:10px; list-style:none; margin:0; padding:0; counter-reset:stage; }
+.recipe-guide li { display:flex; align-items:center; gap:6px; color:#526178; counter-increment:stage; }
+.recipe-guide li::before { content:counter(stage); background:#edf1f6; display:grid; place-items:center; border-radius:50%; width:23px; height:23px; font-size:12px; }
+.recipe-guide li:not(:last-child)::after { content:''; width:clamp(12px,4vw,46px); height:1px; background:#cbd5e1; margin-left:4px; }
+.recipe-guide [aria-current] { color:#1558c0; font-weight:600; }
+.recipe-guide [aria-current]::before { background:#1558c0; color:white; }
+.recipe-instruction { color:#475569; font-size:14px; }
+#bom-kit[data-step="1"] .recipe-instruction { padding:12px 14px; color:#172b4d; background:#edf3fa; box-shadow:inset 3px 0 #5886bf; border-radius:5px; font-weight:600; }
+#bom-kit .kit-top [data-pick=parent] { background:#edf3fa; border-color:#dbe6f4; box-shadow:inset 3px 0 #5886bf; }
+#bom-kit .kit-picker input { min-width:0; }
+.recipe-results { margin-top:12px; color:#475569; font-size:13px; font-weight:600; }
+#bom-kit[data-step="1"] .kit-options { gap:8px; margin-top:6px; }
+#bom-kit[data-step="1"] .kit-options button { position:relative; padding:10px 28px 10px 12px; border-color:#dbe4ed; box-shadow:none; }
+#bom-kit[data-step="1"] .kit-options button::after { content:'›'; position:absolute; right:10px; top:50%; transform:translateY(-50%); font-size:20px; color:#64748b; }
+#bom-kit[data-step="1"] .kit-options button:is(:hover,:focus-visible,.is-current) { background:#f1f6fc; border-color:#5886bf; }
+@container kit (max-width:480px) {
+  .recipe-guide ol { gap:5px; font-size:12px; }
+  .recipe-guide li { gap:3px; }
+  .recipe-guide li:not(:last-child)::after { width:6px; margin:0; }
+  .recipe-guide li::before { width:18px; height:18px; }
+}
+#bom-kit .kit-options .recipe-state { color:#315e94; font-family:inherit; }

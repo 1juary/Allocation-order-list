@@ -30,7 +30,11 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   };
   const dirty=()=>changes(before,rows).length>0;
   open('BOM','配置 BOM',`<form id="bom-kit" class="form-stack">
-    ${placePicker(data,'bom','主仓库')}
+    <div class="recipe-guide">
+      <ol aria-label="配置进度"><li>选择父件</li><li>配置子料</li><li>确认变更</li></ol>
+      ${placePicker(data,'bom','主仓库')}
+    </div>
+    <div class="recipe-instruction" role="status"></div>
     <div class="kit-top"><button type="button" data-pick="parent"></button>
     <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
       ${kitParents.length ? `<span class="kit-select-wrap">${icon('kit')}<select data-lookup="item" id="bom-quick-kit" aria-label="快捷导入材料包" class="kit-select">
@@ -41,6 +45,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     </div></div>
     <section class="kit-picker" hidden>
       <div><input type="search" aria-label="搜索物料" placeholder="搜索名称、料号、图号、项目或别名"><button type="button" class="primary sm" id="btn-kit-multi-confirm" hidden>确认添加 (0)</button><button type="button" data-dismiss>返回</button></div>
+      <div class="recipe-results" aria-live="polite"></div>
       <div class="kit-options"></div>
     </section>
     <div class="kit-content">
@@ -63,6 +68,25 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     const submit=q('[type=submit]');
     let place='主仓库';
     q('[data-warehouse]').onchange=e=>{place=e.target.value;summary();if(picker!==null)filter()};
+    function guide(){
+      const choosing=picker==='parent',step=choosing?1:review?3:2;
+      form.dataset.step=step;
+      q('.kit-top').hidden=choosing;
+      q('[data-dismiss]').hidden=!parent||choosing;
+      submit.hidden=picker!==null;
+      q('[data-back]').textContent=review?'返回修改':picker!==null&&parent?'返回配方':'取消';
+      form.querySelectorAll('.recipe-guide li').forEach((el,i)=>{
+        if(i+1===step)el.setAttribute('aria-current','step');
+        else el.removeAttribute('aria-current');
+      });
+      q('.recipe-instruction').textContent=choosing
+        ? (parent?'当前父件为「'+label(parent)+'」。点击下方卡片切换父件。':'要为哪个物料配置 BOM？点击下方一张卡片选择父件。')
+        :review?'核对「'+label(parent)+'」的变更，确认保存后生效。'
+        :picker==='copy'?'选择来源配方，复制后将替换当前草稿。'
+        :picker==='add'?'勾选所需子料，再点击「确认添加」。'
+        :picker!==null?'从下方选择物料。'
+        :'为下方父件添加或调整子料，填写每套用量后预览变更。';
+    }
     function filter(keep=false){
       const existing=new Set(rows.map(r=>r.Child_Item_ID));
       const term=search.value.trim().toLowerCase();
@@ -75,18 +99,20 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         if(!['copy','importKit','parent'].includes(picker) && (id===parent || existing.has(id) || i.Status==='Deprecated'))return false;
         return matches(itemText(i),term);
       });
+      q('.recipe-results').textContent=(picker==='parent'?'可选父件':'匹配物料')+'（'+items.length+'）';
       showChoices(q('.kit-options'),items,i=>{
         const picked=isMulti && multiSel.has(i.Item_ID);
         const count=(picker==='copy'||picker==='importKit') && counts.get(i.Item_ID);
+        const recipe=picker==='parent'?`<small class="recipe-state">${counts.has(i.Item_ID)?'已有配方 · '+counts.get(i.Item_ID)+' 项子料':'新建配方'}</small>`:'';
         const extra=count?`含 ${count} 项子料`:`${placeName(place)} ${placeQty(inv.get(i.Item_ID),place)}`;
-        return `<button type="button" data-choice="${h(i.Item_ID)}" ${isMulti?`aria-pressed="${picked}"`:''}>${materialChoice(i,extra,picked?icon('check'):'')}</button>`;
+        return `<button type="button" data-choice="${h(i.Item_ID)}" ${isMulti?`aria-pressed="${picked}"`:''}>${materialChoice(i,extra,picked?icon('check'):'')}${recipe}</button>`;
       },'<p class="ui-empty">没有匹配的可选物料</p>',keep);
     }
     function pick(key){
       picker=key;multiSel.clear();panel.hidden=false;search.value='';
       q('.kit-content').hidden=true;submit.disabled=true;
-      search.placeholder=({parent:'选择父项 · 搜索名称、料号或项目',copy:'选择已有配方的来源物料（将替换当前草稿）',importKit:'选择材料包 / 套件（将其子料批量追加导入当前配方）',add:'多选子料 · 点击可勾选多个，点右侧「确认添加」批量加入'})[key]||'搜索子料 · 名称、料号、图号或别名';
-      filter();search.focus();
+      search.placeholder=({parent:'搜索父件名称、料号、图号或项目',copy:'选择已有配方的来源物料（将替换当前草稿）',importKit:'选择材料包 / 套件（将其子料批量追加导入当前配方）',add:'多选子料 · 点击可勾选多个，点右侧「确认添加」批量加入'})[key]||'搜索子料 · 名称、料号、图号或别名';
+      guide();filter();search.focus();
     }
     function summary(){
       const count=rows.filter(r=>!r.Is_Optional).length;
@@ -103,7 +129,8 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       picker=null;review=false;panel.hidden=true;out.textContent='';
       q('.kit-content').hidden=!parent;q('.kit-review').hidden=true;
       q('.kit-top').inert=false;q('[data-back]').textContent='取消';submit.textContent='预览变更';
-      q('[data-pick=parent]').innerHTML=parent?`${thumb(parent)}<strong>${h(label(parent))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(parent))} · ${h(byId.get(parent)?.Project_Code)}　切换 ${icon('chevronDown')}</small>`:`<span style="display:inline-flex;align-items:center;gap:0.25rem;">选择父项成品 / 模组 ${icon('chevronDown')}</span>`;
+      guide();
+      q('[data-pick=parent]').innerHTML=parent?`${thumb(parent)}<strong>${h(label(parent))}</strong><small style="display:inline-flex;align-items:center;gap:0.2rem;">${h(code(parent))} · ${h(byId.get(parent)?.Project_Code)}　切换父件 ${icon('chevronDown')}</small>`:`<span style="display:inline-flex;align-items:center;gap:0.25rem;">选择父项成品 / 模组 ${icon('chevronDown')}</span>`;
       q('[data-pick=copy]').disabled=!parent;
       const qkSel=q('#bom-quick-kit'), qkBtn=q('#btn-bom-quick-import');
       if(qkSel)qkSel.disabled=!parent;
@@ -145,7 +172,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     function cancel(e){
       if(!dlg.contains(form)){unbind();return}
       if(form.inert){e.preventDefault();return}
-      if(picker!==null || review){e.preventDefault();draw();return}
+      if(parent && (picker!==null || review)){e.preventDefault();draw();return}
       if(dirty() && !confirm('放弃尚未保存的配方修改？'))e.preventDefault();
     }
     const unbind=()=>dlg.removeEventListener('cancel',cancel);
@@ -157,7 +184,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       if(key!=null)return pick(key);
       if(btn.hasAttribute('data-dismiss'))return draw();
       if(btn.hasAttribute('data-back')){
-        if(review || picker!==null)return draw();
+        if(parent && (review || picker!==null))return draw();
         if(!dirty()||confirm('放弃尚未保存的配方修改？'))dlg.close();
         return;
       }
@@ -319,7 +346,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       try{
         validateRecipe(parent,rows,data.BOM_Recipe);
         if(!review){
-          review=true;q('.kit-content').hidden=true;q('.kit-top').inert=true;
+          review=true;guide();q('.kit-content').hidden=true;q('.kit-top').inert=true;
           const box=q('.kit-review');box.hidden=false;
           box.innerHTML='<h3>确认配方变更</h3>'+changes(before,rows).map(({kind,row,prev})=>
             `<p><b>${kind} · ${h(label(row.Child_Item_ID))}</b><br>${prev?h(describe(prev))+' → ':''}${h(describe(row))}</p>`).join('');
