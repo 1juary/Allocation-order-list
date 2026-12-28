@@ -131,3 +131,26 @@ body.density-compact {
 .receipt-card small {color:var(--ink-secondary);font-size:12px}
 .receipt-card b {color:var(--terracotta)}
 .receipt-card button {flex:none;color:var(--cobalt)}
+
+.receipt-match {
+  display:inline-flex; align-items:center; gap:8px; padding-left:4px;
+  color:var(--cobalt); font-weight:600;
+}
+.receipt-match i {
+  position:relative; width:8px; height:8px; border-radius:50%; background:currentColor;
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .receipt-match { animation:receipt-nudge 480ms ease-in-out 2; }
+  .receipt-match i::after {
+    content:""; position:absolute; inset:-3px; border-radius:inherit; background:currentColor;
+    animation:receipt-breathe 1.8s ease-in-out infinite;
+  }
+}
+@keyframes receipt-nudge {
+  0%,100% { transform:translateY(0); }
+  40% { transform:translateY(-3px); }
+}
+@keyframes receipt-breathe {
+  0%,100% { opacity:.12; transform:scale(.78); }
+  50% { opacity:.32; transform:scale(1.24); }
+}

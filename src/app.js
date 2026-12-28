@@ -1,5 +1,5 @@
 import {possibleRepeat} from './receiving.js';
-import {bindReceiptLinks} from './components/receiptLinks.js';
+import {bindReceiptLinks} from './components/receiptLinks.js?v=match1';
 import {holderStock} from './shipping.js';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=20261227p';
 import {bindOrderSequence} from './orderSequence.js?v=20261227p';

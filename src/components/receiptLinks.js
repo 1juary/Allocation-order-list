@@ -56,8 +56,23 @@ export function bindReceiptLinks(form,data,toast){
           `<button type="button" class="sm" data-link-po="${h(line.Order_Line_ID)}">关联此行</button>`}</div>`;
       }).join('');
       box.dataset.linked=String(!!linked);
-      box.innerHTML=linked?'已关联采购明细'+content:
-        `待收采购明细（${choices.length}）· 不关联仅增加库存${options.length>2?`<details><summary>查看匹配订单</summary>${content}</details>`:content}`;
+      if(linked){
+        box.innerHTML='已关联采购明细'+content;
+        continue;
+      }
+      // Keep the signal mounted across quantity edits and unrelated row changes.
+      const key=JSON.stringify(choices.map(x=>x.line.Order_Line_ID));
+      let list=box.querySelector('.receipt-options');
+      if(!list||box.dataset.matches!==key){
+        box.dataset.matches=key;
+        box.innerHTML=`<span class="receipt-match"><i aria-hidden="true"></i>待收采购明细（${choices.length}）</span> · 不关联仅增加库存`+
+          (choices.length>2?'<details><summary>查看匹配订单</summary><div class="receipt-options"></div></details>':'<div class="receipt-options"></div>');
+        list=box.querySelector('.receipt-options');
+      }
+      if(list.dataset.tag!==tag){
+        list.dataset.tag=tag;
+        list.innerHTML=content;
+      }
     }
   }
   wrap.addEventListener('click',e=>{
