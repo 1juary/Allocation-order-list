@@ -1,5 +1,6 @@
-import {grip} from '../rowMove.js';
-import {readSequence} from '../orderSequence.js';
+import {sortCaption} from '../sharedSort.js';
+import {grip} from '../rowMove.js?v=sort36';
+import {readSequence} from '../orderSequence.js?v=sort36';
 import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
 import {issueEligibility} from '../components/issueNote.js';
@@ -321,7 +322,7 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
       ${board ? `<div class="order-board">${cards}</div>` : `
       <div class="table-scroll">
         <table class="orders-table">
-            ${manual?'<caption class="sequence-caption">手动排序 · 仅本浏览器 <button type="button" data-reset-sequence>恢复默认排序</button></caption>':''}
+            ${manual?`<caption class="sequence-caption">手动排序 · ${sortCaption()} <button type="button" data-reset-sequence>恢复默认排序</button></caption>`:''}
           <thead>
             <tr>
               <th class="orders-col-id">

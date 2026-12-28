@@ -1,14 +1,17 @@
+import {sharedRows,queueOrder} from './sharedSort.js';
 import {icon} from './icons.js';
 import {escapeHtml} from './model.js';
-import {saveBomChildPref} from './bomOrder.js';
+import {saveBomChildPref} from './bomOrder.js?v=sort36';
 
 export const grip=(label='移动此行')=>`<button type="button" draggable="true" class="move-grip" aria-label="${escapeHtml(label)}" title="拖动排序，也可按 ↑ ↓ 移动">${icon('grip')}</button>`;
 const storageKey=cfg=>'allocation_row_positions_v1:'+JSON.stringify(cfg?[cfg.gasUrl,cfg.spreadsheetId]:['demo']);
-function read(cfg){
+function read(cfg){return sharedRows(localRows(cfg))}
+function localRows(cfg){
   try{return JSON.parse(localStorage.getItem(storageKey(cfg)))||{}}catch{return {}}
 }
 export function rememberRows(cfg,key,ids){
-  const all=read(cfg);
+  const all=localRows(cfg);
+  queueOrder(key,ids);
   if(ids&&ids.length)all[key]=ids;
   else delete all[key];
   if(key==='bom-roots'){
@@ -20,6 +23,10 @@ export function rememberRows(cfg,key,ids){
     saveBomChildPref(key.slice(13),ids&&ids.length?{ids,sortKey:'manual',sortDir:'asc'}:null);
   }
   try{localStorage.setItem(storageKey(cfg),JSON.stringify(all));return true}catch{return false}
+}
+export function localRowOrder(cfg,key){
+  const list=read(cfg)[key];
+  return Array.isArray(list)?list:[];
 }
 export function sortedRows(rows,key,id,cfg){
   const order=read(cfg)[key];

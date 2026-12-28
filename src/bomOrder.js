@@ -1,3 +1,4 @@
+import {sharedOrder,queueOrder} from './sharedSort.js';
 import { placeQty } from './warehouse.js';
 
 export const BOM_CHILD_ORDER_KEY = 'allocation_bom_child_order_v1';
@@ -24,6 +25,8 @@ function writeAllPrefs(map, storage = typeof localStorage !== 'undefined' ? loca
 
 export function getBomChildPref(parentId, storage) {
   if (!parentId) return null;
+  const cloud=storage===undefined&&sharedOrder('bom-children:'+parentId);
+  if(cloud)return cloud.length?{ids:cloud,sortKey:'manual',sortDir:'asc'}:null;
   const all = readAllPrefs(storage);
   const entry = all[parentId];
   if (!entry || !Array.isArray(entry.ids) || !entry.ids.length) return null;
@@ -47,6 +50,7 @@ export function saveBomChildPref(parentId, pref, storage) {
     };
   }
   writeAllPrefs(all, storage);
+  if(storage===undefined)queueOrder('bom-children:'+parentId,pref?.ids||[]);
 }
 
 export function sortBomChildren(parentId, list, storage) {

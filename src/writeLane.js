@@ -1,5 +1,6 @@
 // Read the original form snapshot, not the newest snapshot at submit time.
 export function guardsFor(data,action,payload){
+  if(action==='saveSortPreferences')return []; // Each list has its own version.
   if(action==='savePhotos')return []; // Album baseline is checked by savePhotos_.
   const ids=new Set();
   function collect(value){

@@ -1,6 +1,8 @@
+import {sharedOrder,queueOrder,confirmReset} from './sharedSort.js';
 const key=cfg=>'allocation_orders_v1:'+(cfg?JSON.stringify([cfg.gasUrl,cfg.spreadsheetId]):'demo');
 
 export function readSequence(cfg){
+  const cloud=sharedOrder('orders');if(cloud)return cloud;
   try{
     const ids=JSON.parse(localStorage.getItem(key(cfg)));
     return Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'))]:[];
@@ -40,6 +42,7 @@ export function bindOrderSequence(store,render,toast){
       if(ids.length)localStorage.setItem(key(store.state.config),JSON.stringify(ids));
       else localStorage.removeItem(key(store.state.config));
     }catch{toast('浏览器无法保存排序，请检查本地存储设置','error');return}
+    queueOrder('orders',ids);
     Object.assign(store.state.filters,{orderSortField:'smart',orderSortDir:'asc'});
     render();
   }
@@ -51,7 +54,7 @@ export function bindOrderSequence(store,render,toast){
     save(reorder(saved,visible,id,target,after));
   }
   document.addEventListener('click',e=>{
-    if(e.target.closest('[data-reset-sequence]'))save([]);
+    if(e.target.closest('[data-reset-sequence]')&&confirmReset())save([]);
   });
   document.addEventListener('keydown',e=>{
     const handle=e.target.closest('[data-order-grip]');

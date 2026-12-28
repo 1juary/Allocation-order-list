@@ -1,6 +1,6 @@
 import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js?v=route34';
-import {createWriteLane} from './writeLane.js';
+import {createWriteLane} from './writeLane.js?v=sort36';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
@@ -39,6 +39,7 @@ const EMPTY_DATA = {
   Shipment_Header: [],
   Inventory_Ledger: [],
   Location_Master: [],
+  UI_Sort_Preference: [],
   Viewer_Access: []
 };
 
@@ -734,6 +735,50 @@ export function createStore(onChange, options = {}) {
         }
       }
       return { reversedCount: revRows.length, ledger: revRows };
+    }
+
+    if (action === 'saveSortPreferences') {
+      const list = (state.data.UI_Sort_Preference ||= []);
+      const changes = Array.isArray(payload.changes) ? payload.changes : [];
+      if (!changes.length) throw new Error('INVALID_INPUT: 缺少排序内容');
+      const seen = new Set();
+      const staged = changes.map(({ key, ids, version }) => {
+        if (typeof key !== 'string' || !/^(orders|partners|bom-roots|bom-table|(?:lines|bom-children):[\w.-]+)$/.test(key) || seen.has(key)) {
+          throw new Error('INVALID_INPUT: 排序范围无效');
+        }
+        seen.add(key);
+        const existing = list.find(r => r.Preference_ID === key);
+        if (Number(existing?.Record_Version || 0) !== Number(version || 0)) {
+          throw new Error(`VERSION_CONFLICT: 排序已由其他人更新，请刷新后核对：${key}`);
+        }
+        if (!Array.isArray(ids) || new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || !id || id.length > 180)) {
+          throw new Error('INVALID_INPUT: 排序编号无效或重复');
+        }
+        const [mod, scope = ''] = key.split(':');
+        return { existing, key, mod, scope, json: JSON.stringify(ids), nextVer: Number(version || 0) + 1 };
+      });
+      const nowIso = new Date().toISOString();
+      for (const s of staged) {
+        if (s.existing) {
+          s.existing.Module = s.mod;
+          s.existing.Scope_ID = s.scope;
+          s.existing.Sort_Order_JSON = s.json;
+          s.existing.Updated_At = nowIso;
+          s.existing.Updated_By = 'WebWorkbench';
+          s.existing.Record_Version = s.nextVer;
+        } else {
+          list.push({
+            Preference_ID: s.key,
+            Module: s.mod,
+            Scope_ID: s.scope,
+            Sort_Order_JSON: s.json,
+            Updated_At: nowIso,
+            Updated_By: 'WebWorkbench',
+            Record_Version: s.nextVer
+          });
+        }
+      }
+      return { sorted: staged.length };
     }
 
     return {};

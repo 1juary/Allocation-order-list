@@ -1,4 +1,5 @@
-import {grip,sortedRows} from '../rowMove.js';
+import {sharedOrder,queueOrder,sortCaption} from '../sharedSort.js';
+import {grip,sortedRows} from '../rowMove.js?v=sort36';
 import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import { escapeHtml } from '../model.js';
@@ -9,6 +10,7 @@ function orderKey(cfg){
   return PARTNER_ORDER_KEY+':'+(cfg?JSON.stringify([cfg.gasUrl,cfg.spreadsheetId]):'demo');
 }
 export function loadPartnerOrder(cfg) {
+  const cloud=sharedOrder('partners');if(cloud)return cloud;
   try {
     if (typeof localStorage === 'undefined') return [];
     const raw = localStorage.getItem(orderKey(cfg)) ?? localStorage.getItem(PARTNER_ORDER_KEY);
@@ -20,6 +22,7 @@ export function loadPartnerOrder(cfg) {
 }
 
 export function savePartnerOrder(ids,cfg) {
+  queueOrder('partners',ids);
   try {
     if (typeof localStorage === 'undefined') return;
     localStorage.setItem(orderKey(cfg), JSON.stringify(ids||[]));
@@ -168,7 +171,7 @@ export function renderPartnersView(data, state) {
         <div class="panel-controls">
           <input data-suggest="" autocomplete="off" id="partners-q" type="search" placeholder="公司、联系人、电话或地址" value="${escapeHtml(state.filters.partnerQuery || '')}">
           ${q||typeFilter!=='ALL' ? '<button type="button" data-reset-page="partners">重置筛选</button>' : ''}
-          ${customOrder.length ? `<button type="button" class="ghost-btn sm" id="btn-reset-partner-order" title="恢复默认创建顺序">重置本机排序</button>` : ''}
+          ${customOrder.length ? `<span class="sequence-inline">手动排序 · ${sortCaption('partners')} <button type="button" class="ghost-btn sm" id="btn-reset-partner-order" title="恢复默认创建顺序">恢复默认排序</button></span>` : ''}
           <button type="button" id="btn-add-contact">${icon('plus')} 添加联系人</button>
           <button type="button" id="btn-employees">我司员工</button> <button type="button" id="btn-add-partner" class="primary">${icon('plus')} 新建伙伴</button>
         </div>
@@ -183,7 +186,7 @@ export function renderPartnersView(data, state) {
               return `
                 <article class="partner-card bom-split-item ${active ? 'is-active' : ''}" data-partner-card="${escapeHtml(p.Partner_ID)}" data-partner-select="${escapeHtml(p.Partner_ID)}" aria-current="${active ? 'true' : 'false'}">
                   <div style="display:flex;align-items:center;gap:0.45rem;min-width:0;flex:1;">
-                    <button type="button" draggable="true" class="partner-drag-handle" title="本浏览器排序 · 拖动或按方向键移动" aria-label="调整伙伴顺序，按方向键移动">${icon('grip')}</button>
+                    <button type="button" draggable="true" class="partner-drag-handle" title="拖动或按方向键移动" aria-label="调整伙伴顺序，按方向键移动">${icon('grip')}</button>
                     <div class="bom-split-item-main">
                       <div class="bom-split-item-title">
                         <span>${escapeHtml(p.Partner_Name)}</span>

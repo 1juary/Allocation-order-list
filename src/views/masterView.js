@@ -1,6 +1,7 @@
-import {grip,sortedRows} from '../rowMove.js';
+import {sharedOrder,queueOrder,sortCaption} from '../sharedSort.js';
+import {grip,sortedRows,localRowOrder} from '../rowMove.js?v=sort36';
 import {thumb,photoButton} from '../photos.js?v=20261227r';
-import {sortBomChildren} from '../bomOrder.js';
+import {sortBomChildren} from '../bomOrder.js?v=sort36';
 import {placePicker,placeName,placeQty,stockMatrix} from '../warehouse.js';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
@@ -36,6 +37,7 @@ export function saveBomCollapsed(setOrIds) {
 }
 
 export function loadBomTreeOrder() {
+  const cloud=sharedOrder('bom-roots');if(cloud)return cloud;
   try {
     if (typeof localStorage === 'undefined') return [];
     const raw = localStorage.getItem(BOM_ORDER_KEY);
@@ -47,6 +49,7 @@ export function loadBomTreeOrder() {
 }
 
 export function saveBomTreeOrder(ids) {
+  queueOrder('bom-roots',ids);
   try {
     if (typeof localStorage === 'undefined') return;
     if (!ids || !ids.length) localStorage.removeItem(BOM_ORDER_KEY);
@@ -487,7 +490,9 @@ export function renderBomView(data,state){
               <button type="button" class="ghost-btn sm" data-bom-collapse-all="1">全部收起</button>
               <button type="button" class="ghost-btn sm" data-bom-collapse-all="0">全部展开</button>
             ` : ''}
-            ${(bomViewMode === 'tree' || bomViewMode === 'split') && loadBomTreeOrder().length ? `<button type="button" class="ghost-btn sm" id="btn-reset-bom-order">重置排序</button>` : ''}
+            ${((bomViewMode === 'tree' || bomViewMode === 'split') && loadBomTreeOrder().length) || (bomViewMode === 'table' && localRowOrder(state.config, 'bom-table').length)
+              ? `<span class="sequence-inline">手动排序 · ${sortCaption(bomViewMode === 'table' ? 'bom-table' : 'bom-roots')} <button type="button" class="ghost-btn sm" id="btn-reset-bom-order">恢复默认排序</button></span>`
+              : ''}
             <span class="muted" style="font-size:12px;">${bomViewMode === 'split' ? '左侧切换父件/材料包，右侧直览定额与齐套' : (bomViewMode === 'tree' ? '拖动卡片可交换位置，点击 ▾/▸ 自由收缩子树' : '编辑料号可批量维护子件')}</span>
           </div>
         </header>

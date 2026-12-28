@@ -1,4 +1,4 @@
-import {grip} from '../rowMove.js';
+import {grip} from '../rowMove.js?v=sort36';
 const scenario={
   RD_SAMPLE:'寄送测试样品，发货后扣减发出仓库存。',
   SO_FORMAL:'向客户交货，实际发货后扣库，打印不扣库。',
@@ -10,7 +10,7 @@ const scenario={
 };
 const explain=(k,m)=>[scenario[k],m.hint,'建单仅登记需求，执行收发才改变库存。'].filter(Boolean).join(' ');
 import { icon } from '../icons.js';
-import { sortBomChildren } from '../bomOrder.js';
+import { sortBomChildren } from '../bomOrder.js?v=sort36';
 import { internalTargetLocations, fixedLocations } from '../warehouse.js';
 import { businessDate } from '../dispatch.js';
 import {

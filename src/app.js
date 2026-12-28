@@ -1,10 +1,11 @@
+import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
 import {bindDestination,bindReturn} from './routing.js?v=route34';
 import {possibleRepeat} from './receiving.js';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=match1';
 import {holderStock} from './shipping.js';
-import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=20261227p';
-import {bindOrderSequence} from './orderSequence.js?v=20261227p';
+import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=sort36';
+import {bindOrderSequence,reorder} from './orderSequence.js?v=sort36';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227r';
@@ -14,10 +15,10 @@ import {openIssueNote,issueEligibility} from './components/issueNote.js?v=202612
 import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
-import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
+import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=sort36';
 import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
-import { openRecipeEditor } from './components/bomEditor.js?v=parentFilter1';
+import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=fold36';
 import { installLookups, bindListKeys } from './components/lookup.js?v=staff35';
@@ -26,14 +27,14 @@ import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
 import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=staff35';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ui1';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=staff35';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=sort36';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=ui1';
+} from './components/orderModal.js?v=sort36';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -42,14 +43,14 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=staff35';
+import { createStore, queueMatches } from './store.js?v=sort36';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=tables2';
-import {openBomPrint} from './components/bomPrint.js?v=bomExcel1';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=tables2';
-import { renderOrdersView } from './views/ordersView.js?v=orderTone1';
-import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=staff35';
+import {openBomPrint} from './components/bomPrint.js?v=sort36';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=sort36';
+import { renderOrdersView } from './views/ordersView.js?v=sort36';
+import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -71,6 +72,7 @@ function currentInspectedItemId() {
 
 const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
+    syncSortState();
     renderSyncStatusBar();
     return;
   }
@@ -86,6 +88,7 @@ const store = createStore((_, meta = {}) => {
   }
 });
 
+installSharedSort(store,toast);
 installLookups(()=>store.state);
 
 function toast(msg, kind = 'info') {
@@ -214,6 +217,7 @@ function documentScope(f){
   return JSON.stringify(f.dnKind==='issue'?base:[...base,f.orderStatus,f.orderQuery]);
 }
 function renderShell() {
+  syncSortState();
   store.state.data=lineView(store.state.data,store.state.config);
   const f=store.state.filters;
   const scope=documentScope(f);
@@ -2132,10 +2136,15 @@ function init() {
 
     if (e.target.closest('#btn-reset-bom-order')) {
       e.stopPropagation();
-      saveBomTreeOrder([]);
-      rememberRows(store.state.config, 'bom-roots', []);
+      if(!confirmReset())return;
+      if ((store.state.filters.bomView || 'split') === 'table') {
+        rememberRows(store.state.config, 'bom-table', []);
+      } else {
+        saveBomTreeOrder([]);
+        rememberRows(store.state.config, 'bom-roots', []);
+      }
       renderShell();
-      toast('已恢复 BOM 卡片默认排序', 'info');
+      toast('已恢复 BOM 默认排序', 'info');
       return;
     }
 
@@ -2207,6 +2216,7 @@ function init() {
 
     if (e.target.closest('#btn-reset-partner-order')) {
       e.stopPropagation();
+      if(!confirmReset())return;
       savePartnerOrder([],store.state.config);
       renderShell();
       toast('已恢复伙伴默认排序', 'info');
@@ -2298,7 +2308,14 @@ function init() {
           openReminder(store,openCenterModal,toast,ordered,true);
           return;
         }
-        const opener = k === 'move' ? openHandoverNote : openDelivery;
+        if(k==='move'){
+          const ordered=hasLineOrder(store.state.config,store.state.data,ids)
+            ? Array.from(document.querySelectorAll('.orders-table [data-dn-toggle-line]'),el=>el.dataset.dnToggleLine).filter(id=>ids.includes(id))
+            : ids;
+          openHandoverNote(store,openCenterModal,toast,ordered,ordered!==ids);
+          return;
+        }
+        const opener = openDelivery;
         if(opener===openDelivery && (document.querySelector('.orders-table .sequence-caption')||hasLineOrder(store.state.config,store.state.data,ids))){
           const rank=new Map([...document.querySelectorAll('[data-dn-toggle-line]')].map((el,i)=>[el.dataset.dnToggleLine,i]));
           const ordered=[...ids].sort((a,b)=>rank.get(a)-rank.get(b));
@@ -2770,15 +2787,9 @@ function init() {
     reorderPartner(draggingPartnerId,targetId);
   });
   function reorderPartner(sourceId,targetId){
-    const allIds = (store.state.data.Partner_Master || []).map(p => p.Partner_ID);
-    const saved = loadPartnerOrder(store.state.config).filter(id => allIds.includes(id));
-    const fullOrder = [...saved, ...allIds.filter(id => !saved.includes(id))];
-    const fromIdx = fullOrder.indexOf(sourceId);
-    const toIdx = fullOrder.indexOf(targetId);
-    if (fromIdx >= 0 && toIdx >= 0) {
-      fullOrder.splice(fromIdx, 1);
-      fullOrder.splice(toIdx, 0, sourceId);
-      savePartnerOrder(fullOrder,store.state.config);
+    const visible=[...document.querySelectorAll('[data-partner-card]')].map(el=>el.dataset.partnerCard);
+    if(visible.includes(sourceId)&&visible.includes(targetId)){
+      savePartnerOrder(reorder(loadPartnerOrder(store.state.config),visible,sourceId,targetId,visible.indexOf(sourceId)<visible.indexOf(targetId)),store.state.config);
       renderShell();
     }
   }
@@ -2827,14 +2838,8 @@ function init() {
 
     const currentDomIds = Array.from(document.querySelectorAll('.bom-tree-canvas[data-bom-root]'))
       .map(el => el.dataset.bomRoot).filter(Boolean);
-    const saved = loadBomTreeOrder().filter(id => currentDomIds.includes(id));
-    const fullOrder = [...saved, ...currentDomIds.filter(id => !saved.includes(id))];
-    const fromIdx = fullOrder.indexOf(draggingBomRoot);
-    const toIdx = fullOrder.indexOf(targetId);
-    if (fromIdx >= 0 && toIdx >= 0) {
-      fullOrder.splice(fromIdx, 1);
-      fullOrder.splice(toIdx, 0, draggingBomRoot);
-      saveBomTreeOrder(fullOrder);
+    if(currentDomIds.includes(draggingBomRoot)&&currentDomIds.includes(targetId)){
+      saveBomTreeOrder(reorder(loadBomTreeOrder(),currentDomIds,draggingBomRoot,targetId,currentDomIds.indexOf(draggingBomRoot)<currentDomIds.indexOf(targetId)));
       renderShell();
     }
   });

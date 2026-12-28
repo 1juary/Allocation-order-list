@@ -1,10 +1,10 @@
-import {grip} from '../rowMove.js';
+import {grip} from '../rowMove.js?v=sort36';
 import {renderPages,issuePdf} from './issueNote.js';
 import {printSheet} from './deliveryNoteModal.js';
 import {printCovers} from '../photos.js';
 import {businessDate} from '../dispatch.js';
 import {escapeHtml as h} from '../model.js';
-import {sortBomChildren} from '../bomOrder.js';
+import {sortBomChildren} from '../bomOrder.js?v=sort36';
 
 export function bomDocument(data,id,count=1,deep=true){
   if(!Number.isSafeInteger(count)||count<1)throw Error('请输入正整数父件数量');

@@ -11,7 +11,7 @@ export function eligibleHandoverLine(o, l) {
     Number.isFinite(+l.Requested_Qty) && moved >= 0 && +l.Requested_Qty > moved;
 }
 
-export function buildHandoverGroups(data, ids, today = businessDate()) {
+export function buildHandoverGroups(data, ids, today = businessDate(), keepOrder = false) {
   const index = (rows, key) => new Map((rows || []).map(r => [r[key], r]));
   const orders = index(data.Order_Master, 'Order_ID');
   const lines = index(data.Order_Line, 'Order_Line_ID');
@@ -50,6 +50,7 @@ export function buildHandoverGroups(data, ids, today = businessDate()) {
     });
   }
 
+  if (keepOrder) return [...groups.values()];
   return [...groups.values()].map(rows =>
     rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.orderId).localeCompare(String(b.orderId)))
   );
@@ -118,9 +119,9 @@ function renderHandoverSheet(rows, today) {
   </section>`;
 }
 
-export function openHandoverNote(store, open, toast, ids) {
+export function openHandoverNote(store, open, toast, ids, keepOrder = false) {
   const today = businessDate();
-  const groups = buildHandoverGroups(store.state.data, ids, today);
+  const groups = buildHandoverGroups(store.state.data, ids, today, keepOrder);
   const drafts = new Map();
 
   open('INTERNAL HANDOVER', '内部物料移交单 · 可打印 PDF', `<div id="dispatch-editor">

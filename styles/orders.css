@@ -126,6 +126,9 @@
 .orders-table .fulfill-sub.mono { justify-content:flex-start; gap:3px 12px; color:#475569; min-width:0; max-width:100%; }
 .sequence-caption { text-align:left; padding:5px 12px; background:#f1f6fd; color:#435470; font-size:calc(12px + var(--reading-step, 0px)); }
 .sequence-caption button { margin-left:8px; padding:3px 7px; color:#145cc2; }
+.sequence-inline { display:inline-flex; align-items:center; gap:6px; font-size:calc(12px + var(--reading-step, 0px)); color:#435470; background:#f1f6fd; padding:2px 8px; border-radius:6px; }
+.sort-sync-pill { background:transparent; border:1px solid #d5e2f2; border-radius:999px; padding:2px 8px !important; margin-left:2px !important; font-size:calc(11.5px + var(--reading-step, 0px)); color:#244365; cursor:pointer; }
+.sort-sync-pill:hover { background:#e6f0ff; border-color:#adc8eb; }
 
 .order-expand-panel .fulfill-info:has(.dn-line-check) {
   display:grid;

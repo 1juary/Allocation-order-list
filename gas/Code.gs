@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.5 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.6 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：14 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.5';
+const SCHEMA_VERSION = '3.6';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -23,6 +23,7 @@ const TABLES = {
     'Project_Code', 'Is_Key_Focus', 'Safety_Stock', 'Status', 'Notes',
     'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived'
   ],
+  UI_Sort_Preference:'Preference_ID Module Scope_ID Sort_Order_JSON Updated_At Updated_By Record_Version'.split(' '),
   Employee_Master: 'Employee_ID Employee_Name Department Company Phone Sender_Address Status Created_At Created_By Updated_At Updated_By Record_Version Is_Archived'.split(' '),
   Partner_Master: [
     'Partner_ID', 'Partner_Name', 'Partner_Type', 'Category', 'Our_Account_DRI', 'Notes',
@@ -157,6 +158,7 @@ function dispatch_(req) {
     saveItem: saveItem_,
     savePartner: savePartner_,
     saveEmployee: saveEmployee_,
+    saveSortPreferences: saveSortPreferences_,
     saveContact: saveContact_,
     saveBomRecipe: saveBomRecipe_,
     deleteBomRecipe: deleteBomRecipe_,
@@ -229,16 +231,17 @@ function dispatch_(req) {
 // Run once on the existing workbook before publishing 3.1. Never rewrite business rows.
 function migrateAllocation31(){return migrateAllocation34()}
 function migrateAllocation34(){return migrateAllocation35()}
-function migrateAllocation35(){
+function migrateAllocation35(){return migrateAllocation36()}
+function migrateAllocation36(){
   const lock=LockService.getScriptLock();
   lock.waitLock(30000);
   try{
     const book=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
     const changes=[];
-    for(const name of ['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master']){
+    for(const name of ['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master','UI_Sort_Preference']){
       const sheet=book.getSheetByName(name);
       const headers=TABLES[name];
-      const min={Order_Line:9,Inventory_Ledger:20,Inventory_Allocation:0,Shipment_Header:16,Employee_Master:0}[name];
+      const min={Order_Line:9,Inventory_Ledger:20,Inventory_Allocation:0,Shipment_Header:16,Employee_Master:0,UI_Sort_Preference:0}[name];
       if(!sheet&&min)throw Error('缺少 '+name);
       const width=sheet?sheet.getLastColumn():0;
       const actual=width?sheet.getRange(1,1,1,width).getValues()[0]:[];
@@ -251,7 +254,7 @@ function migrateAllocation35(){
       sheet.getRange(1,width+1,1,headers.length-width).setValues([headers.slice(width)]);
     }
     SpreadsheetApp.flush();
-    console.log('3.5 表结构核对完成，更新表数 '+changes.length);
+    console.log('3.6 表结构核对完成，更新表数 '+changes.length);
   }finally{lock.releaseLock()}
 }
 
@@ -437,9 +440,9 @@ function readSheetTable_(name, gid, expectedHeaders, rawValues) {
       fail_('CONFIGURATION','Item_Master 表头不匹配，请核对 A:Q 列顺序');
     actualHeaders.splice(0,2,'Item_ID','Drawing_Number');
   }
-  if(['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master'].includes(name)&&
+  if(['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master','UI_Sort_Preference'].includes(name)&&
     (!rawValues.length||expectedHeaders.some((field,i)=>actualHeaders[i]!==field)))
-    fail_('CONFIGURATION',name+' 请先运行 migrateAllocation35 核对表头');
+    fail_('CONFIGURATION',name+' 请先运行 migrateAllocation36 核对表头');
   return buildMemoryTable_(name,gid,expectedHeaders,rawValues,actualHeaders);
 }
 
@@ -967,6 +970,28 @@ function ensureStockSummaryFormulaRow_(sheetId, db) {
       }
     }
   } catch (_) {}
+}
+
+// Sorting is display metadata only. Validate the whole batch before staging writes.
+function saveSortPreferences_(db,p){
+  const table='UI_Sort_Preference', seen=new Set();
+  if(!Array.isArray(p.changes)||!p.changes.length)fail_('INVALID_INPUT','缺少排序内容');
+  const records=p.changes.map(({key,ids,version})=>{
+    if(typeof key!=='string'||! /^(orders|partners|bom-roots|bom-table|(?:lines|bom-children):[\w.-]+)$/.test(key)||seen.has(key))
+      fail_('INVALID_INPUT','排序范围无效');
+    seen.add(key);
+    const [module,scope='']=key.split(':');
+    const existing=db.tables[table].byId.get(key)?.data;
+    if(Number(existing?.Record_Version||0)!==version)
+      fail_('VERSION_CONFLICT','排序已由其他人更新，请刷新后核对：'+key);
+    if(!Array.isArray(ids)||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!id||id.length>180))
+      fail_('INVALID_INPUT','排序编号无效或重复');
+    const json=JSON.stringify(ids);
+    if(json.length>48000)fail_('INVALID_INPUT','排序清单过长');
+    return {Preference_ID:key,Module:module,Scope_ID:scope,Sort_Order_JSON:json,Record_Version:version};
+  });
+  for(const row of records)upsertDbRow_(db,table,row,true);
+  return {sorted:records.length};
 }
 
 function saveEmployee_(db,p){

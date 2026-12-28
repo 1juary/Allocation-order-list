@@ -1,3 +1,4 @@
+import {confirmReset} from '../sharedSort.js';
 import {showChoices,materialChoice} from '../ui/choices.js';
 import {thumb} from '../photos.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
@@ -6,7 +7,7 @@ import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
 import {escapeHtml as h,computeInventoryModel,ITEM_TYPE_META} from '../model.js';
 import {changes,copyRecipe,kitCount,recipeLines,validateRecipe} from '../bom.js';
-import {compareBomRows,getBomChildPref,saveBomChildPref,sortBomChildren} from '../bomOrder.js';
+import {compareBomRows,getBomChildPref,saveBomChildPref,sortBomChildren} from '../bomOrder.js?v=sort36';
 
 
 export function openRecipeEditor(store, open, toast, initial='', focusId='', removeLine=false) {
@@ -25,7 +26,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   const persistOrder=(sortKey='manual',sortDir='asc')=>{
     if(!parent)return;
     activePref=rows.length?{ids:rows.map(r=>r.Child_Item_ID),sortKey,sortDir}:null;
-    saveBomChildPref(parent,activePref);
+    if(!dirty())saveBomChildPref(parent,activePref);
     store.notify();
   };
   const dirty=()=>changes(before,rows).length>0;
@@ -210,6 +211,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         return;
       }
       if(btn.id==='btn-bom-reset-sort'){
+        if(!confirmReset())return;
         activePref=null;
         saveBomChildPref(parent,null);
         const byChild=new Map(rows.map(r=>[r.Child_Item_ID,r]));
@@ -367,6 +369,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         form.inert=true;submit.textContent='正在保存…';
         const item=byId.get(parent);
         await store.mutate('saveItem',{item:{...item},syncBom:true,bomBaseline:before,bomLines:rows},'更新整套配方',{optimistic:false});
+        if(activePref)saveBomChildPref(parent,rows.length?{...activePref,ids:rows.map(r=>r.Child_Item_ID)}:null);
         if(dlg.contains(form))dlg.close();
         toast(label(parent)+' · 已保存 '+rows.length+' 项子料','success');
       }catch(err){out.textContent=err.message;form.inert=false;submit.textContent='重新保存'}

@@ -109,7 +109,7 @@ test('迁移先核对所有旧表，再追加表头，重复运行不再写入',
   sheets.Inventory_Ledger.headers[19]='Holder_Person';
   gas.migrateAllocation35();
   gas.migrateAllocation35();
-  assert.equal(writes,5);
+  assert.equal(writes,6);
   for(const [k,sheet] of Object.entries(sheets))assert.deepEqual([...sheet.headers],[...gas.tables[k]]);
 });
 
@@ -138,4 +138,19 @@ test('员工独立建档、版本冲突及停用后排除历史推荐',async()=>
  data.Employee_Master=[gas.saveEmployee_(db,{...employee,Status:'Deprecated'}).employee];
  assert.equal(suggestions('dri',data).length,0);
  assert.throws(()=>gas.saveEmployee_(db,employee),/更新/);
+});
+
+test('共享排序按范围校验版本，冲突整批拒绝，恢复默认保留版本',()=>{
+ const db=database({});
+ const save=(...changes)=>gas.saveSortPreferences_(db,{changes});
+ const order={key:'orders',ids:['O2','O1'],version:0};
+ save(order);
+ const table=db.tables.UI_Sort_Preference;
+ assert.equal(table.byId.get('orders').data.Sort_Order_JSON,'["O2","O1"]');
+ assert.throws(()=>save({...order,key:'lines:O1'},order),/其他人/);
+ assert.equal(table.rows.length,1);
+ save({...order,ids:[],version:1});
+ assert.equal(table.byId.get('orders').data.Record_Version,2);
+ assert.throws(()=>save({...order,key:'bad'}));
+ assert.equal(db.tables.Order_Master.rows.length,0);
 });
