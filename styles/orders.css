@@ -39,6 +39,8 @@
   text-overflow:ellipsis;
   text-align:left;
 }
+.orders-table .po-badge { width:fit-content; border-radius:999px; }
+.orders-table .orders-col-purpose > div:has(.po-badge) { contain:inline-size; }
 .orders-table .execution-summary > .mono { flex:1 1 0; }
 .orders-table .status-inline { white-space:nowrap; }
 .orders-table .order-number { font-size:calc(12px + var(--reading-step, 0px)); overflow-wrap:anywhere; }

@@ -20,7 +20,7 @@ export function remindable(o,l){
     Number.isFinite(requested) && requested>=0 && Number.isFinite(received) && received>=0;
 }
 
-export function reminders(data,ids,today=businessDate()){
+export function reminders(data,ids,today=businessDate(),keepOrder=false){
   const index=(rows,key)=>new Map(rows.map(r=>[r[key],r]));
   const orders=index(data.Order_Master,'Order_ID'), lines=index(data.Order_Line,'Order_Line_ID');
   const items=index(data.Item_Master,'Item_ID'), partners=index(data.Partner_Master,'Partner_ID');
@@ -71,6 +71,7 @@ export function reminders(data,ids,today=businessDate()){
       status:qty===0||days===Infinity?'':days<0?'逾期 '+(-days)+' 天':days===0?'今日到期':'剩 '+days+' 天',
       color:qty===0?'#4f4f4f':days===Infinity?'#486986':days<=0?'#ad3427':days<=2?'#b34c09':days<=5?'#886600':'#626262'});
   }
+  if(keepOrder) return [...groups.values()];
   const rank=r=>r.pendingCancelled?2:r.qty>0?0:1;
   return [...groups.values()].map(rows=>rows.sort((a,b)=>rank(a)-rank(b)||a.days-b.days));
 }
@@ -88,7 +89,7 @@ export function message(rows,tone){
 }
 
 export function sheet(rows,today,manual=false){
-  // Keep the earliest due group first. Empty purposes are scoped to one order.
+  // In list order, only merge adjacent rows with the same purpose. Empty purposes are scoped to one order.
   const groups=new Map();
   let prior,section=0;
   for(const row of rows){
@@ -125,8 +126,8 @@ export function sheet(rows,today,manual=false){
     <footer>需求列为取消前的原始数量。已交付部分并取消剩余需求时，待收列表示已取消的数量。全部取消且未收货时，待收直接显示「取消」。待收数量为0 表示已交齐。<p>供应商确认 __________________　　 日期 ______________</p></footer></section>`;
 }
 
-export function openReminder(store,open,toast,ids){
-  const today=businessDate(), groups=reminders(store.state.data,ids,today), drafts=new Map();
+export function openReminder(store,open,toast,ids,keepOrder=false){
+  const today=businessDate(), groups=reminders(store.state.data,ids,today,keepOrder), drafts=new Map();
   open('SUPPLIER','物料交期确认单 · 仅预览，不发送',`<div id="dispatch-editor">
     <div class="dn-toolbar"><select data-lookup="group" aria-label="供应商" data-company>${groups.map((rows,i)=>`<option value="${i}">${i+1}/${groups.length}　${h(rows[0].company)} · ${rows.length} 项</option>`).join('')}</select>
     <select aria-label="提醒语气" data-tone><option>日常确认</option><option>加急催交</option><option>逾期跟进</option></select>
@@ -146,7 +147,7 @@ export function openReminder(store,open,toast,ids){
         show();
       };
       box.value=drafts.get(key())??message(rows,tone.selectedIndex);
-      q('.dn-stage').innerHTML=sheet(rows,today,adjusted.has(company.value));
+      q('.dn-stage').innerHTML=sheet(rows,today,keepOrder || adjusted.has(company.value));
     }
     q('.paper-sort').addEventListener('rowsmoved',e=>e.currentTarget.onmoveRows(e));
     box.oninput=()=>drafts.set(key(),box.value);

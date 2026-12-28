@@ -40,6 +40,7 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
 .reminder-table .reminder-cancel-word {color:#9f2f25;font-weight:700;letter-spacing:.06em}
 .reminder-table .reminder-pending.is-cancelled {color:#9f2f25}
 .reminder-table .reminder-pending strong {font-size:calc(13px + var(--reading-step, 0px));font-weight:700}
+.reminder-table .reminder-po {white-space:normal;overflow-wrap:anywhere;}
 .reminder-table .reminder-date {white-space:nowrap}
 .reminder-sheet footer {color:#333;line-height:1.7}
 .dn-sign-row {display:flex;gap:14px;justify-content:space-between}
@@ -73,7 +74,7 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
 
 /* 发货通知单：数量与单位独立成列；日期单行显示，长单号允许断行。 */
 .dn-table .dn-source-order {overflow-wrap:anywhere;word-break:break-word;}
-.dn-table col:nth-child(2):nth-last-child(6) {width:13% !important;}
-.dn-table col:nth-child(6):nth-last-child(2) {width:6% !important;}
-.dn-table td:nth-child(2):nth-last-child(6) {white-space:nowrap; padding-inline:2px;}
-.dn-table :is(th,td):nth-child(6):nth-last-child(2) {padding-inline:2px;}
+.dn-table:has(.dn-source-order) col:nth-child(2):nth-last-child(6) {width:13% !important;}
+.dn-table:has(.dn-source-order) col:nth-child(6):nth-last-child(2) {width:6% !important;}
+.dn-table:has(.dn-source-order) td:nth-child(2):nth-last-child(6) {white-space:nowrap; padding-inline:2px;}
+.dn-table:has(.dn-source-order) :is(th,td):nth-child(6):nth-last-child(2) {padding-inline:2px;}

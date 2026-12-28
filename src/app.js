@@ -10,7 +10,7 @@ import {openProduction} from './components/productionModal.js?v=20261227p';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
-import {pending,openReminder} from './components/reminder.js?v=20261227p';
+import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
@@ -1492,7 +1492,7 @@ function init() {
       const o=d.Order_Master.find(o=>o.Order_ID===btn.dataset.chase);
       const ids=d.Order_Line.filter(l=>l.Order_ID===btn.dataset.chase&&pending(o,l)).map(l=>l.Order_Line_ID);
       if(!ids.length)return toast('没有待交明细');
-      try{openReminder(store,openCenterModal,toast,ids)}catch(err){toast(err.message,'error')}
+      try{openReminder(store,openCenterModal,toast,ids,true)}catch(err){toast(err.message,'error')}
     }else document.querySelector('#inspector-body [name=Payment_Amount]')?.focus();
   });
   const inspector = document.getElementById('inspector-drawer');
@@ -2151,7 +2151,15 @@ function init() {
           openIssueNote(store.state.data,openCenterModal,orderIds,selected);
           return;
         }
-        const opener = k === 'in' ? openReminder : (k === 'move' ? openHandoverNote : openDelivery);
+        if(k==='in'){
+          const selected = new Set(ids);
+          const ordered = Array.from(document.querySelectorAll('.orders-table [data-dn-toggle-line]'),
+            input => input.dataset.dnToggleLine).filter(id => selected.has(id));
+          if(ordered.length !== selected.size) throw new Error('勾选明细已变化，请重新选择');
+          openReminder(store,openCenterModal,toast,ordered,true);
+          return;
+        }
+        const opener = k === 'move' ? openHandoverNote : openDelivery;
         if(opener===openDelivery && (document.querySelector('.orders-table .sequence-caption')||hasLineOrder(store.state.config,store.state.data,ids))){
           const rank=new Map([...document.querySelectorAll('[data-dn-toggle-line]')].map((el,i)=>[el.dataset.dnToggleLine,i]));
           const ordered=[...ids].sort((a,b)=>rank.get(a)-rank.get(b));

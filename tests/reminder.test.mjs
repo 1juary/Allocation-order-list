@@ -34,6 +34,18 @@ test('split by supplier, keep batches and sort by Shanghai calendar day',()=>{
   assert.doesNotMatch(message(b,2),/大禾|逾期|已过/);
 });
 
+test('register sequence survives due dates and nonadjacent matching purposes',()=>{
+  const ids=['010','025','024'];
+  const sample={...data,
+    Order_Master:ids.map((Order_ID,i)=>({...order,Order_ID,Purpose_Background:i===1?'Y':'X'})),
+    Order_Line:ids.map((Order_ID,i)=>({...line,Order_ID,Order_Line_ID:Order_ID,
+      Planned_Date:['2026-12-24','2027-01-04','2026-12-28'][i]}))};
+  const [rows]=reminders(sample,ids,'2026-12-28',true);
+  assert.deepEqual(rows.map(row=>row.orderId),ids);
+  const html=sheet(rows,'2026-12-28',true);
+  assert.deepEqual([...html.matchAll(/class="reminder-po">([^<]+)/g)].map(match=>match[1]),ids);
+});
+
 test('purchase view exposes pending lines in selection mode',()=>{
   const filters={orderCategory:'PO_SUPPLIER',orderStatus:'ALL',orderView:'table'};
   const render=()=>renderOrdersView(data,{filters,scope:'ALL'});
