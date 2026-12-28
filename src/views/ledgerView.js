@@ -128,7 +128,7 @@ export function renderLedgerView(data, state) {
                 <span class="item-draw-slot">图号：${escapeHtml(it?.Drawing_Number || '—')}</span>
                 ${cleanLotTag(r.Lot_Spec_Tag) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}
               </div>
-              ${it?.Alias_Names ? `<div class="item-meta-alias muted">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
+              ${it?.Alias_Names ? `<div class="item-meta-alias muted" title="别名：${escapeHtml(it.Alias_Names)}">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
             </div>
           </div>
         </td>

@@ -266,7 +266,7 @@ export function renderMasterView(data, state) {
                           <span class="item-code-slot">料号：${escapeHtml(it.Item_ID)}</span>
                           <span class="item-draw-slot">图号：${escapeHtml(it.Drawing_Number || '—')}</span>
                         </div>
-                        ${it.Alias_Names ? `<div class="item-meta-alias muted">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
+                        ${it.Alias_Names ? `<div class="item-meta-alias muted" title="别名：${escapeHtml(it.Alias_Names)}">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
                       </div>
                     </div>
                   </td>
@@ -432,7 +432,7 @@ export function renderBomView(data,state){
                             ? `<span class="muted">供应商自备</span>`
                             : (canSets > 0
                                 ? `<span class="mono" style="color:var(--sage);font-weight:600;">齐套 · 可配 ${canSets} 套</span>`
-                                : `<span class="mono" style="color:var(--terracotta);font-weight:600;">缺料（需 ${need}）</span>`)));
+                                : `<span class="mono bom-shortage">缺料（需 ${need}）</span>`)));
                   return `
                     <tr data-movable="bom-children:${escapeHtml(activeParentId)}" data-move-id="${escapeHtml(b.Child_Item_ID)}">
                       <td>
@@ -450,7 +450,7 @@ export function renderBomView(data,state){
                               <span class="item-code-slot">料号：${escapeHtml(b.Child_Item_ID)}</span>
                               <span class="item-draw-slot">图号：${escapeHtml(child.Drawing_Number || '—')}</span>
                             </div>
-                            ${child.Alias_Names ? `<div class="item-meta-alias muted">别名：${escapeHtml(child.Alias_Names)}</div>` : ''}
+                            ${child.Alias_Names ? `<div class="item-meta-alias muted" title="别名：${escapeHtml(child.Alias_Names)}">别名：${escapeHtml(child.Alias_Names)}</div>` : ''}
                           </div>
                         </div>
                       </td>
@@ -546,7 +546,7 @@ export function renderBomView(data,state){
                           <span class="item-code-slot">料号：${escapeHtml(b.Child_Item_ID)}</span>
                           <span class="item-draw-slot">图号：${escapeHtml(child?.Drawing_Number || '—')}</span>
                         </div>
-                        ${child?.Alias_Names ? `<div class="item-meta-alias muted">别名：${escapeHtml(child.Alias_Names)}</div>` : ''}
+                        ${child?.Alias_Names ? `<div class="item-meta-alias muted" title="别名：${escapeHtml(child.Alias_Names)}">别名：${escapeHtml(child.Alias_Names)}</div>` : ''}
                       </div>
                     </div>
                   </td>
