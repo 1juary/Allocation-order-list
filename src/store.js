@@ -1,5 +1,6 @@
+import {checkShipment,personalAllocations} from './shipping.js';
 import {createWriteLane} from './writeLane.js';
-import {planProduction} from './production.js?v=prod30';
+import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
@@ -576,6 +577,8 @@ export function createStore(onChange, options = {}) {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '201_DIRECT_OUT',
           Item_ID: it.Item_ID, Lot_Spec_Tag: cleanLotTag(it.Lot_Spec_Tag),
           Qty_Delta: -it.Qty, Location_Holder: loc,
+          Holder_Person:loc==='个人借用仓'?String(payload.Holder_Person||'').trim():'',
+          Business_Type:loc==='个人借用仓'?'PERSONAL_SHIPMENT':it.Ref_Order_ID?'CUSTOMER_SHIPMENT':'DIRECT_SHIPMENT',
           Ref_Order_ID: it.Ref_Order_ID || '', Ref_Order_Line_ID: it.Ref_Order_Line_ID || '',
           Shipment_ID: shpId, Source_Channel: '发货出库', Notes: payload.Notes || ''
         };
@@ -618,6 +621,7 @@ export function createStore(onChange, options = {}) {
           Qty_Delta: -abs, Location_Holder: payload.From_Location || '主仓库',
           Holder_Person: holderPerson,
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
+          Business_Type:payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
           Source_Channel: '内部调拨', Notes: '调拨转出至 ' + (payload.To_Location || '实验室')
         });
         state.data.Inventory_Ledger.push({
@@ -627,6 +631,7 @@ export function createStore(onChange, options = {}) {
           Qty_Delta: abs, Location_Holder: payload.To_Location || '实验室',
           Holder_Person: holderPerson,
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
+          Business_Type:payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
           Source_Channel: '内部调拨', Notes: payload.Notes || '调拨接收'
         });
         bumpLocalOrderLine(state.data, payload.Ref_Order_Line_ID, abs);
@@ -700,7 +705,7 @@ export function createStore(onChange, options = {}) {
           Ref_Order_Line_ID: orig.Ref_Order_Line_ID || '',
           Shipment_ID: orig.Shipment_ID || '',
           Assembly_Batch_ID: orig.Assembly_Batch_ID ? `${orig.Assembly_Batch_ID}-REV` : '',
-          Source_Channel: '红字冲销',
+          Business_Type:'REVERSAL',Related_Ledger_ID:orig.Ledger_ID,Reason_Code:'CORRECTION',Source_Channel: '红字冲销',
           Notes: `[冲销 ${orig.Ledger_ID}]${reasonText}`
         };
         state.data.Inventory_Ledger.push(rev);
@@ -782,6 +787,10 @@ export function createStore(onChange, options = {}) {
         payload={...payload,bomBaseline:before,bomLines:rows.map(b=>({...b,Recipe_ID:before.find(r=>r.Child_Item_ID===b.Child_Item_ID)?.Recipe_ID||''}))};
         mutOpts={...mutOpts,optimistic:false};
       }
+    }
+    if(action==='recordOutbound'){
+      const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));
+      if(holder&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.1))throw Error('个人直发需要 GAS 3.1，请升级后刷新');
     }
     if(state.mode==='live' && !(Number(state.schemaVersion)>=2.9) &&
       (payload.Holder_Person || payload.From_Location==='个人借用仓' || payload.To_Location==='个人借用仓' ||
@@ -960,7 +969,23 @@ export function createStore(onChange, options = {}) {
       return await syncPromise;
     }
 
-    const localRes = applyLocalMutation(action, payload);
+    const before=state.data.Inventory_Ledger.length;
+    const guarded=['recordOutbound','recordTransferOrAdjust','reverseLedgerEntry'].includes(action);
+    const backup=guarded?structuredClone(state.data):null;
+    let localRes;
+    try{
+      localRes=applyLocalMutation(action,payload);
+      if(guarded){
+        const ledger=state.data.Inventory_Ledger;
+        for(const link of personalAllocations(ledger,ledger.slice(before))){
+          const list=state.data.Inventory_Allocation??=[];
+          list.push({...link,Allocation_ID:nextLocalSeqId(list,'Allocation_ID','AL')});
+        }
+      }
+    }catch(error){
+      if(backup)state.data=backup;
+      throw error;
+    }
     lastDataSig = JSON.stringify(state.data);
     notify();
     const out = { ok: true, live: false, requestId: reqId, result: localRes };

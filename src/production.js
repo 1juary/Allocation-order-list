@@ -49,13 +49,20 @@ export function planProduction(data,p,group){
       check(!seenItems.has(key),'相同物料和批次请合并补料');
       seenItems.add(key);
       const line='OL-'+String(++next).padStart(3,'0');
-      additions.push({Order_ID:o.Order_ID,Order_Line_ID:line,Item_ID:item,Spec_Variant:String(tag||'').trim(),Requested_Qty:Number(qty),
+      const originals=lines.filter(x=>x.line.Item_ID===item&&x.line.Line_Type!=='SUPPLEMENT'&&
+        !String(x.line.Notes||'').startsWith('【生产补料】'));
+      const parent=originals.length===1?originals[0].line.Order_Line_ID:'';
+      additions.push({Line_Type:'SUPPLEMENT',Parent_Order_Line_ID:parent,Order_ID:o.Order_ID,Order_Line_ID:line,Item_ID:item,Spec_Variant:String(tag||'').trim(),Requested_Qty:Number(qty),
         Fulfilled_Qty:0,Line_Status:'Open',Planned_Date:p.date,Notes:'【生产补料】'+String(p.notes).trim()});
       return {line,qty,tag};
     });
     const staged={...data,Order_Line:data.Order_Line.concat(additions)};
     const plan=planProduction(staged,{...p,op:'issue',items:issueItems},group);
-    for(const row of plan.rows)row.Source_Channel='生产补料';
+    for(const row of plan.rows){
+      row.Source_Channel='生产补料';
+      row.Business_Type='PRODUCTION_SUPPLEMENT';
+      row.Reason_Code=lines.some(x=>x.line.Item_ID===row.Item_ID)?'EXTRA_QTY':'ADDED_ITEM';
+    }
     for(const line of additions)Object.assign(line,plan.updates.find(u=>u.id===line.Order_Line_ID).patch);
     return {...plan,additions,updates:[]};
   }
@@ -85,7 +92,7 @@ export function planProduction(data,p,group){
     const rows=original.map(r=>({Movement_Type:r.Movement_Type,Item_ID:r.Item_ID,Lot_Spec_Tag:r.Lot_Spec_Tag,
       Qty_Delta:-Number(r.Qty_Delta),Location_Holder:r.Location_Holder,Ref_Order_ID:o.Order_ID,
       Ref_Order_Line_ID:r.Ref_Order_Line_ID,Movement_Group_ID:group,Related_Ledger_ID:r.Ledger_ID,
-      Source_Channel:'撤销生产退料',Txn_Date:p.date,Notes:String(p.notes).trim()}));
+      Business_Type:'PRODUCTION_RETURN_REVERSAL',Reason_Code:'CORRECTION',Source_Channel:'撤销生产退料',Txn_Date:p.date,Notes:String(p.notes).trim()}));
     return {rows,updates:[],order:{Status:'Partial',Production_Status:o.Production_Status}};
   }
   if(p.op==='finishReturn'){
@@ -105,7 +112,8 @@ export function planProduction(data,p,group){
   }
   const rows=[],updates=[],taken=new Map(),seen=new Set();
   function move(type,item,qty,place,tag,line=''){
-    rows.push({Movement_Type:type,Item_ID:item,Lot_Spec_Tag:tag,Qty_Delta:qty,Location_Holder:place,
+    const business={issue:'PRODUCTION_ISSUE',return:'PRODUCTION_RETURN',loss:'PRODUCTION_LOSS'};
+    rows.push({Business_Type:business[p.op]||type,Reason_Code:p.op==='loss'?'LOSS':'',Movement_Type:type,Item_ID:item,Lot_Spec_Tag:tag,Qty_Delta:qty,Location_Holder:place,
       Movement_Group_ID:group,Ref_Order_ID:o.Order_ID,Ref_Order_Line_ID:line,Txn_Date:p.date,
       Source_Channel:'生产管理',Notes:String(p.notes||'').trim()});
   }

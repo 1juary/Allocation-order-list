@@ -1,12 +1,13 @@
+import {holderStock} from './shipping.js';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=20261227p';
 import {bindOrderSequence} from './orderSequence.js?v=20261227p';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227r';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
-import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
+import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=ship31';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
-import {openProduction} from './components/productionModal.js?v=prodPick';
+import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
@@ -15,11 +16,11 @@ import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=20261227dn2';
-import { installLookups, bindListKeys } from './components/lookup.js?v=prodPick';
+import { installLookups, bindListKeys } from './components/lookup.js?v=ship31';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=20261227p';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=ship31';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=20261227p';
 import {
@@ -37,13 +38,13 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=prod30sync';
+import { createStore, queueMatches } from './store.js?v=ship31';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
-import { renderLedgerView } from './views/ledgerView.js?v=20261227p';
+import { renderLedgerView } from './views/ledgerView.js?v=ship31';
 import {openBomPrint} from './components/bomPrint.js?v=20261227p';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261228layout';
-import { renderOrdersView } from './views/ordersView.js?v=prod30';
+import { renderOrdersView } from './views/ordersView.js?v=ship31';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';
 
 const ROUTES = {
@@ -94,6 +95,7 @@ function toast(msg, kind = 'info') {
 /* ==================== Shell & View Rendering ==================== */
 
 function renderSyncStatusBar() {
+  document.getElementById('action-drawer-form')?.dispatchEvent(new Event('shipment-schema'));
   const { state } = store;
   const modeBtn = document.getElementById('mode-btn');
   const modeLabel = document.getElementById('mode-label');
@@ -599,13 +601,17 @@ function bindActionDrawerForm(tab, container, dlg) {
     return String(form.querySelector('[name="Location_Holder"]')?.value || '').trim() || '主仓库';
   };
 
+  const stockData=()=>{
+    const holder=form.querySelector('[data-out-holder] select:enabled');
+    return holder?holderStock(store.state.data,holder.value):store.state.data;
+  };
   const syncRowDeductTag = (itemId, tagInput, preferred = '') => {
     if (!tagInput) return;
     const loc = currentDeductLoc();
-    tagInput.placeholder = deductTagPlaceholder(store.state.data, itemId, loc);
+    tagInput.placeholder = deductTagPlaceholder(stockData(), itemId, loc);
     if (tab === 'outbound' && form.querySelector('[name="Auto_Zero_In"]')?.checked) return;
     if (tab === 'transfer' && form.querySelector('#tr-type')?.value === '401_ADJUST') return;
-    tagInput.value = resolveDeductLotTag(store.state.data, itemId, loc, preferred);
+    tagInput.value = resolveDeductLotTag(stockData(), itemId, loc, preferred);
   };
 
   form.addEventListener('change', e => {
@@ -643,6 +649,70 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
 
     const ordSel = form.querySelector(tab === 'inbound' ? '#in-order-select' : '#out-order-select');
+    if(tab==='outbound'){
+      const location=form.elements.Location_Holder;
+      const holder=form.elements.Holder_Person;
+      const auto=form.elements.Auto_Zero_In;
+      const policy=form.querySelector('[data-out-policy]');
+      form.addEventListener('shipment-schema',()=>{
+        if(form.dataset.shipSchema!==String(store.state.schemaVersion))syncSource();
+      });
+      function syncSource(event){
+        form.dataset.shipSchema=String(store.state.schemaVersion);
+        const canShip=store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.1;
+        const linked=Boolean(ordSel.value||parcelWrap.querySelector('[data-ref-line]:not([data-ref-line=""])'));
+        if(linked)location.value='主仓库';
+        for(const option of location.options){
+          option.disabled=linked?option.value!=='主仓库':option.value==='个人借用仓'&&!canShip;
+        }
+        const personal=location.value==='个人借用仓';
+        holder.disabled=!personal;
+        holder.closest('label').hidden=!personal;
+        auto.disabled=linked||personal;
+        if(auto.disabled)auto.checked=false;
+        auto.closest('label').hidden=auto.disabled;
+        policy.textContent=linked?'关联订单由主仓库发货。个人保管的成品请先实际归还主仓。':
+          personal?'无订单个人直发，按所选保管人和批次扣减库存。':canShip?'关联订单须从主仓库发货。':'个人直发需先升级到 GAS 3.1。';
+        form.querySelector('[data-pick-many]').hidden=personal||linked;
+        form.querySelector('[data-open-new-item]').hidden=personal||linked;
+        form.querySelector('#btn-add-parcel-row').hidden=linked;
+        const kit=form.querySelector('#btn-expand-kit-rows')?.closest('details');
+        if(kit)kit.hidden=personal||linked;
+        const balances=new Map();
+        if(personal)for(const r of stockData().Inventory_Ledger){
+          if(r.Location_Holder==='个人借用仓'&&!r.Custodian_Partner_ID)
+            balances.set(r.Item_ID,(balances.get(r.Item_ID)||0)+Number(r.Qty_Delta));
+        }
+        for(const row of parcelWrap.querySelectorAll('.parcel-item-row')){
+          const field=row.querySelector('.pi-item');
+          if(!field)continue;
+          for(const option of field.options){
+            if(!option.value)continue;
+            option.dataset.original??=option.textContent;
+            const n=balances.get(option.value)||0;
+            option.hidden=personal&&n<=0;
+            option.textContent=personal?option.dataset.original.split(' · 主仓')[0]+' · 可发 '+n:option.dataset.original;
+          }
+          if(field.selectedOptions[0]?.hidden)field.value='';
+          const tag=row.querySelector('.pi-tag');
+          syncRowDeductTag(field.value,tag,event?'':tag.value);
+        }
+      }
+      ordSel.addEventListener('change',()=>{
+        if(!ordSel.value){
+          parcelWrap.innerHTML=renderParcelItemRow(store.state.data,{},null,{deduct:true,location:'主仓库'});
+          form.querySelector('#out-partner-id').value='';
+          form.querySelector('#out-addr').value='';
+        }
+        syncSource();
+      });
+      location.addEventListener('change',syncSource);
+      holder.addEventListener('change',syncSource);
+      form.querySelector('#btn-add-parcel-row').addEventListener('click',()=>{
+        if(!holder.disabled)syncSource();
+      });
+      syncSource();
+    }
     form.querySelector('#out-partner-id')?.addEventListener('change',()=>{
       form.querySelector('#out-addr').value='';
     });
@@ -894,10 +964,17 @@ function bindActionDrawerForm(tab, container, dlg) {
         if (ptn?.Partner_Name) payload.Source_Channel = ptn.Partner_Name;
       }
       if (isStrictOut) {
-        const chk = validateBatchDeductions(store.state.data, items, payload.Location_Holder || '主仓库');
+        const chk = validateBatchDeductions(stockData(), items, payload.Location_Holder || '主仓库');
         if (!chk.ok) {
           toast(chk.message, 'error');
           rowEls[chk.index]?.querySelector('.pi-tag')?.focus();
+          return false;
+        }
+      }
+      if(action==='recordOutbound'){
+        const selected=form.querySelector('#out-order-select').value;
+        if(selected&&items.some(i=>i.Ref_Order_ID!==selected||!i.Ref_Order_Line_ID)){
+          toast('请重新选择订单并核对发货明细','error');
           return false;
         }
       }

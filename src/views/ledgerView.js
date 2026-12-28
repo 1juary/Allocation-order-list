@@ -20,6 +20,11 @@ function movementStateKey(group) {
 }
 
 export function renderLedgerView(data, state) {
+  const allocations=new Map();
+  for(const a of data.Inventory_Allocation||[]){
+    if(!allocations.has(a.Target_Ledger_ID))allocations.set(a.Target_Ledger_ID,[]);
+    allocations.get(a.Target_Ledger_ID).push(a);
+  }
   const scope = state.scope || 'ALL';
   const place=state.filters.ledgerPlace||'主仓库';
   const grp = state.filters.ledgerGroup || 'all';
@@ -34,7 +39,7 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Holder_Person || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${(allocations.get(r.Ledger_ID)||[]).map(a=>a.Source_Ledger_ID).join(' ')} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Holder_Person || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -103,7 +108,7 @@ export function renderLedgerView(data, state) {
         <td class="mono muted">
           <div style="color:var(--ink-primary)">${escapeHtml(ledgerStamp(r))}</div>
           <div style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
-          ${r.Related_Ledger_ID ? `<small>发料来源 ${escapeHtml(r.Related_Ledger_ID)}</small>` : ''}
+          ${r.Related_Ledger_ID ? `<small>关联原流水 ${escapeHtml(r.Related_Ledger_ID)}</small>` : ''}
         </td>
         <td>
           <span class="status-inline" data-state="${movementStateKey(mv.group)}">
@@ -135,6 +140,7 @@ export function renderLedgerView(data, state) {
             <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
             <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
           </div>
+          ${(allocations.get(r.Ledger_ID)||[]).map(a=>`<div><small>${a.Allocated_Qty<0?'恢复':'核销'} ${escapeHtml(a.Source_Ledger_ID)} × ${Math.abs(a.Allocated_Qty)}</small></div>`).join('')}
           ${r.Holder_Person ? `<div style="font-size:11.8px;margin-top:0.12rem;color:var(--ink-secondary);">领用人：<strong style="font-weight:600;">${escapeHtml(r.Holder_Person)}</strong></div>` : ''}
         </td>
         <td>

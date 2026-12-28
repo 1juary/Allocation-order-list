@@ -7,7 +7,7 @@ import {watchImpact} from '../impact.js';
 import {suggestFinish,allocateFinish} from '../finish.js';
 import {escapeHtml as h} from '../model.js';
 import {businessDate} from '../dispatch.js';
-import {productionLines,planProduction} from '../production.js?v=prod30';
+import {productionLines,planProduction} from '../production.js?v=prod31';
 import {printSheet} from './deliveryNoteModal.js';
 import {lockFormOnce} from '../submitLock.js';
 
@@ -37,7 +37,7 @@ export async function openProduction(store,open,toast,id){
   const reversed=new Set(history.map(r=>r.Related_Ledger_ID).filter(Boolean));
   const returns=history.filter(r=>r.Movement_Type==='602_PROD_RETURN'&&r.Location_Holder===loc&&r.Qty_Delta<0&&r.Movement_Group_ID);
   const groups=[...new Set(returns.filter(r=>!reversed.has(r.Ledger_ID)).map(r=>r.Movement_Group_ID))].reverse();
-  const lineName=x=>(String(x.line.Notes||'').startsWith('【生产补料】')?'<b class="prod-extra">补料</b> ':'')+name(x.line.Item_ID);
+  const lineName=x=>((x.line.Line_Type==='SUPPLEMENT'||(!x.line.Line_Type&&String(x.line.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':'')+name(x.line.Item_ID);
   open('生产管理 · '+id,id+' · '+loc+' · '+(order.Production_Status||'待领料'),`
     <div id="dispatch-editor"><div class="table-scroll" data-history-table><table class="prod-balance prod-history">
     <thead><tr><th>物料 / 规格</th><th>计划</th><th>已领</th><th>组装</th><th>已退</th><th>损耗</th><th>产线剩余</th></tr></thead>

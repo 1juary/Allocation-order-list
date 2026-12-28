@@ -6,7 +6,7 @@ import {createMockData} from '../src/mock.js';
 import {renderDashboardView} from '../src/views/dashboardView.js';
 import {fixedLocations,internalTargetLocations,placePicker} from '../src/warehouse.js';
 
-const gas={Utilities:{getUuid:()=> 'fake'}};
+const gas={Utilities:{getUuid:()=> 'fake',formatDate:()=> '2026-12-28'}};
 vm.runInNewContext(readFileSync('gas/Code.gs','utf8')+';this.tables=TABLES;',gas);
 function database(seed){
   const db={requests:[],useApi:true,tables:{},receipts:[]};
@@ -43,4 +43,71 @@ test('借用归还分人校验且成对记账',()=>{
   assert.equal(ledger.length,2);
   assert.ok(ledger.every(r=>r.Holder_Person==='甲'));
   assert.equal(ledger[0].Qty_Delta+ledger[1].Qty_Delta,0);
+});
+
+test('订单发货仅主仓，合并校验待发数量并禁止自动补录',()=>{
+  const db=database({Order_Master:[{Order_ID:'O',Order_Category:'SO_FORMAL',Status:'Open'}],
+    Order_Line:[{Order_ID:'O',Order_Line_ID:'L',Item_ID:'I',Requested_Qty:2,Fulfilled_Qty:0}],
+    Inventory_Ledger:[{...row('',4),Location_Holder:'主仓库'}]});
+  const item={Item_ID:'I',Qty:2,Lot_Spec_Tag:'X',Ref_Order_ID:'O',Ref_Order_Line_ID:'L'};
+  for(const Location_Holder of ['实验室','个人借用仓']){
+    assert.throws(()=>gas.recordOutbound_(db,{...item,Location_Holder,Holder_Person:'甲'}),/主仓库/);
+  }
+  assert.throws(()=>gas.recordOutbound_(db,{...item,Auto_Zero_In:true}),/主仓库/);
+  assert.throws(()=>gas.recordOutbound_(db,{Items:[item,item]}),/待发/);
+  assert.equal(db.requests.length,0);
+  gas.recordOutbound_(db,item);
+  assert.equal(db.tables.Order_Line.byId.get('L').data.Fulfilled_Qty,2);
+  assert.equal(db.tables.Order_Master.byId.get('O').data.Status,'Done');
+});
+
+test('个人直发按保管人核销多笔领用，冲销恢复原来源',()=>{
+  const db=database({Item_Master:[{Item_ID:'I',Item_Type:'FG'}],Inventory_Ledger:[row('甲',2),row('乙',7),row('甲',3)]});
+  const p={Item_ID:'I',Qty:4,Lot_Spec_Tag:'X',Location_Holder:'个人借用仓',Holder_Person:'甲'};
+  for(const patch of [{Holder_Person:''},{Auto_Zero_In:true},{Qty:6},{Lot_Spec_Tag:'Y'}]){
+    assert.throws(()=>gas.recordOutbound_(db,{...p,...patch}));
+  }
+  assert.equal(db.requests.length,0);
+  const shipped=gas.recordOutbound_(db,p).ledger[0];
+  assert.equal(shipped.Holder_Person,'甲');
+  assert.equal(shipped.Business_Type,'PERSONAL_SHIPMENT');
+  const links=()=>Array.from(db.tables.Inventory_Allocation.rows,e=>[e.data.Source_Ledger_ID,e.data.Allocated_Qty]);
+  assert.deepEqual(links(),[['LED-002',2],['LED-003',2]]);
+  const reverse=()=>gas.reverseLedgerEntry_(db,{Ledger_ID:shipped.Ledger_ID,Reason:'误发'});
+  const restored=reverse().ledger[0];
+  assert.equal(restored.Holder_Person,'甲');
+  assert.equal(restored.Qty_Delta,4);
+  assert.deepEqual(links().slice(2),[['LED-002',-2],['LED-003',-2]]);
+  assert.throws(reverse,/冲销/);
+  gas.recordOutbound_(db,{...p,Qty:5});
+  assert.deepEqual(links().slice(4),[['LED-002',2],['LED-003',3]]);
+});
+
+test('迁移先核对所有旧表，再追加表头，重复运行不再写入',()=>{
+  let writes=0;
+  const sheets={};
+  const create=(name,headers=[])=>sheets[name]={
+    headers,getLastColumn:()=>headers.length,getMaxColumns:()=>26,
+    getRange:(row,col)=>({getValues:()=>[headers],setValues:([values])=>{
+      assert.equal(row,1);assert.equal(col,headers.length+1);headers.push(...values);writes++;
+    }})
+  };
+  create('Order_Line',gas.tables.Order_Line.slice(0,9));
+  create('Inventory_Ledger',gas.tables.Inventory_Ledger.slice(0,20));
+  gas.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};
+  gas.PropertiesService={getScriptProperties:()=>({getProperty:()=>'test'})};
+  gas.SpreadsheetApp={openById:()=>({getSheetByName:name=>sheets[name],insertSheet:create}),flush(){}};
+  sheets.Inventory_Ledger.headers[19]='unexpected';
+  assert.throws(()=>gas.migrateAllocation31(),/表头/);
+  assert.equal(writes,0);
+  sheets.Inventory_Ledger.headers[19]='Holder_Person';
+  gas.migrateAllocation31();
+  gas.migrateAllocation31();
+  assert.equal(writes,3);
+  for(const [k,sheet] of Object.entries(sheets))assert.deepEqual([...sheet.headers],[...gas.tables[k]]);
+});
+
+test('前端与 GAS 发货校验、个人库存分摊逻辑一致',()=>{
+  const shared=readFileSync('src/shipping.js','utf8').replaceAll('\r','').split('export function holderStock')[0].replaceAll('export function','function').trim();
+  assert.ok(readFileSync('gas/Code.gs','utf8').replaceAll('\r','').includes(shared));
 });

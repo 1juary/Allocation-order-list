@@ -3,7 +3,9 @@ import {cleanLotTag, escapeHtml as h} from './model.js';
 
 export function impact(data,rows){
   const balances=new Map(),items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
-  const loc=r=>String(r.Location_Holder||'主仓库').trim()||'主仓库';
+  const loc=r=>r.Location_Holder==='个人借用仓'&&r.Holder_Person
+    ? '个人借用仓 · '+String(r.Holder_Person).trim()
+    : String(r.Location_Holder||'主仓库').trim()||'主仓库';
   const key=r=>JSON.stringify([r.Item_ID,loc(r)]);
   for(const r of data.Inventory_Ledger)balances.set(key(r),(balances.get(key(r))||0)+Number(r.Qty_Delta));
   const changes=new Map(),totals=new Map();

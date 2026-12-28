@@ -211,7 +211,9 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       </option>`;
     }).join('');
 
-    const outLoc = resolveFixedLocation(data, prefill.Location_Holder, '主仓库');
+    const outLoc = '主仓库';
+    const holders=[...new Set(data.Inventory_Ledger.filter(r=>r.Location_Holder==='个人借用仓')
+      .map(r=>String(r.Holder_Person||'').trim()).filter(Boolean))].sort();
     const parcelRows = resolveInitialParcelRows(data, prefill);
     const outPartnerOptions = `<option value="">— 不指定 —</option>` + extPartners.map(p =>
       `<option value="${escapeHtml(p.Partner_ID)}" ${prefill.Partner_ID === p.Partner_ID ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`
@@ -228,13 +230,20 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <div class="form-grid drawer-group"><h3>出库来源与发货物料</h3>
             <label class="field">
               <span>物料发出仓位 *</span>
-              <select name="Location_Holder" required>${renderLocOpts('')}</select>
+              <select name="Location_Holder" required>${renderLocOpts('',true)}</select>
             </label>
             <label class="field">
               <span>发货日期 *</span>
               <input type="date" name="Txn_Date" value="${todayStr()}" required>
             </label>
+            <label class="field" data-out-holder hidden>
+              <span>保管人 *</span>
+              <select name="Holder_Person" data-lookup="holder" disabled required><option value="">选择实际保管人</option>
+                ${holders.map(person=>`<option value="${escapeHtml(person)}">${escapeHtml(person)}</option>`).join('')}
+              </select>
+            </label>
           </div>
+          <div class="callout" data-out-policy></div>
 
           <div class="field drawer-lines-section">
             <div class="drawer-lines-head">

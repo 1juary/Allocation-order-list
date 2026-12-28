@@ -399,7 +399,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                       <div class="item-cell">
                         <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
                         <div class="item-cell-text">
-                          <div class="fulfill-name">${progress.prod&&String(l.Notes||'').startsWith('【生产补料】')?'<b class="prod-extra">补料</b> ':''}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
+                          <div class="fulfill-name">${progress.prod&&(l.Line_Type==='SUPPLEMENT'||(!l.Line_Type&&String(l.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':''}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
                     <div class="fulfill-sub mono"><span>料号：${escapeHtml(l.Item_ID)}</span><span>批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
                   </div></div></div>
                   <span class="line-date mono">${escapeHtml(lineDate||'—')}</span>

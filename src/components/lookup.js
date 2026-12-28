@@ -1,3 +1,4 @@
+import {holderStock} from '../shipping.js';
 import {thumb} from '../photos.js';
 import {recent,remember} from '../assist.js';
 import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js';
@@ -70,7 +71,9 @@ export function installLookups(getState) {
   }
   function open(field, initial=''){
     close();
-    const {data,scope}=getState();
+    const {data:source,scope}=getState();
+    const holder=field.form?.querySelector('[data-out-holder] select:enabled');
+    const data=holder?holderStock(source,holder.value):source;
     const strict=field.tagName==='SELECT', page=field.type==='search';
     const row=field.closest('.bom-edit-row');
     const itemId=field.dataset.itemId||row?.querySelector('.ol-item,.pi-item,.comp-item')?.value||
