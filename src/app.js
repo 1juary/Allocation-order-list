@@ -25,7 +25,7 @@ import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
 import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=route34';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ui1';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=route34';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=tabs4';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -307,13 +307,12 @@ function renderShell() {
         btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === activeTab));
       });
       container.querySelectorAll('[data-dossier-pane]').forEach(pane => {
-        pane.hidden = activeTab !== 'all' && pane.dataset.dossierPane !== activeTab;
-        if (!pane.hidden && activeTab !== 'all') {
+        pane.hidden = pane.dataset.dossierPane !== activeTab;
+        if (!pane.hidden) {
           pane.querySelectorAll('details.insp-fold').forEach(d => { d.open = true; });
         }
       });
     }
-    requestAnimationFrame(() => fitInspectorFolds());
   }
 
   schedulePaintSnapshot();
@@ -431,24 +430,7 @@ function openInspector(kind, id, place) {
 
   const dlg = document.getElementById('inspector-drawer');
   showDrawer(dlg);
-  requestAnimationFrame(() => fitInspectorFolds());
 }
-
-function fitInspectorFolds() {
-  const body = document.getElementById('inspector-body');
-  if (!body || !document.getElementById('inspector-drawer')?.open) return;
-  const activeTab = body.querySelector('[data-dossier-tab][aria-selected="true"]')?.dataset.dossierTab;
-  if (activeTab && activeTab !== 'all') return;
-  const folds = Array.from(body.querySelectorAll('details.insp-fold[data-fold-priority]'))
-    .sort((a, b) => Number(a.dataset.foldPriority) - Number(b.dataset.foldPriority));
-  if (!folds.length) return;
-  for (const f of folds) f.open = true;
-  for (const f of folds) {
-    if (body.scrollHeight <= body.clientHeight + 2) break;
-    f.open = false;
-  }
-}
-window.addEventListener('resize', () => fitInspectorFolds());
 
 /* ==================== Action Drawer (Write) ==================== */
 
@@ -1921,12 +1903,11 @@ function init() {
           btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === target));
         });
         body.querySelectorAll('[data-dossier-pane]').forEach(pane => {
-          pane.hidden = target !== 'all' && pane.dataset.dossierPane !== target;
-          if (!pane.hidden && target !== 'all') {
+          pane.hidden = pane.dataset.dossierPane !== target;
+          if (!pane.hidden) {
             pane.querySelectorAll('details.insp-fold').forEach(d => { d.open = true; });
           }
         });
-        if (target === 'all') requestAnimationFrame(() => fitInspectorFolds());
       }
       return;
     }

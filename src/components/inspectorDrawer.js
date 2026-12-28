@@ -123,7 +123,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
     `;
 
     const ordersTabHtml = `
-      <details class="insp-section insp-fold" open data-fold-priority="3">
+      <details class="insp-section insp-fold" open>
         <summary class="insp-fold-head">
           <span class="micro-label muted">未完结关联单据 (${openRelatedOrders.length})</span>
           <span class="insp-fold-chevron" aria-hidden="true">▾</span>
@@ -159,7 +159,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
     `;
 
     const bomTabHtml = `
-      <details class="insp-section insp-fold" open data-fold-priority="2">
+      <details class="insp-section insp-fold" open>
         <summary class="insp-fold-head">
           <span class="micro-label muted">组成子料与父件用途 (${bomChildren.length + usedInParents.length})</span>
           <span style="display:inline-flex;align-items:center;gap:0.4rem;">
@@ -191,7 +191,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
     `;
 
     const ledgerTabHtml = `
-      <details class="insp-section insp-fold" open data-fold-priority="1">
+      <details class="insp-section insp-fold" open>
         <summary class="insp-fold-head">
           <span class="micro-label muted">库存流水 (${itemLedger.length})</span>
           <span class="insp-fold-chevron" aria-hidden="true">▾</span>
@@ -290,18 +290,17 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
           </div>
         </div>
 
-        <div class="dossier-tabs cols-5" role="tablist" aria-label="物料数字档案页签">
-          <button type="button" role="tab" data-dossier-tab="all" aria-selected="true">全部概览</button>
-          <button type="button" role="tab" data-dossier-tab="stock" aria-selected="false">库位 <span class="mono">(${lots.length})</span></button>
+        <div class="dossier-tabs" role="tablist" aria-label="物料数字档案页签">
+          <button type="button" role="tab" data-dossier-tab="stock" aria-selected="true">库位 <span class="mono">(${lots.length})</span></button>
           <button type="button" role="tab" data-dossier-tab="orders" aria-selected="false">订单 <span class="mono">(${openRelatedOrders.length})</span></button>
           <button type="button" role="tab" data-dossier-tab="ledger" aria-selected="false">流水 <span class="mono">(${itemLedger.length})</span></button>
           <button type="button" role="tab" data-dossier-tab="bom" aria-selected="false">BOM <span class="mono">(${bomChildren.length + usedInParents.length})</span></button>
         </div>
 
         <div class="dossier-pane" data-dossier-pane="stock">${stockTabHtml}</div>
-        <div class="dossier-pane" data-dossier-pane="orders">${ordersTabHtml}</div>
-        <div class="dossier-pane" data-dossier-pane="bom">${bomTabHtml}</div>
-        <div class="dossier-pane" data-dossier-pane="ledger">${ledgerTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="orders" hidden>${ordersTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="bom" hidden>${bomTabHtml}</div>
+        <div class="dossier-pane" data-dossier-pane="ledger" hidden>${ledgerTabHtml}</div>
       `
     };
   }
