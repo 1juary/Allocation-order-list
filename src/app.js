@@ -302,17 +302,7 @@ function renderShell() {
     morphInnerHTML(container, res.html);
     decorateInspectorHeader(container, state.inspected.kind, state.inspected.id);
     if (expanded) container.querySelector('.history-toggle')?.setAttribute('aria-expanded','true');
-    if (activeTab && container.querySelector(`[data-dossier-tab="${activeTab}"]`)) {
-      container.querySelectorAll('[data-dossier-tab]').forEach(btn => {
-        btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === activeTab));
-      });
-      container.querySelectorAll('[data-dossier-pane]').forEach(pane => {
-        pane.hidden = pane.dataset.dossierPane !== activeTab;
-        if (!pane.hidden) {
-          pane.querySelectorAll('details.insp-fold').forEach(d => { d.open = true; });
-        }
-      });
-    }
+    if (activeTab) selectDossierTab(container, activeTab);
   }
 
   schedulePaintSnapshot();
@@ -408,6 +398,20 @@ function decorateInspectorHeader(body, kind, id) {
   if (kind === 'item') body.insertAdjacentHTML('afterbegin', fieldTips());
 }
 
+const itemTabKey = 'allocation.lastItemTab';
+let lastItemTab = 'stock';
+try { lastItemTab = localStorage.getItem(itemTabKey) || 'stock'; } catch {}
+
+function selectDossierTab(body, target) {
+  const tabs = [...body.querySelectorAll('[data-dossier-tab]')];
+  if (!tabs.some(btn => btn.dataset.dossierTab === target)) return;
+  for (const btn of tabs) btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === target));
+  for (const pane of body.querySelectorAll('[data-dossier-pane]')) {
+    pane.hidden = pane.dataset.dossierPane !== target;
+    if (!pane.hidden) pane.querySelectorAll('details.insp-fold').forEach(d => { d.open = true; });
+  }
+}
+
 function openInspector(kind, id, place) {
   const {filters:f,route}=store.state;
   place ||= ({dashboard:f.location,ledger:f.ledgerPlace,bom:f.bomPlace,master:f.masterPlace,orders:f.orderPlace})[route]||'主仓库';
@@ -421,6 +425,7 @@ function openInspector(kind, id, place) {
   const body = document.getElementById('inspector-body');
   body.innerHTML = res.html;
   decorateInspectorHeader(body, kind, id);
+  if (kind === 'item') selectDossierTab(body, lastItemTab);
   remember(kind,id);
   body.scrollTop = 0;
 
@@ -1898,16 +1903,10 @@ function init() {
     if (dossierTabBtn) {
       const target = dossierTabBtn.dataset.dossierTab;
       const body = document.getElementById('inspector-body');
-      if (body) {
-        body.querySelectorAll('[data-dossier-tab]').forEach(btn => {
-          btn.setAttribute('aria-selected', String(btn.dataset.dossierTab === target));
-        });
-        body.querySelectorAll('[data-dossier-pane]').forEach(pane => {
-          pane.hidden = pane.dataset.dossierPane !== target;
-          if (!pane.hidden) {
-            pane.querySelectorAll('details.insp-fold').forEach(d => { d.open = true; });
-          }
-        });
+      if (body) selectDossierTab(body, target);
+      if (store.state.inspected?.kind === 'item') {
+        lastItemTab = target;
+        try { localStorage.setItem(itemTabKey, target); } catch {}
       }
       return;
     }
