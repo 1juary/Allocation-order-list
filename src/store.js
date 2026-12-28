@@ -1,3 +1,4 @@
+import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js';
 import {createWriteLane} from './writeLane.js';
 import {planProduction} from './production.js?v=prod31';
@@ -788,6 +789,7 @@ export function createStore(onChange, options = {}) {
         mutOpts={...mutOpts,optimistic:false};
       }
     }
+    if(action==='recordInbound')checkReceipt(state.data,payload);
     if(action==='recordOutbound'){
       const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));
       if(holder&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.1))throw Error('个人直发需要 GAS 3.1，请升级后刷新');

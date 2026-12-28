@@ -1,3 +1,5 @@
+import {possibleRepeat} from './receiving.js';
+import {bindReceiptLinks} from './components/receiptLinks.js';
 import {holderStock} from './shipping.js';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=20261227p';
 import {bindOrderSequence} from './orderSequence.js?v=20261227p';
@@ -5,7 +7,7 @@ import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227r';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
-import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=ship31';
+import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=receipt32';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
 import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
@@ -20,7 +22,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=ui1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=ui1';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=receipt32';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ui1';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=20261227p';
 import {
@@ -38,7 +40,7 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=ship31';
+import { createStore, queueMatches } from './store.js?v=receipt32';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=ship31';
@@ -721,7 +723,8 @@ function bindActionDrawerForm(tab, container, dlg) {
       if (!oid) return;
       const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
       const openLines = (store.state.data.Order_Line || []).filter(l =>
-        l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled'
+        l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled' &&
+        (tab!=='inbound'||Number(l.Requested_Qty)>Number(l.Fulfilled_Qty||0))
       );
       if (openLines.length && parcelWrap) {
         parcelWrap.innerHTML = openLines.map(l => renderParcelItemRow(store.state.data, {
@@ -732,9 +735,9 @@ function bindActionDrawerForm(tab, container, dlg) {
           Ref_Order_Line_ID: l.Order_Line_ID
         }, null, rowOpts())).join('');
       }
-      if (ord?.Partner_ID) {
+      if (ord?.Partner_ID || tab==='inbound') {
         const ptnField = form.querySelector(tab === 'inbound' ? '#in-partner-id' : '#out-partner-id');
-        if (ptnField) ptnField.value = ord.Partner_ID;
+        if (ptnField) ptnField.value = ord?.Partner_ID||'';
       }
       if (tab === 'outbound') {
         const cnt = ord?.Contact_ID ? (store.state.data.Contact_Master || []).find(c => c.Contact_ID === ord.Contact_ID && c.Partner_ID === ord.Partner_ID) : null;
@@ -743,6 +746,8 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
     });
   }
+
+  if(tab==='inbound')bindReceiptLinks(form,store.state.data,toast);
 
   // 材料包一键递归展开填入（收料/发货/组装三页统一支持，自动展平多层嵌套材料包为底层散料）
   const expandKitBtn = form.querySelector('#btn-expand-kit-rows');
@@ -979,12 +984,18 @@ function bindActionDrawerForm(tab, container, dlg) {
         }
       }
       payload.Items = items;
+      if(action==='recordInbound'&&['101_PO_IN','102_FREE_IN'].includes(payload.Movement_Type)){
+        const repeat=possibleRepeat(store.state.data,payload);
+        if(repeat&&!window.confirm(`${repeat.Item_ID} 已有同运单或当天同数量的入库记录。若是同一批实物，请取消并核对库存流水。确认是另一批到货并再次增加库存吗？`))return false;
+      }
       if (items[0]) {
         payload.Item_ID = items[0].Item_ID;
         payload.Lot_Spec_Tag = items[0].Lot_Spec_Tag;
         payload.Qty = items[0].Qty;
-        payload.Ref_Order_ID = items[0].Ref_Order_ID;
-        payload.Ref_Order_Line_ID = items[0].Ref_Order_Line_ID;
+        if(action==='recordOutbound'||items.length===1){
+          payload.Ref_Order_ID = items[0].Ref_Order_ID;
+          payload.Ref_Order_Line_ID = items[0].Ref_Order_Line_ID;
+        }
       }
     }
 
@@ -1210,7 +1221,10 @@ function openItemModal(options = {}) {
               }
             });
             const lastParcelSel = actionDlg.querySelector('#parcel-lines-wrap .parcel-item-row:last-child select.pi-item');
-            if (lastParcelSel) lastParcelSel.value = saved.Item_ID;
+            if(lastParcelSel){
+              lastParcelSel.value=saved.Item_ID;
+              lastParcelSel.dispatchEvent(new Event('change',{bubbles:true}));
+            }
           }
           toast(isEdit ? '物料主数据与 BOM 配方已更新' : `已保存物料 ${saved?.Item_ID || ''}`, 'success');
           return true;

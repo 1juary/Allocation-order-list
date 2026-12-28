@@ -113,3 +113,21 @@ body.density-compact {
   margin-left: 0;
   padding-left: 0;
 }
+
+/* The recommendation stays in its own row, including on narrow drawers. */
+.receipt-links {
+  grid-column:1/-1;
+  background:var(--bg-elevated);
+  border-radius:var(--ui-radius);
+  padding:8px 10px;
+  font-size:13px;
+  color:var(--ink-secondary);
+  overflow-wrap:anywhere;
+}
+.receipt-links[data-linked=true] {background:var(--cobalt-soft);color:var(--cobalt)}
+.receipt-links summary {cursor:pointer;color:var(--cobalt)}
+.receipt-card {display:flex;align-items:center;gap:8px;margin-top:5px}
+.receipt-card>div {display:grid;flex:1;min-width:0;color:var(--ink-primary)}
+.receipt-card small {color:var(--ink-secondary);font-size:12px}
+.receipt-card b {color:var(--terracotta)}
+.receipt-card button {flex:none;color:var(--cobalt)}

@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.1 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.2 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：14 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.1';
+const SCHEMA_VERSION = '3.2';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -1215,16 +1215,40 @@ function normalizeParcelItems_(p) {
   }];
 }
 
+// Shared with GAS. Validate the complete receipt before writing any rows.
+function checkReceipt(data,p){
+  const items=Array.isArray(p.Items)?p.Items:[p];
+  if(!items.length)throw Error('请添加收料物料');
+  const totals=new Map();
+  for(const item of items){
+    const qty=Number(item.Qty);
+    if(!item.Item_ID||!Number.isSafeInteger(qty)||qty<=0)throw Error('请核对入库物料和数量，数量须为正整数');
+    const id=item.Ref_Order_Line_ID, orderId=item.Ref_Order_ID;
+    if(items.length>1&&((p.Ref_Order_Line_ID&&!id)||(p.Ref_Order_ID&&!orderId)))
+      throw Error('多行入库请逐行核对采购关联，未关联行请勿继承首行单号');
+    const lineId=id||p.Ref_Order_Line_ID, oid=orderId||p.Ref_Order_ID;
+    if(!lineId&&!oid)continue;
+    if(!['101_PO_IN','102_FREE_IN'].includes(p.Movement_Type||'101_PO_IN'))throw Error('退回入库不能计入采购到货，请先解除关联');
+    const order=data.Order_Master.find(o=>o.Order_ID===oid);
+    const line=data.Order_Line.find(l=>l.Order_Line_ID===lineId);
+    if(!order||!['PO_SUPPLIER','PO_ADHOC'].includes(order.Order_Category)||!line||
+      line.Order_ID!==oid||line.Item_ID!==item.Item_ID||
+      [order.Status,line.Line_Status].some(s=>['Done','Cancelled'].includes(s))||
+      [order,line].some(r=>String(r.Is_Archived).toLowerCase()==='true'))
+      throw Error('采购单、明细或物料不匹配，或该行已收齐、已取消，请刷新核对');
+    if(order.Partner_ID&&order.Partner_ID!==p.Partner_ID)throw Error('来料方与采购单不一致，请核对供应商');
+    const total=(totals.get(lineId)||0)+qty;
+    const pending=Number(line.Requested_Qty)-Number(line.Fulfilled_Qty||0);
+    if(!(total<=pending))throw Error(oid+' · '+lineId+' 待收 '+pending+'，本次合计 '+total+'，请核对是否重复入库');
+    totals.set(lineId,total);
+  }
+}
+
 function recordInbound_(db, p) {
   if (/^5/.test(p.Movement_Type)) fail_('INVALID_INPUT','请从委外单操作');
+  const data={Order_Master:db.tables.Order_Master.rows.map(r=>r.data),Order_Line:db.tables.Order_Line.rows.map(r=>r.data)};
+  try{checkReceipt(data,p)}catch(e){fail_('INVALID_INPUT',e.message)}
   const items = normalizeParcelItems_(p);
-  if (!items.length) fail_('INVALID_INPUT', '至少需要一项有效的入库物料与数量');
-  if(items.some(i=>i.Ref_Order_ID||i.Ref_Order_Line_ID)){
-    const data=exportDbSnapshot_(db).data;
-    const sales=new Set(data.Order_Master.filter(o=>['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category)).map(o=>o.Order_ID));
-    if(items.some(i=>sales.has(i.Ref_Order_ID)||sales.has(data.Order_Line.find(l=>l.Order_Line_ID===i.Ref_Order_Line_ID)?.Order_ID)))
-      fail_('INVALID_INPUT','发货订单不能通过收货入库履约');
-  }
   let shipment = null;
   if (p.Tracking_No || p.Carrier || items.length > 1) {
     shipment = upsertDbRow_(db, 'Shipment_Header', {

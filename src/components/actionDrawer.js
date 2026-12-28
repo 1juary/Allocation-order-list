@@ -107,16 +107,17 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   ).join('');
 
   if (tab === 'inbound') {
+    const pending=l=>!['Done','Cancelled'].includes(l.Line_Status)&&Number(l.Requested_Qty)>Number(l.Fulfilled_Qty||0);
     const openPoOrders = (data.Order_Master || []).filter(o =>
       (o.Order_Category === 'PO_SUPPLIER' || o.Order_Category === 'PO_ADHOC') &&
       o.Status !== 'Done' && o.Status !== 'Cancelled' &&
-      (linesByOrder[o.Order_ID] || []).some(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled')
+      (linesByOrder[o.Order_ID] || []).some(pending)
     );
-    const poOrderOpts = `<option value="">— 无关联采购单（直接零采 / 免费样件 / 客户退回） —</option>` + openPoOrders.map(o => {
-      const openLines = (linesByOrder[o.Order_ID] || []).filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+    const poOrderOpts = `<option value="">— 不关联采购单 —</option>` + openPoOrders.map(o => {
+      const openLines = (linesByOrder[o.Order_ID] || []).filter(pending);
       const ptn = partnersById[o.Partner_ID];
       const summary = openLines.map(l => `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty))}`).join(' + ');
-      return `<option value="${escapeHtml(o.Order_ID)}" ${prefill.Ref_Order_ID === o.Order_ID ? 'selected' : ''}>[${escapeHtml(o.Order_Category)}] ${escapeHtml(ptn?.Partner_Name || o.Order_ID)} · ${escapeHtml(summary)}</option>`;
+      return `<option value="${escapeHtml(o.Order_ID)}" ${prefill.Ref_Order_ID === o.Order_ID ? 'selected' : ''}>${escapeHtml(o.Order_ID)} · ${escapeHtml(ptn?.Partner_Name || o.Order_Category)} · ${escapeHtml(summary)}</option>`;
     }).join('');
 
     const parcelRows = resolveInitialParcelRows(data, prefill);
@@ -124,7 +125,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     return `
       <form id="action-drawer-form" data-action="recordInbound" class="form-stack">
         <label class="field">
-          <span>关联采购单（选填 · 选中自动填入待收物料与供应商）</span>
+          <span>整单带入（会替换下方明细）· 单项收料可在物料下方关联</span>
           <select data-lookup="order" id="in-order-select">${poOrderOpts}</select>
         </label>
 

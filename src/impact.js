@@ -67,6 +67,7 @@ export function fillRemaining(form,data,toast){
   if(form.dataset.action==='recordAssembly')return;
   const button=document.createElement('button');
   button.type='button';
+  button.dataset.fillRemaining='';
   button.textContent='按订单填入可执行量';
   const rows=()=>move?[form]:[...form.querySelectorAll('.parcel-item-row')];
   const ref=r=>move?form.elements.Ref_Order_Line_ID.value:r.dataset.refLine;
