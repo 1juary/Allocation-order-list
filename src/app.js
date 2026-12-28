@@ -6,7 +6,7 @@ import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
-import {openProduction} from './components/productionModal.js?v=20261227p';
+import {openProduction} from './components/productionModal.js?v=prod30';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
@@ -37,13 +37,13 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=20261227p';
+import { createStore, queueMatches } from './store.js?v=prod30';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=20261227p';
 import {openBomPrint} from './components/bomPrint.js?v=20261227p';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261228layout';
-import { renderOrdersView } from './views/ordersView.js?v=20261227q';
+import { renderOrdersView } from './views/ordersView.js?v=prod30';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';
 
 const ROUTES = {

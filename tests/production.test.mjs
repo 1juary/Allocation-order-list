@@ -14,10 +14,10 @@ function fixture(){
  vm.runInNewContext(gas+'\nthis.schema=TABLES;',ctx);
  const seed={
  Location_Master:[{Location_ID:'P',Location_Name:'产线仓',Location_Type:'PRODUCTION',Enabled:true}],
- Item_Master:[{Item_ID:'C',Item_Type:'SEMI'}],
+ Item_Master:[{Item_ID:'C',Item_Type:'SEMI'},...['A','B','D'].map(Item_ID=>({Item_ID,Item_Type:'RAW'}))],
  Order_Master:[{Order_ID:'O',Order_Category:'PRODUCTION',Status:'Open',Production_Location:'产线仓',Record_Version:1}],
  Order_Line:['A','B'].map(id=>({Order_ID:'O',Order_Line_ID:id,Item_ID:id,Requested_Qty:5,Fulfilled_Qty:0})),
- Inventory_Ledger:['A','B'].map(id=>({Item_ID:id,Location_Holder:'主仓库',Lot_Spec_Tag:'X',Qty_Delta:5}))
+ Inventory_Ledger:['A','B','D'].map(id=>({Item_ID:id,Location_Holder:'主仓库',Lot_Spec_Tag:'X',Qty_Delta:5}))
  };
  const db={tables:{},requests:[],useApi:true};
  for(const [name,h] of Object.entries(ctx.schema))
@@ -77,4 +77,43 @@ test('full consumption allows zero returns and no extra return rows',()=>{
  run('finishReturn',2,all,{output:'C',qty:5,returns:[]});
  assert.deepEqual(remaining(),[0,0]);
  assert.equal(db.tables.Inventory_Ledger.rows.filter(e=>e.data.Movement_Group_ID==='G2').length,3);
+});
+
+test('additional lots on the same order preserve the initial plan and commit once',()=>{
+  const {db,run,item,remaining,snapshot}=fixture();
+  run('issue',1,[item('A',5),item('B',2)]);
+  run('return',2,[item('A',2)]);
+  const notes={notes:'临时追加'};
+  const extra=[{item:'A',qty:2,tag:'X'},{item:'D',qty:3,tag:'X'}];
+  const before=snapshot();
+  assert.throws(()=>run('supplement',3,extra),/原因/);
+  assert.throws(()=>run('supplement',3,[{item:'B',qty:1,tag:'X'}],notes),/未领/);
+  assert.throws(()=>run('supplement',3,[extra[0],{...extra[1],qty:6}],notes),/不足/);
+  assert.equal(snapshot(),before);
+  run('supplement',3,extra,notes);
+  assert.equal(run('supplement',3,extra,notes).deduplicated,true);
+  assert.deepEqual(remaining(),[3,2,2,3]);
+  const lines=db.tables.Order_Line.rows.map(r=>r.data);
+  assert.equal(lines[0].Requested_Qty,5);
+  assert.ok(lines.slice(2).every(l=>l.Order_ID==='O'&&l.Line_Status==='Done'));
+  assert.throws(()=>run('undoReturn',4,[],{sourceGroup:'G2',notes:'误退'}),/不足/);
+});
+
+test('undo only the paired returns in a completion, preserving output and consumption',()=>{
+  const {db,run,item,remaining,snapshot}=fixture();
+  run('issue',1,[item('A',5),item('B',5)]);
+  run('finishReturn',2,[item('A',2),item('B',2)],{output:'C',qty:2,returns:[item('A',3),item('B',1)]});
+  const undo={sourceGroup:'G2',notes:'实物留线'};
+  const before=snapshot();
+  assert.throws(()=>run('undoReturn',3,[],{...undo,sourceGroup:'G1'}),/退料/);
+  assert.throws(()=>run('undoReturn',3,[],{sourceGroup:'G2'}),/原因/);
+  assert.equal(snapshot(),before);
+  run('undoReturn',3,[],undo);
+  assert.deepEqual(remaining(),[3,3]);
+  const rows=db.tables.Inventory_Ledger.rows.map(r=>r.data);
+  assert.equal(rows.filter(r=>r.Related_Ledger_ID).length,4);
+  assert.equal(rows.filter(r=>r.Item_ID==='C').length,1);
+  assert.equal(run('undoReturn',3,[],undo).deduplicated,true);
+  assert.throws(()=>run('undoReturn',4,[],undo),/已撤销/);
+  assert.throws(()=>run('undoReturn',4,[],{...undo,sourceGroup:'G3'}),/撤销/);
 });

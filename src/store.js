@@ -1,5 +1,5 @@
 import {createWriteLane} from './writeLane.js';
-import {planProduction} from './production.js';
+import {planProduction} from './production.js?v=prod30';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
@@ -230,6 +230,7 @@ export function createStore(onChange, options = {}) {
       const d=state.data, o=d.Order_Master.find(o=>o.Order_ID===payload.order);
       if(!o||Number(o.Record_Version||1)!==Number(payload.version))throw Error('请刷新生产单');
       const plan=planProduction(d,payload,createRequestId('PROD'));
+      if(plan.additions)d.Order_Line.push(...plan.additions);
       for(const row of plan.rows){
         row.Ledger_ID=nextLocalSeqId(d.Inventory_Ledger,'Ledger_ID','LED');
         d.Inventory_Ledger.push(row);
@@ -787,6 +788,9 @@ export function createStore(onChange, options = {}) {
     if(production){
       if(state.mode==='live'&&!(Number(state.schemaVersion)>=2.4))throw Error('请先部署 GAS 2.4 并刷新');
       if(state.mode==='live'&&action==='recordProduction'&&payload.op==='finishReturn'&&!(Number(state.schemaVersion)>=2.5))throw Error('合并完工退料需要 GAS 2.5，请更新后刷新');
+      if(state.mode==='live'&&action==='recordProduction'&&['supplement','undoReturn'].includes(payload.op)&&!(Number(state.schemaVersion)>=3)){
+        throw Error('生产补料与撤销退料需要 GAS 3.0，请部署后刷新');
+      }
       if(action==='recordProduction')planProduction(state.data,payload,'preview');
       else{
         if(prev&&(!['INTERNAL','PRODUCTION'].includes(prev.Order_Category)||prev.Status!=='Open'||payload.order.Order_Category!=='PRODUCTION'))throw Error('仅待执行内部单可转产线单，领料后请使用生产管理');

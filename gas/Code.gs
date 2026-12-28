@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 2.9 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.0 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：13 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '2.9';
+const SCHEMA_VERSION = '3.0';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -1891,6 +1891,10 @@ function recordProduction_(db,p){
   if(db.tables.Inventory_Ledger.rows.some(e=>e.data.Movement_Group_ID===p.group))return {deduplicated:true};
   if(Number(p.version)!==Number(entry.data.Record_Version))fail_('INVALID_INPUT','订单已更新，请刷新后重试');
   const plan=planProduction(exportDbSnapshot_(db).data,p,p.group);
+  for(const line of plan.additions||[]){
+    if(db.tables.Order_Line.byId.has(line.Order_Line_ID))fail_('INVALID_INPUT','补料明细编号冲突，请刷新');
+    upsertDbRow_(db,'Order_Line',line,false);
+  }
   if(plan.rows.length)appendDbLedgerRows_(db,plan.rows,true);
   for(const u of plan.updates)patchDbCells_(db,'Order_Line',db.tables.Order_Line.byId.get(u.id),u.patch);
   patchDbCells_(db,'Order_Master',entry,{...plan.order,Record_Version:Number(p.version)+1,Updated_At:nowIso_(),Updated_By:ACTOR});
@@ -1952,6 +1956,65 @@ function planProduction(data,p,group){
   check(group&&/^\d{4}-\d\d-\d\d$/.test(p.date)&&Number.isFinite(Date.parse(p.date))&&new Date(p.date).toISOString().startsWith(p.date),'请检查业务日期');
   const lines=productionLines(data,o);
   check(lines.length&&lines.every(x=>x.issued===Number(x.line.Fulfilled_Qty||0)&&x.left>=0),'领用记录不一致，请先核对');
+  if(p.op==='supplement'){
+    check(lines.some(x=>x.issued),'请先登记首次领料');
+    check(String(p.notes||'').trim(),'请填写补料原因');
+    check(Array.isArray(p.items)&&p.items.length,'请添加补料明细');
+    let next=0;
+    for(const line of data.Order_Line){
+      const match=/^OL-(\d+)$/.exec(line.Order_Line_ID);
+      if(match) next=Math.max(next,Number(match[1]));
+    }
+    check(Number.isSafeInteger(next+p.items.length),'明细编号超出范围');
+    const additions=[],seenItems=new Set();
+    const issueItems=p.items.map(({item,qty,tag})=>{
+      const material=data.Item_Master.find(i=>i.Item_ID===item);
+      check(material&&material.Status!=='Deprecated'&&material.Item_Type!=='KIT','请选择有效实物物料');
+      check(valid(Number(qty)),'补料数量必须为正整数');
+      check(!lines.some(x=>x.line.Item_ID===item&&x.issued<Number(x.line.Requested_Qty)),item+' 尚有计划未领，请先登记领料');
+      const key=JSON.stringify([item,String(tag||'').trim()]);
+      check(!seenItems.has(key),'相同物料和批次请合并补料');
+      seenItems.add(key);
+      const line='OL-'+String(++next).padStart(3,'0');
+      additions.push({Order_ID:o.Order_ID,Order_Line_ID:line,Item_ID:item,Spec_Variant:String(tag||'').trim(),Requested_Qty:Number(qty),
+        Fulfilled_Qty:0,Line_Status:'Open',Planned_Date:p.date,Notes:'【生产补料】'+String(p.notes).trim()});
+      return {line,qty,tag};
+    });
+    const staged={...data,Order_Line:data.Order_Line.concat(additions)};
+    const plan=planProduction(staged,{...p,op:'issue',items:issueItems},group);
+    for(const row of plan.rows)row.Source_Channel='生产补料';
+    for(const line of additions)Object.assign(line,plan.updates.find(u=>u.id===line.Order_Line_ID).patch);
+    return {...plan,additions,updates:[]};
+  }
+  if(p.op==='undoReturn'){
+    check(p.sourceGroup&&p.sourceGroup!==group&&String(p.notes||'').trim(),'请选择退料批次并填写撤销原因');
+    const original=data.Inventory_Ledger.filter(r=>r.Ref_Order_ID===o.Order_ID&&
+      r.Movement_Group_ID===p.sourceGroup&&r.Movement_Type==='602_PROD_RETURN');
+    const debits=original.filter(r=>r.Location_Holder===loc&&Number(r.Qty_Delta)<0);
+    check(debits.length&&original.length===2*debits.length,'本单退料记录不完整或不支持撤销');
+    const linked=new Set(data.Inventory_Ledger.map(r=>r.Related_Ledger_ID).filter(Boolean));
+    const matched=new Set(),taken=new Map();
+    for(const r of original){
+      check(r.Ledger_ID&&!r.Related_Ledger_ID&&!linked.has(r.Ledger_ID),'该退料已撤销或存在关联流水');
+    }
+    for(const r of debits){
+      const qty=-Number(r.Qty_Delta),tag=String(r.Lot_Spec_Tag||'').trim();
+      const x=lines.find(x=>x.line.Order_Line_ID===r.Ref_Order_Line_ID&&x.line.Item_ID===r.Item_ID);
+      const pair=original.find(t=>!matched.has(t)&&t.Location_Holder==='主仓库'&&
+        t.Item_ID===r.Item_ID&&t.Ref_Order_Line_ID===r.Ref_Order_Line_ID&&
+        String(t.Lot_Spec_Tag||'').trim()===tag&&Number(t.Qty_Delta)===qty);
+      check(pair&&x&&valid(qty),'无法匹配原退料明细');
+      matched.add(pair);
+      const key=JSON.stringify([r.Item_ID,tag]);
+      taken.set(key,(taken.get(key)||0)+qty);
+      check(taken.get(key)<=(x.stock.get(tag)||0),r.Item_ID+' 主仓原批次不足，无法撤销整批退料');
+    }
+    const rows=original.map(r=>({Movement_Type:r.Movement_Type,Item_ID:r.Item_ID,Lot_Spec_Tag:r.Lot_Spec_Tag,
+      Qty_Delta:-Number(r.Qty_Delta),Location_Holder:r.Location_Holder,Ref_Order_ID:o.Order_ID,
+      Ref_Order_Line_ID:r.Ref_Order_Line_ID,Movement_Group_ID:group,Related_Ledger_ID:r.Ledger_ID,
+      Source_Channel:'撤销生产退料',Txn_Date:p.date,Notes:String(p.notes).trim()}));
+    return {rows,updates:[],order:{Status:'Partial',Production_Status:o.Production_Status}};
+  }
   if(p.op==='finishReturn'){
     check(Array.isArray(p.returns),'缺少本次退料明细');
     const plan=planProduction(data,{...p,op:'finish'},group);
