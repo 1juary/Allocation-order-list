@@ -69,3 +69,8 @@ dialog.center-modal:has(#bom-kit){width:min(990px,100vw - 28px)}
   .recipe-guide li::before { width:18px; height:18px; }
 }
 #bom-kit .kit-options .recipe-state { color:#315e94; font-family:inherit; }
+
+#bom-kit .parent-filters { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; margin-top:10px; }
+#bom-kit .parent-filters label { display:flex; align-items:center; gap:8px; color:#475569; font-size:13px; }
+#bom-kit .parent-filters select { width:auto; max-width:60cqw; }
+#bom-kit .parent-filters input { flex:none; width:16px; height:16px; margin:0; }

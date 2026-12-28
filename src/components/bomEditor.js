@@ -4,7 +4,7 @@ import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {bindListKeys} from './lookup.js?v=ui1';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';
-import {escapeHtml as h,computeInventoryModel} from '../model.js';
+import {escapeHtml as h,computeInventoryModel,ITEM_TYPE_META} from '../model.js';
 import {changes,copyRecipe,kitCount,recipeLines,validateRecipe} from '../bom.js';
 import {compareBomRows,getBomChildPref,saveBomChildPref,sortBomChildren} from '../bomOrder.js';
 
@@ -45,7 +45,13 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     </div></div>
     <section class="kit-picker" hidden>
       <div><input type="search" aria-label="搜索物料" placeholder="搜索名称、料号、图号、项目或别名"><button type="button" class="primary sm" id="btn-kit-multi-confirm" hidden>确认添加 (0)</button><button type="button" data-dismiss>返回</button></div>
-      <div class="recipe-results" aria-live="polite"></div>
+      <div class="parent-filters" hidden>
+        <label>物料形态<select data-parent-type><option value="">全部形态</option>
+          ${Object.entries(ITEM_TYPE_META).map(([type,meta])=>`<option value="${type}">${h(meta.label)}</option>`).join('')}
+        </select></label>
+        <label><input type="checkbox" data-show-retired>显示已停用</label>
+      </div>
+      <div class="recipe-results"  aria-live="polite"></div>
       <div class="kit-options"></div>
     </section>
     <div class="kit-content">
@@ -68,9 +74,12 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     const submit=q('[type=submit]');
     let place='主仓库';
     q('[data-warehouse]').onchange=e=>{place=e.target.value;summary();if(picker!==null)filter()};
+    const typeFilter=q('[data-parent-type]'),showRetired=q('[data-show-retired]');
+    typeFilter.onchange=showRetired.onchange=()=>filter();
     function guide(){
       const choosing=picker==='parent',step=choosing?1:review?3:2;
       form.dataset.step=step;
+      q('.parent-filters').hidden=!choosing;
       q('.kit-top').hidden=choosing;
       q('[data-dismiss]').hidden=!parent||choosing;
       submit.hidden=picker!==null;
@@ -93,7 +102,9 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
       const isMulti=picker==='add';
       const confirmBtn=q('#btn-kit-multi-confirm');
       if(confirmBtn){confirmBtn.hidden=!isMulti;confirmBtn.disabled=multiSel.size===0;confirmBtn.textContent=`确认添加 (${multiSel.size})`}
+      const type=typeFilter.value,includeRetired=showRetired.checked;
       const items=catalog.filter(i=>{
+        if(picker==='parent'&&((type&&i.Item_Type!==type)||(!includeRetired&&i.Status==='Deprecated')))return false;
         const id=i.Item_ID;
         if((picker==='copy'||picker==='importKit') && (id===parent||!counts.has(id)))return false;
         if(!['copy','importKit','parent'].includes(picker) && (id===parent || existing.has(id) || i.Status==='Deprecated'))return false;
