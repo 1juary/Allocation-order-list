@@ -1,5 +1,5 @@
 import {pack,xmlText,main,rel,relationships} from './stockWorkbook.js?v=excel34';
-import {columns,cells,formalHeader} from './components/formalDelivery.js?v=excel34';
+import {columns,cells,formalHeader} from './components/formalDelivery.js?v=staff35';
 import {dispatchTotals} from './dispatch.js';
 
 const styles=`<styleSheet xmlns="${main}">
@@ -36,7 +36,7 @@ function worksheet(d,copy){
   }
   row([['',2],['送货单',3,1],[copy,3,6]],34);
   const {left,right}=formalHeader(d);
-  left.forEach(([label,value],i)=>row([[label+'：'+(value??''),4],[right[i]+'：',4]]));
+  left.forEach(([label,value],i)=>row([[label+'：'+(value??''),4],[right[i],4]]));
   row(columns.map(c=>[c,1,2]),30);
   d.rows.forEach((r,i)=>row(cells(r,i).map((v,j)=>[j===6?Number(v):v,1,j===6?4:3]),44));
   row([['合计：'+dispatchTotals(d.rows),8,5]]);

@@ -124,7 +124,7 @@ dialog.center-modal:has(.formal-sheet,.formal-fields){width:min(1180px,100vw - 2
 .formal-sheet header,.formal-sheet section {break-inside:avoid}
 .formal-sheet header {display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;text-align:right;margin-bottom:8px}
 .formal-sheet h2 {text-align:center;letter-spacing:.4em;font-size:21px;color:inherit}
-.formal-sheet section>div {display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:1px solid #ccc;padding:4px}
+.formal-sheet section>div {display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:0;padding:4px}
 .formal-sheet .dn-table {width:100%;border-collapse:collapse}
 .formal-sheet .dn-table :is(th,td) {border:1px solid #111;text-align:center;vertical-align:middle;white-space:pre-line;overflow-wrap:anywhere;padding:7px 4px}
 .formal-sheet .dn-table td:nth-child(7){font-weight:bold}

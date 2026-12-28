@@ -1,3 +1,4 @@
+import {senderText} from './employees.js?v=staff35';
 import {grip,sortedRows} from '../rowMove.js';
 import {sortBomChildren} from '../bomOrder.js';
 import {canCancelDelivery} from '../cancellation.js';
@@ -536,6 +537,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
             </div>
           </div>
           ${shipment.Ship_To_Company?`<div class="drawer-group">实际收货：${escapeHtml([shipment.Ship_To_Company,shipment.Ship_To_Name,shipment.Ship_To_Phone].filter(Boolean).join(' · '))}</div>`:''}
+          ${senderText(shipment)?`<div class="drawer-group">${escapeHtml(senderText(shipment))}</div>`:''}
           <form class="form-grid" data-quick-ship-form="${escapeHtml(shipment.Shipment_ID)}" style="margin-top:0.25rem;">
             <label class="field">
               <span>承运方式</span>

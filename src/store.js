@@ -30,6 +30,7 @@ const EMPTY_DATA = {
   Subcontract_BOM: [],
   Delivery_Note: [],
   Item_Master: [],
+  Employee_Master: [],
   Partner_Master: [],
   Contact_Master: [],
   BOM_Recipe: [],
@@ -350,6 +351,13 @@ export function createStore(onChange, options = {}) {
       return { item: savedItem };
     }
 
+    if(action==='saveEmployee'){
+      const list=state.data.Employee_Master??=[];
+      const index=list.findIndex(e=>e.Employee_ID===payload.Employee_ID);
+      const employee={...payload,Employee_ID:payload.Employee_ID||nextLocalSeqId(list,'Employee_ID','EMP'),Record_Version:Number(payload.Record_Version||0)+1};
+      if(index<0)list.push(employee);else list[index]=employee;
+      return {employee};
+    }
     if (action === 'savePartner') {
       const pid = payload.Partner_ID || nextLocalSeqId(state.data.Partner_Master, 'Partner_ID', 'PRT');
       const isArchiving = payload.Is_Archived === true || String(payload.Is_Archived).toUpperCase() === 'TRUE';
@@ -559,6 +567,8 @@ export function createStore(onChange, options = {}) {
         Shipment_ID: shpId, Direction: 'OUTBOUND', Carrier: payload.Carrier || '顺丰',
         Tracking_No: payload.Tracking_No || '', Ship_Date: payload.Txn_Date || today,
         Partner_ID: payload.Partner_ID || '', Contact_ID: payload.Contact_ID || '',
+        Sender_Company:payload.Sender_Company||'', Sender_Name:payload.Sender_Name||'',
+        Sender_Address:payload.Sender_Address||'', Sender_Phone:payload.Sender_Phone||'',
         Ship_To_Partner_ID: String(payload.Ship_To_Partner_ID||'').trim(),
         Ship_To_Company: String(payload.Ship_To_Company||'').trim(),
         Ship_To_Name: String(payload.Ship_To_Name||'').trim(),
@@ -796,6 +806,10 @@ export function createStore(onChange, options = {}) {
     if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.4)&&
        ((action==='recordOutbound'&&payload.Ship_To_Company)||(action==='recordTransferOrAdjust'&&payload.Operator_Person)))
       throw Error('保存收货快照和调拨经办人需要 GAS 3.4，请升级并刷新');
+    if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.5)&&
+      (action==='saveEmployee'||['recordOutbound','archiveNote'].includes(action)&&
+        ['Sender_Company','Sender_Name','Sender_Address','Sender_Phone'].some(k=>(payload.doc||payload)[k])))
+      throw Error('请先升级 GAS 3.5 并刷新，再保存员工或送货方资料');
     if(action==='recordInbound')checkReceipt(state.data,payload);
     if(action==='recordOutbound'){
       const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));

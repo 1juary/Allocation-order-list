@@ -1,7 +1,7 @@
 import {holderStock} from '../shipping.js';
 import {showChoices,ensureChoice,choiceContent,materialChoice} from '../ui/choices.js';
 import {recent,remember} from '../assist.js';
-import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js';
+import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js?v=staff35';
 import {escapeHtml as h} from '../model.js';
 
 // Delegation also covers rows inserted after a form opens. Keep the original

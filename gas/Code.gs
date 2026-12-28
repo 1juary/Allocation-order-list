@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.4 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.5 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：14 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.4';
+const SCHEMA_VERSION = '3.5';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -23,6 +23,7 @@ const TABLES = {
     'Project_Code', 'Is_Key_Focus', 'Safety_Stock', 'Status', 'Notes',
     'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived'
   ],
+  Employee_Master: 'Employee_ID Employee_Name Department Company Phone Sender_Address Status Created_At Created_By Updated_At Updated_By Record_Version Is_Archived'.split(' '),
   Partner_Master: [
     'Partner_ID', 'Partner_Name', 'Partner_Type', 'Category', 'Our_Account_DRI', 'Notes',
     'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived'
@@ -50,7 +51,8 @@ const TABLES = {
     'Shipment_ID', 'Direction', 'Carrier', 'Tracking_No', 'Ship_Date', 'Partner_ID',
     'Contact_ID', 'Shipping_Address_Snapshot', 'Logistics_Status', 'Notes',
     'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived',
-    'Ship_To_Partner_ID','Ship_To_Company','Ship_To_Name','Ship_To_Phone'
+    'Ship_To_Partner_ID','Ship_To_Company','Ship_To_Name','Ship_To_Phone',
+    'Sender_Company','Sender_Name','Sender_Phone','Sender_Address'
   ],
   Inventory_Ledger: [
     'Ledger_ID', 'Txn_Date', 'Movement_Type', 'Item_ID', 'Lot_Spec_Tag', 'Qty_Delta',
@@ -154,6 +156,7 @@ function dispatch_(req) {
     savePhotos: savePhotos_,
     saveItem: saveItem_,
     savePartner: savePartner_,
+    saveEmployee: saveEmployee_,
     saveContact: saveContact_,
     saveBomRecipe: saveBomRecipe_,
     deleteBomRecipe: deleteBomRecipe_,
@@ -225,16 +228,17 @@ function dispatch_(req) {
 
 // Run once on the existing workbook before publishing 3.1. Never rewrite business rows.
 function migrateAllocation31(){return migrateAllocation34()}
-function migrateAllocation34(){
+function migrateAllocation34(){return migrateAllocation35()}
+function migrateAllocation35(){
   const lock=LockService.getScriptLock();
   lock.waitLock(30000);
   try{
     const book=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
     const changes=[];
-    for(const name of ['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header']){
+    for(const name of ['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master']){
       const sheet=book.getSheetByName(name);
       const headers=TABLES[name];
-      const min={Order_Line:9,Inventory_Ledger:20,Inventory_Allocation:0,Shipment_Header:16}[name];
+      const min={Order_Line:9,Inventory_Ledger:20,Inventory_Allocation:0,Shipment_Header:16,Employee_Master:0}[name];
       if(!sheet&&min)throw Error('缺少 '+name);
       const width=sheet?sheet.getLastColumn():0;
       const actual=width?sheet.getRange(1,1,1,width).getValues()[0]:[];
@@ -247,7 +251,7 @@ function migrateAllocation34(){
       sheet.getRange(1,width+1,1,headers.length-width).setValues([headers.slice(width)]);
     }
     SpreadsheetApp.flush();
-    console.log('3.4 表结构核对完成，更新表数 '+changes.length);
+    console.log('3.5 表结构核对完成，更新表数 '+changes.length);
   }finally{lock.releaseLock()}
 }
 
@@ -433,9 +437,9 @@ function readSheetTable_(name, gid, expectedHeaders, rawValues) {
       fail_('CONFIGURATION','Item_Master 表头不匹配，请核对 A:Q 列顺序');
     actualHeaders.splice(0,2,'Item_ID','Drawing_Number');
   }
-  if(['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header'].includes(name)&&
+  if(['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master'].includes(name)&&
     (!rawValues.length||expectedHeaders.some((field,i)=>actualHeaders[i]!==field)))
-    fail_('CONFIGURATION',name+' 请先运行 migrateAllocation34 核对表头');
+    fail_('CONFIGURATION',name+' 请先运行 migrateAllocation35 核对表头');
   return buildMemoryTable_(name,gid,expectedHeaders,rawValues,actualHeaders);
 }
 
@@ -965,6 +969,28 @@ function ensureStockSummaryFormulaRow_(sheetId, db) {
   } catch (_) {}
 }
 
+function saveEmployee_(db,p){
+  const id=String(p.Employee_ID||'').trim();
+  const old=id&&db.tables.Employee_Master.byId.get(id);
+  if(id&&(!old||!Number(p.Record_Version)))fail_('VERSION_CONFLICT','员工资料已变化，请刷新');
+  const row={Employee_ID:id||nextSeqIdDb_(db,'Employee_Master','EMP'),Record_Version:p.Record_Version};
+  for(const k of ['Employee_Name','Department','Company','Phone','Sender_Address','Status']){
+    row[k]=String(p[k]||'').trim();
+    if(row[k].length>180||row[k].startsWith('='))fail_('INVALID_INPUT','请检查员工字段内容');
+  }
+  if(!row.Employee_Name||!['Active','Deprecated'].includes(row.Status))fail_('INVALID_INPUT','请核对员工姓名及状态');
+  return {employee:upsertDbRow_(db,'Employee_Master',row,Boolean(id))};
+}
+
+function senderSnapshot_(p){
+  const snapshot={};
+  for(const k of ['Sender_Company','Sender_Name','Sender_Phone','Sender_Address']){
+    snapshot[k]=String(p[k]||'').trim();
+    if(snapshot[k].length>180||snapshot[k].startsWith('='))fail_('INVALID_INPUT','请检查送货方资料');
+  }
+  return snapshot;
+}
+
 function savePartner_(db, p) {
   const isArchiving = p.Is_Archived === true || String(p.Is_Archived).toUpperCase() === 'TRUE';
   const rec = { ...p, Partner_ID: p.Partner_ID || nextSeqIdDb_(db, 'Partner_Master', 'PRT') };
@@ -1390,6 +1416,7 @@ function recordOutbound_(db, p) {
     Ship_Date: p.Txn_Date || todayStr_(),
     Partner_ID: p.Partner_ID || '',
     Contact_ID: p.Contact_ID || '',
+    ...senderSnapshot_(p),
     Ship_To_Partner_ID: String(p.Ship_To_Partner_ID||'').trim(),
     Ship_To_Company: String(p.Ship_To_Company||'').trim(),
     Ship_To_Name: String(p.Ship_To_Name||'').trim(),
@@ -1902,6 +1929,7 @@ function archiveNote_(db,p) {
     doc.templateVersion=1;
     doc.title='送货单';
     doc.dri=doc.checker=doc.sign='';
+    Object.assign(doc,senderSnapshot_(draft));
     for(const key of ['deliveryDate','recipientName','recipientPhone'])doc[key]=String(draft[key]||'').trim();
     if(!doc.recipientName||!/^\d{4}-\d{2}-\d{2}$/.test(doc.deliveryDate)||
       !Number.isFinite(Date.parse(doc.deliveryDate))||new Date(doc.deliveryDate).toISOString().slice(0,10)!==doc.deliveryDate)

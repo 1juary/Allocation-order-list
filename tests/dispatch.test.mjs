@@ -69,6 +69,8 @@ test('server archive is idempotent, sequential and does not change stock',()=>{
  assert.deepEqual(drafts(data,custom,true)[0].rows.map(r=>r.id),custom);
  assert.deepEqual(JSON.parse(ctx.archive({requestId:'manual',doc:both,printOrder:custom}).note.Document_JSON).rows.map(r=>r.id),custom);
  const official=formalDraft(both,data);
+ official.Sender_Name='寄件人甲';
+ official.Sender_Address='原寄件地址';
  official.recipientName='客户';
  official.recipientPhone='123';
  official.recipient='客户 123';
@@ -77,6 +79,9 @@ test('server archive is idempotent, sequential and does not change stock',()=>{
  official.rows[0].printSpec='公开型号';
  official.rows[1].printRemark='第二条';
  const saved=JSON.parse(ctx.archive({requestId:'formal',doc:official,printOrder:custom}).note.Document_JSON);
+ official.Sender_Address='新地址';
+ assert.equal(saved.Sender_Address,'原寄件地址');
+ assert.match(formalSheet(saved,'存根联'),/寄件人甲/);
  assert.equal(saved.templateType,'formal');
  assert.equal(saved.deliveryDate,'2026-12-26');
  assert.equal(saved.recipientPhone,'123');
@@ -155,11 +160,13 @@ test('正式送货单 Excel 按联次保留编辑值和客户长单号',async()=
  const {data,id,o}=sample();
  o.External_Order_No='000123456789123456789';
  const doc=formalDraft(drafts(data,[id])[0],data);
+ doc.Sender_Company='我方单位';
  doc.rows[0].printSpec='V2 & <试制>';
  doc.rows[0].printRemark='=1+2';
  const xml=await deliveryWorkbook(doc,['存根联','客户联','回单联']).text();
  assert.equal(xml.split('<worksheet ').length-1,3);
  assert.ok(xml.includes('000123456789123456789'));
+ assert.ok(xml.includes('送货单位：我方单位'));
  assert.ok(xml.includes('V2 &amp; &lt;试制&gt;'));
  assert.ok(xml.includes('>=1+2</t>'));
  assert.ok(xml.includes('r="G8" s="4"><v>'+doc.rows[0].qty+'</v>'));

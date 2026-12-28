@@ -145,10 +145,19 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
     case 'unit':['pcs','套','台','件',...data.Item_Master.map(i=>i.Unit)].forEach(v=>add(v));break;
     case 'location':
       fixedLocations(data).forEach(v=>add(v));break;
-    case 'dri':case 'holder':
+    case 'dri':case 'holder': {
+      const inactive=new Set();
+      for(const e of data.Employee_Master||[]){
+        if(e.Status==='Deprecated')inactive.add(e.Employee_Name);
+        else add(e.Employee_Name,[e.Department,e.Employee_ID].filter(Boolean).join(' · '));
+      }
+      const active=new Set(rows.keys());
       orders.forEach(o=>add(o.Our_DRI));
       ledger.forEach(r=>add(r.Holder_Person));
-      partners.filter(p=>p.Partner_Type!=='Internal_Loc').forEach(p=>add(p.Our_Account_DRI));break;
+      partners.filter(p=>p.Partner_Type!=='Internal_Loc').forEach(p=>add(p.Our_Account_DRI));
+      for(const name of inactive)if(!active.has(name))rows.delete(name);
+      break;
+    }
     case 'category':partners.forEach(p=>add(p.Category));break;
     case 'role':data.Contact_Master.forEach(c=>add(c.Role_Title));break;
     case 'source':ledger.forEach(r=>add(r.Source_Channel));break;

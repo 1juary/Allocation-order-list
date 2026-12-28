@@ -56,8 +56,10 @@ test('订单发货仅主仓，合并校验待发数量并禁止自动补录',()=
   assert.throws(()=>gas.recordOutbound_(db,{...item,Auto_Zero_In:true}),/主仓库/);
   assert.throws(()=>gas.recordOutbound_(db,{Items:[item,item]}),/待发/);
   assert.equal(db.requests.length,0);
-  const {shipment}=gas.recordOutbound_(db,{...item,Partner_ID:'A',Ship_To_Partner_ID:'B',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123'});
+  const {shipment}=gas.recordOutbound_(db,{...item,Partner_ID:'A',Sender_Name:'赵工',Sender_Address:'发货地',Ship_To_Partner_ID:'B',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123'});
   assert.equal(shipment.Partner_ID,'A');
+  assert.equal(shipment.Sender_Name,'赵工');
+  assert.equal(shipment.Sender_Address,'发货地');
   assert.equal(shipment.Ship_To_Company,'代收公司');
   assert.equal(shipment.Ship_To_Phone,'00123');
   assert.equal(db.tables.Order_Line.byId.get('L').data.Fulfilled_Qty,2);
@@ -102,12 +104,12 @@ test('迁移先核对所有旧表，再追加表头，重复运行不再写入',
   gas.PropertiesService={getScriptProperties:()=>({getProperty:()=>'test'})};
   gas.SpreadsheetApp={openById:()=>({getSheetByName:name=>sheets[name],insertSheet:create}),flush(){}};
   sheets.Inventory_Ledger.headers[19]='unexpected';
-  assert.throws(()=>gas.migrateAllocation34(),/表头/);
+  assert.throws(()=>gas.migrateAllocation35(),/表头/);
   assert.equal(writes,0);
   sheets.Inventory_Ledger.headers[19]='Holder_Person';
-  gas.migrateAllocation34();
-  gas.migrateAllocation34();
-  assert.equal(writes,4);
+  gas.migrateAllocation35();
+  gas.migrateAllocation35();
+  assert.equal(writes,5);
   for(const [k,sheet] of Object.entries(sheets))assert.deepEqual([...sheet.headers],[...gas.tables[k]]);
 });
 
@@ -122,4 +124,18 @@ test('代还只显示有余额的保管人和批次，部分归还保留余量',
   const people=returnBalances(data,'I');
   assert.deepEqual([...people.keys()],['甲']);
   assert.deepEqual([...people.get('甲')],[['X',2],['Y',3]]);
+});
+
+test('员工独立建档、版本冲突及停用后排除历史推荐',async()=>{
+ const db=database({});
+ const {employee}=gas.saveEmployee_(db,{Employee_Name:' 赵工 ',Phone:'00123',Status:'Active'});
+ assert.equal(employee.Employee_Name,'赵工');
+ assert.equal(employee.Phone,'00123');
+ assert.equal(db.tables.Partner_Master.rows.length,0);
+ const {suggestions}=await import('../src/search.js');
+ const data={Employee_Master:[employee],Order_Master:[{Our_DRI:'赵工'}]};
+ assert.equal(suggestions('dri',data)[0].value,'赵工');
+ data.Employee_Master=[gas.saveEmployee_(db,{...employee,Status:'Deprecated'}).employee];
+ assert.equal(suggestions('dri',data).length,0);
+ assert.throws(()=>gas.saveEmployee_(db,employee),/更新/);
 });

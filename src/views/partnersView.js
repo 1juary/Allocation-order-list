@@ -170,7 +170,7 @@ export function renderPartnersView(data, state) {
           ${q||typeFilter!=='ALL' ? '<button type="button" data-reset-page="partners">重置筛选</button>' : ''}
           ${customOrder.length ? `<button type="button" class="ghost-btn sm" id="btn-reset-partner-order" title="恢复默认创建顺序">重置本机排序</button>` : ''}
           <button type="button" id="btn-add-contact">${icon('plus')} 添加联系人</button>
-          <button type="button" id="btn-add-partner" class="primary">${icon('plus')} 新建伙伴</button>
+          <button type="button" id="btn-employees">我司员工</button> <button type="button" id="btn-add-partner" class="primary">${icon('plus')} 新建伙伴</button>
         </div>
       </header>
       ${partners.length ? `

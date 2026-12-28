@@ -462,7 +462,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </label>
         <label class="field" hidden data-return-holder>原保管人 *<select disabled></select></label>
         <label class="field" hidden data-return-lot>归还批次及可用量 *<select disabled></select></label>
-        <label class="field" data-operator>本次经办人（选填）<input name="Operator_Person" placeholder="可代他人归还"></label>
+        <label class="field" data-operator>本次经办人（选填）<input data-suggest="dri" name="Operator_Person" placeholder="可代他人归还"></label>
       </div>
       <label class="field" id="tr-adj-field"  hidden>
         <span>盘点修正目标仓位 *</span>

@@ -1,3 +1,4 @@
+import {senderText} from './employees.js?v=staff35';
 import {escapeHtml as h,ITEM_TYPE_META} from '../model.js';
 import {dispatchTotals} from '../dispatch.js';
 import {grip} from '../rowMove.js';
@@ -33,10 +34,10 @@ export function shipmentDraft(doc,data){
   return draft;
 }
 
-export function formalEditor(d){
+export function formalEditor(d,sender=''){
   return `<div class="formal-fields">${Object.entries(labels).map(([k,label])=>`<label class="field">${label}
     <input type="${k==='deliveryDate'?'date':'text'}" data-field="${k}" maxlength="180" value="${h(d[k])}"></label>`).join('')}</div>
-  <small class="muted">仅修改本单。类型、规格留空打印为 /，规格默认取订单规格或实发批次，对外发送前请核对。单据编号、送货单位信息和签字栏留空。</small>
+  ${sender}<small class="muted">仅修改本单。类型、规格留空打印为 /，规格默认取订单规格或实发批次，对外发送前请核对。单据编号和签字栏留空。</small>
   <div class="dn-qty formal-lines">${d.rows.map((r,i)=>`<div data-movable="">
     ${grip('移动送货物料')}<span>${h(r.name)}<small>${h(r.part)} · PO ${h(r.po||'/')} · ${d.actual?'实发':'待发'} ${r.remaining} ${h(r.unit)}</small></span>
     <label>本次数量<input type="number" min="1" max="${r.remaining}" required ${d.actual?'readonly':''} data-qty="${i}" value="${r.qty}"></label>
@@ -46,7 +47,7 @@ export function formalEditor(d){
 
 export function formalHeader(d){
   const left=[['日期',d.deliveryDate.replaceAll('-','.')],['客户名称',d.company],['联系人',d.recipientName],['联系电话',d.recipientPhone],['送货地址',d.address]];
-  const right=['单据编号','送货单位','联系人','联系电话','联系地址'];
+  const right=['单据编号：','送货单位：'+(d.Sender_Company||''),'联系人：'+(d.Sender_Name||''),'联系电话：'+(d.Sender_Phone||''),'联系地址：'+(d.Sender_Address||'')];
   return {left,right};
 }
 
@@ -54,7 +55,7 @@ export function formalSheet(d,copy){
   const {left,right}=formalHeader(d);
   return `<article class="dn-sheet formal-sheet">
     <header><span></span><h2>送货单</h2><span>${h(copy)}</span></header>
-    <section>${left.map(([label,value],i)=>`<div><span>${label}：${h(value)}</span><span>${right[i]}：</span></div>`).join('')}</section>
+    <section>${left.map(([label,value],i)=>`<div><span>${label}：${h(value)}</span><span>${h(right[i])}</span></div>`).join('')}</section>
     <table class="dn-table"><colgroup>${[5,18,24,9,15,6,7,16].map(w=>`<col style="width:${w}%">`).join('')}</colgroup>
     <thead><tr>${columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
     <tbody>${d.rows.map((r,i)=>`<tr>${cells(r,i).map(v=>`<td>${h(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
@@ -64,6 +65,6 @@ export function formalSheet(d,copy){
 
 export function formalText(d){
   return ['送货单',...Object.keys(labels).filter(k=>k!=='memo').map(k=>labels[k]+'：'+d[k]),
-    columns.join(' | '),...d.rows.map((r,i)=>cells(r,i).join(' | ').replaceAll('\n',' ')),
+    ...(senderText(d)?[senderText(d)]:[]),columns.join(' | '),...d.rows.map((r,i)=>cells(r,i).join(' | ').replaceAll('\n',' ')),
     '合计：'+dispatchTotals(d.rows),'备注：'+d.memo].join('\n');
 }

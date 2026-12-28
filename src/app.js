@@ -1,3 +1,4 @@
+import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
 import {bindDestination,bindReturn} from './routing.js?v=route34';
 import {possibleRepeat} from './receiving.js';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=match1';
@@ -18,14 +19,14 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=parentFilter1';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=route34';
-import { installLookups, bindListKeys } from './components/lookup.js?v=ui1';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=staff35';
+import { installLookups, bindListKeys } from './components/lookup.js?v=staff35';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=route34';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=staff35';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ui1';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=tabs4';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=staff35';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -41,14 +42,14 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=route34';
+import { createStore, queueMatches } from './store.js?v=staff35';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=tables2';
 import {openBomPrint} from './components/bomPrint.js?v=bomExcel1';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=tables2';
 import { renderOrdersView } from './views/ordersView.js?v=orderTone1';
-import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';
+import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=staff35';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -740,6 +741,10 @@ function bindActionDrawerForm(tab, container, dlg) {
   }
 
   const upgraded=store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.4;
+  if(tab==='outbound'&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)){
+    form.querySelector('#out-addr').closest('.drawer-group').insertAdjacentHTML('afterend',senderFields(store.state.data));
+    bindSender(form,store.state.data);
+  }
   const applyDestination=tab==='outbound'?bindDestination(form,store.state.data,upgraded):null;
   if(tab==='inbound')bindReceiptLinks(form,store.state.data,toast);
 
@@ -2492,6 +2497,7 @@ function init() {
       if(line)openRecipeEditor(store,openCenterModal,toast,line.Parent_Item_ID,line.Recipe_ID,true);
       return;
     }
+    if(e.target.closest('#btn-employees')){employeeDirectory(store,openCenterModal,toast,lockFormOnce);return;}
     if (e.target.closest('#btn-add-partner')) { openPartnerModal(); return; }
     const editPtnBtn = e.target.closest('[data-edit-partner]');
     if (editPtnBtn) {
