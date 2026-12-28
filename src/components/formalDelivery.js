@@ -1,17 +1,18 @@
-import {escapeHtml as h} from '../model.js';
+import {escapeHtml as h,ITEM_TYPE_META} from '../model.js';
 import {dispatchTotals} from '../dispatch.js';
 import {grip} from '../rowMove.js';
 
 export function formalDraft(d,data){
+  const types=new Map(data.Item_Master.map(it=>[it.Item_ID,ITEM_TYPE_META[it.Item_Type]?.label||it.Item_Type||""]));
   const contact=data.Contact_Master.find(c=>c.Contact_ID===d.rows[0].contact);
   return {...d,templateType:'formal',templateVersion:1,title:'送货单',deliveryDate:d.date,
     recipientName:contact?.Contact_Name||'',recipientPhone:contact?.Phone||'',dri:'',memo:'',
-    rows:d.rows.map(r=>({...r,printType:'',printSpec:'',printRemark:''}))};
+    rows:d.rows.map(r=>({...r,printType:types.get(r.item)||'',printSpec:String(r.spec??'').trim(),printRemark:''}))};
 }
 
 const labels={company:'收货单位',recipientName:'联系人',recipientPhone:'联系电话',deliveryDate:'送货日期',address:'送货地址',memo:'整单备注'};
-const columns=['NO','客户订单号','产品物料名称','类型','规格型号','单位','数量','备注'];
-const cells=(r,i)=>[i+1,r.po||'/',[r.name,r.part].filter(Boolean).join('\n'),r.printType||'/',r.printSpec||'/',r.unit,r.qty,r.printRemark||''];
+export const columns=['NO','客户订单号','产品物料名称','类型','规格型号','单位','数量','备注'];
+export const cells=(r,i)=>[i+1,r.po||'/',[r.name,r.part].filter(Boolean).join('\n'),r.printType||'/',r.printSpec||'/',r.unit,r.qty,r.printRemark||''];
 
 export function shipmentDraft(doc,data){
   const shipment=data.Shipment_Header.find(s=>s.Shipment_ID===doc.noteNo);
@@ -29,7 +30,7 @@ export function shipmentDraft(doc,data){
 export function formalEditor(d){
   return `<div class="formal-fields">${Object.entries(labels).map(([k,label])=>`<label class="field">${label}
     <input type="${k==='deliveryDate'?'date':'text'}" data-field="${k}" maxlength="180" value="${h(d[k])}"></label>`).join('')}</div>
-  <small class="muted">仅修改本单。类型、规格留空打印为 /，内部批次不会自动带出。单据编号、送货单位信息和签字栏留空。</small>
+  <small class="muted">仅修改本单。类型、规格留空打印为 /，规格默认取订单规格或实发批次，对外发送前请核对。单据编号、送货单位信息和签字栏留空。</small>
   <div class="dn-qty formal-lines">${d.rows.map((r,i)=>`<div data-movable="">
     ${grip('移动送货物料')}<span>${h(r.name)}<small>${h(r.part)} · PO ${h(r.po||'/')} · ${d.actual?'实发':'待发'} ${r.remaining} ${h(r.unit)}</small></span>
     <label>本次数量<input type="number" min="1" max="${r.remaining}" required ${d.actual?'readonly':''} data-qty="${i}" value="${r.qty}"></label>
@@ -37,9 +38,14 @@ export function formalEditor(d){
     </div>`).join('')}</div>`;
 }
 
-export function formalSheet(d,copy){
+export function formalHeader(d){
   const left=[['日期',d.deliveryDate.replaceAll('-','.')],['客户名称',d.company],['联系人',d.recipientName],['联系电话',d.recipientPhone],['送货地址',d.address]];
   const right=['单据编号','送货单位','联系人','联系电话','联系地址'];
+  return {left,right};
+}
+
+export function formalSheet(d,copy){
+  const {left,right}=formalHeader(d);
   return `<article class="dn-sheet formal-sheet">
     <header><span></span><h2>送货单</h2><span>${h(copy)}</span></header>
     <section>${left.map(([label,value],i)=>`<div><span>${label}：${h(value)}</span><span>${right[i]}：</span></div>`).join('')}</section>

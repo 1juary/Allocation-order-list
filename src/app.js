@@ -17,7 +17,7 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=ui1';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=formal33';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=excel34';
 import { installLookups, bindListKeys } from './components/lookup.js?v=ui1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';

@@ -74,3 +74,5 @@ export function stockWorkbook(columns, rows, title) {
       <headerFooter><oddFooter>&amp;C第 &amp;P 页 / 共 &amp;N 页</oddFooter></headerFooter></worksheet>`
   });
 }
+
+export {pack, escape as xmlText, main, rel, relationships};

@@ -119,12 +119,15 @@ test('手动排序只移动可见订单，保留隐藏订单位置',()=>{
  assert.deepEqual(reorder([],['A','C','D'],'A','D',true),['C','D','A']);
 });
 
-test('正式单按行显示客户 PO，默认隐藏内部编号、批次和制单人',()=>{
+test('正式单按行显示客户 PO，自动带出形态和规格，允许清空',()=>{
  const {data,o,id,l}=sample();
  o.External_Order_No='PO-A123';
  o.Our_DRI='内部负责人';
  l.Spec_Variant='内部版本';
  const doc=formalDraft(drafts(data,[id])[0],data);
+ assert.ok(doc.rows[0].printType);
+ assert.match(formalSheet(doc,'客户联'),/内部版本/);
+ doc.rows[0].printSpec='';
  doc.noteNo='DN-999';
  doc.rows[0].printRemark='<script>';
  const html=formalSheet(doc,'客户联');
@@ -145,4 +148,20 @@ test('正式补打锁定实际发货量，排除已冲销记录',()=>{
  assert.match(formalEditor(doc),/readonly data-qty/);
  data.Inventory_Ledger.find(r=>r.Shipment_ID==='SHP-003').Notes='[已冲销]';
  assert.throws(()=>reprintShipment(data,'SHP-003'));
+});
+
+test('正式送货单 Excel 按联次保留编辑值和客户长单号',async()=>{
+ const {deliveryWorkbook}=await import('../src/deliveryWorkbook.js');
+ const {data,id,o}=sample();
+ o.External_Order_No='000123456789123456789';
+ const doc=formalDraft(drafts(data,[id])[0],data);
+ doc.rows[0].printSpec='V2 & <试制>';
+ doc.rows[0].printRemark='=1+2';
+ const xml=await deliveryWorkbook(doc,['存根联','客户联','回单联']).text();
+ assert.equal(xml.split('<worksheet ').length-1,3);
+ assert.ok(xml.includes('000123456789123456789'));
+ assert.ok(xml.includes('V2 &amp; &lt;试制&gt;'));
+ assert.ok(xml.includes('>=1+2</t>'));
+ assert.ok(xml.includes('r="G8" s="4"><v>'+doc.rows[0].qty+'</v>'));
+ assert.ok(!xml.includes(o.Order_ID));
 });

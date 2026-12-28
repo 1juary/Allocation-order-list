@@ -1,4 +1,4 @@
-import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js';
+import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=excel34';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';
@@ -80,7 +80,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         ${locked?'':formal?formalEditor(d):`<div class="dn-qty">${d.rows.map((r,i)=>`<label data-movable="">${grip("移动出货物料")}<span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div>
         <details class="optional-group" ${!d.recipient||!d.address?'open':''}><summary>收件信息、备注与签字</summary><div class="form-grid">${Object.keys(fields).map(k=>`<label class="field">${fields[k]}<input ${['checker','dri','sign'].includes(k)?'data-suggest="dri"':k==='project'?'data-suggest="project"':''} maxlength="180"  data-field="${k}" value="${h(d[k])}"></label>`).join('')}</div></details>`}
         <div class="dn-toolbar"><select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>
-        <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>
+        <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>${formal?'<button type="button" data-excel>导出 Excel</button>':''}
         ${locked||actual?'':live?'<button data-archive>确认归档取号</button>':`<small>可直接打印，归档需连接 GAS ${minimum}</small>`}</div>
         <output aria-live="polite"></output><div class="dn-stage"></div>`;
       const q=s=>container.querySelector(s);
@@ -120,6 +120,18 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
       q('[data-copy]').onclick=async()=>{
         try{await navigator.clipboard.writeText(noteText(d));toast('已复制当前单据','success')}
         catch{toast('剪贴板不可用，请手动复制','info')}
+      };
+      if(formal)q('[data-excel]').onclick=async()=>{
+        try{
+          const snapshot=structuredClone(d);
+          const names=paper==='all'?Object.values(copies):[copies[paper]];
+          const {deliveryWorkbook}=await import('../deliveryWorkbook.js?v=excel34');
+          const link=document.createElement('a');
+          link.download=`送货单-${snapshot.company}-${snapshot.deliveryDate}-${names.length===1?names[0]:'全部三联'}.xlsx`.replace(/[\\/:*?"<>|]/g,'_');
+          link.href=URL.createObjectURL(deliveryWorkbook(snapshot,names));
+          link.click();
+          setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+        }catch(e){toast('Excel 导出失败：'+e.message,'error')}
       };
       q('[data-print]').onclick=()=>printSheet(q('.dn-stage'));
       const archive=q('[data-archive]');
