@@ -62,3 +62,15 @@ test('BOM child sort and drag order persist in storage and apply consistently',(
   saveBomChildPref('ITM-P',null,storage);
   assert.equal(getBomChildPref('ITM-P',storage),null);
 });
+
+test('BOM Excel preserves reordered nested quantities, supply mode and direct-only scope',async()=>{
+  const {bomWorkbook}=await import('../src/bomWorkbook.js');
+  const {note}=bomDocument(d,'A',4);
+  note.rows.reverse();
+  const xml=await bomWorkbook(note,null,'2026-12-28').text();
+  assert.ok(xml.includes('BOM 物料清单')&&xml.includes('供应商自备 · 选配'));
+  assert.ok(xml.includes('r="F3" s="3"><v>4</v>'));
+  assert.ok(xml.includes('r="F4" s="3"><v>24</v>'));
+  const direct=await bomWorkbook(bomDocument(d,'A',4,false).note,null,'2026-12-28').text();
+  assert.ok(direct.includes('仅直接子件')&&!direct.includes('<v>24</v>'));
+});

@@ -45,7 +45,7 @@ import { createStore, queueMatches } from './store.js?v=route34';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=route34';
-import {openBomPrint} from './components/bomPrint.js?v=20261227p';
+import {openBomPrint} from './components/bomPrint.js?v=bomExcel1';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=20261228layout';
 import { renderOrdersView } from './views/ordersView.js?v=formal33';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=20261227p';

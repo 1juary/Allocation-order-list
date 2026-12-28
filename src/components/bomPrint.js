@@ -44,15 +44,17 @@ export function bomDocument(data,id,count=1,deep=true){
 export function openBomPrint(data,id,open){
   const rootItem=data.Item_Master.find(i=>i.Item_ID===id);
   const headLabel=rootItem?.Item_Type==='KIT'?h(rootItem.Item_Name||id):(h(rootItem?.Item_Name||id)+' · '+h(id));
-  open('BOM 配方','物料清单 · 打印 / PDF',
+  open('BOM 配方','物料清单 · 打印 / PDF / Excel',
     '<div id="dispatch-editor"><strong>'+headLabel+'</strong>'+
     '<div class="dn-toolbar"><label>父件数量 <input type="number" min="1" step="1" value="1" style="width:76px"></label>'+
     '<select aria-label="展开层级"><option value="all">全部层级</option><option value="direct">仅直接子件</option></select>'+
-    '<label class="photo-after"><input type="checkbox"> 包含物料图片</label><button data-print>打印</button><button class="primary" data-save-pdf>下载 PDF</button></div>'+
+    '<label class="photo-after"><input type="checkbox"> 包含物料图片</label><button data-print>打印</button><button class="primary" data-save-pdf>下载 PDF</button><button type="button" data-bom-excel>导出 Excel</button></div>'+
     '<details class="optional-group"><summary>调整本次打印顺序</summary><div class="paper-sort"></div></details>'+
     '<p class="muted" role="status"></p><div data-paper-preview style="display:grid;gap:14px;background:#e8edf3;padding:12px"></div></div>',body=>{
       const q=s=>body.querySelector(s),stage=q('[data-paper-preview]'),status=q('[role=status]'),sortBox=q('.paper-sort');
       const print=q('[data-print]'),save=q('[data-save-pdf]');
+      const excel=q('[data-bom-excel]');
+      let preview;
       let pages=[],revision=0,customRows=null,lastMode='';
       sortBox.addEventListener('rowsmoved',({detail:{from,to}})=>{
         if(!customRows)return;
@@ -61,7 +63,7 @@ export function openBomPrint(data,id,open){
       });
       async function draw(keepOrder=false){
         const ticket=++revision;
-        print.disabled=save.disabled=true;
+        print.disabled=save.disabled=excel.disabled=true;
         stage.replaceChildren();pages=[];
         try{
           const modeKey=q('[type=number]').value+':'+q('select').value;
@@ -78,13 +80,24 @@ export function openBomPrint(data,id,open){
           if(ticket!==revision||!body.contains(stage))return;
           pages=renderPages([doc],'white',['数量按父件数量逐级相乘，选配按选用时列示。本单不扣库存。'],photos?.map);
           stage.append(...pages);
+          preview={note:doc.note,covers:photos?.map};
           status.textContent=doc.note.rows.length+' 行 · '+pages.length+' 页 · 打印不修改库存'+(photos?.failed?' · '+photos.failed+' 张图片未加载':'');
-          print.disabled=save.disabled=false;
+          print.disabled=save.disabled=excel.disabled=false;
         }catch(e){status.textContent=e.message}
       }
       q('[type=number]').oninput=()=>draw(false);
       q('select').onchange=()=>draw(false);
       q('[type=checkbox]').onchange=()=>draw(true);
+      excel.onclick=async()=>{
+        const {note,covers}=preview;
+        try{
+          const {bomWorkbook}=await import('../bomWorkbook.js?v=bomExcel1');
+          const a=document.createElement('a');
+          a.href=URL.createObjectURL(bomWorkbook(note,covers,businessDate()));
+          a.download=`BOM_${id}_${note.mode}_${businessDate()}.xlsx`;
+          a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+        }catch(e){status.textContent='Excel 导出失败：'+e.message}
+      };
       save.onclick=()=>{
         const a=document.createElement('a');
         a.href=URL.createObjectURL(issuePdf(pages));a.download='BOM_'+id+'_'+businessDate()+'.pdf';
