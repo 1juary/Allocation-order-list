@@ -86,3 +86,20 @@ test('one atomic batch, replay after lost response, mismatched payload and missi
   assert.throws(()=>submit(),/Sheets/);
   assert.equal(batches,1);assert.equal(writes,1);
 });
+
+test('production waits for the current bootstrap and rechecks a stale deployment',async()=>{
+  const calls=[];
+  const store=createStore(()=>{}, {initialConfig:{token:'demo',gasUrl:'mock'},callGas:()=>new Promise(resolve=>calls.push(resolve))});
+  store.refresh();
+  const opening=store.ensureProductionVersion();
+  assert.equal(calls.length,1);
+  calls[0]({schemaVersion:'2.9',data:{}});
+  assert.equal(await opening,true);
+  assert.equal(store.state.schemaVersion,'2.9');
+  const reopen=store.ensureProductionVersion();
+  calls[1]({schemaVersion:'3.0',data:{}});
+  assert.equal(await reopen,true);
+  assert.equal(store.state.schemaVersion,'3.0');
+  assert.equal(await store.ensureProductionVersion(),true);
+  assert.equal(calls.length,2);
+});

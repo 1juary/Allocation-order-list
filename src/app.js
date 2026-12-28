@@ -6,7 +6,7 @@ import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
-import {openProduction} from './components/productionModal.js?v=prod30';
+import {openProduction} from './components/productionModal.js?v=prod30sync';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=20261227p';
@@ -37,7 +37,7 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=prod30';
+import { createStore, queueMatches } from './store.js?v=prod30sync';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=20261227p';
@@ -102,7 +102,7 @@ function renderSyncStatusBar() {
   modeLabel.textContent = state.syncing
     ? '正在同步...'
     : (state.mode === 'live'
-        ? (state.lastError ? '同步异常 (显示缓存)' : '已连接 GAS')
+        ? (state.lastError ? '同步异常 (显示缓存)' : state.schemaVersion ? `已连接 GAS ${state.schemaVersion}` : '待核对 GAS 版本')
         : '本地演示模式');
   qBadge.textContent = String(state.queue.length);
   qBadge.hidden = state.queue.length === 0;
@@ -134,7 +134,7 @@ function savePaintSnapshot() {
       kicker: document.getElementById('route-kicker')?.textContent || '',
       title: document.getElementById('route-title')?.textContent || '',
       modeKind: state.mode === 'live' && !state.lastError ? 'live' : 'mock',
-      modeLabel: state.mode === 'live' ? (state.lastError ? '同步异常 (显示缓存)' : '已连接 GAS') : '本地演示模式',
+      modeLabel: state.mode === 'live' ? (state.lastError ? '同步异常 (显示缓存)' : state.schemaVersion ? `已连接 GAS ${state.schemaVersion}` : '待核对 GAS 版本') : '本地演示模式',
       openCount: Number(document.getElementById('nav-open-orders')?.textContent || 0),
       scopeHtml: document.getElementById('scope-pills')?.innerHTML || '',
       mainHtml: snapshot.innerHTML,

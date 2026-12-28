@@ -147,7 +147,23 @@ export function createStore(onChange, options = {}) {
 
   let epoch=0;
   const lane=createWriteLane((...args)=>gasCaller(state.config,...args));
-  async function refresh() {
+  let pendingRefresh;
+  function refresh(){
+    const current=fetchSnapshot();
+    pendingRefresh=current;
+    const clear=()=>{if(pendingRefresh===current)pendingRefresh=null};
+    current.then(clear,clear);
+    return current;
+  }
+
+  async function ensureProductionVersion(){
+    if(state.mode!=='live')return true;
+    if(pendingRefresh)await pendingRefresh;
+    else if(!(Number(state.schemaVersion)>=3)||state.lastError)await refresh();
+    return state.mode==='live'&&!state.lastError&&Number(state.schemaVersion)>0;
+  }
+
+  async function fetchSnapshot() {
     if(pendingBgSyncCount)return {ok:false,busy:true};
     const ticket=++epoch;
     if (state.config && state.config.gasUrl && state.config.token) {
@@ -711,6 +727,7 @@ export function createStore(onChange, options = {}) {
 
   function applyServerSnapshot(res) {
     if (!res || !res.data || typeof res.data !== 'object') return false;
+    if(res.schemaVersion!=null)state.schemaVersion=res.schemaVersion;
     const nextData = normalizeCatalog({ ...EMPTY_DATA, ...res.data });
     const nextSig = JSON.stringify(nextData);
     state.data = nextData;
@@ -1018,7 +1035,7 @@ export function createStore(onChange, options = {}) {
     applyLocalMutation(action,payload,{data});
     return data.Inventory_Ledger.slice(start);
   }
-  return { state, previewLedger, refresh, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
+  return { state, previewLedger, refresh, ensureProductionVersion, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
 }
 
 function normalizeLocalParcelItems(p) {

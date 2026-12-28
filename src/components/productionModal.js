@@ -11,9 +11,21 @@ import {printSheet} from './deliveryNoteModal.js';
 import {lockFormOnce} from '../submitLock.js';
 
 const labels={issue:'登记领料',supplement:'生产补料',undoReturn:'撤销退料',finish:'生产完工',return:'余料退仓',loss:'登记损耗',close:'生产结案'};
-export function openProduction(store,open,toast,id){
+let opening=false;
+export async function openProduction(store,open,toast,id){
+  if(store.state.mode==='live'){
+    if(opening)return;
+    opening=true;
+    try{
+      if(store.state.syncing||!(Number(store.state.schemaVersion)>=3))toast('正在核对生产单和 GAS 版本…','info');
+      if(!await store.ensureProductionVersion()){
+        toast(store.state.lastError||'未获取到 GAS 版本，请刷新后重试','error');
+        return;
+      }
+    }finally{opening=false}
+  }
   const data=store.state.data, order=data.Order_Master.find(o=>o.Order_ID===id);
-  if(order?.Order_Category!=='PRODUCTION')return;
+  if(order?.Order_Category!=='PRODUCTION')return toast('生产单已变化，请重新选择','info');
   const lines=productionLines(data,order), loc=order.Production_Location||'产线仓';
   const readOnly=['Done','Cancelled'].includes(order.Status);
   const items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
@@ -85,7 +97,9 @@ export function openProduction(store,open,toast,id){
         option.value==='issue'?lines.every(x=>x.issued>=Number(x.line.Requested_Qty)):
         option.value==='close'?left||!lines.some(x=>x.issued):!left;
     }
-    if(!upgraded)op.closest('.form-grid').insertAdjacentHTML('afterend','<small>生产补料、撤销退料需部署 GAS 3.0 后刷新。</small>');
+    if(!upgraded)op.closest('.form-grid').insertAdjacentHTML('afterend',
+      `<small>当前 /exec 返回 GAS ${h(store.state.schemaVersion)}，补料和撤销需要 3.0。请核对连接配置与正在使用的部署地址。</small>`);
+    else if(!lines.some(x=>x.issued))op.closest('.form-grid').insertAdjacentHTML('afterend','<small>首次登记领料后可在本单补料。</small>');
     const area=q('[data-lines]');
     function addSupplement(){
       const row=document.createElement('div');
