@@ -1099,15 +1099,45 @@ function openCenterModal(kicker, title, html, setupFn) {
   requestAnimationFrame(() => fitSecondaryDialog(dlg));
 }
 
+// Test the actual open content, including sticky footers, before keeping extra space.
+const tallWorkspace = matchMedia('(min-width:960px) and (min-height:900px)');
+function fitSectionSpacing(dlg) {
+  const scroller = dlg.querySelector('.modal-scroll, .drawer-scroll');
+  const roomy = dlg.open && tallWorkspace.matches && !document.body.classList.contains('density-compact')
+    && scroller?.clientWidth >= 600;
+  if (roomy && !dlg.hasAttribute('data-roomy') && scroller.scrollHeight > scroller.clientHeight + 1) return;
+  dlg.toggleAttribute('data-roomy', Boolean(roomy));
+  if (roomy && scroller.scrollHeight > scroller.clientHeight + 1) dlg.removeAttribute('data-roomy');
+}
+
+for (const dlg of document.querySelectorAll('dialog.side-drawer, dialog.center-modal')) {
+  let frame;
+  function scheduleSpacing() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      fitSectionSpacing(dlg);
+    });
+  }
+  new MutationObserver(scheduleSpacing).observe(dlg, {
+    subtree:true, childList:true, attributes:true, attributeFilter:['open','hidden']
+  });
+  dlg.addEventListener('load', scheduleSpacing, true);
+  dlg.addEventListener('pointerup', e => { if (e.target.matches('textarea')) scheduleSpacing(); });
+  window.addEventListener('resize', scheduleSpacing);
+}
+
 function fitSecondaryDialog(dlg) {
   if (!dlg?.open) return;
   const scroller = dlg.querySelector('.modal-scroll, .drawer-scroll');
   if (!scroller) return;
+  dlg.removeAttribute('data-roomy');
   const collapsible = Array.from(scroller.querySelectorAll('details.field-tips[open], details.aux-kit-bar[open], details.optional-group[open]'));
   for (const d of collapsible) {
     if (scroller.scrollHeight <= scroller.clientHeight + 2) break;
     d.open = false;
   }
+  fitSectionSpacing(dlg);
 }
 window.addEventListener('resize', () => {
   fitSecondaryDialog(document.getElementById('modal-dialog'));

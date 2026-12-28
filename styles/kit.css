@@ -1305,3 +1305,17 @@ dialog .dialog-actions .photo-after {
   font: 600 calc(10.5px + var(--reading-step, 0px))/1.45 var(--font-sans);
   white-space: nowrap;
 }
+
+/* Only top-level sections get extra space. Keep field and table density intact. */
+@media (min-width:960px) and (min-height:900px) {
+  body:not(.density-compact) dialog[data-roomy] {
+    --section-space:clamp(16px,1.7dvh,22px);
+  }
+  dialog[data-roomy] :is(#action-drawer-form,#modal-body > .form-stack,#settings-form) {
+    row-gap:var(--section-space,9px) !important;
+  }
+  dialog[data-roomy] #modal-body > #dispatch-editor { row-gap:var(--section-space,12px); }
+  dialog[data-roomy] #inspector-body > :is(.insp-section,.photo-strip,.dossier-tabs) {
+    margin-bottom:var(--section-space,12px);
+  }
+}
