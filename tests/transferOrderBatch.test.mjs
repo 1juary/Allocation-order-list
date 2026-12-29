@@ -98,8 +98,9 @@ test('整单关联内部领用单时自动带出全部待调拨物料、共用�
   assert.match(html, /研发多板卡整套领用验证/);
   // 首行自动带入待调拨余量 3，且原生 max="3" data-order-max="3"
   assert.match(html, new RegExp(`<option value="${itemA.Item_ID}" selected>`));
-  assert.match(html, /待调拨上限 3（需求 5 · 已调 2）/);
+  assert.match(html, /上限 3/);
   assert.match(html, /id="tr-qty"[^>]*max="3" data-order-max="3" value="3"/);
+  assert.match(html, /class="tr-extra-row tr-primary-row"/);
   // 其余待调拨行序列化进入 data-extra-transfer 供抽屉挂载自动展开，且包含 Max_Qty: 4
   assert.match(html, new RegExp(`data-extra-transfer="[^"]*${itemB.Item_ID}[^"]*&quot;Max_Qty&quot;:4`));
 });

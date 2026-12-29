@@ -69,7 +69,7 @@ export function fillRemaining(form,data,toast){
   button.type='button';
   button.dataset.fillRemaining='';
   button.textContent='按订单填入可执行量';
-  const rows=()=>move?[form,...form.querySelectorAll('.tr-extra-row')]:[...form.querySelectorAll('.parcel-item-row')];
+  const rows=()=>move?[form,...form.querySelectorAll('.tr-extra .tr-extra-row')]:[...form.querySelectorAll('.parcel-item-row')];
   const ref=r=>move
     ? (r===form?form.elements.Ref_Order_Line_ID.value:(r.dataset.refLine||r.querySelector('select[data-lookup="line"]')?.value||''))
     : r.dataset.refLine;

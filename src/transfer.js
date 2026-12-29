@@ -14,7 +14,7 @@ export function transferItems(form,p){
     Ref_Order_ID:p.Ref_Order_ID||'',
     Ref_Order_Line_ID:p.Ref_Order_Line_ID||''
   }];
-  for(const row of form.querySelectorAll('.tr-extra-row')){
+  for(const row of form.querySelectorAll('.tr-extra .tr-extra-row')){
     const sel=row.querySelector('select[data-lookup]');
     const opt=sel?.selectedOptions?.[0];
     const lotSel=row.querySelector('.tr-lot');
@@ -113,16 +113,19 @@ export function bindTransfer(form,store,toast,open){
     if(lineEntry){
       firstQty.max=String(lineEntry.Max_Qty);
       firstQty.dataset.orderMax=String(lineEntry.Max_Qty);
+      firstQty.title=`待调拨上限 ${lineEntry.Max_Qty}（需求 ${lineEntry.Requested_Qty}${lineEntry.Fulfilled_Qty?` · 已调 ${lineEntry.Fulfilled_Qty}`:''}）`;
       if(capBadge){
         capBadge.hidden=false;
-        capBadge.textContent=`待调拨上限 ${lineEntry.Max_Qty}（需求 ${lineEntry.Requested_Qty}${lineEntry.Fulfilled_Qty?` · 已调 ${lineEntry.Fulfilled_Qty}`:''}）`;
+        capBadge.textContent=`上限 ${lineEntry.Max_Qty}`;
+        capBadge.title=firstQty.title;
       }
-      if(qtyNote)qtyNote.textContent='';
+      if(qtyNote)qtyNote.hidden=true;
     }else{
       firstQty.removeAttribute('data-order-max');
+      firstQty.removeAttribute('title');
       if(from.value!=='个人借用仓')firstQty.removeAttribute('max');
       if(capBadge){capBadge.hidden=true;capBadge.textContent='';}
-      if(qtyNote)qtyNote.textContent='（401 盘亏填负数）';
+      if(qtyNote)qtyNote.hidden=type.value!=='401_ADJUST';
     }
   }
   function tools(){
@@ -233,13 +236,14 @@ export function bindTransfer(form,store,toast,open){
     const initMax=pref?.Max_Qty||sel.selectedOptions?.[0]?.dataset.max||'';
     const initVal=pref?.Qty??initMax??'';
     const capText=initMax?`上限 ${initMax}`:'';
-    row.innerHTML=`<label class="field"><span>批次 <span class="req-star">*</span></span><select class="tr-lot" required></select></label>
-      <label class="field"><span style="display:flex;justify-content:space-between;gap:4px;"><span>数量 <span class="req-star">*</span></span><small class="mono tr-row-cap" style="color:var(--cobalt);font-weight:600;" ${capText?'':'hidden'}>${escapeHtml(capText)}</small></span><input type="number" min="1" step="1" ${initMax?`max="${escapeHtml(String(initMax))}" data-order-max="${escapeHtml(String(initMax))}"`:''} ${initVal!==''?`value="${escapeHtml(String(initVal))}"`:''} required placeholder="请填写数量"></label>
-      <button type="button" class="sm" data-remove-tr-row>移除</button>`;
+    row.innerHTML=`<label class="field tr-col-lot"><span>变体 / 批次 <span class="req-star">*</span></span><select class="tr-lot" required></select></label>
+      <label class="field tr-col-qty"><span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap;"><span>变动数量 <span class="req-star">*</span></span><small class="mono tr-row-cap" style="color:var(--cobalt);font-weight:600;" ${capText?'':'hidden'}>${escapeHtml(capText)}</small></span><input type="number" min="1" step="1" ${initMax?`max="${escapeHtml(String(initMax))}" data-order-max="${escapeHtml(String(initMax))}"`:''} ${initVal!==''?`value="${escapeHtml(String(initVal))}"`:''} required placeholder="请填写数量"></label>
+      <div class="tr-row-act"><button type="button" class="sm" data-remove-tr-row>移除</button></div>`;
     const label=document.createElement('label');
-    label.className='field';
+    label.className='field tr-col-item';
     label.innerHTML=`<span>${linkedOrderId?'同单明细':'目标物料'} <span class="req-star">*</span></span>`;
     sel.classList.toggle('is-placeholder',!sel.value);
+    sel.title=sel.selectedOptions?.[0]?.textContent||'';
     label.append(sel);
     row.prepend(label);
 
@@ -247,6 +251,7 @@ export function bindTransfer(form,store,toast,open){
     const rowCapEl=row.querySelector('.tr-row-cap');
     sel.onchange=()=>{
       sel.classList.toggle('is-placeholder',!sel.value);
+      sel.title=sel.selectedOptions?.[0]?.textContent||'';
       const opt=sel.selectedOptions?.[0];
       if(linkedOrderId&&opt?.value){
         row.dataset.refOrder=opt.dataset.orderId||linkedOrderId;
@@ -279,24 +284,23 @@ export function bindTransfer(form,store,toast,open){
     return row;
   }
 
-  // Also allow skipping the first row when multiple rows are loaded from an order
-  const firstHead=material?.closest('label')?.querySelector('span');
+  // Also allow removing/skipping the first row into the action slot so ① and ② share identical 4-column tracks
+  const primaryActSlot=q('.tr-primary-row .tr-row-act');
   let skipFirstBtn=null;
-  if(firstHead){
-    firstHead.style.display='flex';
-    firstHead.style.justifyContent='space-between';
-    firstHead.style.alignItems='center';
+  if(primaryActSlot){
     skipFirstBtn=document.createElement('button');
     skipFirstBtn.type='button';
-    skipFirstBtn.className='ghost-btn sm';
-    skipFirstBtn.textContent='本次跳过首行';
+    skipFirstBtn.className='sm';
+    skipFirstBtn.textContent='移除';
+    skipFirstBtn.title='从本次调拨中移除首行，下方第二行自动上移';
     skipFirstBtn.hidden=true;
-    skipFirstBtn.style.padding='0 6px';
     skipFirstBtn.onclick=()=>promoteFirstExtraToPrimary();
-    firstHead.append(skipFirstBtn);
+    primaryActSlot.append(skipFirstBtn);
   }
   const syncSkipFirst=()=>{
-    if(skipFirstBtn)skipFirstBtn.hidden=!(list.children.length>0 && Boolean(refOrderIn?.value));
+    if(skipFirstBtn)skipFirstBtn.hidden=!(list.children.length>0);
+    if(material)material.title=material.selectedOptions?.[0]?.textContent||'';
+    if(qtyNote)qtyNote.hidden=type.value!=='401_ADJUST';
   };
 
   add.onclick=()=>{appendExtraRow();syncSkipFirst();};

@@ -1,6 +1,6 @@
 import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=batchMove39';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=batchMove39';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=trLayout40';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
 import {bindDestination,bindReturn} from './routing.js?v=route34';
@@ -28,7 +28,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=batchMove39';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=trLayout40';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=batchMove39';
 import {
@@ -924,7 +924,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       if (holderLabel) {
         holderLabel.innerHTML = need
           ? '领用人 / 保管责任人 <span class="req-star" aria-hidden="true">*</span>'
-          : '领用人 / 保管责任人（选填 · 调入个人借用仓必填）';
+          : '领用人 / 保管责任人 <small class="muted" style="font-weight:400;">（个人仓必填）</small>';
       }
     };
     syncHolderRequired();

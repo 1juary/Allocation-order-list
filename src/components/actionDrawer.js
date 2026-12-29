@@ -451,7 +451,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc || '主仓库');
   const firstCap = firstLinked?.Max_Qty || '';
   const firstCapHint = firstLinked
-    ? `待调拨上限 ${firstLinked.Max_Qty}（需求 ${firstLinked.Requested_Qty}${firstLinked.Fulfilled_Qty ? ` · 已调 ${firstLinked.Fulfilled_Qty}` : ''}）`
+    ? `上限 ${firstLinked.Max_Qty}`
     : '';
   const initNotes = selectedOrderEntry ? (selectedOrderEntry.o.Purpose_Background || '') : '';
   const initTxnDate = selectedOrderEntry ? todayStr() : '';
@@ -481,22 +481,23 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <button type="button" class="ghost-btn sm" id="tr-today">采用今天</button>
           </div>
         </div>
-        <label class="field">
-          <span>目标物料 *</span>
-          <select data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required>${trItemOptions}</select>
-        </label>
-        <div class="form-grid">
-          <label class="field">
-            <span>变体 / 批次标签</span>
+        <div class="tr-extra-row tr-primary-row">
+          <label class="field tr-col-item">
+            <span>目标物料 *</span>
+            <select data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required title="${escapeHtml(itemsById[initTrItemId]?.Item_Name || '')}">${trItemOptions}</select>
+          </label>
+          <label class="field tr-col-lot">
+            <span>变体 / 批次</span>
             <input data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}">
           </label>
-          <label class="field">
-            <span style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;">
-              <span>变动数量 <span class="req-star" aria-hidden="true">*</span><small id="tr-qty-note" class="muted" style="font-weight:400;">${firstCap ? '' : '（401 盘亏填负数）'}</small></span>
+          <label class="field tr-col-qty">
+            <span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap;">
+              <span>变动数量 <span class="req-star" aria-hidden="true">*</span><small id="tr-qty-note" class="muted" style="font-weight:400;" hidden>（盘亏填负）</small></span>
               <small id="tr-qty-cap" class="mono" style="color:var(--cobalt);font-weight:600;" ${firstCapHint ? '' : 'hidden'}>${escapeHtml(firstCapHint)}</small>
             </span>
             <input type="number" name="Qty" id="tr-qty" step="1" min="1" ${firstCap ? `max="${firstCap}" data-order-max="${firstCap}" value="${escapeHtml(firstLinked.Qty)}"` : ''} autocomplete="off" placeholder="请填写数量" required>
           </label>
+          <div class="tr-row-act"></div>
         </div>
       <section id="tr-more">
         <div class="tr-extra"></div>
@@ -518,12 +519,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <select name="To_Location" id="tr-to-loc" required>${renderLocOpts(initToLoc,true)}</select>
         </label>
         <label class="field">
-          <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' <span class="req-star" aria-hidden="true">*</span>' : '（选填 · 调入个人借用仓必填）'}</span>
+          <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' <span class="req-star" aria-hidden="true">*</span>' : ' <small class="muted" style="font-weight:400;">（个人仓必填）</small>'}</span>
           <input data-suggest="holder" name="Holder_Person" id="tr-holder-person" value="${escapeHtml(initHolder)}" placeholder="填写实际领用或保管同事姓名，如 王琴 / 陆逸" ${needHolder ? 'required' : ''}>
         </label>
         <label class="field" hidden data-return-holder><span>原保管人 *</span><select disabled></select></label>
         <label class="field" hidden data-return-lot><span>归还批次及可用量 *</span><select disabled></select></label>
-        <label class="field" data-operator><span>本次经办人（选填）</span><input data-suggest="dri" name="Operator_Person" placeholder="可代他人归还"></label>
+        <label class="field" data-operator><span>本次经办人 <small class="muted" style="font-weight:400;">（选填）</small></span><input data-suggest="dri" name="Operator_Person" placeholder="本人经办可留空，支持代他人领用或归还"></label>
       </div>
       <label class="field" id="tr-adj-field"  hidden>
         <span>盘点修正目标仓位 *</span>
