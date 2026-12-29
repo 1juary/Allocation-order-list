@@ -1794,6 +1794,8 @@ function reverseLedgerEntry_(db, p) {
   let group = [targetEntry];
   if (target.Assembly_Batch_ID) {
     group = allEntries.filter(e => String(e.data.Assembly_Batch_ID) === String(target.Assembly_Batch_ID));
+    if(group.filter(e=>e.data.Movement_Type==='302_ASSY_PRODUCE').length>1)
+      fail_('INVALID_INPUT','同一组装批号包含多笔产出，已阻止整批冲销，请核对历史流水');
   } else if (target.Movement_Type === '202_INTERNAL_MOVE') {
     const candidates = target.Movement_Group_ID
       ? allEntries.filter(e=>e.data.Movement_Group_ID===target.Movement_Group_ID)

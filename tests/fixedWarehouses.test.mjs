@@ -239,3 +239,12 @@ test('虚拟包不能直接登记库存，盘点要求明确仓位、非零整�
   assert.equal(db.requests.length,0);
   assert.equal(adjust({}).ledger[0].Qty_Delta,2);
 });
+
+test('旧组装批号存在多笔产出时不允许整批冲销',()=>{
+  const db=database({Inventory_Ledger:['A','B'].map((Item_ID,i)=>({
+    Ledger_ID:'LD'+i,Item_ID,Movement_Type:'302_ASSY_PRODUCE',Qty_Delta:1,
+    Location_Holder:'主仓库',Assembly_Batch_ID:'ASSY-OLD'
+  }))});
+  assert.throws(()=>gas.reverseLedgerEntry_(db,{Ledger_ID:'LD0',Reason:'撤销'}),/多笔产出/);
+  assert.equal(db.requests.length,0);
+});

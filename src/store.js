@@ -874,6 +874,12 @@ export function createStore(onChange, options = {}) {
     if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.8)&&(action==='changeLoanTerms'||payload.Loan_Type||payload.Loan_Source_Ledger_ID))throw Error('请先部署 GAS 3.8 并刷新');
     if(action==='recordTransferBatch'&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.7))
       throw Error('多物料调拨需先部署 GAS 3.7 并刷新');
+    if(action==='reverseLedgerEntry'){
+      const ledger=state.data.Inventory_Ledger;
+      const batch=ledger.find(r=>r.Ledger_ID===payload.Ledger_ID)?.Assembly_Batch_ID;
+      if(batch&&ledger.filter(r=>r.Assembly_Batch_ID===batch&&r.Movement_Type==='302_ASSY_PRODUCE').length>1)
+        throw Error('同一组装批号包含多笔产出，已阻止整批冲销，请核对历史流水');
+    }
     if(action==='recordInbound')checkReceipt(state.data,payload);
     if(action==='recordOutbound'){
       const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));
