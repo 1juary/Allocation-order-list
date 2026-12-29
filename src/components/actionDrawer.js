@@ -487,17 +487,17 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <select data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required title="${escapeHtml(itemsById[initTrItemId]?.Item_Name || '')}">${trItemOptions}</select>
           </label>
           <label class="field tr-col-lot">
-            <span>变体 / 批次</span>
+            <span>批次</span>
             <input data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}">
           </label>
           <label class="field tr-col-qty">
             <span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap;">
-              <span>变动数量 <span class="req-star" aria-hidden="true">*</span><small id="tr-qty-note" class="muted" style="font-weight:400;" hidden>（盘亏填负）</small></span>
+              <span><b id="tr-qty-label" style="font-weight:inherit;">变动数量 <span class="req-star" aria-hidden="true">*</span></b><small id="tr-qty-note" class="muted" style="font-weight:400;" hidden>（盘亏填负）</small></span>
               <small id="tr-qty-cap" class="mono" style="color:var(--cobalt);font-weight:600;" ${firstCapHint ? '' : 'hidden'}>${escapeHtml(firstCapHint)}</small>
             </span>
             <input type="number" name="Qty" id="tr-qty" step="1" min="1" ${firstCap ? `max="${firstCap}" data-order-max="${firstCap}" value="${escapeHtml(firstLinked.Qty)}"` : ''} autocomplete="off" placeholder="请填写数量" required>
           </label>
-          <div class="tr-row-act"></div>
+          <div class="tr-row-act"><button type="button" class="sm" id="tr-remove-primary" title="隐藏此目标物料栏">移除</button></div>
         </div>
       <section id="tr-more">
         <div class="tr-extra"></div>

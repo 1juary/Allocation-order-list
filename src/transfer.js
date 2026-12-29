@@ -6,45 +6,55 @@ import {renderHandoverSheet} from './components/handoverNote.js?v=batch37';
 import {printSheet} from './components/deliveryNoteModal.js';
 
 export function transferItems(form,p){
-  const rows=[{
-    Loan_Source_Ledger_ID:p.Loan_Source_Ledger_ID,
-    Item_ID:p.Item_ID,
-    Lot_Spec_Tag:p.Lot_Spec_Tag||'',
-    Qty:Number(p.Qty),
-    Ref_Order_ID:p.Ref_Order_ID||'',
-    Ref_Order_Line_ID:p.Ref_Order_Line_ID||''
-  }];
+  const rows=[];
+  const primaryRow=form.querySelector('.tr-primary-row');
+  const primaryActive=!primaryRow || !primaryRow.hidden;
+  if(primaryActive){
+    rows.push({
+      Loan_Source_Ledger_ID:p.Loan_Source_Ledger_ID,
+      Item_ID:p.Item_ID,
+      Lot_Spec_Tag:p.Lot_Spec_Tag||'',
+      Qty:Number(p.Qty),
+      Ref_Order_ID:p.Ref_Order_ID||'',
+      Ref_Order_Line_ID:p.Ref_Order_Line_ID||'',
+      _isPrimary:true
+    });
+  }
   for(const row of form.querySelectorAll('.tr-extra .tr-extra-row')){
     const sel=row.querySelector('select[data-lookup]');
     const opt=sel?.selectedOptions?.[0];
     const lotSel=row.querySelector('.tr-lot');
+    const idx=rows.length;
     rows.push({
-      Loan_Source_Ledger_ID:p['source_'+rows.length],
+      Loan_Source_Ledger_ID:idx===0?(p.Loan_Source_Ledger_ID||p.source_0):p['source_'+idx],
       Item_ID:opt?.dataset.itemId||opt?.value||'',
       Qty:Number(row.querySelector('input[type="number"]').value),
       Lot_Spec_Tag:lotSel?.selectedOptions?.[0]?.dataset.tag ?? '',
       Ref_Order_ID:row.dataset.refOrder||opt?.dataset.orderId||'',
-      Ref_Order_Line_ID:row.dataset.refLine||(opt?.dataset.orderId?opt.value:'')
+      Ref_Order_Line_ID:row.dataset.refLine||(opt?.dataset.orderId?opt.value:''),
+      _rowEl:row
     });
   }
   return rows;
 }
 
 export function checkTransfer(data,p,items){
+  if(!Array.isArray(items)||!items.length)throw Error('请至少保留或添加一项调拨物料');
   if(!p.From_Location||!p.To_Location||p.From_Location===p.To_Location)throw Error('请选择不同的调出和调入仓位');
   if([p.From_Location,p.To_Location].includes('个人借用仓')&&!p.Holder_Person?.trim())throw Error('请指定实际保管人');
   if(p.To_Location==='个人借用仓'&&'Loan_Type' in p)loanFields(p);
   const used=new Set(),allocated=new Map();
   const bySource=p.From_Location==='个人借用仓'?new Map(loans(data).map(r=>[r.Ledger_ID,r])):null;
+  const expectedOrder=p.Ref_Order_ID||items[0]?.Ref_Order_ID||'';
   for(const [i,r] of items.entries()){
     if(!r.Item_ID||!Number.isSafeInteger(r.Qty)||r.Qty<=0)throw Error('请核对第 '+(i+1)+' 行物料及数量');
-    if(p.From_Location==='个人借用仓'&&'Loan_Source_Ledger_ID' in p){
+    if(p.From_Location==='个人借用仓'&&('Loan_Source_Ledger_ID' in p||r.Loan_Source_Ledger_ID)){
       const id=r.Loan_Source_Ledger_ID;
       if(!id)throw Error('请选择原借出流水');
       allocated.set(id,(allocated.get(id)||0)+r.Qty);
       resolveLoan([bySource.get(id)].filter(Boolean),{...p,...r,Qty:allocated.get(id)});
     }
-    if(r.Ref_Order_ID!==(p.Ref_Order_ID||''))throw Error('一次只能调拨同一领用单的明细');
+    if((r.Ref_Order_ID||'')!==expectedOrder)throw Error('一次只能调拨同一领用单的明细');
     if(r.Ref_Order_ID){
       const line=data.Order_Line.find(l=>l.Order_Line_ID===r.Ref_Order_Line_ID);
       const pending=line?Number(line.Requested_Qty)-Number(line.Fulfilled_Qty||0):0;
@@ -89,19 +99,35 @@ export function openInternalOrderLines(data,orderId){
 
 export function bindTransfer(form,store,toast,open){
   const q=s=>form.querySelector(s),type=q('#tr-type'),orderSel=q('#tr-order-select'),list=q('.tr-extra');
+  const primaryRow=q('.tr-primary-row'),removePrimaryBtn=q('#tr-remove-primary');
   const add=q('#tr-add'),loadRestBtn=q('#tr-load-rest'),from=form.elements.From_Location,holder=form.elements.Holder_Person;
   const material=q('#tr-item-id'),firstTag=q('#tr-tag'),firstQty=q('#tr-qty');
   const refOrderIn=q('#tr-ref-order'),refLineIn=q('#tr-ref-line');
-  const capBadge=q('#tr-qty-cap'),qtyNote=q('#tr-qty-note');
+  const capBadge=q('#tr-qty-cap'),qtyNote=q('#tr-qty-note'),qtyLabel=q('#tr-qty-label');
   const print=q('#tr-print'),data=store.state.data;
   const itemsById=new Map((data.Item_Master||[]).map(i=>[i.Item_ID,i]));
+
+  function setPrimaryVisible(visible){
+    if(!primaryRow)return;
+    primaryRow.hidden=!visible;
+    for(const el of [material,firstTag,firstQty]){
+      if(!el)continue;
+      el.disabled=!visible;
+    }
+    if(material)material.required=visible;
+    if(firstQty)firstQty.required=visible;
+    if(!visible){
+      if(refLineIn)refLineIn.value='';
+      if(!orderSel?.value && refOrderIn)refOrderIn.value='';
+    }
+  }
 
   function activeOrderLines(){
     return openInternalOrderLines(store.state.data,refOrderIn?.value||orderSel?.value||'');
   }
   function takenLineIds(){
     const set=new Set();
-    if(refLineIn?.value)set.add(refLineIn.value);
+    if((!primaryRow||!primaryRow.hidden)&&refLineIn?.value)set.add(refLineIn.value);
     for(const row of list.querySelectorAll('.tr-extra-row')){
       const id=row.dataset.refLine||row.querySelector('[data-lookup="line"]')?.value||'';
       if(id)set.add(id);
@@ -109,7 +135,7 @@ export function bindTransfer(form,store,toast,open){
     return set;
   }
   function syncFirstRowCap(entry=null){
-    const lineEntry=entry||(refLineIn?.value?activeOrderLines().find(x=>x.Ref_Order_Line_ID===refLineIn.value):null);
+    const lineEntry=entry||((!primaryRow||!primaryRow.hidden)&&refLineIn?.value?activeOrderLines().find(x=>x.Ref_Order_Line_ID===refLineIn.value):null);
     if(lineEntry){
       firstQty.max=String(lineEntry.Max_Qty);
       firstQty.dataset.orderMax=String(lineEntry.Max_Qty);
@@ -130,12 +156,16 @@ export function bindTransfer(form,store,toast,open){
   }
   function tools(){
     const isMove=type.value==='202_INTERNAL_MOVE';
+    if(!isMove && primaryRow?.hidden)setPrimaryVisible(true);
     const linkedOrder=Boolean(refOrderIn?.value||orderSel?.value);
     const allLines=linkedOrder?activeOrderLines():[];
     const taken=takenLineIds();
     const remainingLines=allLines.filter(x=>!taken.has(x.Ref_Order_Line_ID));
     q('#tr-more').hidden=print.hidden=!isMove;
     q('#tr-more [data-pick-many]').hidden=linkedOrder;
+    if(qtyLabel)qtyLabel.innerHTML=(isMove?'数量':'变动数量')+' <span class="req-star" aria-hidden="true">*</span>';
+    if(qtyNote)qtyNote.hidden=isMove;
+    if(removePrimaryBtn)removePrimaryBtn.hidden=!isMove;
     if(linkedOrder){
       add.textContent=remainingLines.length?`＋ 添加同单明细 (${remainingLines.length})`:'同单明细已全部载入';
       add.disabled=!remainingLines.length;
@@ -147,11 +177,12 @@ export function bindTransfer(form,store,toast,open){
       loadRestBtn.hidden=!linkedOrder||!remainingLines.length;
       if(remainingLines.length)loadRestBtn.textContent=`载入同单其余 ${remainingLines.length} 项待调拨明细`;
     }
-    if(material){
+    if(material && !primaryRow?.hidden){
       for(const opt of material.options){
         if(!opt.value)continue;
-        opt.disabled=Boolean(linkedOrder&&opt.value!==material.value);
+        opt.disabled=Boolean(linkedOrder&&refLineIn?.value&&opt.value!==material.value);
       }
+      material.title=material.selectedOptions?.[0]?.textContent||'';
     }
   }
   function lots(row,keep=false){
@@ -167,32 +198,6 @@ export function bindTransfer(form,store,toast,open){
       opt.dataset.tag=l.tag;lot.add(opt);
       if(l.tag===pref||(!pref&&l.tag==='')||stock.length===1)lot.selectedIndex=i+1;
     }
-  }
-  function promoteFirstExtraToPrimary(){
-    const firstExtra=list.querySelector('.tr-extra-row');
-    if(!firstExtra)return false;
-    const sel=firstExtra.querySelector('select[data-lookup]');
-    const opt=sel?.selectedOptions?.[0];
-    const lotOpt=firstExtra.querySelector('.tr-lot')?.selectedOptions?.[0];
-    const qtyInput=firstExtra.querySelector('input[type="number"]');
-    const lineId=firstExtra.dataset.refLine||(opt?.dataset.orderId?opt.value:'');
-    const ordId=firstExtra.dataset.refOrder||opt?.dataset.orderId||'';
-    const itemId=opt?.dataset.itemId||opt?.value||'';
-    if(refOrderIn)refOrderIn.value=ordId;
-    if(refLineIn)refLineIn.value=lineId;
-    if(material){
-      for(const o of material.options)o.disabled=false;
-      material.value=itemId;
-      material.classList.toggle('is-placeholder',!material.value);
-    }
-    if(firstTag)firstTag.value=lotOpt?.dataset.tag ?? resolveDeductLotTag(store.state.data,itemId,from.value||'主仓库',opt?.dataset.tag||'');
-    firstQty.value=qtyInput?.value||'';
-    const entry=lineId?activeOrderLines().find(x=>x.Ref_Order_Line_ID===lineId):null;
-    syncFirstRowCap(entry);
-    firstExtra.remove();
-    tools();
-    form.dispatchEvent(new Event('change',{bubbles:true}));
-    return true;
   }
   function appendExtraRow(pref=null){
     const linkedOrderId=refOrderIn?.value||orderSel?.value||'';
@@ -231,13 +236,14 @@ export function bindTransfer(form,store,toast,open){
       sel.removeAttribute('id');sel.removeAttribute('name');
       for(const o of sel.options)o.disabled=false;
       sel.disabled=false;sel.required=true;sel.value=pref?.Item_ID||'';
+      sel.classList.add('tr-item');
     }
     if(pref?.Lot_Spec_Tag)row.dataset.prefTag=pref.Lot_Spec_Tag;
     const initMax=pref?.Max_Qty||sel.selectedOptions?.[0]?.dataset.max||'';
     const initVal=pref?.Qty??initMax??'';
     const capText=initMax?`上限 ${initMax}`:'';
-    row.innerHTML=`<label class="field tr-col-lot"><span>变体 / 批次 <span class="req-star">*</span></span><select class="tr-lot" required></select></label>
-      <label class="field tr-col-qty"><span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap;"><span>变动数量 <span class="req-star">*</span></span><small class="mono tr-row-cap" style="color:var(--cobalt);font-weight:600;" ${capText?'':'hidden'}>${escapeHtml(capText)}</small></span><input type="number" min="1" step="1" ${initMax?`max="${escapeHtml(String(initMax))}" data-order-max="${escapeHtml(String(initMax))}"`:''} ${initVal!==''?`value="${escapeHtml(String(initVal))}"`:''} required placeholder="请填写数量"></label>
+    row.innerHTML=`<label class="field tr-col-lot"><span>批次 <span class="req-star">*</span></span><select class="tr-lot" required></select></label>
+      <label class="field tr-col-qty"><span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap;"><span>数量 <span class="req-star">*</span></span><small class="mono tr-row-cap" style="color:var(--cobalt);font-weight:600;" ${capText?'':'hidden'}>${escapeHtml(capText)}</small></span><input type="number" min="1" step="1" ${initMax?`max="${escapeHtml(String(initMax))}" data-order-max="${escapeHtml(String(initMax))}"`:''} ${initVal!==''?`value="${escapeHtml(String(initVal))}"`:''} required placeholder="请填写数量"></label>
       <div class="tr-row-act"><button type="button" class="sm" data-remove-tr-row>移除</button></div>`;
     const label=document.createElement('label');
     label.className='field tr-col-item';
@@ -284,33 +290,40 @@ export function bindTransfer(form,store,toast,open){
     return row;
   }
 
-  // Also allow removing/skipping the first row into the action slot so ① and ② share identical 4-column tracks
-  const primaryActSlot=q('.tr-primary-row .tr-row-act');
-  let skipFirstBtn=null;
-  if(primaryActSlot){
-    skipFirstBtn=document.createElement('button');
-    skipFirstBtn.type='button';
-    skipFirstBtn.className='sm';
-    skipFirstBtn.textContent='移除';
-    skipFirstBtn.title='从本次调拨中移除首行，下方第二行自动上移';
-    skipFirstBtn.hidden=true;
-    skipFirstBtn.onclick=()=>promoteFirstExtraToPrimary();
-    primaryActSlot.append(skipFirstBtn);
+  // Clicking 移除 on the primary block hides that target-material block cleanly in place
+  if(removePrimaryBtn){
+    removePrimaryBtn.onclick=()=>{
+      setPrimaryVisible(false);
+      if(material){
+        for(const o of material.options)o.disabled=false;
+        material.value='';
+        material.classList.add('is-placeholder');
+      }
+      if(firstTag)firstTag.value='';
+      if(firstQty)firstQty.value='';
+      syncFirstRowCap(null);
+      tools();
+      form.dispatchEvent(new Event('change',{bubbles:true}));
+    };
   }
-  const syncSkipFirst=()=>{
-    if(skipFirstBtn)skipFirstBtn.hidden=!(list.children.length>0);
-    if(material)material.title=material.selectedOptions?.[0]?.textContent||'';
-    if(qtyNote)qtyNote.hidden=type.value!=='401_ADJUST';
-  };
 
-  add.onclick=()=>{appendExtraRow();syncSkipFirst();};
+  add.onclick=()=>{
+    const linkedOrderId=refOrderIn?.value||orderSel?.value||'';
+    if(primaryRow?.hidden && !list.children.length && !linkedOrderId){
+      setPrimaryVisible(true);
+      tools();
+      material?.focus();
+      form.dispatchEvent(new Event('change',{bubbles:true}));
+      return;
+    }
+    appendExtraRow();
+  };
   if(loadRestBtn){
     loadRestBtn.onclick=()=>{
       const taken=takenLineIds();
       for(const entry of activeOrderLines()){
         if(!taken.has(entry.Ref_Order_Line_ID))appendExtraRow(entry);
       }
-      syncSkipFirst();
       form.dispatchEvent(new Event('change',{bubbles:true}));
     };
   }
@@ -327,11 +340,11 @@ export function bindTransfer(form,store,toast,open){
   }
   syncFirstRowCap();
   tools();
-  syncSkipFirst();
 
   // Expose helper on form so order select change in app.js can populate all open lines cleanly
   form._populateTransferOrder=(orderId)=>{
     list.replaceChildren();
+    setPrimaryVisible(true);
     if(!orderId){
       if(refOrderIn)refOrderIn.value='';
       if(refLineIn)refLineIn.value='';
@@ -344,7 +357,6 @@ export function bindTransfer(form,store,toast,open){
       firstQty.value='';
       syncFirstRowCap(null);
       tools();
-      syncSkipFirst();
       return;
     }
     const entries=openInternalOrderLines(store.state.data,orderId);
@@ -362,7 +374,6 @@ export function bindTransfer(form,store,toast,open){
     syncFirstRowCap(first);
     for(const r of rest)appendExtraRow(r);
     tools();
-    syncSkipFirst();
   };
 
   type.addEventListener('change',e=>{
@@ -374,9 +385,7 @@ export function bindTransfer(form,store,toast,open){
     if([orderSel,type].includes(e.target))tools();
     if([from,material,q('[data-return-holder] select')].includes(e.target))
       for(const row of list.children)lots(row,true);
-    syncSkipFirst();
   });
-  new MutationObserver(syncSkipFirst).observe(list,{childList:true});
 
   print.onclick=()=>{
     if(!form.reportValidity())return;

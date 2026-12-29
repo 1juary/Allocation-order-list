@@ -135,4 +135,8 @@ test('单行「调拨」点入仅预填当前明细并锁定该行待调拨上�
     { Item_ID: itemA.Item_ID, Lot_Spec_Tag: '', Qty: 4, Ref_Order_ID: 'ORD-INT-99', Ref_Order_Line_ID: 'LIN-INT-1' },
     { Item_ID: itemB.Item_ID, Lot_Spec_Tag: '', Qty: 4, Ref_Order_ID: 'ORD-INT-99', Ref_Order_Line_ID: 'LIN-INT-2' }
   ]), /调拨数量 \(4\) 超过订单待调拨余量 \(3\)/);
+
+  // 首行自带 #tr-remove-primary「移除」按钮，点击后隐藏首行目标物料栏，仅提交剩余追加行
+  assert.match(singleHtml, /id="tr-remove-primary"[^>]*>移除</);
+  assert.throws(() => checkTransfer(data, basePayload, []), /请至少保留或添加一项调拨物料/);
 });

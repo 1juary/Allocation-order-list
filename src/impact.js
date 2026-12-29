@@ -54,7 +54,9 @@ export function drawerPayload(form){
     p.Components=lines('#assy-rows-wrap .bom-edit-row','.comp');
     if(!p.Components.length||!(+p.Produce_Qty>0))throw Error('请补全产出和耗料');
   }else if(form.dataset.action==='recordTransferOrAdjust'){
-    if(!Number(p.Qty))throw Error('请填写变动数量');
+    const primaryHidden=Boolean(form.querySelector('.tr-primary-row')?.hidden);
+    if(!primaryHidden&&!Number(p.Qty))throw Error('请填写变动数量');
+    if(primaryHidden&&!form.querySelector('.tr-extra .tr-extra-row'))throw Error('请添加调拨物料');
   }else{
     p.Items=lines('#parcel-lines-wrap .parcel-item-row','.pi');
     if(!p.Items.length)throw Error('请添加物料');
@@ -69,7 +71,9 @@ export function fillRemaining(form,data,toast){
   button.type='button';
   button.dataset.fillRemaining='';
   button.textContent='按订单填入可执行量';
-  const rows=()=>move?[form,...form.querySelectorAll('.tr-extra .tr-extra-row')]:[...form.querySelectorAll('.parcel-item-row')];
+  const rows=()=>move
+    ? [...(form.querySelector('.tr-primary-row')?.hidden?[]:[form]),...form.querySelectorAll('.tr-extra .tr-extra-row')]
+    : [...form.querySelectorAll('.parcel-item-row')];
   const ref=r=>move
     ? (r===form?form.elements.Ref_Order_Line_ID.value:(r.dataset.refLine||r.querySelector('select[data-lookup="line"]')?.value||''))
     : r.dataset.refLine;

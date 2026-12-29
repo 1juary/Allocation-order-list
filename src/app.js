@@ -1,6 +1,6 @@
 import {installLoans} from './components/loanView.js';
-import {bindLoanForm} from './components/loanForm.js?v=batchMove39';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=trLayout40';
+import {bindLoanForm} from './components/loanForm.js?v=trSingle41';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=trSingle41';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
 import {bindDestination,bindReturn} from './routing.js?v=route34';
@@ -13,7 +13,7 @@ import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227r';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
-import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=batchMove39';
+import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=trSingle41';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
 import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
@@ -28,7 +28,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=trLayout40';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=trSingle41';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=batchMove39';
 import {
@@ -598,10 +598,13 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   if(form)watchImpact(form,store.state.data,()=>{
     if(form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid'))return [];
     const p=drawerPayload(form);
-    if(tab==='transfer'&&form.querySelector('.tr-extra-row')){
-      p.Items=transferItems(form,p);
-      checkTransfer(store.state.data,p,p.Items);
-      return store.previewLedger('recordTransferBatch',p);
+    if(tab==='transfer'&&(p.Movement_Type||'202_INTERNAL_MOVE')==='202_INTERNAL_MOVE'){
+      const items=transferItems(form,p);
+      checkTransfer(store.state.data,p,items);
+      if(items.length===1){
+        return store.previewLedger('recordTransferOrAdjust',{...p,...items[0],Items:undefined});
+      }
+      return store.previewLedger('recordTransferBatch',{...p,Items:items});
     }
     return store.previewLedger(form.dataset.action,p);
   });
@@ -1058,11 +1061,6 @@ function bindActionDrawerForm(tab, container, dlg) {
     }
 
     if (action === 'recordTransferOrAdjust') {
-      if(!Number.isSafeInteger(Number(payload.Qty))||Number(payload.Qty)===0){
-        toast('请填写非零整数数量','error');
-        form.elements.Qty.focus();
-        return false;
-      }
       if (payload.Movement_Type === '202_INTERNAL_MOVE') {
         if (payload.From_Location === payload.To_Location) {
           toast('调出仓位与调入仓位不能相同', 'error');
@@ -1074,14 +1072,24 @@ function bindActionDrawerForm(tab, container, dlg) {
           form.querySelector('#tr-holder-person')?.focus();
           return false;
         }
-        const items=transferItems(form,payload);
+        const items=transferItems(form,payload).map(({_isPrimary,_rowEl,...clean})=>clean);
         try{checkTransfer(store.state.data,payload,items)}
         catch(err){toast(err.message,'error');return false}
+        payload.Item_ID=items[0].Item_ID;
         payload.Lot_Spec_Tag=items[0].Lot_Spec_Tag;
+        payload.Qty=items[0].Qty;
+        payload.Ref_Order_ID=items[0].Ref_Order_ID||payload.Ref_Order_ID||'';
+        payload.Ref_Order_Line_ID=items[0].Ref_Order_Line_ID||'';
+        if(items[0].Loan_Source_Ledger_ID)payload.Loan_Source_Ledger_ID=items[0].Loan_Source_Ledger_ID;
         if(items.length>1)payload.Items=items;
         if(payload.From_Location==='个人借用仓'&&payload.To_Location!=='主仓库'&&!confirm('转至其他仓位将核销所选借用余额，记录为其他出库。确认继续？'))return false;
         if(payload.Expected_Return_Date&&payload.Expected_Return_Date<businessDate()&&!confirm('预计归还日已过，借出后将立即产生逾期提醒。确认继续？'))return false;
       } else {
+        if(!Number.isSafeInteger(Number(payload.Qty))||Number(payload.Qty)===0){
+          toast('请填写非零整数数量','error');
+          form.elements.Qty?.focus();
+          return false;
+        }
         payload.Lot_Spec_Tag = cleanLotTag(payload.Lot_Spec_Tag);
       }
     }

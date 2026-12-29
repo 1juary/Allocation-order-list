@@ -60,7 +60,9 @@ export function bindLoanForm(form,data,prefill,readItems){
       if(options.some(r=>r.Ledger_ID===preferred))sel.value=preferred;
       else if(options.length===1)sel.selectedIndex=1;
       all.type='button';all.className='sm';all.textContent=to.value==='主仓库'?'全部归还':'填入余量';
-      const input=i?form.querySelectorAll('.tr-extra .tr-extra-row input[type="number"]')[i-1]:f.Qty;
+      const input=rows[i]._isPrimary
+        ? f.Qty
+        : (rows[i]._rowEl?.querySelector('input[type="number"]') || form.querySelectorAll('.tr-extra .tr-extra-row input[type="number"]')[i]);
       sel.onchange=()=>{
         const r=options.find(r=>r.Ledger_ID===sel.value);
         input.max=r?String(r.left):'';all.disabled=!r;
