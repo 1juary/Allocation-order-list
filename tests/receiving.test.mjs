@@ -88,3 +88,14 @@ test('未关联入库后从订单重复录入同日同量，或运单号重复�
   assert.equal(possibleRepeat(data,next),undefined);
   assert.ok(possibleRepeat(data,{...next,Tracking_No:'TR1'}));
 });
+
+test('已冲销收料不再触发同日等量重复提示',()=>{
+  const original={Ledger_ID:'A1',Item_ID:'A',Txn_Date:receipt.Txn_Date,Movement_Type:'101_PO_IN',Qty_Delta:10};
+  const data={Inventory_Ledger:[original]};
+  assert.ok(possibleRepeat(data,receipt));
+  data.Inventory_Ledger.push({Business_Type:'REVERSAL',Related_Ledger_ID:'A1',Qty_Delta:-10});
+  assert.equal(possibleRepeat(data,receipt),undefined);
+  data.Inventory_Ledger.pop();
+  original.Notes='[已冲销]';
+  assert.equal(possibleRepeat(data,receipt),undefined);
+});

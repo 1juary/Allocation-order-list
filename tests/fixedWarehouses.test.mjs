@@ -229,3 +229,13 @@ test('连续组装批次不重号，冲销只影响对应批次并拦截无效�
   assert.equal(result.ledger.length,2);
   assert.ok(!entries[1].Notes.includes('已冲销'));
 });
+
+test('虚拟包不能直接登记库存，盘点要求明确仓位、非零整数',()=>{
+  const db=database({Item_Master:[{Item_ID:'K',Item_Type:'KIT'},{Item_ID:'I',Item_Type:'RAW'}]});
+  const adjust=p=>gas.recordTransferOrAdjust_(db,{Movement_Type:'401_ADJUST',Item_ID:'I',Qty:2,Location_Holder:'主仓库',...p});
+  assert.throws(()=>adjust({Item_ID:'K'}),/虚拟材料包/);
+  for(const patch of [{Qty:1.2},{Qty:0},{Location_Holder:''},{Location_Holder:'个人借用仓'},{Movement_Type:'UNKNOWN'}])
+    assert.throws(()=>adjust(patch));
+  assert.equal(db.requests.length,0);
+  assert.equal(adjust({}).ledger[0].Qty_Delta,2);
+});

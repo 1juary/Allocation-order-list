@@ -9,22 +9,60 @@ export function employeeDirectory(store,open,toast,lock){
     toast('请运行 migrateAllocation35 并部署 GAS 3.5 后刷新','info');return;
   }
   const list=store.state.data.Employee_Master||[];
-  open('客户与伙伴','我司员工',`<div class="form-stack">
-    <label class="field">员工档案（${list.length}）<select data-lookup="employee" data-employee>
-    <option value="">新增员工</option>${list.map(e=>`<option value="${h(e.Employee_ID)}">${h(describe(e))}${e.Status==='Deprecated'?'（停用）':''}</option>`).join('')}</select></label>
-    <form class="form-stack"><div class="form-grid">
+  const active=list.filter(e=>e.Status!=='Deprecated').length;
+  open('客户与伙伴','我司员工管理',`<div class="form-stack" id="staff-manager">
+    <section data-directory>
+      <div class="staff-tools">
+        <strong>在职 ${active} / 共 ${list.length} 人</strong>
+        <button type="button" data-new class="primary">＋ 新增员工</button>
+        <input type="search" aria-label="搜索员工" placeholder="姓名、部门、电话或编号">
+        <select aria-label="员工状态"><option value="">全部状态</option><option value="Active">在职</option><option value="Deprecated">停用</option></select>
+      </div>
+      <div class="staff-list"></div>
+    </section>
+    <form class="form-stack" hidden><strong data-heading></strong><div class="form-grid">
     ${Object.entries(fields).map(([k,l])=>`<label class="field">${l}${k==='Employee_Name'?' *':''}<input name="${k}" maxlength="180" ${k==='Employee_Name'?'required':''}></label>`).join('')}
     <label class="field">状态<select name="Status"><option value="Active">在职</option><option value="Deprecated">停用</option></select></label>
     </div><small class="muted">停用后不再推荐。历史单据和个人仓余额保持不变。</small>
-    <div class="dialog-actions"><button type="button" data-new>新增员工</button><button type="submit" class="primary">保存员工</button></div></form></div>`,(body,dlg)=>{
-    const form=body.querySelector('form'),sel=body.querySelector('[data-employee]');
-    let editing;
-    sel.onchange=()=>{
-      editing=list.find(e=>e.Employee_ID===sel.value);
-      for(const k of Object.keys(fields))form.elements[k].value=editing?.[k]||'';
-      form.elements.Status.value=editing?.Status||'Active';
+    <div class="dialog-actions"><button type="button" data-list>返回清单</button><button type="submit" class="primary">保存员工</button></div></form></div>`,(body,dlg)=>{
+    const form=body.querySelector('form'),directory=body.querySelector('[data-directory]');
+    const search=directory.querySelector('input'),status=directory.querySelector('select'),box=directory.querySelector('.staff-list');
+    let editing,snapshot;
+    const draft=()=>JSON.stringify([...new FormData(form)]);
+    function draw(){
+      const term=search.value.trim().toLowerCase();
+      const results=list.filter(e=>(!status.value||(e.Status||'Active')===status.value)&&
+        [describe(e),e.Phone,e.Company,e.Sender_Address].join(' ').toLowerCase().includes(term));
+      box.innerHTML=results.map(e=>`<button type="button" data-staff-edit="${h(e.Employee_ID)}">
+        <span><strong>${h(e.Employee_Name)}</strong> · ${h(e.Department||'未填部门')}
+        <small>${h([e.Employee_ID,e.Phone,e.Company].filter(Boolean).join(' · '))}</small>
+        ${e.Sender_Address?`<small>${h(e.Sender_Address)}</small>`:''}</span>
+        <span class="tag" data-tone="${e.Status==='Deprecated'?'carbon':'sage'}">${e.Status==='Deprecated'?'停用':'在职'}</span>
+        <span>编辑</span></button>`).join('')||'<p class="ui-empty">暂无匹配的员工</p>';
+    }
+    function edit(employee){
+      editing=employee;
+      form.querySelector('[data-heading]').textContent=employee?'编辑 · '+describe(employee):'新增员工';
+      for(const k of Object.keys(fields))form.elements[k].value=employee?.[k]||'';
+      form.elements.Status.value=employee?.Status||'Active';
+      snapshot=draft();
+      directory.hidden=true;form.hidden=false;
+      form.elements.Employee_Name.focus();
+    }
+    search.oninput=draw;
+    status.onchange=draw;
+    directory.querySelector('[data-new]').onclick=()=>edit();
+    box.onclick=e=>{
+      const btn=e.target.closest('[data-staff-edit]');
+      if(btn)edit(list.find(r=>r.Employee_ID===btn.dataset.staffEdit));
     };
-    form.querySelector('[data-new]').onclick=()=>{sel.value='';sel.onchange();form.elements.Employee_Name.focus()};
+    form.querySelector('[data-list]').onclick=()=>{
+      if(form.dataset.submitting==='true'||(draft()!==snapshot&&!confirm('放弃尚未保存的员工资料？')))return;
+      form.hidden=true;directory.hidden=false;search.focus();
+    };
+    draw();
+    if(!list.length)edit();
+    else search.focus();
     lock(form,async(_,requestId)=>{
       const row=Object.fromEntries(new FormData(form));
       for(const k in row)row[k]=row[k].trim();

@@ -676,6 +676,8 @@ function appendDbLedgerRows_(db, rows, production=false) {
     balance.set(key,(balance.get(key)||0)+Number(r.Qty_Delta));
   }
   for (const r of rows) {
+    if(r.Business_Type!=='REVERSAL'&&db.tables.Item_Master?.byId.get(r.Item_ID)?.data.Item_Type==='KIT')
+      fail_('INVALID_INPUT','虚拟材料包不能直接记库存，请先展开子料');
     if(!production && (String(r.Location_Holder||'').trim().startsWith('产线仓') || /^60[1-5]_/.test(r.Movement_Type) ||
         db.tables.Order_Master?.byId.get(r.Ref_Order_ID)?.data.Order_Category==='PRODUCTION' ||
         db.tables.Order_Master?.byId.get(db.tables.Order_Line?.byId.get(r.Ref_Order_Line_ID)?.data.Order_ID)?.data.Order_Category==='PRODUCTION'))

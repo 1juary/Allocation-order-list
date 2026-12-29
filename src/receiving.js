@@ -43,7 +43,9 @@ export function pendingReceipts(data){
 export function possibleRepeat(data,p){
   const tracking=String(p.Tracking_No||'').trim();
   const matching=new Set(tracking?data.Shipment_Header.filter(s=>s.Direction==='INBOUND'&&String(s.Tracking_No).trim()===tracking).map(s=>s.Shipment_ID):[]);
-  const rows=data.Inventory_Ledger.filter(r=>Number(r.Qty_Delta)>0&&['101_PO_IN','102_FREE_IN'].includes(r.Movement_Type));
+  const reversed=new Set(data.Inventory_Ledger.filter(r=>r.Business_Type==='REVERSAL'&&r.Related_Ledger_ID).map(r=>r.Related_Ledger_ID));
+  const rows=data.Inventory_Ledger.filter(r=>Number(r.Qty_Delta)>0&&!reversed.has(r.Ledger_ID)&&
+    !String(r.Notes||'').includes('[已冲销]')&&['101_PO_IN','102_FREE_IN'].includes(r.Movement_Type));
   return p.Items.find(i=>rows.some(r=>r.Item_ID===i.Item_ID&&(
     matching.has(r.Shipment_ID) ||
     ((!i.Ref_Order_Line_ID||!r.Ref_Order_Line_ID||r.Ref_Order_Line_ID===i.Ref_Order_Line_ID)&&Number(r.Qty_Delta)===i.Qty&&

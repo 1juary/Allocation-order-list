@@ -11,7 +11,7 @@ export function bindDestination(form,data,enabled){
   function warn(){
     if(!contract)return;
     warning.hidden=partner.value===contract.Partner_ID&&fields.every((f,i)=>f.value.trim()===original[i].trim());
-    warning.querySelector('span').textContent=`收货信息与订单不一致。下单单位：${original[0]}，实际收货：${company.value||'未填写'}。请核对后发货。`;
+    warning.querySelector('span').textContent=`收货信息与订单不一致。下单单位：${original[0]}，实际收货：${company.value||'未填写'}。请核对联系人、电话及地址后发货。`;
   }
   function fill(c){
     values(c).forEach((v,i)=>fields[i+1].value=v);
@@ -49,7 +49,7 @@ export function bindDestination(form,data,enabled){
     if(field===company&&company.value!==companyName(partner.value)&&partner.value){
       partner.value='';
       contacts.replaceChildren(new Option('手动填写',''));
-      fill();
+      // A manual company correction must not destroy the entered delivery details.
     }else if(field!==company)contacts.value='';
     warn();
   });

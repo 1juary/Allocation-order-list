@@ -100,10 +100,15 @@ export function bindReceiptLinks(form,data,toast){
     }
     if(e.target.matches('.pi-item')){
       const row=e.target.closest('.parcel-item-row');
+      const changed=row.dataset.currentItem&&row.dataset.currentItem!==e.target.value;
+      row.dataset.currentItem=e.target.value;
+      const tag=row.querySelector('.pi-tag');
+      const cleared=changed&&tag.value;
+      if(cleared)tag.value='';
       if(row.dataset.refLine&&byLine.get(row.dataset.refLine)?.line.Item_ID!==e.target.value){
         clear(row);
         toast('物料已变更，已解除该行采购关联，请核对批次和来料方','info');
-      }
+      }else if(cleared)toast('已清空上一物料的批次，请核对新批次','info');
     }
     if(e.target.matches('.pi-item,#in-order-select,#in-partner-id,[name=Movement_Type]'))draw();
   });

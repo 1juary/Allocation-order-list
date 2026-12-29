@@ -37,8 +37,8 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   const tagPh = isDeduct
     ? deductTagPlaceholder(data, row.Item_ID, loc)
     : '选填变体/批次（常规留空）';
-  const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料（未选不计入） —</option>`;
-  const itemOpts = placeholderOpt + (data.Item_Master || []).map(i => {
+  const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料 —</option>`;
+  const itemOpts = placeholderOpt + (data.Item_Master || []).filter(i=>i.Item_Type!=='KIT').map(i => {
     const entry = map.get(i.Item_ID);
     const onHand = entry ? entry.localQty : 0;
     return `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))}) · 主仓${onHand}</option>`;
@@ -46,7 +46,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
 
   return `
     <div class="bom-edit-row parcel-item-row" data-movable=""
-         data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
+         data-current-item="${escapeHtml(row.Item_ID || '')}" data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
       ${grip("移动收发物料")}<select data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
@@ -96,7 +96,7 @@ function renderKitExpandBar(data, selectedKitId = '') {
 export function renderActionDrawer(tab, data, prefill = {}) {
   const { itemsById, partnersById, contactsById, linesByOrder } = buildIndex(data);
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
-  const realItems = (data.Item_Master || []).filter(i => i.Item_Type !== 'KIT' || prefill.Item_ID === i.Item_ID);
+  const realItems = (data.Item_Master || []).filter(i => i.Item_Type !== 'KIT');
   const stdLocs = fixedLocations(data);
   const renderLocOpts = (selected,transfer=false) => '<option value="">请选择仓位</option>' + stdLocs.filter(loc=>transfer||loc!=='个人借用仓').map(loc =>
     `<option value="${escapeHtml(loc)}" ${loc === selected ? 'selected' : ''}>${escapeHtml(loc)}</option>`
@@ -549,7 +549,7 @@ export function renderAssyComponentRow(data, comp = {}, location = '主仓库') 
     : cleanLotTag(comp.Lot_Spec_Tag);
   const tagPh = deductTagPlaceholder(data, comp.Item_ID, location);
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择耗料 —</option>`;
-  const opts = placeholderOpt + (data.Item_Master || []).map(i =>
+  const opts = placeholderOpt + (data.Item_Master || []).filter(i=>i.Item_Type!=='KIT').map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${comp.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)}</option>`
   ).join('');
   return `
