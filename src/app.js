@@ -26,7 +26,7 @@ import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
 import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=staff35';
-import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd1';
+import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=sort36';
 import {
   bindDynamicOrderModal,

@@ -30,6 +30,7 @@ export function buildCommandEntries(data) {
       inspectKind: 'item',
       icon: it.Item_Type === 'KIT' ? 'kit' : 'master',
       id: it.Item_ID,
+      material: [it.Item_ID,it.Drawing_Number,it.Project_Code,it.Alias_Names],
       title: `物料：${it.Item_Name}`,
       sub: `${[it.Item_ID,it.Drawing_Number].filter(Boolean).join(' · ')} · ${it.Project_Code || ''} ${it.Alias_Names ? '· ' + it.Alias_Names : ''}`
     });
@@ -109,6 +110,14 @@ function commandBadge(e) {
   return [e.inspectKind,e.title.split('：')[0]];
 }
 
+function materialDetails([id,drawing,project,alias]) {
+  const field=(label,value)=>`<span title="${label}：${escapeHtml(value||'—')}">${escapeHtml(value||'—')}</span>`;
+  return `<span class="cmd-material">
+    ${field('料号',id)}${field('图号',drawing)}${field('项目',project)}
+    ${alias?`<span class="cmd-alias" title="${escapeHtml(alias)}">别名　${escapeHtml(alias)}</span>`:''}
+  </span>`;
+}
+
 export function renderCommandResults(entries, query = '') {
   const q = query.trim().toLowerCase();
   const matched = entries.filter(e => !q || matches([e.id,e.title,e.sub,e.keywords].join(' '),q)).slice(0, q ? 80 : 18);
@@ -126,7 +135,7 @@ export function renderCommandResults(entries, query = '') {
       data-cmd-inspect="${escapeHtml(e.inspectKind || '')}">
       <span class="cmd-badge" data-type="${escapeHtml(type)}">${icon(type==='shipment'?'kit':e.icon||'doc')}${escapeHtml(label)}</span>
       <span class="choice-name">${e.inspectKind==='item'?thumb(e.id):''}<strong>${escapeHtml(title)}</strong></span>
-      <span class="muted cmd-detail">${escapeHtml(detail)}</span>
+      ${e.material?materialDetails(e.material):`<span class="muted cmd-detail">${escapeHtml(detail)}</span>`}
     </button>
   `}).join('');
 }
