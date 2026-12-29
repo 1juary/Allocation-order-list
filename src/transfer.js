@@ -1,17 +1,31 @@
 import {loanFields,resolveLoan,loans} from './loans.js';
-import {inStockLots,validateBatchDeductions} from './search.js';
+import {cleanLotTag,escapeHtml,parseNum} from './model.js';
+import {inStockLots,resolveDeductLotTag,validateBatchDeductions} from './search.js';
 import {holderStock} from './shipping.js';
 import {renderHandoverSheet} from './components/handoverNote.js?v=batch37';
 import {printSheet} from './components/deliveryNoteModal.js';
 
 export function transferItems(form,p){
-  const rows=[{Loan_Source_Ledger_ID:p.Loan_Source_Ledger_ID,Item_ID:p.Item_ID,Lot_Spec_Tag:p.Lot_Spec_Tag||'',Qty:Number(p.Qty),
-    Ref_Order_ID:p.Ref_Order_ID||'',Ref_Order_Line_ID:p.Ref_Order_Line_ID||''}];
+  const rows=[{
+    Loan_Source_Ledger_ID:p.Loan_Source_Ledger_ID,
+    Item_ID:p.Item_ID,
+    Lot_Spec_Tag:p.Lot_Spec_Tag||'',
+    Qty:Number(p.Qty),
+    Ref_Order_ID:p.Ref_Order_ID||'',
+    Ref_Order_Line_ID:p.Ref_Order_Line_ID||''
+  }];
   for(const row of form.querySelectorAll('.tr-extra-row')){
-    const opt=row.querySelector('select').selectedOptions[0];
-    rows.push({Loan_Source_Ledger_ID:p['source_'+rows.length],Item_ID:opt?.dataset.itemId||opt?.value||'',Qty:Number(row.querySelector('input').value),
-      Lot_Spec_Tag:row.querySelector('.tr-lot').selectedOptions[0]?.dataset.tag||'',
-      Ref_Order_ID:opt?.dataset.orderId||'',Ref_Order_Line_ID:opt?.dataset.orderId?opt.value:''});
+    const sel=row.querySelector('select[data-lookup]');
+    const opt=sel?.selectedOptions?.[0];
+    const lotSel=row.querySelector('.tr-lot');
+    rows.push({
+      Loan_Source_Ledger_ID:p['source_'+rows.length],
+      Item_ID:opt?.dataset.itemId||opt?.value||'',
+      Qty:Number(row.querySelector('input[type="number"]').value),
+      Lot_Spec_Tag:lotSel?.selectedOptions?.[0]?.dataset.tag ?? '',
+      Ref_Order_ID:row.dataset.refOrder||opt?.dataset.orderId||'',
+      Ref_Order_Line_ID:row.dataset.refLine||(opt?.dataset.orderId?opt.value:'')
+    });
   }
   return rows;
 }
@@ -33,9 +47,15 @@ export function checkTransfer(data,p,items){
     if(r.Ref_Order_ID!==(p.Ref_Order_ID||''))throw Error('一次只能调拨同一领用单的明细');
     if(r.Ref_Order_ID){
       const line=data.Order_Line.find(l=>l.Order_Line_ID===r.Ref_Order_Line_ID);
+      const pending=line?Number(line.Requested_Qty)-Number(line.Fulfilled_Qty||0):0;
       if(!line||line.Order_ID!==r.Ref_Order_ID||line.Item_ID!==r.Item_ID||used.has(line.Order_Line_ID)||
-         ['Done','Cancelled'].includes(line.Line_Status)||r.Qty>Number(line.Requested_Qty)-Number(line.Fulfilled_Qty||0))
-        throw Error('第 '+(i+1)+' 行领用明细不符、重复或超过待领数量');
+         ['Done','Cancelled'].includes(line.Line_Status)){
+        throw Error('第 '+(i+1)+' 行领用明细不符、重复或已完结');
+      }
+      if(r.Qty>pending){
+        const itName=data.Item_Master.find(x=>x.Item_ID===r.Item_ID)?.Item_Name||r.Item_ID;
+        throw Error(`第 ${i+1} 行「${itName}」调拨数量 (${r.Qty}) 超过订单待调拨余量 (${pending})`);
+      }
       used.add(line.Order_Line_ID);
     }
   }
@@ -44,66 +64,316 @@ export function checkTransfer(data,p,items){
   if(!check.ok)throw Error('第 '+(check.index+1)+' 行：'+check.message);
 }
 
+export function openInternalOrderLines(data,orderId){
+  if(!orderId)return [];
+  return (data.Order_Line||[]).filter(l=>{
+    if(l.Order_ID!==orderId||['Done','Cancelled'].includes(l.Line_Status))return false;
+    return parseNum(l.Requested_Qty)-parseNum(l.Fulfilled_Qty)>0;
+  }).map(l=>{
+    const req=parseNum(l.Requested_Qty);
+    const ful=parseNum(l.Fulfilled_Qty);
+    const rem=Math.max(1,req-ful);
+    return {
+      line:l,
+      Item_ID:l.Item_ID,
+      Lot_Spec_Tag:cleanLotTag(l.Spec_Variant),
+      Qty:rem,
+      Max_Qty:rem,
+      Requested_Qty:req,
+      Fulfilled_Qty:ful,
+      Ref_Order_ID:orderId,
+      Ref_Order_Line_ID:l.Order_Line_ID
+    };
+  });
+}
+
 export function bindTransfer(form,store,toast,open){
-  const q=s=>form.querySelector(s),type=q('#tr-type'),link=q('#tr-order-line-select'),list=q('.tr-extra');
-  const add=q('#tr-add'),from=form.elements.From_Location,holder=form.elements.Holder_Person;
-  const material=q('#tr-item-id'),print=q('#tr-print'),data=store.state.data;
+  const q=s=>form.querySelector(s),type=q('#tr-type'),orderSel=q('#tr-order-select'),list=q('.tr-extra');
+  const add=q('#tr-add'),loadRestBtn=q('#tr-load-rest'),from=form.elements.From_Location,holder=form.elements.Holder_Person;
+  const material=q('#tr-item-id'),firstTag=q('#tr-tag'),firstQty=q('#tr-qty');
+  const refOrderIn=q('#tr-ref-order'),refLineIn=q('#tr-ref-line');
+  const capBadge=q('#tr-qty-cap'),qtyNote=q('#tr-qty-note');
+  const print=q('#tr-print'),data=store.state.data;
+  const itemsById=new Map((data.Item_Master||[]).map(i=>[i.Item_ID,i]));
+
+  function activeOrderLines(){
+    return openInternalOrderLines(store.state.data,refOrderIn?.value||orderSel?.value||'');
+  }
+  function takenLineIds(){
+    const set=new Set();
+    if(refLineIn?.value)set.add(refLineIn.value);
+    for(const row of list.querySelectorAll('.tr-extra-row')){
+      const id=row.dataset.refLine||row.querySelector('[data-lookup="line"]')?.value||'';
+      if(id)set.add(id);
+    }
+    return set;
+  }
+  function syncFirstRowCap(entry=null){
+    const lineEntry=entry||(refLineIn?.value?activeOrderLines().find(x=>x.Ref_Order_Line_ID===refLineIn.value):null);
+    if(lineEntry){
+      firstQty.max=String(lineEntry.Max_Qty);
+      firstQty.dataset.orderMax=String(lineEntry.Max_Qty);
+      if(capBadge){
+        capBadge.hidden=false;
+        capBadge.textContent=`待调拨上限 ${lineEntry.Max_Qty}（需求 ${lineEntry.Requested_Qty}${lineEntry.Fulfilled_Qty?` · 已调 ${lineEntry.Fulfilled_Qty}`:''}）`;
+      }
+      if(qtyNote)qtyNote.textContent='';
+    }else{
+      firstQty.removeAttribute('data-order-max');
+      if(from.value!=='个人借用仓')firstQty.removeAttribute('max');
+      if(capBadge){capBadge.hidden=true;capBadge.textContent='';}
+      if(qtyNote)qtyNote.textContent='（401 盘亏填负数）';
+    }
+  }
   function tools(){
-    q('#tr-more').hidden=print.hidden=type.value!=='202_INTERNAL_MOVE';
-    link.disabled=!!list.children.length;
-    q('#tr-more [data-pick-many]').hidden=!!link.value;
-    add.textContent=link.value?'＋ 添加同单明细':'＋ 添加物料';
-    const fill=q('[data-fill-remaining]');
-    if(fill)fill.disabled=!!list.children.length;
+    const isMove=type.value==='202_INTERNAL_MOVE';
+    const linkedOrder=Boolean(refOrderIn?.value||orderSel?.value);
+    const allLines=linkedOrder?activeOrderLines():[];
+    const taken=takenLineIds();
+    const remainingLines=allLines.filter(x=>!taken.has(x.Ref_Order_Line_ID));
+    q('#tr-more').hidden=print.hidden=!isMove;
+    q('#tr-more [data-pick-many]').hidden=linkedOrder;
+    if(linkedOrder){
+      add.textContent=remainingLines.length?`＋ 添加同单明细 (${remainingLines.length})`:'同单明细已全部载入';
+      add.disabled=!remainingLines.length;
+    }else{
+      add.textContent='＋ 添加物料';
+      add.disabled=false;
+    }
+    if(loadRestBtn){
+      loadRestBtn.hidden=!linkedOrder||!remainingLines.length;
+      if(remainingLines.length)loadRestBtn.textContent=`载入同单其余 ${remainingLines.length} 项待调拨明细`;
+    }
+    if(material){
+      for(const opt of material.options){
+        if(!opt.value)continue;
+        opt.disabled=Boolean(linkedOrder&&opt.value!==material.value);
+      }
+    }
   }
   function lots(row,keep=false){
-    const choice=row.querySelector('select').selectedOptions[0],lot=row.querySelector('.tr-lot');
-    const src=from.value==='个人借用仓'?holderStock(data,holder.value):data;
-    const stock=from.value?inStockLots(src,choice?.dataset.itemId||choice?.value,from.value):[];
-    const pref=(keep?lot.selectedOptions[0]?.dataset.tag:undefined)??choice?.dataset.tag;
-    lot.replaceChildren(new Option(!from.value?'请先选调出仓':stock.length?'请选择批次':'暂无可用库存',''));
+    const sel=row.querySelector('select[data-lookup]');
+    const choice=sel?.selectedOptions?.[0],lot=row.querySelector('.tr-lot');
+    const itemId=choice?.dataset.itemId||choice?.value||'';
+    const src=from.value==='个人借用仓'?holderStock(store.state.data,holder.value):store.state.data;
+    const stock=from.value&&itemId?inStockLots(src,itemId,from.value):[];
+    const pref=cleanLotTag((keep?lot.selectedOptions[0]?.dataset.tag:undefined)??choice?.dataset.tag??row.dataset.prefTag??'');
+    lot.replaceChildren(new Option(!from.value?'请先选调出仓':!itemId?'请先选物料':stock.length?'请选择批次':'当前无可用库存',''));
     for(const [i,l] of stock.entries()){
       const opt=new Option((l.tag||'常规无批次')+' · 可用 '+l.qty+' '+l.unit,String(i+1));
       opt.dataset.tag=l.tag;lot.add(opt);
-      if(l.tag===pref||stock.length===1)lot.selectedIndex=i+1;
+      if(l.tag===pref||(!pref&&l.tag==='')||stock.length===1)lot.selectedIndex=i+1;
     }
   }
-  add.onclick=()=>{
-    const row=document.createElement('div');row.className='tr-extra-row';
-    const sel=(link.value?link:material).cloneNode(true);
-    sel.removeAttribute('id');sel.removeAttribute('name');sel.disabled=false;sel.required=true;sel.value='';
-    if(link.value){
-      const taken=new Set([link.value,...Array.from(list.querySelectorAll('[data-lookup=line]'),el=>el.value)]);
-      for(const opt of [...sel.options])if(opt.value&&(opt.dataset.orderId!==q('#tr-ref-order').value||taken.has(opt.value)))opt.remove();
-      if(sel.options.length<2)return toast('该领用单没有其他待领明细','info');
-      sel.options[0].textContent='请选择同单明细';
+  function promoteFirstExtraToPrimary(){
+    const firstExtra=list.querySelector('.tr-extra-row');
+    if(!firstExtra)return false;
+    const sel=firstExtra.querySelector('select[data-lookup]');
+    const opt=sel?.selectedOptions?.[0];
+    const lotOpt=firstExtra.querySelector('.tr-lot')?.selectedOptions?.[0];
+    const qtyInput=firstExtra.querySelector('input[type="number"]');
+    const lineId=firstExtra.dataset.refLine||(opt?.dataset.orderId?opt.value:'');
+    const ordId=firstExtra.dataset.refOrder||opt?.dataset.orderId||'';
+    const itemId=opt?.dataset.itemId||opt?.value||'';
+    if(refOrderIn)refOrderIn.value=ordId;
+    if(refLineIn)refLineIn.value=lineId;
+    if(material){
+      for(const o of material.options)o.disabled=false;
+      material.value=itemId;
+      material.classList.toggle('is-placeholder',!material.value);
     }
-    row.innerHTML=`<label class="field">批次 *<select class="tr-lot" required></select></label>
-      <label class="field">数量 *<input type="number" min="1" step="1" required placeholder="请填写数量"></label>
-      <button type="button" class="sm">移除</button>`;
-    const label=document.createElement('label');label.className='field';label.textContent=link.value?'领用明细 *':'目标物料 *';label.append(sel);row.prepend(label);
-    sel.onchange=()=>{sel.classList.toggle('is-placeholder',!sel.value);lots(row)};
-    row.querySelector('button').onclick=()=>{row.remove();tools()};
-    for(const field of row.querySelectorAll('label')){
-      field.firstChild.textContent=field.firstChild.textContent.replace('*','');
-      const star=document.createElement('span');
-      star.className='req-star';star.textContent='*';
-      const heading=document.createElement('span');
-      field.prepend(heading);heading.append(heading.nextSibling,star);
+    if(firstTag)firstTag.value=lotOpt?.dataset.tag ?? resolveDeductLotTag(store.state.data,itemId,from.value||'主仓库',opt?.dataset.tag||'');
+    firstQty.value=qtyInput?.value||'';
+    const entry=lineId?activeOrderLines().find(x=>x.Ref_Order_Line_ID===lineId):null;
+    syncFirstRowCap(entry);
+    firstExtra.remove();
+    tools();
+    form.dispatchEvent(new Event('change',{bubbles:true}));
+    return true;
+  }
+  function appendExtraRow(pref=null){
+    const linkedOrderId=refOrderIn?.value||orderSel?.value||'';
+    const row=document.createElement('div');
+    row.className='tr-extra-row';
+    let sel;
+    if(linkedOrderId){
+      const taken=takenLineIds();
+      const candidates=activeOrderLines().filter(x=>x.Ref_Order_Line_ID===pref?.Ref_Order_Line_ID||!taken.has(x.Ref_Order_Line_ID));
+      if(!candidates.length){
+        toast('该领用单没有其他待调拨明细','info');
+        return null;
+      }
+      sel=document.createElement('select');
+      sel.dataset.lookup='line';
+      sel.required=true;
+      sel.add(new Option('请选择同单待调拨明细',''));
+      for(const c of candidates){
+        const it=itemsById.get(c.Item_ID);
+        const opt=new Option(`${it?.Item_Name||c.Item_ID} (${c.Item_ID}) · 待调 ${c.Max_Qty}`,c.Ref_Order_Line_ID);
+        opt.dataset.orderId=c.Ref_Order_ID;
+        opt.dataset.itemId=c.Item_ID;
+        opt.dataset.tag=c.Lot_Spec_Tag||'';
+        opt.dataset.max=String(c.Max_Qty);
+        opt.dataset.req=String(c.Requested_Qty);
+        opt.dataset.ful=String(c.Fulfilled_Qty);
+        if(pref?.Ref_Order_Line_ID===c.Ref_Order_Line_ID)opt.selected=true;
+        sel.add(opt);
+      }
+      if(pref?.Ref_Order_Line_ID){
+        row.dataset.refOrder=linkedOrderId;
+        row.dataset.refLine=pref.Ref_Order_Line_ID;
+      }
+    }else{
+      sel=material.cloneNode(true);
+      sel.removeAttribute('id');sel.removeAttribute('name');
+      for(const o of sel.options)o.disabled=false;
+      sel.disabled=false;sel.required=true;sel.value=pref?.Item_ID||'';
     }
-    list.append(row);lots(row);tools();
+    if(pref?.Lot_Spec_Tag)row.dataset.prefTag=pref.Lot_Spec_Tag;
+    const initMax=pref?.Max_Qty||sel.selectedOptions?.[0]?.dataset.max||'';
+    const initVal=pref?.Qty??initMax??'';
+    const capText=initMax?`上限 ${initMax}`:'';
+    row.innerHTML=`<label class="field"><span>批次 <span class="req-star">*</span></span><select class="tr-lot" required></select></label>
+      <label class="field"><span style="display:flex;justify-content:space-between;gap:4px;"><span>数量 <span class="req-star">*</span></span><small class="mono tr-row-cap" style="color:var(--cobalt);font-weight:600;" ${capText?'':'hidden'}>${escapeHtml(capText)}</small></span><input type="number" min="1" step="1" ${initMax?`max="${escapeHtml(String(initMax))}" data-order-max="${escapeHtml(String(initMax))}"`:''} ${initVal!==''?`value="${escapeHtml(String(initVal))}"`:''} required placeholder="请填写数量"></label>
+      <button type="button" class="sm" data-remove-tr-row>移除</button>`;
+    const label=document.createElement('label');
+    label.className='field';
+    label.innerHTML=`<span>${linkedOrderId?'同单明细':'目标物料'} <span class="req-star">*</span></span>`;
+    sel.classList.toggle('is-placeholder',!sel.value);
+    label.append(sel);
+    row.prepend(label);
+
+    const qtyInput=row.querySelector('input[type="number"]');
+    const rowCapEl=row.querySelector('.tr-row-cap');
+    sel.onchange=()=>{
+      sel.classList.toggle('is-placeholder',!sel.value);
+      const opt=sel.selectedOptions?.[0];
+      if(linkedOrderId&&opt?.value){
+        row.dataset.refOrder=opt.dataset.orderId||linkedOrderId;
+        row.dataset.refLine=opt.value;
+        const max=opt.dataset.max||'';
+        if(max){
+          qtyInput.max=max;
+          qtyInput.dataset.orderMax=max;
+          if(!qtyInput.value||Number(qtyInput.value)>Number(max))qtyInput.value=max;
+          if(rowCapEl){rowCapEl.hidden=false;rowCapEl.textContent=`上限 ${max}`;}
+        }
+      }else{
+        delete row.dataset.refOrder;
+        delete row.dataset.refLine;
+        qtyInput.removeAttribute('data-order-max');
+        if(from.value!=='个人借用仓')qtyInput.removeAttribute('max');
+        if(rowCapEl){rowCapEl.hidden=true;rowCapEl.textContent='';}
+      }
+      lots(row);
+      tools();
+    };
+    row.querySelector('[data-remove-tr-row]').onclick=()=>{
+      row.remove();
+      tools();
+      form.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    list.append(row);
+    lots(row);
+    tools();
+    return row;
+  }
+
+  // Also allow skipping the first row when multiple rows are loaded from an order
+  const firstHead=material?.closest('label')?.querySelector('span');
+  let skipFirstBtn=null;
+  if(firstHead){
+    firstHead.style.display='flex';
+    firstHead.style.justifyContent='space-between';
+    firstHead.style.alignItems='center';
+    skipFirstBtn=document.createElement('button');
+    skipFirstBtn.type='button';
+    skipFirstBtn.className='ghost-btn sm';
+    skipFirstBtn.textContent='本次跳过首行';
+    skipFirstBtn.hidden=true;
+    skipFirstBtn.style.padding='0 6px';
+    skipFirstBtn.onclick=()=>promoteFirstExtraToPrimary();
+    firstHead.append(skipFirstBtn);
+  }
+  const syncSkipFirst=()=>{
+    if(skipFirstBtn)skipFirstBtn.hidden=!(list.children.length>0 && Boolean(refOrderIn?.value));
   };
+
+  add.onclick=()=>{appendExtraRow();syncSkipFirst();};
+  if(loadRestBtn){
+    loadRestBtn.onclick=()=>{
+      const taken=takenLineIds();
+      for(const entry of activeOrderLines()){
+        if(!taken.has(entry.Ref_Order_Line_ID))appendExtraRow(entry);
+      }
+      syncSkipFirst();
+      form.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+  }
+
+  // Hydrate initial extra rows when opened with a multi-line internal order
+  if(form.dataset.extraTransfer){
+    try{
+      const initialExtras=JSON.parse(form.dataset.extraTransfer);
+      if(Array.isArray(initialExtras)){
+        for(const r of initialExtras)appendExtraRow(r);
+      }
+    }catch{}
+    delete form.dataset.extraTransfer;
+  }
+  syncFirstRowCap();
+  tools();
+  syncSkipFirst();
+
+  // Expose helper on form so order select change in app.js can populate all open lines cleanly
+  form._populateTransferOrder=(orderId)=>{
+    list.replaceChildren();
+    if(!orderId){
+      if(refOrderIn)refOrderIn.value='';
+      if(refLineIn)refLineIn.value='';
+      if(material){
+        for(const o of material.options)o.disabled=false;
+        material.value='';
+        material.classList.add('is-placeholder');
+      }
+      if(firstTag)firstTag.value='';
+      firstQty.value='';
+      syncFirstRowCap(null);
+      tools();
+      syncSkipFirst();
+      return;
+    }
+    const entries=openInternalOrderLines(store.state.data,orderId);
+    if(!entries.length)return;
+    const [first,...rest]=entries;
+    if(refOrderIn)refOrderIn.value=orderId;
+    if(refLineIn)refLineIn.value=first.Ref_Order_Line_ID;
+    if(material){
+      for(const o of material.options)o.disabled=Boolean(o.value&&o.value!==first.Item_ID);
+      material.value=first.Item_ID;
+      material.classList.remove('is-placeholder');
+    }
+    if(firstTag)firstTag.value=resolveDeductLotTag(store.state.data,first.Item_ID,from.value||'主仓库',first.Lot_Spec_Tag||'');
+    firstQty.value=String(first.Qty);
+    syncFirstRowCap(first);
+    for(const r of rest)appendExtraRow(r);
+    tools();
+    syncSkipFirst();
+  };
+
   type.addEventListener('change',e=>{
     if(list.children.length){
-      type.value='202_INTERNAL_MOVE';e.stopImmediatePropagation();toast('切换盘点前请先移除追加明细','info');
+      type.value='202_INTERNAL_MOVE';e.stopImmediatePropagation();toast('切换盘点前请先移除追加明细或解除领用单关联','info');
     }
   },true);
   form.addEventListener('change',e=>{
-    if([link,type].includes(e.target))tools();
+    if([orderSel,type].includes(e.target))tools();
     if([from,material,q('[data-return-holder] select')].includes(e.target))
       for(const row of list.children)lots(row,true);
+    syncSkipFirst();
   });
-  tools();
+  new MutationObserver(syncSkipFirst).observe(list,{childList:true});
+
   print.onclick=()=>{
     if(!form.reportValidity())return;
     const p=Object.fromEntries(new FormData(form)),items=transferItems(form,p);

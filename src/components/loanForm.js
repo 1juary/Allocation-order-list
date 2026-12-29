@@ -3,12 +3,13 @@ import {loans,loanKey,loanToday} from '../loans.js';
 export function bindLoanForm(form,data,prefill,readItems){
   const q=s=>form.querySelector(s),f=form.elements,from=f.From_Location,to=f.To_Location;
   const box=document.createElement('div');
+  box.className='loan-sections';
   box.innerHTML=`<section class="drawer-group" hidden data-loan-terms>
     <h3>借用管理</h3><div class="form-grid">
-    <label class="field">领用性质 *<select name="Loan_Type" required><option value="">请选择领用性质</option>
+    <label class="field"><span>领用性质 *</span><select name="Loan_Type" required><option value="">请选择领用性质</option>
       <option value="TEMPORARY">临时借用</option><option value="LONG_TERM">长期保管</option></select></label>
-    <label class="field">预计归还日期 *<input type="date" name="Expected_Return_Date" required></label>
-    <label class="field">借用用途<input name="Loan_Purpose" maxlength="200" placeholder="如客户现场测试"></label>
+    <label class="field"><span>预计归还日期 *</span><input type="date" name="Expected_Return_Date" required></label>
+    <label class="field"><span>借用用途（选填）</span><input name="Loan_Purpose" maxlength="200" placeholder="如客户现场测试"></label>
     </div><p class="muted" data-loan-preview></p></section>
     <section class="drawer-group" hidden data-sources><h3>核对原借出流水</h3><div data-source-list></div>
     <small>同一行只核销一笔借出。跨笔归还请分行办理。</small></section>`;
@@ -70,7 +71,12 @@ export function bindLoanForm(form,data,prefill,readItems){
     initial=null;
   }
   function update(){
-    if(from.value!=='个人借用仓')for(const el of form.querySelectorAll('#tr-qty,.tr-extra-row input'))el.removeAttribute('max');
+    if(from.value!=='个人借用仓'){
+      for(const el of form.querySelectorAll('#tr-qty,.tr-extra-row input[type="number"]')){
+        if(el.dataset.orderMax)el.max=el.dataset.orderMax;
+        else el.removeAttribute('max');
+      }
+    }
     sync();
   }
   form.addEventListener('change',update);

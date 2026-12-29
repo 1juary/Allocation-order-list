@@ -374,49 +374,97 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     `;
   }
 
+  const openInternalOrders = [];
   const openInternalLines = [];
   for (const o of (data.Order_Master || [])) {
     if (o.Order_Category !== 'INTERNAL' || o.Status === 'Done' || o.Status === 'Cancelled') continue;
-    for (const l of (linesByOrder[o.Order_ID] || [])) {
-      if (l.Line_Status === 'Done' || l.Line_Status === 'Cancelled') continue;
-      const ptn = partnersById[o.Partner_ID];
-      const it = itemsById[l.Item_ID];
-      const rem = Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
-      openInternalLines.push({ o, l, ptn, it, rem });
-    }
-  }
-  const internalLineOpts = `<option value="">— 无关联单据（日常自由调拨 / 盘点） —</option>` + openInternalLines.map(({ o, l, ptn, it, rem }) => {
+    const ptn = partnersById[o.Partner_ID];
     const toLoc = resolveFixedLocation(data, ptn?.Partner_Name || o.Partner_ID, '实验室');
     const holder = String(o.Our_DRI || '').trim();
-    return `<option value="${escapeHtml(l.Order_Line_ID)}"
-      data-order-id="${escapeHtml(o.Order_ID)}"
-      data-item-id="${escapeHtml(l.Item_ID)}"
-      data-tag="${escapeHtml(l.Spec_Variant || '')}"
-      data-qty="${rem}"
+    const lines = (linesByOrder[o.Order_ID] || []).filter(l => {
+      if (l.Line_Status === 'Done' || l.Line_Status === 'Cancelled') return false;
+      return parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty) > 0;
+    });
+    if (!lines.length) continue;
+    openInternalOrders.push({ o, ptn, toLoc, holder, lines });
+    for (const l of lines) {
+      const it = itemsById[l.Item_ID];
+      const rem = Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
+      openInternalLines.push({ o, l, ptn, it, rem, toLoc, holder });
+    }
+  }
+  const selectedOrderId = prefill.Ref_Order_ID || '';
+  const selectedOrderEntry = selectedOrderId ? openInternalOrders.find(x => x.o.Order_ID === selectedOrderId) : null;
+  const internalOrderOpts = `<option value="">— 无关联单据（日常自由调拨 / 盘点） —</option>` + openInternalOrders.map(({ o, toLoc, holder, lines }) => {
+    const summary = lines.map(l => {
+      const rem = Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
+      return `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${rem}`;
+    }).join(' + ');
+    return `<option value="${escapeHtml(o.Order_ID)}"
       data-to="${escapeHtml(toLoc)}"
       data-holder="${escapeHtml(holder)}"
-      ${prefill.Ref_Order_Line_ID === l.Order_Line_ID ? 'selected' : ''}>
-      [${escapeHtml(o.Order_ID)}] ${escapeHtml(toLoc)}${holder ? ' · ' + escapeHtml(holder) : ''} · ${escapeHtml(it?.Item_Name || l.Item_ID)} ×${rem}
+      data-purpose="${escapeHtml(o.Purpose_Background || '')}"
+      ${selectedOrderId === o.Order_ID ? 'selected' : ''}>
+      [${escapeHtml(o.Order_ID)}] ${escapeHtml(toLoc)}${holder ? ' · ' + escapeHtml(holder) : ''} · ${lines.length} 项 (${escapeHtml(summary)})
     </option>`;
   }).join('');
 
-  const initTrItemId = prefill.Item_ID || '';
+  const prefillTransferLines = Array.isArray(prefill.Items) && prefill.Items.length
+    ? prefill.Items
+    : (selectedOrderEntry && !prefill.Ref_Order_Line_ID
+        ? selectedOrderEntry.lines.map(l => ({
+            Item_ID: l.Item_ID,
+            Lot_Spec_Tag: l.Spec_Variant || '',
+            Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
+            Max_Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
+            Requested_Qty: parseNum(l.Requested_Qty),
+            Fulfilled_Qty: parseNum(l.Fulfilled_Qty),
+            Ref_Order_ID: selectedOrderEntry.o.Order_ID,
+            Ref_Order_Line_ID: l.Order_Line_ID
+          }))
+        : (prefill.Ref_Order_Line_ID
+            ? (() => {
+                const hit = openInternalLines.find(x => x.l.Order_Line_ID === prefill.Ref_Order_Line_ID);
+                return hit ? [{
+                  Item_ID: hit.l.Item_ID,
+                  Lot_Spec_Tag: hit.l.Spec_Variant || '',
+                  Qty: hit.rem,
+                  Max_Qty: hit.rem,
+                  Requested_Qty: parseNum(hit.l.Requested_Qty),
+                  Fulfilled_Qty: parseNum(hit.l.Fulfilled_Qty),
+                  Ref_Order_ID: hit.o.Order_ID,
+                  Ref_Order_Line_ID: hit.l.Order_Line_ID
+                }] : [];
+              })()
+            : []));
+
+  const firstLinked = prefillTransferLines[0] || null;
+  const initTrItemId = firstLinked?.Item_ID || prefill.Item_ID || '';
   const trItemOptions = `<option value="" ${!initTrItemId ? 'selected' : ''}>— 请选择目标物料 —</option>` + realItems.map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${initTrItemId === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
   ).join('');
-  const initFromLoc = '';
-  const initToLoc = '';
-  const needHolder = false;
-  const initTrTag = resolveDeductLotTag(data, initTrItemId, initFromLoc, prefill.Lot_Spec_Tag || '');
-  const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc);
+  const initFromLoc = selectedOrderEntry ? '主仓库' : '';
+  const initToLoc = selectedOrderEntry ? selectedOrderEntry.toLoc : '';
+  const initHolder = selectedOrderEntry ? selectedOrderEntry.holder : (prefill.Holder_Person || '');
+  const needHolder = initToLoc === '个人借用仓' || initFromLoc === '个人借用仓';
+  const initTrTag = resolveDeductLotTag(data, initTrItemId, initFromLoc || '主仓库', firstLinked?.Lot_Spec_Tag ?? prefill.Lot_Spec_Tag ?? '');
+  const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc || '主仓库');
+  const firstCap = firstLinked?.Max_Qty || '';
+  const firstCapHint = firstLinked
+    ? `待调拨上限 ${firstLinked.Max_Qty}（需求 ${firstLinked.Requested_Qty}${firstLinked.Fulfilled_Qty ? ` · 已调 ${firstLinked.Fulfilled_Qty}` : ''}）`
+    : '';
+  const initNotes = selectedOrderEntry ? (selectedOrderEntry.o.Purpose_Background || '') : '';
+  const initTxnDate = selectedOrderEntry ? todayStr() : '';
+  const extraLinkedRows = prefillTransferLines.slice(1);
 
   return `
-    <form id="action-drawer-form" data-action="recordTransferOrAdjust" class="form-stack">
-      <input type="hidden" name="Ref_Order_ID" id="tr-ref-order" value="${escapeHtml(prefill.Ref_Order_ID || '')}">
-      <input type="hidden" name="Ref_Order_Line_ID" id="tr-ref-line" value="${escapeHtml(prefill.Ref_Order_Line_ID || '')}">
+    <form id="action-drawer-form" data-action="recordTransferOrAdjust" class="form-stack"
+          data-extra-transfer="${escapeHtml(extraLinkedRows.length ? JSON.stringify(extraLinkedRows) : '')}">
+      <input type="hidden" name="Ref_Order_ID" id="tr-ref-order" value="${escapeHtml(firstLinked?.Ref_Order_ID || prefill.Ref_Order_ID || '')}">
+      <input type="hidden" name="Ref_Order_Line_ID" id="tr-ref-line" value="${escapeHtml(firstLinked?.Ref_Order_Line_ID || prefill.Ref_Order_Line_ID || '')}">
       <label class="field" id="tr-internal-order-wrap">
-        <span>关联内部领用单（选填 · 自动更新完成进度）</span>
-        <select data-lookup="line" id="tr-order-line-select">${internalLineOpts}</select>
+        <span>关联内部领用单（选填 · 整单自动带出全部待调拨物料、去向与领用人）</span>
+        <select data-lookup="order" id="tr-order-select">${internalOrderOpts}</select>
       </label>
       <div class="drawer-primary-box">
         <div class="form-grid drawer-group"><h3>调拨 / 盘点业务与物料</h3>
@@ -427,11 +475,11 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <option value="401_ADJUST">401 盘点盈亏修正</option>
             </select>
           </label>
-          <label class="field">
-            <span>发生日期 <span class="req-star" aria-hidden="true">*</span></span>
-            <input type="date" name="Txn_Date" autocomplete="off" required>
+          <div class="field tr-date">
+            <label for="tr-date">发生日期 <span class="req-star" aria-hidden="true">*</span></label>
+            <input type="date" id="tr-date" name="Txn_Date" ${initTxnDate ? `value="${escapeHtml(initTxnDate)}"` : ''} autocomplete="off" required>
             <button type="button" class="ghost-btn sm" id="tr-today">采用今天</button>
-          </label>
+          </div>
         </div>
         <label class="field">
           <span>目标物料 *</span>
@@ -443,19 +491,23 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <input data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}">
           </label>
           <label class="field">
-            <span>变动数量 <span class="req-star" aria-hidden="true">*</span>（401 盘亏填负数）</span>
-            <input type="number" name="Qty" id="tr-qty" step="1" min="1" autocomplete="off" placeholder="请填写数量" required>
+            <span style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;">
+              <span>变动数量 <span class="req-star" aria-hidden="true">*</span><small id="tr-qty-note" class="muted" style="font-weight:400;">${firstCap ? '' : '（401 盘亏填负数）'}</small></span>
+              <small id="tr-qty-cap" class="mono" style="color:var(--cobalt);font-weight:600;" ${firstCapHint ? '' : 'hidden'}>${escapeHtml(firstCapHint)}</small>
+            </span>
+            <input type="number" name="Qty" id="tr-qty" step="1" min="1" ${firstCap ? `max="${firstCap}" data-order-max="${firstCap}" value="${escapeHtml(firstLinked.Qty)}"` : ''} autocomplete="off" placeholder="请填写数量" required>
           </label>
         </div>
-      </div>
       <section id="tr-more">
         <div class="tr-extra"></div>
         <div class="tr-tools">
           <button type="button" class="sm" data-pick-many=".tr-item">批量选择</button>
           <button type="button" class="sm" id="tr-add">＋ 添加物料</button>
-          <small class="muted">同一批共用仓位、日期和保管人</small>
+          <button type="button" class="ghost-btn sm" id="tr-load-rest" hidden>载入同单其余待调拨明细</button>
+          <small class="muted">同一批共用仓位、领用人、发生日期与借用期限</small>
         </div>
       </section>
+      </div>
       <div class="form-grid drawer-group" id="tr-move-fields"><h3>仓位流向与领用人</h3>
         <label class="field">
           <span>调出仓位（扣减库存） *</span>
@@ -465,13 +517,13 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <span>调入仓位（接收库存） *</span>
           <select name="To_Location" id="tr-to-loc" required>${renderLocOpts(initToLoc,true)}</select>
         </label>
-        <label class="field" style="grid-column:1/-1;">
-          <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' *' : '（选填 · 调入个人借用仓必填）'}</span>
-          <input data-suggest="holder" name="Holder_Person" id="tr-holder-person" value="${escapeHtml(prefill.Holder_Person || '')}" placeholder="填写实际领用或保管同事姓名，如 王琴 / 陆逸" ${needHolder ? 'required' : ''}>
+        <label class="field">
+          <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' <span class="req-star" aria-hidden="true">*</span>' : '（选填 · 调入个人借用仓必填）'}</span>
+          <input data-suggest="holder" name="Holder_Person" id="tr-holder-person" value="${escapeHtml(initHolder)}" placeholder="填写实际领用或保管同事姓名，如 王琴 / 陆逸" ${needHolder ? 'required' : ''}>
         </label>
-        <label class="field" hidden data-return-holder>原保管人 *<select disabled></select></label>
-        <label class="field" hidden data-return-lot>归还批次及可用量 *<select disabled></select></label>
-        <label class="field" data-operator>本次经办人（选填）<input data-suggest="dri" name="Operator_Person" placeholder="可代他人归还"></label>
+        <label class="field" hidden data-return-holder><span>原保管人 *</span><select disabled></select></label>
+        <label class="field" hidden data-return-lot><span>归还批次及可用量 *</span><select disabled></select></label>
+        <label class="field" data-operator><span>本次经办人（选填）</span><input data-suggest="dri" name="Operator_Person" placeholder="可代他人归还"></label>
       </div>
       <label class="field" id="tr-adj-field"  hidden>
         <span>盘点修正目标仓位 *</span>
@@ -479,7 +531,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       </label>
       <label class="field">
         <span>调拨用途 / 盘点原因（选填）</span>
-        <textarea name="Notes" placeholder="如：移交实验室做可靠性测试 / 月末实物盘点对齐"></textarea>
+        <textarea name="Notes" placeholder="如：移交实验室做可靠性测试 / 月末实物盘点对齐">${escapeHtml(initNotes)}</textarea>
       </label>
       <div class="dialog-actions">
         <button type="button" id="tr-print">打印调拨单 / PDF</button>

@@ -38,3 +38,32 @@
   .loan-table td:first-child,.loan-table td:last-child { grid-column:1/-1 }
   .loan-table td[data-label]::before { content:attr(data-label) ' '; color:#526178; font-size:12px }
 }
+
+/* Transfer, custody and loan sections share one alignment grid. */
+#action-drawer-form[data-action="recordTransferOrAdjust"] {
+  container:transfer / inline-size;
+  --tr-pad:clamp(12px,1.2vw,16px);
+}
+#action-drawer-form .loan-sections { display:contents; }
+#action-drawer-form[data-action="recordTransferOrAdjust"] :is(.drawer-primary-box,#tr-move-fields,[data-loan-terms],[data-sources]) {
+  display:grid; min-width:0; padding:var(--tr-pad); border:1px solid #dbe5f0;
+  border-radius:10px; background:#f8fafc; gap:12px !important;
+}
+#action-drawer-form[data-action="recordTransferOrAdjust"] .form-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px !important; align-items:end;
+}
+#action-drawer-form .tr-date { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+.tr-date label { grid-column:1/-1; }
+#action-drawer-form #tr-today { align-self:stretch; white-space:nowrap; padding-inline:10px; }
+#action-drawer-form [data-loan-terms] .field:last-child,
+#tr-move-fields:has([data-return-holder]:not([hidden])) [data-operator],
+#action-drawer-form .form-grid:has(#tr-tag):has(label[hidden]) .field:last-child { grid-column:1/-1; }
+#action-drawer-form [data-loan-terms] .form-grid:has(label[hidden]) .field:last-child { grid-column:auto; }
+#action-drawer-form [data-loan-preview] { margin:0; font-size:13px; line-height:1.55; }
+#action-drawer-form [data-loan-terms] :is(input,select),#tr-move-fields :is(input,select) { background-color:white; }
+#tr-more .tr-tools { border-top:1px solid #e1e8f0; padding-top:10px; }
+@container transfer (max-width:560px) {
+  #action-drawer-form[data-action="recordTransferOrAdjust"] .form-grid { grid-template-columns:minmax(0,1fr); }
+  #action-drawer-form .tr-extra-row { grid-template-columns:minmax(0,1fr) auto; }
+  #action-drawer-form .tr-extra-row label:nth-child(-n+2) { grid-column:1/-1; }
+}

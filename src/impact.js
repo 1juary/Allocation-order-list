@@ -69,8 +69,10 @@ export function fillRemaining(form,data,toast){
   button.type='button';
   button.dataset.fillRemaining='';
   button.textContent='按订单填入可执行量';
-  const rows=()=>move?[form]:[...form.querySelectorAll('.parcel-item-row')];
-  const ref=r=>move?form.elements.Ref_Order_Line_ID.value:r.dataset.refLine;
+  const rows=()=>move?[form,...form.querySelectorAll('.tr-extra-row')]:[...form.querySelectorAll('.parcel-item-row')];
+  const ref=r=>move
+    ? (r===form?form.elements.Ref_Order_Line_ID.value:(r.dataset.refLine||r.querySelector('select[data-lookup="line"]')?.value||''))
+    : r.dataset.refLine;
   const sync=()=>button.hidden=!rows().some(ref);
   form.querySelector('.field-tips').after(button);
   form.addEventListener('change',sync);form.addEventListener('click',sync);sync();
@@ -80,20 +82,28 @@ export function fillRemaining(form,data,toast){
     for(const row of rows()){
       const line=ref(row)&&data.Order_Line.find(l=>l.Order_Line_ID===ref(row));
       if(!line||['Done','Cancelled'].includes(line.Line_Status))return toast('请检查每行是否关联待执行订单');
-      const item=move?p.Item_ID:row.querySelector('.pi-item').value;
+      const item=move
+        ? (row===form?p.Item_ID:(row.querySelector('select[data-lookup]')?.selectedOptions?.[0]?.dataset.itemId||row.querySelector('select[data-lookup]')?.value||''))
+        : row.querySelector('.pi-item').value;
       if(line.Item_ID!==item)return toast('物料与订单不一致');
       let n=remaining.get(line)??(line.Requested_Qty-Number(line.Fulfilled_Qty||0));
       if(move||form.dataset.action==='recordOutbound'&&!p.Auto_Zero_In){
-        const tag=cleanLotTag(move?p.Lot_Spec_Tag:row.querySelector('.pi-tag').value);
+        const tag=cleanLotTag(move
+          ? (row===form?p.Lot_Spec_Tag:(row.querySelector('.tr-lot')?.selectedOptions?.[0]?.dataset.tag||''))
+          : row.querySelector('.pi-tag').value);
         const key=JSON.stringify([item,tag]);
-        const qty=available.get(key)??(inStockLots(data,item,move?p.From_Location:p.Location_Holder).find(l=>l.tag===tag)?.qty||0);
+        const qty=available.get(key)??(inStockLots(data,item,move?(p.From_Location||'主仓库'):p.Location_Holder).find(l=>l.tag===tag)?.qty||0);
         n=Math.min(n,qty);
         available.set(key,qty-n);
       }
       if(!(n>0))return toast('存在无可执行数量的行，请核对批次和余量。未修改数量');
       remaining.set(line,(remaining.get(line)??(line.Requested_Qty-Number(line.Fulfilled_Qty||0)))-n);
-      changes.push([move?form.elements.Qty:row.querySelector('.pi-qty'),n]);
+      changes.push([move?(row===form?form.elements.Qty:row.querySelector('input[type="number"]')):row.querySelector('.pi-qty'),n]);
     }
-    for(const [el,n] of changes)el.value=n;
+    for(const [el,n] of changes){
+      el.value=n;
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    form.dispatchEvent(new Event('change',{bubbles:true}));
   };
 }

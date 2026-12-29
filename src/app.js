@@ -1,6 +1,6 @@
 import {installLoans} from './components/loanView.js';
-import {bindLoanForm} from './components/loanForm.js';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=loan38';
+import {bindLoanForm} from './components/loanForm.js?v=batchMove39';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=batchMove39';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
 import {bindDestination,bindReturn} from './routing.js?v=route34';
@@ -13,7 +13,7 @@ import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227r';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
-import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=receipt32';
+import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=batchMove39';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
 import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
@@ -28,9 +28,9 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=batch37';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=batchMove39';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=sort36';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=batchMove39';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -52,7 +52,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=loan38';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=sort36';
-import { renderOrdersView } from './views/ordersView.js?v=sort36';
+import { renderOrdersView } from './views/ordersView.js?v=batchMove39';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 
 const ROUTES = {
@@ -885,7 +885,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     };
 
     const ordWrap = form.querySelector('#tr-internal-order-wrap');
-    const ordLineSel = form.querySelector('#tr-order-line-select');
+    const ordSel = form.querySelector('#tr-order-select');
     const refOrdInput = form.querySelector('#tr-ref-order');
     const refLineInput = form.querySelector('#tr-ref-line');
 
@@ -895,17 +895,26 @@ function bindActionDrawerForm(tab, container, dlg) {
     const toLocIn = form.querySelector('#tr-to-loc');
     const holderIn = form.querySelector('#tr-holder-person');
     const holderLabel = form.querySelector('#tr-holder-label');
+    const notesIn = form.querySelector('[name="Notes"]');
+    const dateIn = form.elements.Txn_Date;
     form.querySelector('[data-operator]').hidden=!upgraded;
     const syncReturn=bindReturn(form,store.state.data);
 
-    const restrictRoute = () => {
-      const line=ordLineSel?.selectedOptions?.[0];
-      for(const [field,expected] of [[fromLocIn,'主仓库'],[toLocIn,line?.dataset.to]]){
-        field.value='';
-        for(const option of field.options)option.disabled=Boolean(line?.value && option.value && option.value!==expected);
+    const restrictRoute = (autoSelect = false) => {
+      const opt = ordSel?.selectedOptions?.[0];
+      const linked = Boolean(opt?.value);
+      for (const [field, expected] of [[fromLocIn, '主仓库'], [toLocIn, opt?.dataset.to]]) {
+        for (const option of field.options) {
+          option.disabled = Boolean(linked && option.value && option.value !== expected);
+        }
+        if (linked && expected) {
+          field.value = expected;
+        } else if (autoSelect) {
+          field.value = '';
+        }
       }
     };
-    restrictRoute();
+    restrictRoute(false);
     const syncHolderRequired = () => {
       const isMove = typeSel?.value === '202_INTERNAL_MOVE';
       const need = isMove && (fromLocIn?.value === '个人借用仓' || toLocIn?.value === '个人借用仓');
@@ -918,6 +927,7 @@ function bindActionDrawerForm(tab, container, dlg) {
           : '领用人 / 保管责任人（选填 · 调入个人借用仓必填）';
       }
     };
+    syncHolderRequired();
 
     itemSel?.addEventListener('change', () => {
       itemSel.classList.toggle('is-placeholder', !itemSel.value);
@@ -945,8 +955,9 @@ function bindActionDrawerForm(tab, container, dlg) {
         field.value='';
       }
       if(holderIn)holderIn.value='';
-      if(ordLineSel)ordLineSel.value='';
-      restrictRoute();
+      if(ordSel)ordSel.value='';
+      if(typeof form._populateTransferOrder==='function')form._populateTransferOrder('');
+      restrictRoute(true);
       if (ordWrap) ordWrap.hidden = !isMove;
       if (!isMove) {
         if (refOrdInput) refOrdInput.value = '';
@@ -957,28 +968,22 @@ function bindActionDrawerForm(tab, container, dlg) {
       syncHolderRequired();
     });
 
-    ordLineSel?.addEventListener('change', () => {
-      qtyIn.value='';
-      restrictRoute();
-      const opt = ordLineSel.selectedOptions?.[0];
+    ordSel?.addEventListener('change', () => {
+      const opt = ordSel.selectedOptions?.[0];
       if (!opt || !opt.value) {
-        fromLocIn.value=toLocIn.value=holderIn.value='';
+        restrictRoute(true);
+        if (holderIn) holderIn.value = '';
+        if (typeof form._populateTransferOrder === 'function') form._populateTransferOrder('');
         syncHolderRequired();
-        if (refOrdInput) refOrdInput.value = '';
-        if (refLineInput) refLineInput.value = '';
         return;
       }
-      if (refOrdInput) refOrdInput.value = opt.dataset.orderId || '';
-      if (refLineInput) refLineInput.value = opt.value;
-
-      if (itemSel && opt.dataset.itemId) {
-        itemSel.value = opt.dataset.itemId;
-        itemSel.classList.toggle('is-placeholder', !itemSel.value);
-      }
-      if (tagIn) syncRowDeductTag(itemSel?.value || '', tagIn, opt.dataset.tag || '');
-
+      restrictRoute(true);
+      if (dateIn && !dateIn.value) dateIn.value = businessDate();
       if (holderIn) holderIn.value = opt.dataset.holder || '';
+      if (notesIn && !notesIn.value.trim() && opt.dataset.purpose) notesIn.value = opt.dataset.purpose;
+      if (typeof form._populateTransferOrder === 'function') form._populateTransferOrder(opt.value);
       syncHolderRequired();
+      form.dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
 
@@ -1099,7 +1104,8 @@ function dlgTitleFor(action) {
     recordInbound: '收料入库',
     recordOutbound: '发货出库',
     recordAssembly: '组装完工',
-    recordTransferOrAdjust: '调拨/盘点'
+    recordTransferOrAdjust: '调拨/盘点',
+    recordTransferBatch: '批量调拨'
   }[action] || action;
 }
 
@@ -2502,6 +2508,21 @@ function init() {
         Lot_Spec_Tag: line?.Spec_Variant || '',
         Qty: line ? Math.max(1, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) : 1,
         Partner_ID: ord?.Partner_ID || ''
+      });
+      return;
+    }
+
+    const batchMoveBtn = e.target.closest('[data-exec-order-move]');
+    if (batchMoveBtn) {
+      e.stopPropagation();
+      const oid = batchMoveBtn.dataset.execOrderMove;
+      const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
+      const ptn = ord ? (store.state.data.Partner_Master || []).find(p => p.Partner_ID === ord.Partner_ID) : null;
+      const toLoc = resolveFixedLocation(store.state.data, ptn?.Partner_Name || ord?.Partner_ID, '实验室');
+      openActionDrawer('transfer', {
+        Ref_Order_ID: oid,
+        To_Location: toLoc,
+        Holder_Person: ord?.Our_DRI || ''
       });
       return;
     }

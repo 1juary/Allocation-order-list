@@ -340,6 +340,9 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               ${order.Order_Category === 'RD_SAMPLE' && order.Status !== 'Cancelled'
                 ? `<button type="button" class="sm primary" data-convert-order="${escapeHtml(order.Order_ID)}">${icon('outbound')} 转为正式订单</button>`
                 : ''}
+              ${order.Order_Category === 'INTERNAL' && openLines.length > 0
+                ? `<button type="button" class="primary sm" data-exec-order-move="${escapeHtml(order.Order_ID)}">${openLines.length > 1 ? `整单批量调拨 (${openLines.length})` : '登记调拨'}</button>`
+                : ''}
               ${cm.dir!=='INTERNAL' && openLines.length > 1
                 ? (isInbound
                     ? `<button type="button" class="sage sm" data-exec-order-in="${escapeHtml(order.Order_ID)}">${icon('plus')} 整单批量收货 (${openLines.length})</button>`

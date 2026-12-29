@@ -417,7 +417,9 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                   <div class="line-action">
                     ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
                       `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
-                      `<button type="button" class="line-exec" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情</button>`}
+                      (lineOpen && o.Order_Category==='INTERNAL' ?
+                        `<button type="button" class="line-exec" data-exec-move="${escapeHtml(l.Order_Line_ID)}">调拨</button>` :
+                        `<button type="button" class="line-exec" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情</button>`)}
                   </div>
                   </div>
                 `;
@@ -504,7 +506,7 @@ ${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-productio
                             ? (isInbound
                                 ? `<button type="button" class="row-action-btn" data-exec-order-in="${escapeHtml(o.Order_ID)}">批量到货(${openLines.length})</button>`
                                 : (isInternal
-                                    ? `<button type="button" class="row-action-btn" data-exec-move="${escapeHtml(openLines[0].Order_Line_ID)}">登记调拨</button>`
+                                    ? `<button type="button" class="row-action-btn" data-exec-order-move="${escapeHtml(o.Order_ID)}">批量调拨(${openLines.length})</button>`
                                     : `<button type="button" class="row-action-btn" data-exec-order-out="${escapeHtml(o.Order_ID)}">批量发货(${openLines.length})</button>`))
                             : (isInternal
                                 ? `<button type="button" class="row-action-btn" data-exec-move="${escapeHtml(openLines[0].Order_Line_ID)}">登记调拨</button>`
