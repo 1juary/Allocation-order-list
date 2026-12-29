@@ -1,4 +1,6 @@
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js';
+import {installLoans} from './components/loanView.js';
+import {bindLoanForm} from './components/loanForm.js';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=loan38';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
 import {bindDestination,bindReturn} from './routing.js?v=route34';
@@ -44,10 +46,10 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=batch37';
+import { createStore, queueMatches } from './store.js?v=loan38';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
-import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
-import { renderLedgerView } from './views/ledgerView.js?v=tables2';
+import { renderDashboardView } from './views/dashboardView.js?v=loan38';
+import { renderLedgerView } from './views/ledgerView.js?v=loan38';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=sort36';
 import { renderOrdersView } from './views/ordersView.js?v=sort36';
@@ -89,6 +91,7 @@ const store = createStore((_, meta = {}) => {
   }
 });
 
+const paintLoans=installLoans(store,renderShell,openCenterModal,openActionDrawer,toast,lockFormOnce);
 installSharedSort(store,toast);
 installLookups(()=>store.state);
 
@@ -278,6 +281,7 @@ function renderShell() {
   if (!state.initialLoading) {
     const openLanes=[...appMain.querySelectorAll('.order-lane')].map(n=>n.open);
     morphInnerHTML(appMain, nextMainHtml);
+    paintLoans();
     appMain.querySelectorAll('.order-lane').forEach((n,i)=>{if(i in openLanes)n.open=openLanes[i]});
   }
 
@@ -586,7 +590,11 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   const form=body.querySelector('#action-drawer-form');
   if(form)form.insertAdjacentHTML('afterbegin',fieldTips());
   if(form)fillRemaining(form,store.state.data,toast);
-  if(tab==='transfer')bindTransfer(form,store,toast,openCenterModal);
+  if(tab==='transfer'){
+    bindTransfer(form,store,toast,openCenterModal);
+    if(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.8)
+      bindLoanForm(form,store.state.data,resolvedPrefill,transferItems);
+  }
   if(form)watchImpact(form,store.state.data,()=>{
     if(form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid'))return [];
     const p=drawerPayload(form);
@@ -1066,6 +1074,8 @@ function bindActionDrawerForm(tab, container, dlg) {
         catch(err){toast(err.message,'error');return false}
         payload.Lot_Spec_Tag=items[0].Lot_Spec_Tag;
         if(items.length>1)payload.Items=items;
+        if(payload.From_Location==='个人借用仓'&&payload.To_Location!=='主仓库'&&!confirm('转至其他仓位将核销所选借用余额，记录为其他出库。确认继续？'))return false;
+        if(payload.Expected_Return_Date&&payload.Expected_Return_Date<businessDate()&&!confirm('预计归还日已过，借出后将立即产生逾期提醒。确认继续？'))return false;
       } else {
         payload.Lot_Spec_Tag = cleanLotTag(payload.Lot_Spec_Tag);
       }
@@ -2666,6 +2676,7 @@ function init() {
     'orders-q': 'orderQuery',
     'partners-q': 'partnerQuery',
     'ledger-q': 'ledgerQuery',
+    'loan-q':'loanQuery',
     'bom-q':'bomQuery', 'master-q': 'masterQuery'
   };
 

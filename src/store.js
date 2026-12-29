@@ -1,5 +1,6 @@
+import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
-import {checkShipment,personalAllocations} from './shipping.js?v=route34';
+import {checkShipment,personalAllocations} from './shipping.js?v=loan38';
 import {createWriteLane} from './writeLane.js?v=sort36';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
@@ -624,6 +625,12 @@ export function createStore(onChange, options = {}) {
       return { assemblyBatchId: batchId };
     }
 
+    if(action==='changeLoanTerms'){
+      const log=loanChange(loans(state.data),payload,loanToday());
+      const list=state.data.Loan_Change_Log??=[];
+      list.push({...log,Created_At:new Date().toISOString(),Change_ID:'LC-'+(list.length+1)});
+      return {change:log};
+    }
     if(action==='recordTransferBatch'){
       for(const r of payload.Items)applyLocalMutation('recordTransferOrAdjust',{...payload,...r,Items:undefined},state);
       return {ok:true};
@@ -638,6 +645,7 @@ export function createStore(onChange, options = {}) {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
           Movement_Group_ID: moveId,
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
+          Related_Ledger_ID:payload.From_Location==='个人借用仓'?resolveLoan(loans(state.data),payload):'',
           Qty_Delta: -abs, Location_Holder: payload.From_Location || '主仓库',
           Holder_Person: holderPerson, Operator_Person:String(payload.Operator_Person||"").trim(),
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
@@ -648,6 +656,7 @@ export function createStore(onChange, options = {}) {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
           Movement_Group_ID: moveId,
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
+          ...(payload.To_Location==='个人借用仓'?loanFields(payload):{}),
           Qty_Delta: abs, Location_Holder: payload.To_Location || '实验室',
           Holder_Person: holderPerson, Operator_Person:String(payload.Operator_Person||"").trim(),
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
@@ -862,6 +871,7 @@ export function createStore(onChange, options = {}) {
       (action==='saveEmployee'||['recordOutbound','archiveNote'].includes(action)&&
         ['Sender_Company','Sender_Name','Sender_Address','Sender_Phone'].some(k=>(payload.doc||payload)[k])))
       throw Error('请先升级 GAS 3.5 并刷新，再保存员工或送货方资料');
+    if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.8)&&(action==='changeLoanTerms'||payload.Loan_Type||payload.Loan_Source_Ledger_ID))throw Error('请先部署 GAS 3.8 并刷新');
     if(action==='recordTransferBatch'&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.7))
       throw Error('多物料调拨需先部署 GAS 3.7 并刷新');
     if(action==='recordInbound')checkReceipt(state.data,payload);

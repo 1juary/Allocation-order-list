@@ -1,3 +1,4 @@
+import {loanList} from '../components/loanView.js';
 import {ledgerStamp} from '../model.js';
 import {businessDate} from '../dispatch.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
@@ -20,6 +21,7 @@ function movementStateKey(group) {
 }
 
 export function renderLedgerView(data, state) {
+  if(state.filters.loanView)return loanList(data,state);
   const allocations=new Map();
   for(const a of data.Inventory_Allocation||[]){
     if(!allocations.has(a.Target_Ledger_ID))allocations.set(a.Target_Ledger_ID,[]);
@@ -232,7 +234,7 @@ export function renderLedgerView(data, state) {
     <section class="panel">
       <header class="panel-head">
         <div class="panel-title-wrap">
-          <span class="section-chip">IMMUTABLE-LEDGER</span>
+          <span class="section-chip">IMMUTABLE-LEDGER</span><button class="sm" data-loans="active">借用管理</button>
           <div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div>
         </div>
         <div class="panel-controls">

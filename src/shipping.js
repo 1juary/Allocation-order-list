@@ -70,9 +70,10 @@ export function personalAllocations(ledger,added){
     }
     const parts=[];
     let need=-qty;
-    for(const [id,left] of pool){
+    const candidates=r.Related_Ledger_ID?[[r.Related_Ledger_ID,pool.get(r.Related_Ledger_ID)]]:pool;
+    for(const [id,left] of candidates){
       if(!need)break;
-      if(!left||(r.Related_Ledger_ID&&r.Related_Ledger_ID!==id))continue;
+      if(!left)continue;
       const n=Math.min(left,need);
       pool.set(id,left-n);
       need-=n;

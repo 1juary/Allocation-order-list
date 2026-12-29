@@ -433,7 +433,8 @@ test('S0 + D1-D5: refresh fingerprint freeze, ATP/inbound/reserved calculation, 
     scope: 'ALL',
     filters: { stockScope: 'focus', stockView: 'cards', location: 'PERSONAL', pulseGroup: 'all', pulseWindow: '14d', pulseCollapsed: false }
   });
-  assert.ok(dashHtml.includes('data-kpi-action="alert"'));
+  assert.ok(dashHtml.includes('借用归还提醒'));
+  assert.ok(!dashHtml.includes('metrics-row'));
   assert.ok(dashHtml.includes('TODAY-QUEUE'));
   assert.equal(fg.localQty,2);
   assert.equal(fg.totalQty,3);

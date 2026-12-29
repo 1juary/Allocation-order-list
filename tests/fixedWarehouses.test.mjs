@@ -109,7 +109,7 @@ test('迁移先核对所有旧表，再追加表头，重复运行不再写入',
   sheets.Inventory_Ledger.headers[19]='Holder_Person';
   gas.migrateAllocation35();
   gas.migrateAllocation35();
-  assert.equal(writes,6);
+  assert.equal(writes,7);
   for(const [k,sheet] of Object.entries(sheets))assert.deepEqual([...sheet.headers],[...gas.tables[k]]);
 });
 
@@ -178,5 +178,38 @@ test('多物料调拨合并校验库存、分行配对，重复领用行与超�
     assert.notEqual(ledger[0].Movement_Group_ID,ledger[2].Movement_Group_ID);
     assert.equal(ledger.reduce((sum,r)=>sum+r.Qty_Delta,0),0);
     for(const id of ['LA','LB'])assert.equal(db.tables.Order_Line.byId.get(id).data.Fulfilled_Qty,2);
+  }finally{gas.Utilities.getUuid=prev}
+});
+
+test('借出、延期、部分代还、全部归还与冲销均按借出流水处理',()=>{
+  const db=database({Inventory_Ledger:[{...row('',20),Location_Holder:'主仓库'}]});
+  let seq=0;const prev=gas.Utilities.getUuid;
+  gas.Utilities.getUuid=()=>String(++seq);
+  try{
+    const issue={Movement_Type:'202_INTERNAL_MOVE',Item_ID:'I',Lot_Spec_Tag:'X',Qty:10,Txn_Date:'2026-12-27',From_Location:'主仓库',To_Location:'个人借用仓',Holder_Person:'甲'};
+    const move=p=>gas.recordTransferOrAdjust_(db,p).ledger;
+    assert.throws(()=>move(issue),/临时借用/);
+    const loan={...issue,Loan_Type:'TEMPORARY',Expected_Return_Date:'2026-12-28'};
+    assert.throws(()=>move({...loan,Expected_Return_Date:'2026-12-26'}),/日期/);
+    const first=move(loan)[1],second=move(loan)[1];
+    const list=()=>gas.currentLoans_(db),get=()=>list().find(r=>r.Ledger_ID===second.Ledger_ID);
+    const change={Source_Ledger_ID:second.Ledger_ID,Change_Type:'EXTEND',New_Return_Date:'2027-01-02',Reason:'延期测试',Operator_Person:'丙',version:0,requestId:'x'};
+    gas.changeLoanTerms_(db,change);
+    assert.equal(get().due,'2027-01-02');
+    assert.throws(()=>gas.changeLoanTerms_(db,change),/状态/);
+    const back={...issue,From_Location:'个人借用仓',To_Location:'主仓库',Qty:4,Operator_Person:'乙'};
+    assert.throws(()=>move(back),/请选择原借出/);
+    back.Loan_Source_Ledger_ID=second.Ledger_ID;
+    move(back);assert.equal(get().left,6);
+    assert.equal(list().find(r=>r.Ledger_ID===first.Ledger_ID).left,10);
+    assert.throws(()=>move({...back,Qty:7}),/不足/);
+    const last=move({...back,Qty:6});
+    assert.equal(get().status,'returned');
+    gas.reverseLedgerEntry_(db,{Ledger_ID:last[1].Ledger_ID,Reason:'测试'});
+    assert.equal(get().left,6);
+    gas.changeLoanTerms_(db,{...change,version:1,Change_Type:'TO_LONG_TERM',requestId:'y'});
+    assert.equal(get().status,'long');
+    assert.equal(get().history.length,2);
+    assert.equal(get().Expected_Return_Date,'2026-12-28');
   }finally{gas.Utilities.getUuid=prev}
 });

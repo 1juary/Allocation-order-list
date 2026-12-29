@@ -1,0 +1,40 @@
+/* Shared warehouse reminders */
+.loan-banner { padding:14px 18px; border:1px solid #dbe4ef; background:white; border-radius:12px; margin-bottom:14px; min-width:0 }
+.loan-head,.loan-controls,.loan-cycle { display:flex; flex-wrap:wrap; align-items:center; gap:10px }
+.loan-head>strong { font-size:16px; color:#172b4d }
+.loan-head .muted { font-size:12px; margin-right:auto }
+.loan-pill,#loan-count { display:inline-flex; align-items:center; justify-content:center; padding:4px 10px; border-radius:999px; border:0; background:#edf1f6; color:#475569; font-size:13px; font-weight:600; white-space:nowrap; box-shadow:none }
+.loan-pill[data-level=late],#loan-count { background:#ffebe8; color:#ad3026 }
+.loan-pill[data-level=today],.loan-pill[data-level=issue] { background:#fff2d9; color:#914900 }
+.loan-pill[data-level=soon] { background:#e4efff; color:#1558ad }
+.loan-pill[data-level=returned],.loan-pill[data-level=settled] { background:#e5f6ed; color:#126541 }
+#loan-count { margin-left:auto; padding:2px 7px }
+.loan-cycle { margin-top:12px; background:#f8fafc; border-radius:8px; padding:8px 12px; gap:14px }
+.loan-window { min-width:0; flex:1 1 450px; overflow:hidden }
+.loan-slide { display:flex; width:100%; gap:18px; flex-wrap:wrap; justify-content:flex-start; text-align:left; white-space:normal; overflow-wrap:anywhere; background:transparent; border:0; box-shadow:none; padding:6px }
+.loan-slide>span:first-of-type { flex:1 1 180px }
+.loan-controls { margin-left:auto; font-size:12px; color:#526178 }
+.loan-controls button { padding:4px 10px }
+.loan-table { min-width:980px }
+.loan-table small { color:#526178 }
+.loan-table button { margin:2px }
+[data-source-list] { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px }
+[data-source-list] select { min-width:0; max-width:100% }
+[data-loan-terms] .form-grid { gap:10px }
+[data-loan-preview] { overflow-wrap:anywhere }
+@media(prefers-reduced-motion:no-preference){
+  .loan-slide:not([hidden]) { animation:loan-rise .35s ease-out }
+  @keyframes loan-rise { from { opacity:.1;transform:translateY(80%) } }
+}
+@media(max-width:760px){
+  .loan-banner { padding:10px }
+  .loan-head,.loan-slide { gap:6px }
+  .loan-slide>span:first-of-type { flex-basis:100% }
+  .loan-head .muted { width:100% }
+  .loan-table { min-width:0; display:block }
+  .loan-table thead { display:none }
+  .loan-table tbody { display:block }
+  .loan-table tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-bottom:2px solid #cbd5e1 }
+  .loan-table td:first-child,.loan-table td:last-child { grid-column:1/-1 }
+  .loan-table td[data-label]::before { content:attr(data-label) ' '; color:#526178; font-size:12px }
+}

@@ -1,14 +1,15 @@
+import {loanFields,resolveLoan,loans} from './loans.js';
 import {inStockLots,validateBatchDeductions} from './search.js';
 import {holderStock} from './shipping.js';
 import {renderHandoverSheet} from './components/handoverNote.js?v=batch37';
 import {printSheet} from './components/deliveryNoteModal.js';
 
 export function transferItems(form,p){
-  const rows=[{Item_ID:p.Item_ID,Lot_Spec_Tag:p.Lot_Spec_Tag||'',Qty:Number(p.Qty),
+  const rows=[{Loan_Source_Ledger_ID:p.Loan_Source_Ledger_ID,Item_ID:p.Item_ID,Lot_Spec_Tag:p.Lot_Spec_Tag||'',Qty:Number(p.Qty),
     Ref_Order_ID:p.Ref_Order_ID||'',Ref_Order_Line_ID:p.Ref_Order_Line_ID||''}];
   for(const row of form.querySelectorAll('.tr-extra-row')){
     const opt=row.querySelector('select').selectedOptions[0];
-    rows.push({Item_ID:opt?.dataset.itemId||opt?.value||'',Qty:Number(row.querySelector('input').value),
+    rows.push({Loan_Source_Ledger_ID:p['source_'+rows.length],Item_ID:opt?.dataset.itemId||opt?.value||'',Qty:Number(row.querySelector('input').value),
       Lot_Spec_Tag:row.querySelector('.tr-lot').selectedOptions[0]?.dataset.tag||'',
       Ref_Order_ID:opt?.dataset.orderId||'',Ref_Order_Line_ID:opt?.dataset.orderId?opt.value:''});
   }
@@ -18,9 +19,17 @@ export function transferItems(form,p){
 export function checkTransfer(data,p,items){
   if(!p.From_Location||!p.To_Location||p.From_Location===p.To_Location)throw Error('请选择不同的调出和调入仓位');
   if([p.From_Location,p.To_Location].includes('个人借用仓')&&!p.Holder_Person?.trim())throw Error('请指定实际保管人');
-  const used=new Set();
+  if(p.To_Location==='个人借用仓'&&'Loan_Type' in p)loanFields(p);
+  const used=new Set(),allocated=new Map();
+  const bySource=p.From_Location==='个人借用仓'?new Map(loans(data).map(r=>[r.Ledger_ID,r])):null;
   for(const [i,r] of items.entries()){
     if(!r.Item_ID||!Number.isSafeInteger(r.Qty)||r.Qty<=0)throw Error('请核对第 '+(i+1)+' 行物料及数量');
+    if(p.From_Location==='个人借用仓'&&'Loan_Source_Ledger_ID' in p){
+      const id=r.Loan_Source_Ledger_ID;
+      if(!id)throw Error('请选择原借出流水');
+      allocated.set(id,(allocated.get(id)||0)+r.Qty);
+      resolveLoan([bySource.get(id)].filter(Boolean),{...p,...r,Qty:allocated.get(id)});
+    }
     if(r.Ref_Order_ID!==(p.Ref_Order_ID||''))throw Error('一次只能调拨同一领用单的明细');
     if(r.Ref_Order_ID){
       const line=data.Order_Line.find(l=>l.Order_Line_ID===r.Ref_Order_Line_ID);
@@ -102,7 +111,7 @@ export function bindTransfer(form,store,toast,open){
     const rows=items.map(r=>{
       const it=data.Item_Master.find(i=>i.Item_ID===r.Item_ID);
       return {target:p.To_Location,from:p.From_Location,dri:p.Holder_Person,operator:p.Operator_Person,
-        project:it?.Project_Code,purpose:p.Notes||'内部调拨',date:p.Txn_Date,orderId:r.Ref_Order_ID||'—',
+        project:it?.Project_Code,purpose:[p.Notes||'内部调拨',p.Loan_Purpose,p.Expected_Return_Date?'预计归还 '+p.Expected_Return_Date:p.Loan_Type==='LONG_TERM'?'长期保管':''].filter(Boolean).join(' · '),date:p.Txn_Date,orderId:r.Ref_Order_ID||'—',
         name:it?.Item_Name,part:[r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '),spec:r.Lot_Spec_Tag,
         qty:r.Qty,unit:it?.Unit||'pcs'};
     });

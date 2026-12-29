@@ -1,3 +1,4 @@
+import {loanBanner} from '../components/loanView.js';
 import {grip,sortedRows} from '../rowMove.js';
 import {thumb} from '../photos.js';
 import {matchesPlace as lotMatchesLocation} from '../warehouse.js';
@@ -205,33 +206,7 @@ export function renderDashboardView(data, state) {
   ` : '';
 
   return `
-    <section class="metrics-row" aria-label="核心运营指标（点击可下钻筛选）">
-      <button type="button" class="metric-tile is-interactive" data-kpi-action="focus" aria-pressed="${stockScope === 'focus' && locFilter === '主仓库'}">
-        <span class="m-label"><span>重点物料</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">FOCUS ${icon('chevronDown')}</span></span>
-        <strong class="m-value">${m.keyCount}</strong>
-        <span class="m-sub">目录共 ${m.inventory.items.length} 种物料</span>
-      </button>
-      <button type="button" class="metric-tile is-interactive ${m.criticalCount > 0 ? 'is-alert' : ''}" data-kpi-action="alert" aria-pressed="${stockScope === 'alert'}">
-        <span class="m-label"><span>库存预警</span><span class="micro-label" style="display:inline-flex;align-items:center;gap:2px;">${m.criticalCount > 0 ? `CRITICAL ${icon('chevronDown')}` : (m.lowOnlyCount > 0 ? `WATCH ${icon('chevronDown')}` : 'HEALTHY')}</span></span>
-        <strong class="m-value" style="color:${m.criticalCount > 0 ? 'var(--terracotta)' : (m.lowOnlyCount > 0 ? 'var(--amber)' : 'var(--ink-primary)')}">${m.lowCount}</strong>
-        <span class="m-sub">缺料/负库 ${m.criticalCount} · 偏低 ${m.lowOnlyCount}</span>
-      </button>
-      <button type="button" class="metric-tile is-interactive" data-kpi-action="outbound">
-        <span class="m-label"><span>待发货单据</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">OUTBOUND ${icon('arrowRight')}</span></span>
-        <strong class="m-value">${m.openOutboundCount}</strong>
-        <span class="m-sub">${m.overdueOutboundCount > 0 ? `<span class="alert-text" data-level="overdue">含逾期 ${m.overdueOutboundCount} 笔 · 点击处理</span>` : '暂无逾期发货'}</span>
-      </button>
-      <button type="button" class="metric-tile is-interactive" data-kpi-action="inbound">
-        <span class="m-label"><span>待收货单据</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">INBOUND ${icon('arrowRight')}</span></span>
-        <strong class="m-value">${m.openInboundCount}</strong>
-        <span class="m-sub">采购与委外加工</span>
-      </button>
-      <button type="button" class="metric-tile is-interactive" data-kpi-action="receivable">
-        <span class="m-label"><span>正式单待回款</span><span class="micro-label muted" style="display:inline-flex;align-items:center;gap:2px;">${m.orderCompletionPct}% DONE ${icon('arrowRight')}</span></span>
-        <strong class="m-value">¥${m.pendingReceivable.toLocaleString('zh-CN')}</strong>
-        <span class="m-sub">已完结 ${m.doneOrders}/${m.totalOrders} 笔</span>
-      </button>
-    </section>
+    ${loanBanner(data,state)}
 
     ${renderPendingQueuePanel(pendingQueue, m.inventory.byItemMap, state.config)}
 
