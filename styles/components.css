@@ -154,3 +154,37 @@ body.density-compact {
   0%,100% { opacity:.12; transform:scale(.78); }
   50% { opacity:.32; transform:scale(1.24); }
 }
+
+/* Command palette: fixed type rail and flexible content. */
+dialog#command-dialog { width:min(56rem,100vw - 28px); }
+#cmd-results { grid-template-columns:minmax(0,1fr); overflow-x:hidden; }
+#cmd-results .cmd-item {
+  display:grid; grid-template-columns:6.2rem minmax(0,1fr) auto;
+  align-items:center; gap:10px; min-width:0; padding:8px 10px; border-radius:9px;
+}
+#cmd-results .cmd-badge {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  padding:4px 6px; border-radius:999px; white-space:nowrap;
+  font-size:12px; font-weight:600; line-height:1.4;
+  color:#475569; background:#edf1f6;
+}
+#cmd-results .cmd-badge svg { width:14px; height:14px; flex:none; }
+#cmd-results [data-type=item] { color:#1854a5; background:#e9f2ff; }
+#cmd-results [data-type=shipment] { color:#934609; background:#fff1db; }
+#cmd-results [data-type=order] { color:#5145aa; background:#eeedff; }
+#cmd-results [data-type=partner] { color:#09685f; background:#def6f1; }
+#cmd-results [data-type=contact] { color:#8c3866; background:#fceaf4; }
+#cmd-results [data-type=assembly] { color:#765023; background:#f7efde; }
+#cmd-results [data-type=kit] { color:#753caa; background:#f4ebff; }
+#cmd-results [data-type=inbound] { color:#14653d; background:#def6e9; }
+#cmd-results [data-type=outbound] { color:#08638a; background:#def4fc; }
+#cmd-results [data-type=transfer] { color:#99402b; background:#ffece5; }
+#cmd-results .choice-name { display:flex; align-items:center; min-width:0; }
+#cmd-results .choice-name strong { font-weight:550; color:#172b4d; }
+#cmd-results .cmd-detail { max-width:min(15rem,27vw); color:#586982; text-align:right; }
+#cmd-results .cmd-item:is(:hover,:focus-visible,.is-current) { background:#f0f6ff; border-color:#b9d3f8; }
+@media(max-width:640px) {
+  #cmd-results .cmd-item { grid-template-columns:76px minmax(0,1fr); gap:2px 8px; padding:8px 5px; }
+  #cmd-results .cmd-badge { grid-row:1/3; }
+  #cmd-results .cmd-detail { grid-column:2; max-width:100%; text-align:left; }
+}

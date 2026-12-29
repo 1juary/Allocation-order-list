@@ -93,19 +93,40 @@ export function buildCommandEntries(data) {
   return entries;
 }
 
+const commandBadges = {
+  'new-order':['order','建单'], 'new-item':['item','物料'],
+  'act-inbound':['inbound','入库'], 'act-outbound':['outbound','出库'],
+  'act-assembly':['assembly','组装'], 'act-transfer':['transfer','调拨'],
+  'new-kit':['kit','材料包'], 'new-bom':['kit','配方'],
+  'new-partner':['partner','伙伴'], 'new-contact':['contact','联系人']
+};
+
+function commandBadge(e) {
+  if(e.kind==='cmd')return commandBadges[e.id]||['cmd','操作'];
+  if(e.kind==='route')return ['route','跳转'];
+  if(e.title.startsWith('联系人：'))return ['contact','联系人'];
+  if(e.inspectKind==='item'&&e.icon==='kit')return ['kit','材料包'];
+  return [e.inspectKind,e.title.split('：')[0]];
+}
+
 export function renderCommandResults(entries, query = '') {
   const q = query.trim().toLowerCase();
   const matched = entries.filter(e => !q || matches([e.id,e.title,e.sub,e.keywords].join(' '),q)).slice(0, q ? 80 : 18);
   if (!matched.length) {
     return `<p class="ui-empty">未找到与「${escapeHtml(query)}」匹配的物料、单号或命令。</p>`;
   }
-  return matched.map(e => `
+  return matched.map(e => {
+    const [type,label]=commandBadge(e);
+    const title=e.kind==='cmd'?e.title:e.title.replace(/^[^：]+：/,'');
+    const detail=e.sub.replace(/^(ACTION|NAVIGATION) · /,'');
+    return `
     <button type="button" class="cmd-item"
       data-cmd-kind="${escapeHtml(e.kind)}"
       data-cmd-id="${escapeHtml(e.id)}"
       data-cmd-inspect="${escapeHtml(e.inspectKind || '')}">
-      <span class="choice-name">${(e.inspectKind==='item'&&thumb(e.id))||icon(e.icon || 'doc')}<strong>${escapeHtml(e.title)}</strong></span>
-      <span class="mono muted cmd-detail">${escapeHtml(e.sub)}</span>
+      <span class="cmd-badge" data-type="${escapeHtml(type)}">${icon(type==='shipment'?'kit':e.icon||'doc')}${escapeHtml(label)}</span>
+      <span class="choice-name">${e.inspectKind==='item'?thumb(e.id):''}<strong>${escapeHtml(title)}</strong></span>
+      <span class="muted cmd-detail">${escapeHtml(detail)}</span>
     </button>
-  `).join('');
+  `}).join('');
 }

@@ -124,3 +124,17 @@ test('deduction batch tags auto-fill single in-stock lot, filter out zero-stock 
   assert.equal(validateBatchDeductions(d,[untaggedItem],'主仓库').ok,true);
   assert.equal(untaggedItem.Lot_Spec_Tag,'');
 });
+
+test('命令面板使用分类胶囊并保留搜索、跳转标识与转义',()=>{
+  const entries=[
+    {kind:'inspect',inspectKind:'shipment',title:'包裹：<测试>',id:'SHP-X',sub:'A&B',icon:'outbound'},
+    {kind:'route',title:'跳转：订单',id:'orders',sub:'NAVIGATION · #orders',icon:'orders'}
+  ];
+  const html=renderCommandResults(entries,'包裹');
+  assert.match(html,/data-type="shipment"/);
+  assert.match(html,/data-cmd-id="SHP-X"/);
+  assert.match(html,/&lt;测试&gt;/);
+  assert.match(html,/A&amp;B/);
+  assert.doesNotMatch(html,/data-cmd-kind="route"/);
+  assert.match(renderCommandResults(entries,'跳转'),/data-type="route"/);
+});
