@@ -34,7 +34,7 @@ import {
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=sort36';
+} from './components/orderModal.js?v=date1';
 import {
   cleanLotTag,
   computeDashboardMetrics,

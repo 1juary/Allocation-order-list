@@ -99,7 +99,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     srcOrd?.Contact_ID || ''
   );
 
-  const defaultPlanned = srcLines?.[0]?.Planned_Date || defaultPlannedDateFor(activeCat);
+  const defaultPlanned = editOrder ? (srcLines[0]?.Planned_Date || '') : '';
   const defaultPurpose = convertFrom
     ? `${srcOrd?.Purpose_Background || ''}（由研发需求 ${srcOrd?.Order_ID} 转化）`.trim()
     : (srcOrd?.Purpose_Background || '');
@@ -199,7 +199,9 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
         <label class="field">
           <span>计划交付 / 期望到货日 *</span>
-          <input type="date" name="Planned_Date" id="ord-planned-date" value="${escapeHtml(defaultPlanned)}" required>
+          <input type="date" name="Planned_Date" id="ord-planned-date" value="${escapeHtml(defaultPlanned)}" required autocomplete="off">
+          ${editOrder?'':`<button type="button" id="ord-use-date" class="ghost-btn sm">采用建议日期 ${defaultPlannedDateFor(activeCat)}</button>`}
+          <small id="ord-date-error" role="alert" hidden>请手动选择交期。</small>
         </label>
       </div>
 
@@ -320,7 +322,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <small>配置或校准差异填在规格栏。PCB 不兼容或采购料号不同，请新建料号。</small>
         <div id="ord-lines-wrap" style="display:grid;gap:0.45rem;margin-top:0.35rem;">
           ${(srcLines && srcLines.length ? srcLines : [{}]).map(line =>
-            renderOrderLineInputRow(data, editOrder ? line : { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
+            renderOrderLineInputRow(data, editOrder ? line : { ...line, Planned_Date:'', Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
           ).join('')}
         </div>
         <div class="quick-chips" id="spec-quick-chips">
@@ -369,7 +371,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
       ${grip("移动订单物料")}<select data-lookup="item" class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input data-suggest="spec" class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
-      <input class="ol-date" type="date" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
+      <input class="ol-date" type="date" required autocomplete="off" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
       <button type="button" class="ghost-btn sm btn-del-ol-row" ${removeLocked ? `disabled title="${persisted ? '已保存明细不可直接删除，请在订单详情使用“取消未交数量”' : '已有收发流水，不可移除'}"` : 'title="移除未保存的新增行"'}>${icon('close')}</button>
     </div>
   `;
@@ -396,6 +398,28 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const extInput = form.querySelector('#ord-extno-input');
   const commWrap = form.querySelector('#ord-commercial-wrap');
   const linesWrap = form.querySelector('#ord-lines-wrap');
+
+  const useDate=form.querySelector('#ord-use-date');
+  const dateError=form.querySelector('#ord-date-error');
+  const syncDates=()=>{
+    dateError.hidden=Boolean(plannedInput.value);
+    for(const input of linesWrap.querySelectorAll('.ol-date')){
+      if(!input.dataset.individual)input.value=plannedInput.value;
+    }
+  };
+  for(const input of linesWrap.querySelectorAll('.ol-date')){
+    if(input.value&&input.value!==plannedInput.value)input.dataset.individual='1';
+  }
+  linesWrap.addEventListener('input',e=>{
+    if(e.target.matches('.ol-date'))e.target.dataset.individual='1';
+  });
+  plannedInput.addEventListener('input',syncDates);
+  plannedInput.addEventListener('invalid',()=>{dateError.hidden=false});
+  if(useDate)useDate.onclick=()=>{
+    plannedInput.value=defaultPlannedDateFor(catSel.value);
+    syncDates();
+    plannedInput.focus();
+  };
 
   const inlinePartnerBox = form.querySelector('#inline-partner-box');
   const ipName = form.querySelector('#ip-name');
@@ -713,8 +737,8 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     if (hideContact) inlineBox.hidden = true;
     cntLabel.textContent = '收件 / 对接联系人' + (m.requireContact ? ' *' : '');
 
-    if (!isEdit && plannedInput) {
-      plannedInput.value = defaultPlannedDateFor(catSel.value);
+    if (useDate) {
+      useDate.textContent='采用建议日期 '+defaultPlannedDateFor(catSel.value);
     }
 
     extWrap.hidden = !m.requireExtNo;
@@ -752,8 +776,6 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const d = Object.fromEntries(fd.entries());
     if(d.Order_Category==='PRODUCTION')d.Status='Open';
     const catMeta = ORDER_CATEGORY_META[d.Order_Category] || ORDER_CATEGORY_META.RD_SAMPLE;
-    const plannedDate = d.Planned_Date || defaultPlannedDateFor(d.Order_Category);
-
     const activeLines = Array.from(linesWrap.querySelectorAll('.order-line-row'))
       .filter(row => Boolean(row.querySelector('.ol-item')?.value))
       .map(row => {
@@ -765,7 +787,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
           Spec_Variant: row.querySelector('.ol-spec').value.trim(),
           Requested_Qty: req,
           Fulfilled_Qty: ful,
-          Planned_Date: row.querySelector('.ol-date')?.value || plannedDate,
+          Planned_Date: row.querySelector('.ol-date').value,
           Line_Status: ful >= req ? 'Done' : (ful > 0 ? 'Partial' : 'Open')
         };
       });

@@ -205,3 +205,10 @@ dialog#command-dialog { width:min(100vw - 28px,clamp(1000px,74vw,1600px)); }
   #cmd-results .cmd-material { grid-template-columns: minmax(76px,1fr) minmax(0,1.5fr); }
   #cmd-results .cmd-material > span:nth-child(2) { grid-area:2/1/3/-1; }
 }
+
+#new-order-form #ord-planned-date:invalid:not(:focus),
+#new-order-form .ol-date:invalid:not(:focus) {
+  background:#f1f5f9; color:#64748b; border-color:#cbd5e1; box-shadow:none;
+}
+#new-order-form #ord-date-error { color:#ad3026; }
+#new-order-form #ord-use-date { justify-self:start; padding:3px 6px; color:#2459a9; }

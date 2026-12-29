@@ -506,6 +506,13 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   assert.match(freeDraft,/title="移除未保存的新增行"/);
 
   const convModalHtml = renderOrderModalHtml(data, 'SO_FORMAL', { convertFrom: { order: ord2, lines: ord2Lines } });
+  const copyHtml=renderOrderModalHtml(data,'RD_SAMPLE',{copy:{order:ord2,lines:ord2Lines}});
+  for(const html of [newModalHtml,convModalHtml,copyHtml]){
+    assert.match(html,/id="ord-planned-date" value="" required/);
+    assert.match(html,/class="ol-date"[^>]*required[^>]*value=""/);
+    assert.match(html,/id="ord-use-date"/);
+  }
+  assert.ok(editModalHtml.includes('id="ord-planned-date" value="'+ord2Lines[0].Planned_Date+'"'));
   assert.ok(convModalHtml.includes('data-convert-from="ORD-202612-002"'));
   assert.ok(convModalHtml.includes('由研发需求 ORD-202612-002 转化'));
 
