@@ -154,3 +154,29 @@ test('共享排序按范围校验版本，冲突整批拒绝，恢复默认保�
  assert.throws(()=>save({...order,key:'bad'}));
  assert.equal(db.tables.Order_Master.rows.length,0);
 });
+
+test('多物料调拨合并校验库存、分行配对，重复领用行与超领整批拒绝',()=>{
+  const seed={Item_Master:[{Item_ID:'A'},{Item_ID:'B'}],
+    Inventory_Ledger:['A','B'].map((id,i)=>({...row('',i+3,id),Location_Holder:'主仓库'})),
+    Order_Master:[{Order_ID:'O',Order_Category:'INTERNAL',Partner_ID:'实验室',Status:'Open'}],
+    Order_Line:['A','B'].map(Item_ID=>({Item_ID,Order_ID:'O',Order_Line_ID:'L'+Item_ID,Requested_Qty:2,Fulfilled_Qty:0,Line_Status:'Open'}))};
+  const db=database(seed);
+  const p={Movement_Type:'202_INTERNAL_MOVE',From_Location:'主仓库',To_Location:'实验室',Txn_Date:'2026-12-29'};
+  const a={Item_ID:'A',Lot_Spec_Tag:'X',Qty:2},b={...a,Item_ID:'B'};
+  const batch=(Items,Ref_Order_ID='')=>gas.recordTransferBatch_(db,{...p,Items,Ref_Order_ID});
+  assert.throws(()=>batch([a,a]),/不足/);
+  const x={...a,Ref_Order_ID:'O',Ref_Order_Line_ID:'LA'},y={...b,Ref_Order_ID:'O',Ref_Order_Line_ID:'LB'};
+  assert.throws(()=>batch([x,x],'O'),/重复/);
+  assert.throws(()=>batch([x,{...y,Qty:3}],'O'));
+  assert.equal(db.requests.length,0);
+  const prev=gas.Utilities.getUuid;
+  let seq=0;gas.Utilities.getUuid=()=>String(++seq);
+  try{
+    const {ledger}=batch([x,y],'O');
+    assert.equal(ledger.length,4);
+    assert.equal(ledger[0].Movement_Group_ID,ledger[1].Movement_Group_ID);
+    assert.notEqual(ledger[0].Movement_Group_ID,ledger[2].Movement_Group_ID);
+    assert.equal(ledger.reduce((sum,r)=>sum+r.Qty_Delta,0),0);
+    for(const id of ['LA','LB'])assert.equal(db.tables.Order_Line.byId.get(id).data.Fulfilled_Qty,2);
+  }finally{gas.Utilities.getUuid=prev}
+});

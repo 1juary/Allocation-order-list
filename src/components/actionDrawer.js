@@ -435,7 +435,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </div>
         <label class="field">
           <span>目标物料 *</span>
-          <select data-lookup="item" name="Item_ID" id="tr-item-id" class="${!initTrItemId ? 'is-placeholder' : ''}" required>${trItemOptions}</select>
+          <select data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required>${trItemOptions}</select>
         </label>
         <div class="form-grid">
           <label class="field">
@@ -448,6 +448,14 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
         </div>
       </div>
+      <section id="tr-more">
+        <div class="tr-extra"></div>
+        <div class="tr-tools">
+          <button type="button" class="sm" data-pick-many=".tr-item">批量选择</button>
+          <button type="button" class="sm" id="tr-add">＋ 添加物料</button>
+          <small class="muted">同一批共用仓位、日期和保管人</small>
+        </div>
+      </section>
       <div class="form-grid drawer-group" id="tr-move-fields"><h3>仓位流向与领用人</h3>
         <label class="field">
           <span>调出仓位（扣减库存） *</span>
@@ -474,6 +482,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <textarea name="Notes" placeholder="如：移交实验室做可靠性测试 / 月末实物盘点对齐"></textarea>
       </label>
       <div class="dialog-actions">
+        <button type="button" id="tr-print">打印调拨单 / PDF</button>
         <button type="submit" class="primary">提交台账凭证</button>
       </div>
     </form>

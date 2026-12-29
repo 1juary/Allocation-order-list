@@ -189,7 +189,7 @@ export function installLookups(getState,{history=true}={}) {
 // quantities follow the single-add path. Never overwrite linked or filled rows.
 function pickMany(button,data) {
   const form=button.form;
-  const add=form.querySelector({'.ol-item':'#btn-add-order-line','.ib-child':'#btn-add-item-bom-row',
+  const add=form.querySelector({'.tr-item':'#tr-add','.ol-item':'#btn-add-order-line','.ib-child':'#btn-add-item-bom-row',
     '.prod-material':'[data-add-extra]', '.pi-item':'#btn-add-parcel-row','.comp-item':'#btn-add-assy-row'}[button.dataset.pickMany]);
   const selector=button.dataset.pickMany;
   const present=()=>Array.from(form.querySelectorAll(selector));

@@ -219,3 +219,11 @@ dialog#command-dialog { width:min(100vw - 28px,clamp(1000px,74vw,1600px)); }
 #action-drawer-form #tr-qty::placeholder { color:#64748b; opacity:1; }
 #action-drawer-form .req-star { color:#c5221f; }
 #tr-today { justify-self:start; padding:3px 6px; color:#2459a9; }
+
+.tr-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.tr-extra-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(105px,.7fr) auto; align-items:end; gap:10px; padding:12px; margin-bottom:8px; background:#f8fafc; border:1px solid #dbe4ed; border-radius:8px; }
+.tr-extra-row > label { min-width:0; }
+@media(max-width:680px) {
+  .tr-extra-row { grid-template-columns:minmax(0,1fr) auto; }
+  .tr-extra-row label:nth-child(-n+2) { grid-column:1/-1; }
+}

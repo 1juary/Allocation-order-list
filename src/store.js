@@ -624,12 +624,16 @@ export function createStore(onChange, options = {}) {
       return { assemblyBatchId: batchId };
     }
 
+    if(action==='recordTransferBatch'){
+      for(const r of payload.Items)applyLocalMutation('recordTransferOrAdjust',{...payload,...r,Items:undefined},state);
+      return {ok:true};
+    }
     if (action === 'recordTransferOrAdjust') {
       const qty = parseNum(payload.Qty || 0);
       const holderPerson = String(payload.Holder_Person || '').trim();
       if (payload.Movement_Type === '202_INTERNAL_MOVE') {
         const abs = Math.abs(qty);
-        const moveId = 'MOVE-' + Date.now();
+        const moveId = 'MOVE-' + Date.now()+'-'+state.data.Inventory_Ledger.length;
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
           Movement_Group_ID: moveId,
@@ -694,7 +698,9 @@ export function createStore(onChange, options = {}) {
       if (target.Assembly_Batch_ID) {
         group = all.filter(r => r.Assembly_Batch_ID === target.Assembly_Batch_ID);
       } else if (target.Movement_Type === '202_INTERNAL_MOVE') {
-        const mates = [all[tIdx - 1], all[tIdx + 1]].filter(Boolean);
+        const mates = target.Movement_Group_ID
+          ? all.filter(r=>r!==target&&r.Movement_Group_ID===target.Movement_Group_ID)
+          : [all[tIdx - 1], all[tIdx + 1]].filter(Boolean);
         const mate = mates.find(c =>
           c.Movement_Type === '202_INTERNAL_MOVE' &&
           c.Item_ID === target.Item_ID &&
@@ -702,7 +708,8 @@ export function createStore(onChange, options = {}) {
           parseNum(c.Qty_Delta) === -parseNum(target.Qty_Delta) &&
           !String(c.Notes || '').includes('[已冲销]')
         );
-        if (mate) group = [target, mate];
+        if(!mate)throw Error('未找到调拨配对流水，请核对记录');
+        group = [target, mate];
       }
       const reasonText = payload.Reason ? ` · 原因: ${String(payload.Reason).trim()}` : '';
       const revRows = [];
@@ -855,6 +862,8 @@ export function createStore(onChange, options = {}) {
       (action==='saveEmployee'||['recordOutbound','archiveNote'].includes(action)&&
         ['Sender_Company','Sender_Name','Sender_Address','Sender_Phone'].some(k=>(payload.doc||payload)[k])))
       throw Error('请先升级 GAS 3.5 并刷新，再保存员工或送货方资料');
+    if(action==='recordTransferBatch'&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.7))
+      throw Error('多物料调拨需先部署 GAS 3.7 并刷新');
     if(action==='recordInbound')checkReceipt(state.data,payload);
     if(action==='recordOutbound'){
       const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));
@@ -1038,7 +1047,7 @@ export function createStore(onChange, options = {}) {
     }
 
     const before=state.data.Inventory_Ledger.length;
-    const guarded=['recordOutbound','recordTransferOrAdjust','reverseLedgerEntry'].includes(action);
+    const guarded=['recordOutbound','recordTransferBatch','recordTransferOrAdjust','reverseLedgerEntry'].includes(action);
     const backup=guarded?structuredClone(state.data):null;
     let localRes;
     try{

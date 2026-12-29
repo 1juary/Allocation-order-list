@@ -1,3 +1,4 @@
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
 import {bindDestination,bindReturn} from './routing.js?v=route34';
@@ -15,17 +16,17 @@ import {openIssueNote,issueEligibility} from './components/issueNote.js?v=202612
 import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
 import { icon } from './icons.js';
-import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=sort36';
+import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=batch37';
 import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=fold36';
-import { installLookups, bindListKeys } from './components/lookup.js?v=staff35';
+import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=transfer37';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=batch37';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=sort36';
 import {
@@ -43,7 +44,7 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=sort36';
+import { createStore, queueMatches } from './store.js?v=batch37';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=20261227p';
 import { renderLedgerView } from './views/ledgerView.js?v=tables2';
@@ -585,7 +586,17 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   const form=body.querySelector('#action-drawer-form');
   if(form)form.insertAdjacentHTML('afterbegin',fieldTips());
   if(form)fillRemaining(form,store.state.data,toast);
-  if(form)watchImpact(form,store.state.data,()=>form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid') ? [] : store.previewLedger(form.dataset.action,drawerPayload(form)));
+  if(tab==='transfer')bindTransfer(form,store,toast,openCenterModal);
+  if(form)watchImpact(form,store.state.data,()=>{
+    if(form.querySelector('select:is([name=Location_Holder],[name=From_Location],[name=To_Location]):enabled:invalid'))return [];
+    const p=drawerPayload(form);
+    if(tab==='transfer'&&form.querySelector('.tr-extra-row')){
+      p.Items=transferItems(form,p);
+      checkTransfer(store.state.data,p,p.Items);
+      return store.previewLedger('recordTransferBatch',p);
+    }
+    return store.previewLedger(form.dataset.action,p);
+  });
   highlightRequiredStars(body);
   showDrawer(dlg);
   requestAnimationFrame(() => fitSecondaryDialog(dlg));
@@ -1050,26 +1061,18 @@ function bindActionDrawerForm(tab, container, dlg) {
           form.querySelector('#tr-holder-person')?.focus();
           return false;
         }
-        const moveItems = [{
-          Item_ID: payload.Item_ID,
-          Lot_Spec_Tag: String(payload.Lot_Spec_Tag || '').trim(),
-          Qty: Math.max(1, Math.abs(parseNum(payload.Qty))),
-          Location_Holder: payload.From_Location || '主仓库'
-        }];
-        const chk = validateBatchDeductions(payload.From_Location==='个人借用仓'?holderStock(store.state.data,payload.Holder_Person):store.state.data, moveItems, payload.From_Location || '主仓库');
-        if (!chk.ok) {
-          toast(chk.message, 'error');
-          form.querySelector('#tr-tag')?.focus();
-          return false;
-        }
-        payload.Lot_Spec_Tag = moveItems[0].Lot_Spec_Tag;
+        const items=transferItems(form,payload);
+        try{checkTransfer(store.state.data,payload,items)}
+        catch(err){toast(err.message,'error');return false}
+        payload.Lot_Spec_Tag=items[0].Lot_Spec_Tag;
+        if(items.length>1)payload.Items=items;
       } else {
         payload.Lot_Spec_Tag = cleanLotTag(payload.Lot_Spec_Tag);
       }
     }
 
     try {
-      const res = await store.mutate(action, payload, dlgTitleFor(action), { requestId: sessionReqId });
+      const res = await store.mutate(action==='recordTransferOrAdjust'&&payload.Items?'recordTransferBatch':action, payload, dlgTitleFor(action), { requestId: sessionReqId });
       dlg.close();
       if (res.queued) toast('网络异常，已加入待同步队列并在本地生效', 'error');
       else toast(res.live ? '已写入 Google Sheets 并刷新' : '演示模式：台账流水已更新', 'success');
@@ -1711,6 +1714,7 @@ function init() {
   // Static buttons
   document.getElementById('btn-quick-in').addEventListener('click', () => openActionDrawer('inbound'));
   document.getElementById('btn-quick-out').addEventListener('click', () => openActionDrawer('outbound'));
+  document.getElementById('btn-quick-move').addEventListener('click',()=>openActionDrawer('transfer'));
   document.getElementById('btn-quick-assy').addEventListener('click', () => openActionDrawer('assembly'));
   document.getElementById('btn-command').addEventListener('click', openCommandPalette);
   document.getElementById('btn-new-order').addEventListener('click', () => openNewOrderModal('RD_SAMPLE'));

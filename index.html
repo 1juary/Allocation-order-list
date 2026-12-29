@@ -18,9 +18,9 @@
   <link rel="stylesheet" href="./styles/kit.css?v=space1">
   <link rel="stylesheet" href="./styles/orders.css?v=sort36">
   <link rel="stylesheet" href="./styles/rowMove.css?v=20261227type3">
-  <link rel="stylesheet" href="./styles/components.css?v=transfer37">
+  <link rel="stylesheet" href="./styles/components.css?v=batch37">
   <link rel="stylesheet" href="./styles/registers.css?v=tables2">
-  <script type="module" src="./src/app.js?v=transfer37"></script>
+  <script type="module" src="./src/app.js?v=batch37"></script>
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
@@ -81,6 +81,10 @@
       <button id="btn-quick-assy" class="op-trigger" data-tone="signal" type="button">
         <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span class="op-label">一键组装</span><kbd class="mono">301/302</kbd>
+      </button>
+      <button id="btn-quick-move" class="op-trigger" title="调拨 / 盘点" type="button">
+        <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" aria-hidden="true"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3"/></svg>
+        <span class="op-label">调拨 / 盘点</span><kbd class="mono">202/401</kbd>
       </button>
       <button id="btn-help" type="button" title="使用帮助与最近访问 (F1)" class="cmd-trigger"><b>?</b><span class="op-label">使用帮助</span><kbd>F1</kbd></button>
       <button id="btn-command" class="cmd-trigger" type="button" aria-keyshortcuts="Control+k Meta+k">

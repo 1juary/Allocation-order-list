@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.6 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.7 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：14 张底层数据表 + 2 张只读自动视图
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.6';
+const SCHEMA_VERSION = '3.7';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -171,6 +171,7 @@ function dispatch_(req) {
     recordProduction: recordProduction_,
     recordAssembly: recordAssembly_,
     recordTransferOrAdjust: recordTransferOrAdjust_,
+    recordTransferBatch: recordTransferBatch_,
     updateLedgerMeta: updateLedgerMeta_,
     reverseLedgerEntry: reverseLedgerEntry_
   };
@@ -1523,13 +1524,35 @@ function recordAssembly_(db, p) {
   return { assemblyBatchId: batchId, ledger };
 }
 
-function recordTransferOrAdjust_(db, p) {
+// One request and one Sheets commit. Each pair keeps its own reversal key.
+function recordTransferBatch_(db,p){
+  if(p.Movement_Type!=='202_INTERNAL_MOVE'||!p.From_Location||!p.To_Location||!p.Txn_Date||
+     !Array.isArray(p.Items)||p.Items.length<2)fail_('INVALID_INPUT','请核对调拨日期、仓位和明细');
+  const rows=[],seen=new Set(),order=p.Ref_Order_ID||'';
+  for(const [i,r] of p.Items.entries()){
+    const item=db.tables.Item_Master.byId.get(r.Item_ID)?.data;
+    if(!item||item.Item_Type==='KIT'||item.Status==='Deprecated'||item.Is_Archived===true||
+       (r.Ref_Order_ID||'')!==order||!!order!==!!r.Ref_Order_Line_ID)
+      fail_('INVALID_INPUT','请核对第 '+(i+1)+' 行物料和领用单');
+    if(order&&seen.has(r.Ref_Order_Line_ID))fail_('INVALID_INPUT','不能重复选择同一领用明细');
+    seen.add(r.Ref_Order_Line_ID);
+    recordTransferOrAdjust_(db,{...p,Items:undefined,Item_ID:r.Item_ID,Qty:r.Qty,
+      Lot_Spec_Tag:r.Lot_Spec_Tag,Ref_Order_Line_ID:r.Ref_Order_Line_ID||''},rows);
+  }
+  const ledger=appendDbLedgerRows_(db,rows);
+  if(order)for(const r of p.Items)updateOrderLineFulfilledDb_(db,r.Ref_Order_Line_ID,Number(r.Qty));
+  return {ledger};
+}
+
+function recordTransferOrAdjust_(db, p, staged) {
+  if(p.Items)fail_('INVALID_INPUT','多行调拨请使用批量接口');
   const qty = Number(p.Qty || 0);
   if (!p.Item_ID || !qty) fail_('INVALID_INPUT', '物料与数量不能为空');
   const txnDate = p.Txn_Date || todayStr_();
   const rows = [];
   if (p.Movement_Type === '202_INTERNAL_MOVE') {
-    const absQty = Math.abs(qty);
+    if(!Number.isSafeInteger(qty)||qty<=0)fail_('INVALID_INPUT','调拨数量必须为正整数');
+    const absQty = qty;
     const from=String(p.From_Location||'主仓库').trim(),to=String(p.To_Location||'实验室').trim();
     const balance=db.tables.Inventory_Ledger.rows.reduce((n,{data:r})=>n+(
       r.Item_ID===p.Item_ID && (r.Location_Holder||'主仓库')===from && cleanLotTag_(r.Lot_Spec_Tag)===cleanLotTag_(p.Lot_Spec_Tag)?Number(r.Qty_Delta):0),0);
@@ -1538,6 +1561,8 @@ function recordTransferOrAdjust_(db, p) {
     if(p.Ref_Order_ID || p.Ref_Order_Line_ID){
       const line=db.tables.Order_Line.byId.get(p.Ref_Order_Line_ID)?.data;
       if(refOrd?.Order_Category!=='INTERNAL'||!line||line.Order_ID!==refOrd.Order_ID||line.Item_ID!==p.Item_ID||
+         ['Done','Cancelled'].includes(refOrd.Status)||['Done','Cancelled'].includes(line.Line_Status)||
+         absQty>Number(line.Requested_Qty)-Number(line.Fulfilled_Qty||0)||
          from!=='主仓库'||to!==internalDestination_(db,refOrd.Partner_ID))
         fail_('INVALID_INPUT','请核对内部领用单、物料和调拨方向');
     }
@@ -1575,6 +1600,7 @@ function recordTransferOrAdjust_(db, p) {
       Source_Channel: '内部调拨',
       Notes: '调拨接收自 ' + (p.From_Location || '主仓库') + (p.Notes ? ' | ' + p.Notes : '')
     });
+    if(staged){staged.push(...rows);return}
     const ledger = appendDbLedgerRows_(db, rows);
     if (p.Ref_Order_Line_ID) updateOrderLineFulfilledDb_(db, p.Ref_Order_Line_ID, absQty);
     return { ledger };

@@ -74,19 +74,19 @@ export function handoverMessage(rows) {
   ].join('\n');
 }
 
-function renderHandoverSheet(rows, today) {
+export function renderHandoverSheet(rows, today) {
   const first = rows[0];
   const projects = [...new Set(rows.map(r => r.project).filter(Boolean))].join(' / ') || '—';
   const purposes = [...new Set(rows.map(r => r.purpose).filter(Boolean))].join('；') || '内部研发/测试领用移交';
   return `<section class="dn-sheet">
     <div class="dispatch-head">
-      <strong>内部移交</strong>
-      <div><h2>内部物料移交单</h2>Internal Material Handover Note</div>
+      <strong>${first.from?'未过账':'内部移交'}</strong>
+      <div><h2>${first.from?'内部物料调拨单':'内部物料移交单'}</h2>Internal Material Handover Note</div>
       <span>${h(today)}</span>
     </div>
     <div class="dispatch-meta">
       <div>接收部门 / 库位　<strong contenteditable="true">${h(first.target)}</strong>${first.dri ? `（领用人：${h(first.dri)}）` : ''}</div>
-      <div>移出库位　<strong contenteditable="true">主仓库</strong>　｜　项目　${h(projects)}　｜　${rows.length} 项 · 合计 ${h(dispatchTotals(rows))}</div>
+      <div>移出库位　<strong contenteditable="true">${h(first.from||'主仓库')}</strong>${first.operator?'　经办人：'+h(first.operator):''}　｜　项目　${h(projects)}　｜　${rows.length} 项 · 合计 ${h(dispatchTotals(rows))}</div>
     </div>
     <table class="dn-table" style="width:100%">
       <thead>
