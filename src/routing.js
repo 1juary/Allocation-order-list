@@ -98,10 +98,15 @@ export function bindReturn(form,data){
   person.onchange=lots;
   return ()=>{
     const on=form.elements.From_Location.value==='个人借用仓'&&!form.elements.From_Location.disabled;
+    // A hidden primary row has no batch of its own. The first remaining
+    // material supplies the holder list; its own lot selector stays editable.
+    const primary=!item.disabled;
+    const id=primary?item.value:form.querySelector('.tr-extra select.tr-item')?.value||'';
     for(const field of [person,batch]){
-      field.closest('label').hidden=!on;
-      field.disabled=!on;
-      field.required=on;
+      const visible=on&&(field===person||primary);
+      field.closest('label').hidden=!visible;
+      field.disabled=!visible;
+      field.required=visible;
     }
     for(const field of [holder,tag])field.closest('label').hidden=on;
     if(!on){
@@ -109,13 +114,13 @@ export function bindReturn(form,data){
       active=false;
       return;
     }
-    const previous=active&&person.dataset.item===item.value?person.value:'';
-    const priorLot=previous?tag.value:'';
-    person.dataset.item=item.value;
+    const previous=active?person.value:'';
+    const priorLot=previous&&person.dataset.item===id?tag.value:null;
+    person.dataset.item=id;
     active=true;
-    people=returnBalances(data,item.value);
+    people=returnBalances(data,id);
     select(person,[...people].map(([who,map])=>new Option(who+' · 可归还 '+[...map.values()].reduce((a,b)=>a+b,0),who)),
-      !item.value?'请先选择物料':people.size?'请选择原保管人':'该物料没有可归还余额');
+      !id?'请先选择物料':people.size?'请选择原保管人':'该物料没有可归还余额');
     if(previous&&people.has(previous))person.value=previous;
     lots();
     if(previous&&person.value===previous&&people.get(previous)?.has(priorLot)){

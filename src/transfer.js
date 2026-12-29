@@ -383,7 +383,8 @@ export function bindTransfer(form,store,toast,open){
   },true);
   form.addEventListener('change',e=>{
     if([orderSel,type].includes(e.target))tools();
-    if([from,material,q('[data-return-holder] select')].includes(e.target))
+    if([from,material,q('[data-return-holder] select')].includes(e.target)||
+       (primaryRow?.hidden&&(e.target===form||e.target.matches('.tr-extra select.tr-item'))))
       for(const row of list.children)lots(row,true);
   });
 

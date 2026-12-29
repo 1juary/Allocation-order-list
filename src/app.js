@@ -1,9 +1,9 @@
 import {installLoans} from './components/loanView.js';
-import {bindLoanForm} from './components/loanForm.js?v=trSingle41';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=trSingle41';
+import {bindLoanForm} from './components/loanForm.js?v=qa43';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa43';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=staff35';
-import {bindDestination,bindReturn} from './routing.js?v=route34';
+import {bindDestination,bindReturn} from './routing.js?v=qa43';
 import {possibleRepeat} from './receiving.js';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=match1';
 import {holderStock} from './shipping.js';
@@ -883,7 +883,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     const qtyIn = form.querySelector('#tr-qty');
     form.querySelector('#tr-today').onclick=()=>{
       const date=form.elements.Txn_Date;
-      date.valueAsNumber=Date.now()-new Date().getTimezoneOffset()*60000;
+      date.value=businessDate();
       date.dispatchEvent(new Event('input',{bubbles:true}));
     };
 
@@ -902,6 +902,15 @@ function bindActionDrawerForm(tab, container, dlg) {
     const dateIn = form.elements.Txn_Date;
     form.querySelector('[data-operator]').hidden=!upgraded;
     const syncReturn=bindReturn(form,store.state.data);
+    let orderNotes=ordSel?.selectedOptions[0]?.dataset.purpose||'';
+    function syncOrderNotes(value=''){
+      if(notesIn&&(!notesIn.value.trim()||notesIn.value===orderNotes))notesIn.value=value;
+      orderNotes=value;
+    }
+    form.addEventListener('change',e=>{
+      if(fromLocIn.value!=='个人借用仓'||(!itemSel.disabled&&e.target!==form))return;
+      if(e.target===form||e.target.matches('.tr-extra select.tr-item'))syncReturn();
+    });
 
     const restrictRoute = (autoSelect = false) => {
       const opt = ordSel?.selectedOptions?.[0];
@@ -958,8 +967,11 @@ function bindActionDrawerForm(tab, container, dlg) {
         field.value='';
       }
       if(holderIn)holderIn.value='';
+      const wasLinked=!!ordSel?.value;
       if(ordSel)ordSel.value='';
-      if(typeof form._populateTransferOrder==='function')form._populateTransferOrder('');
+      // Only unlinking an order should remove the order's material.
+      if(wasLinked){form._populateTransferOrder('');syncOrderNotes()}
+      else if(!isMove&&tagIn)tagIn.value='';
       restrictRoute(true);
       if (ordWrap) ordWrap.hidden = !isMove;
       if (!isMove) {
@@ -973,6 +985,7 @@ function bindActionDrawerForm(tab, container, dlg) {
 
     ordSel?.addEventListener('change', () => {
       const opt = ordSel.selectedOptions?.[0];
+      syncOrderNotes(opt?.dataset.purpose);
       if (!opt || !opt.value) {
         restrictRoute(true);
         if (holderIn) holderIn.value = '';
@@ -983,7 +996,6 @@ function bindActionDrawerForm(tab, container, dlg) {
       restrictRoute(true);
       if (dateIn && !dateIn.value) dateIn.value = businessDate();
       if (holderIn) holderIn.value = opt.dataset.holder || '';
-      if (notesIn && !notesIn.value.trim() && opt.dataset.purpose) notesIn.value = opt.dataset.purpose;
       if (typeof form._populateTransferOrder === 'function') form._populateTransferOrder(opt.value);
       syncHolderRequired();
       form.dispatchEvent(new Event('input', { bubbles: true }));

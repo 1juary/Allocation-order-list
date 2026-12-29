@@ -18,6 +18,9 @@ export function bindLoanForm(form,data,prefill,readItems){
   const type=f.Loan_Type,due=f.Expected_Return_Date,purpose=f.Loan_Purpose;
   const items=new Map(data.Item_Master.map(i=>[i.Item_ID,i.Item_Name]));
   let last='',initial=prefill.Loan_Source_Ledger_ID;
+  // A source follows its physical row, even when preceding identical lots are removed.
+  const selections=new WeakMap();
+  let lastInputs=[];
   function sync(){
     const move=f.Movement_Type.value==='202_INTERNAL_MOVE';
     const borrowing=move&&to.value==='个人借用仓', returning=move&&from.value==='个人借用仓';
@@ -38,9 +41,10 @@ export function bindLoanForm(form,data,prefill,readItems){
     if(!returning)return;
     const keys=rows.map(r=>loanKey({...r,Holder_Person:p.Holder_Person}));
     const signature=JSON.stringify([keys,to.value]);
-    if(last===signature)return;
+    const inputs=rows.map(r=>r._isPrimary?f.Qty:r._rowEl.querySelector('input[type=number]'));
+    if(last===signature&&inputs.every((el,i)=>el===lastInputs[i]))return;
     last=signature;
-    const previous=[...list.querySelectorAll('select')].map(s=>s.value);
+    lastInputs=inputs;
     list.replaceChildren();
     const records=new Map();
     for(const r of loans(data)){
@@ -56,18 +60,27 @@ export function bindLoanForm(form,data,prefill,readItems){
       sel.required=true;sel.name=i?'source_'+i:'Loan_Source_Ledger_ID';
       sel.add(new Option(options.length?'请选择要核销的借出记录':'暂无匹配的可还记录',''));
       for(const r of options)sel.add(new Option([r.Ledger_ID,r.Txn_Date+' 借出',r.due?'应还 '+r.due:r.type==='LONG_TERM'?'长期保管':'历史未设置','可还 '+r.left].join(' · '),r.Ledger_ID));
-      const preferred=i===0&&initial?initial:previous[i];
+      const input=inputs[i];
+      const preferred=i===0&&initial?initial:selections.get(input);
       if(options.some(r=>r.Ledger_ID===preferred))sel.value=preferred;
       else if(options.length===1)sel.selectedIndex=1;
       all.type='button';all.className='sm';all.textContent=to.value==='主仓库'?'全部归还':'填入余量';
-      const input=rows[i]._isPrimary
-        ? f.Qty
-        : (rows[i]._rowEl?.querySelector('input[type="number"]') || form.querySelectorAll('.tr-extra .tr-extra-row input[type="number"]')[i]);
       sel.onchange=()=>{
+        selections.set(input,sel.value);
         const r=options.find(r=>r.Ledger_ID===sel.value);
         input.max=r?String(r.left):'';all.disabled=!r;
       };
-      all.onclick=()=>{input.value=input.max;input.dispatchEvent(new Event('input',{bubbles:true}))};
+      all.onclick=()=>{
+        const used=inputs.reduce((sum,el)=>sum+(el!==input&&selections.get(el)===sel.value?Math.max(0,Number(el.value)||0):0),0);
+        const left=Number(input.max)-used;
+        input.value=left>0?String(left):'';
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        if(left<=0){
+          input.setCustomValidity('该笔余额已被其他行占用，请检查重复归还');
+          input.reportValidity();
+          input.setCustomValidity('');
+        }
+      };
       sel.onchange();label.append(sel);list.append(label,all);
     });
     initial=null;
@@ -81,7 +94,12 @@ export function bindLoanForm(form,data,prefill,readItems){
     }
     sync();
   }
-  form.addEventListener('change',update);
+  form.addEventListener('change',e=>{
+    if(e.target.id==='tr-order-select'){
+      type.value='';due.value='';purpose.value='';
+    }
+    update();
+  });
   form.addEventListener('input',e=>{if(e.target.tagName!=='SELECT'&&to.value==='个人借用仓')sync()});
   form.addEventListener('click',e=>{if(e.target.closest('#tr-add,.tr-extra-row button,#tr-today,[data-fill-remaining]'))update()});
   new MutationObserver(update).observe(q('.tr-extra'),{childList:true});
