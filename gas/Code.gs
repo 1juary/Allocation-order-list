@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.8 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 3.9 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：库存、订单与借用管理
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.8';
+const SCHEMA_VERSION = '3.9';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -1498,12 +1498,22 @@ function recordOutbound_(db, p) {
 }
 
 function recordAssembly_(db, p) {
-  const produceQty = Math.abs(Number(p.Produce_Qty || 0));
-  if (!p.Parent_Item_ID || produceQty <= 0) fail_('INVALID_INPUT', '成品与组装数量必须有效');
-  const components = Array.isArray(p.Components) ? p.Components : [];
-  if (!components.length) fail_('INVALID_INPUT', '至少需要一项消耗散料');
-
-  const batchId = p.Assembly_Batch_ID || ('ASSY-' + Utilities.formatDate(new Date(), 'Asia/Shanghai', 'yyyyMMdd-HHmmss'));
+  const produceQty=Number(p.Produce_Qty);
+  if(!p.Parent_Item_ID||!Number.isSafeInteger(produceQty)||produceQty<=0)fail_('INVALID_INPUT','完工数量必须为正整数');
+  const components=Array.isArray(p.Components)?p.Components:[];
+  const valid=id=>{
+    const item=db.tables.Item_Master.byId.get(id)?.data;
+    return item&&item.Item_Type!=='KIT'&&String(item.Is_Archived).toLowerCase()!=='true';
+  };
+  if(!valid(p.Parent_Item_ID)||!components.length||components.some(c=>!valid(c.Item_ID)||
+     c.Item_ID===p.Parent_Item_ID||!Number.isSafeInteger(Number(c.Qty))||Number(c.Qty)<=0))
+    fail_('INVALID_INPUT','请核对组装产出、耗料及数量');
+  // Reversals operate on an entire batch. Never reuse a batch identifier.
+  const used=new Set(db.tables.Inventory_Ledger.rows.map(e=>e.data.Assembly_Batch_ID));
+  const prefix='ASSY-'+Utilities.formatDate(new Date(),'Asia/Shanghai','yyyyMMdd-HHmmss');
+  let batchId=String(p.Assembly_Batch_ID||'').trim()||prefix;
+  if(used.has(batchId)&&p.Assembly_Batch_ID)fail_('INVALID_INPUT','组装批次已存在，请刷新核对');
+  for(let suffix=2;used.has(batchId);suffix++)batchId=prefix+'-'+suffix;
   const txnDate = p.Txn_Date || todayStr_();
   const rows = components.map(c => ({
     Txn_Date: txnDate,
@@ -1722,6 +1732,8 @@ function recordTransferOrAdjust_(db, p, staged) {
     if (p.Ref_Order_Line_ID) updateOrderLineFulfilledDb_(db, p.Ref_Order_Line_ID, absQty);
     return { ledger };
   }
+  if(p.Movement_Type!=='401_ADJUST'||!Number.isSafeInteger(qty)||!String(p.Location_Holder||'').trim()||
+     String(p.Location_Holder).trim()==='个人借用仓')fail_('INVALID_INPUT','请核对盘点凭证、仓位和非零整数数量');
   rows.push({
     Txn_Date: txnDate,
     Movement_Type: '401_ADJUST',

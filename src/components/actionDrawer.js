@@ -327,12 +327,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
     return `
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack" data-prefill-comp="${escapeHtml(prefill.Component_Item_ID || '')}">
-        <p class="callout">默认带入我司必选件。选配件按实际使用手动添加，供应商自备件不扣我司库存。</p>
+        <p class="callout">默认带入我司必选件。修改产量只重算未手改的配方用量，请核对手填数量及选配件。</p>
         <div class="drawer-primary-box">
           <div class="form-grid drawer-group"><h3>组装产出与耗料清单</h3>
             <label class="field">
               <span>组装目标成品 / 模组 *</span>
-              <select data-lookup="item" name="Parent_Item_ID" id="assy-parent-id" required>${parentOpts}</select>
+              <select data-lookup="item" name="Parent_Item_ID" id="assy-parent-id" required><option value="">请选择组装目标</option>${parentOpts}</select>
             </label>
             <label class="field">
               <span>本次完工入库数量 *</span>
@@ -548,15 +548,15 @@ export function renderAssyComponentRow(data, comp = {}, location = '主仓库') 
     ? resolveDeductLotTag(data, comp.Item_ID, location, comp.Lot_Spec_Tag || '')
     : cleanLotTag(comp.Lot_Spec_Tag);
   const tagPh = deductTagPlaceholder(data, comp.Item_ID, location);
-  const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择耗料（未选不计入） —</option>`;
+  const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择耗料 —</option>`;
   const opts = placeholderOpt + (data.Item_Master || []).map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${comp.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)}</option>`
   ).join('');
   return `
     <div class="bom-edit-row" data-movable="">${grip("移动耗料")}
-      <select data-lookup="item" class="comp-item ${!hasItem ? 'is-placeholder' : ''}">${opts}</select>
+      <select data-lookup="item" required class="comp-item ${!hasItem ? 'is-placeholder' : ''}">${opts}</select>
       <input data-suggest="tag" data-tag-deduct="1" class="comp-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
-      <input class="comp-qty" type="number" min="1" step="1" value="${escapeHtml(comp.Qty || 1)}">
+      <input class="comp-qty" type="number" min="1" step="1" required value="${escapeHtml(comp.Qty || 1)}">
       <button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">${icon('close')}</button>
     </div>
   `;

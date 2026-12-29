@@ -607,7 +607,7 @@ export function createStore(onChange, options = {}) {
     }
 
     if (action === 'recordAssembly') {
-      const batchId = 'ASSY-' + (payload.Txn_Date || today).replace(/-/g, '') + '-' + Math.floor(Math.random() * 89 + 10);
+      const batchId = 'ASSY-' + (payload.Txn_Date || today).replace(/-/g, '') + '-' + String(state.data.Inventory_Ledger.length+1).padStart(6,'0');
       for (const comp of (payload.Components || [])) {
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '301_ASSY_CONSUME',

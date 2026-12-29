@@ -28,7 +28,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=trSingle41';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=qa44';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=photo42';
 import {
@@ -46,7 +46,7 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=loan38';
+import { createStore, queueMatches } from './store.js?v=qa44';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=loan38';
@@ -861,13 +861,27 @@ function bindActionDrawerForm(tab, container, dlg) {
       } else {
         wrap.innerHTML = renderAssyComponentRow(store.state.data, { Item_ID: prefillComp, Qty: mult }, loc);
       }
+      // Keep manual rows, quantities, lots and drag order during output edits.
+      const units=new Map(recipes.map(r=>[r.Child_Item_ID,Number(r.Qty_Per_Unit)]));
+      for(const row of wrap.querySelectorAll('.bom-edit-row')){
+        const unit=units.get(row.querySelector('.comp-item').value);
+        if(unit>0)row.dataset.autoUnit=String(unit);
+      }
     };
     syncBomRows(true);
     parentSel.addEventListener('change', () => {
       delete form.dataset.prefillComp;
       syncBomRows(false);
     });
-    qtyInput.addEventListener('input', () => syncBomRows(false));
+    wrap.addEventListener('input',e=>{
+      if(e.target.matches('.comp-item,.comp-qty'))delete e.target.closest('.bom-edit-row').dataset.autoUnit;
+    });
+    qtyInput.addEventListener('input',()=>{
+      if(!qtyInput.validity.valid)return;
+      for(const row of wrap.querySelectorAll('[data-auto-unit]')){
+        row.querySelector('.comp-qty').value=Number(row.dataset.autoUnit)*qtyInput.valueAsNumber;
+      }
+    });
     form.querySelector('#btn-add-assy-row').addEventListener('click', () => {
       wrap.insertAdjacentHTML('beforeend', renderAssyComponentRow(store.state.data, { Qty: 1 }, currentDeductLoc()));
     });
@@ -1062,8 +1076,11 @@ function bindActionDrawerForm(tab, container, dlg) {
       payload.Components = rowEls.map(row => ({
         Item_ID: row.querySelector('.comp-item').value,
         Lot_Spec_Tag: row.querySelector('.comp-tag').value.trim(),
-        Qty: Math.max(1, parseNum(row.querySelector('.comp-qty').value))
+        Qty: row.querySelector('.comp-qty').valueAsNumber
       }));
+      if(!payload.Components.length||payload.Components.some(c=>!c.Item_ID||c.Item_ID===payload.Parent_Item_ID)){
+        toast('请添加有效耗料，产出物料不能作为自身耗料','error');return false;
+      }
       const chk = validateBatchDeductions(store.state.data, payload.Components, payload.Location_Holder || '主仓库');
       if (!chk.ok) {
         toast(chk.message, 'error');

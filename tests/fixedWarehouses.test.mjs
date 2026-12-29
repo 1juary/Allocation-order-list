@@ -213,3 +213,19 @@ test('借出、延期、部分代还、全部归还与冲销均按借出流水�
     assert.equal(get().Expected_Return_Date,'2026-12-28');
   }finally{gas.Utilities.getUuid=prev}
 });
+
+test('连续组装批次不重号，冲销只影响对应批次并拦截无效耗料',()=>{
+  const db=database({Item_Master:[{Item_ID:'A'},{Item_ID:'B'},{Item_ID:'K',Item_Type:'KIT'}],
+    Inventory_Ledger:[{...row('',10,'A'),Location_Holder:'主仓库'}]});
+  const build=(item='A',qty=1)=>gas.recordAssembly_(db,{Parent_Item_ID:'B',Produce_Qty:1,
+    Components:[{Item_ID:item,Qty:qty,Lot_Spec_Tag:'X'}]});
+  for(const invalid of [['B',1],['K',1],['',1],['A',0],['A',-2],['A',1.2]])
+    assert.throws(()=>build(...invalid));
+  assert.equal(db.requests.length,0);
+  build();build();
+  const entries=db.tables.Inventory_Ledger.rows.map(r=>r.data);
+  assert.notEqual(entries[1].Assembly_Batch_ID,entries[3].Assembly_Batch_ID);
+  const result=gas.reverseLedgerEntry_(db,{Ledger_ID:entries[3].Ledger_ID,Reason:'误组装'});
+  assert.equal(result.ledger.length,2);
+  assert.ok(!entries[1].Notes.includes('已冲销'));
+});
