@@ -212,3 +212,10 @@ dialog#command-dialog { width:min(100vw - 28px,clamp(1000px,74vw,1600px)); }
 }
 #new-order-form #ord-date-error { color:#ad3026; }
 #new-order-form #ord-use-date { justify-self:start; padding:3px 6px; color:#2459a9; }
+
+#action-drawer-form[data-action="recordTransferOrAdjust"] :is(select:required:invalid,input[type=date]:invalid,#tr-qty:placeholder-shown):not(:focus) {
+  background:#f1f5f9; color:#64748b; border-color:#cbd5e1; box-shadow:none;
+}
+#action-drawer-form #tr-qty::placeholder { color:#64748b; opacity:1; }
+#action-drawer-form .req-star { color:#c5221f; }
+#tr-today { justify-self:start; padding:3px 6px; color:#2459a9; }

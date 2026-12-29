@@ -31,3 +31,10 @@ test('浏览仓位不代替业务选仓',()=>{
     }
   }
 });
+
+test('调拨数量与发生日期需明确填写',()=>{
+  const html=renderActionDrawer('transfer',data,{Qty:1});
+  assert.match(html,/变动数量 <span class="req-star"/);
+  assert.match(html,/id="tr-qty"[^>]*placeholder="请填写数量" required/);
+  assert.doesNotMatch(html,/(?:id="tr-qty"|name="Txn_Date")[^>]*value=/);
+});

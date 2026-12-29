@@ -428,8 +428,9 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             </select>
           </label>
           <label class="field">
-            <span>发生日期 *</span>
-            <input type="date" name="Txn_Date" value="${todayStr()}" required>
+            <span>发生日期 <span class="req-star" aria-hidden="true">*</span></span>
+            <input type="date" name="Txn_Date" autocomplete="off" required>
+            <button type="button" class="ghost-btn sm" id="tr-today">采用今天</button>
           </label>
         </div>
         <label class="field">
@@ -442,8 +443,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <input data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}">
           </label>
           <label class="field">
-            <span>变动数量 *（401 盘亏填负数）</span>
-            <input type="number" name="Qty" id="tr-qty" step="1" value="${escapeHtml(prefill.Qty || 1)}" required>
+            <span>变动数量 <span class="req-star" aria-hidden="true">*</span>（401 盘亏填负数）</span>
+            <input type="number" name="Qty" id="tr-qty" step="1" min="1" autocomplete="off" placeholder="请填写数量" required>
           </label>
         </div>
       </div>

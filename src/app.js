@@ -25,7 +25,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=staff35';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=staff35';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=transfer37';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=sort36';
 import {
@@ -484,7 +484,7 @@ function harvestOpenActionDrawerContext() {
   } else if (action === 'recordTransferOrAdjust') {
     const itemId = form.querySelector('#tr-item-id')?.value || '';
     const loc = String(form.querySelector('[name="From_Location"]')?.value || '').trim();
-    const qty = Math.max(1, Math.abs(parseNum(form.querySelector('#tr-qty')?.value || 1)));
+    const qty = Math.abs(parseNum(form.querySelector('#tr-qty')?.value)) || undefined;
     if (itemId) return { Item_ID: itemId, Qty: qty, Location_Holder: loc };
   } else if (action === 'recordAssembly') {
     const compPref = form.dataset.prefillComp || '';
@@ -858,6 +858,13 @@ function bindActionDrawerForm(tab, container, dlg) {
 
   if (tab === 'transfer') {
     const typeSel = form.querySelector('#tr-type');
+    const qtyIn = form.querySelector('#tr-qty');
+    form.querySelector('#tr-today').onclick=()=>{
+      const date=form.elements.Txn_Date;
+      date.valueAsNumber=Date.now()-new Date().getTimezoneOffset()*60000;
+      date.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+
     const ordWrap = form.querySelector('#tr-internal-order-wrap');
     const ordLineSel = form.querySelector('#tr-order-line-select');
     const refOrdInput = form.querySelector('#tr-ref-order');
@@ -906,6 +913,8 @@ function bindActionDrawerForm(tab, container, dlg) {
 
     typeSel?.addEventListener('change', () => {
       const isMove = typeSel.value === '202_INTERNAL_MOVE';
+      qtyIn.value='';
+      qtyIn.min=isMove?'1':'';
       form.querySelector('#tr-move-fields').hidden = !isMove;
       form.querySelector('#tr-adj-field').hidden = isMove;
       const adjustment=form.elements.Location_Holder;
@@ -930,6 +939,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     });
 
     ordLineSel?.addEventListener('change', () => {
+      qtyIn.value='';
       restrictRoute();
       const opt = ordLineSel.selectedOptions?.[0];
       if (!opt || !opt.value) {
@@ -941,13 +951,13 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
       if (refOrdInput) refOrdInput.value = opt.dataset.orderId || '';
       if (refLineInput) refLineInput.value = opt.value;
-      const qtyIn = form.querySelector('#tr-qty');
+
       if (itemSel && opt.dataset.itemId) {
         itemSel.value = opt.dataset.itemId;
         itemSel.classList.toggle('is-placeholder', !itemSel.value);
       }
       if (tagIn) syncRowDeductTag(itemSel?.value || '', tagIn, opt.dataset.tag || '');
-      if (qtyIn && opt.dataset.qty) qtyIn.value = opt.dataset.qty;
+
       if (holderIn) holderIn.value = opt.dataset.holder || '';
       syncHolderRequired();
     });
@@ -1024,6 +1034,11 @@ function bindActionDrawerForm(tab, container, dlg) {
     }
 
     if (action === 'recordTransferOrAdjust') {
+      if(!Number.isSafeInteger(Number(payload.Qty))||Number(payload.Qty)===0){
+        toast('请填写非零整数数量','error');
+        form.elements.Qty.focus();
+        return false;
+      }
       if (payload.Movement_Type === '202_INTERNAL_MOVE') {
         if (payload.From_Location === payload.To_Location) {
           toast('调出仓位与调入仓位不能相同', 'error');
