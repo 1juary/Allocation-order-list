@@ -75,3 +75,61 @@ test('album creation, ownership, optimistic version, retry, ordering and archive
   assert.equal(files.size,2);
   assert.throws(()=>ctx.readPhoto_('',{...p,key}));
 });
+
+test('all modules import the exact same singleton photos.js specifier so ledger, orders and dashboard render thumbnails',async()=>{
+  const { readdirSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const jsFiles = [];
+  const walk = dir => {
+    for (const ent of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (ent.name.endsWith('.js')) jsFiles.push(full);
+    }
+  };
+  walk('src');
+  for (const f of jsFiles) {
+    const content = readFileSync(f, 'utf8');
+    assert.doesNotMatch(
+      content,
+      /from\s+['"][^'"]*photos\.js\?[^'"]*['"]/,
+      `${f} must import photos.js without mismatched query string so store state is shared across all views`
+    );
+  }
+
+  const { installPhotos, thumb } = await import('../src/photos.js');
+  const { renderLedgerView } = await import('../src/views/ledgerView.js');
+  const { createMockData } = await import('../src/mock.js');
+  const data = createMockData();
+  const targetItem = data.Inventory_Ledger[0].Item_ID;
+  data.Attachment_Master = [{
+    Attachment_ID: 'ATT-COVER-1',
+    Entity_Type: 'ITEM',
+    Entity_ID: targetItem,
+    Description: '封面实物图',
+    Image_Type: '实物',
+    Sort_Order: 1,
+    Record_Version: 1,
+    Is_Cover: true
+  }];
+  globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} };
+  globalThis.MutationObserver ??= class { observe() {} disconnect() {} };
+  if (globalThis.document?.body) {
+    installPhotos({ state: { data, config: {} } }, () => {});
+  } else {
+    // Minimal shim to allow installPhotos to initialize module-level store
+    const prevDoc = globalThis.document;
+    globalThis.document = {
+      body: { nodeType: 1, matches: () => false, querySelectorAll: () => [] },
+      addEventListener() {}
+    };
+    try {
+      installPhotos({ state: { data, config: {} } }, () => {});
+    } finally {
+      globalThis.document = prevDoc;
+    }
+  }
+  assert.match(thumb(targetItem), /data-photo="ATT-COVER-1"/);
+  const ledgerHtml = renderLedgerView(data, { scope: 'ALL', filters: { ledgerPlace: 'ALL', ledgerGroup: 'all' } });
+  assert.match(ledgerHtml, /data-photo="ATT-COVER-1"/);
+});

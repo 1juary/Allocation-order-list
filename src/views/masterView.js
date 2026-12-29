@@ -1,6 +1,6 @@
 import {sharedOrder,queueOrder,sortCaption} from '../sharedSort.js';
 import {grip,sortedRows,localRowOrder} from '../rowMove.js?v=sort36';
-import {thumb,photoButton} from '../photos.js?v=20261227r';
+import {thumb,photoButton} from '../photos.js';
 import {sortBomChildren} from '../bomOrder.js?v=sort36';
 import {placePicker,placeName,placeQty,stockMatrix} from '../warehouse.js';
 import {matches,itemText} from '../search.js';

@@ -11,7 +11,7 @@ import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './ro
 import {bindOrderSequence,reorder} from './orderSequence.js?v=sort36';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
-import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js?v=20261227r';
+import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=trSingle41';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
@@ -30,7 +30,7 @@ import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
 import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=trSingle41';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=batchMove39';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=photo42';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -51,7 +51,7 @@ import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=loan38';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=sort36';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
 import { renderOrdersView } from './views/ordersView.js?v=batchMove39';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 
