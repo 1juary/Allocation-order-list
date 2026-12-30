@@ -2,11 +2,11 @@
 
 核对时点：**2026-12-30（Asia/Shanghai）**。本页区分仓库源码、静态前端、Apps Script 部署与真实工作簿；业务余额和订单是否结案，始终以实际工作簿和原始凭证为准。
 
-[打开线上工作台](https://1juary.github.io/Allocation-order-list/) · [日常操作](DAILY_OPERATIONS.md) · [数据库结构](SHEET_SCHEMA.md) · [返回首页](../README.md)
+[打开线上工作台](https://1juary.github.io/Allocation-order-list/) · [日常操作](../guides/DAILY_OPERATIONS.md) · [数据库结构](../reference/SHEET_SCHEMA.md) · [返回首页](../../README.md)
 
 ## 当前结论
 
-**源码已升级到 GAS 5.1，新增“契约公司 → 平级正式 PO / TMP → ORD 交付对象 → 实际出库”履约层。** 正式 ORD 通过 `Contract_Company_ID` 固定契约归属，`Partner_ID / Contact_ID` 继续记录交付对象，因此签约客户下的单据可以交付给其指定收货方。详细规则与迁移见[客户 PO / TMP 履约](CUSTOMER_PO.md)。
+**源码已升级到 GAS 5.1，新增“契约公司 → 平级正式 PO / TMP → ORD 交付对象 → 实际出库”履约层。** 正式 ORD 通过 `Contract_Company_ID` 固定契约归属，`Partner_ID / Contact_ID` 继续记录交付对象，因此签约客户下的单据可以交付给其指定收货方。详细规则与迁移见[客户 PO / TMP 履约](../reference/CUSTOMER_PO.md)。
 
 | 层面 | 本次核实 | 当前状态 |
 | :--- | :--- | :--- |
@@ -28,8 +28,8 @@
 - **阻断出口。** 清单外或超量物料提交前可转入独立 TMP，带入原公司、项目建议、参考 PO、物料、数量和日期；创建后只预填 ORD，不自动发货或扣库。
 - **旧数据边界。** `migrateAllocation50` 不自动猜历史单归属。未绑定历史正式单继续显示提示并可在平铺视图核对；未关联 ORD 的直接出库不自动计入 PO。
 - **GAS 单文件清理。** 业务代码与必要的手工数据库维护函数都保留在 `gas/Code.gs`，不新增独立运维项目；删除 3.1–4.2 的旧 migration 链，只保留 `migrateAllocation50`、现行 `setupSheetsManually/initSchema_` 和照片目录配置。维护函数仍不注册为 Web action。
-- **一次性订单物理清理 V1。** `previewApprovedOrderRemovalV1` 只读规划，`removeApprovedOrdersV1` 从临时脚本属性读取精确订单号并在一次批处理中清理主单、明细、相关索引/偏好/回执；有库存流水或审计快照引用时阻断整次操作。不属于常规业务功能，操作步骤见[订单清理 V1](ORDER_REMOVAL_V1.md)。
-- **一次性履约归集 V1。** `previewFulfillmentReconciliationV1` 在内存副本演练，`applyFulfillmentReconciliationV1` 在锁内一次提交正式绑定、各 TMP 与派生执行单、明细/流水改挂、商务字段清空及既有退回流水冲销；写完成事件后可幂等重跑。步骤见[履约归集 V1](FULFILLMENT_RECONCILIATION_V1.md)。
+- **一次性订单物理清理 V1。** `previewApprovedOrderRemovalV1` 只读规划，`removeApprovedOrdersV1` 从临时脚本属性读取精确订单号并在一次批处理中清理主单、明细、相关索引/偏好/回执；有库存流水或审计快照引用时阻断整次操作。不属于常规业务功能，操作步骤见[订单清理 V1](../maintenance/ORDER_REMOVAL_V1.md)。
+- **一次性履约归集 V1。** `previewFulfillmentReconciliationV1` 在内存副本演练，`applyFulfillmentReconciliationV1` 在锁内一次提交正式绑定、各 TMP 与派生执行单、明细/流水改挂、商务字段清空及既有退回流水冲销；写完成事件后可幂等重跑。步骤见[履约归集 V1](../maintenance/FULFILLMENT_RECONCILIATION_V1.md)。
 
 ## GAS 4.2 完成内容
 
@@ -45,12 +45,12 @@
 
 ## 全侧边抽屉统一（`4b5bc9b`）
 
-- **一份抽屉样式入口。** 操作抽屉原有规则从 `components.css` 迁入 [`styles/drawers.css`](DRAWER_DESIGN_SYSTEM.md)，检视抽屉也在同一文件收敛。共用令牌包含浅灰画布 `#f4f6f9`、白卡 12px 圆角、轻阴影、细分隔线、蓝色主操作和统一图标按钮；白卡不再用外边框勾边，卡内也不再逐行套框。
+- **一份抽屉样式入口。** 操作抽屉原有规则从 `components.css` 迁入 [`styles/drawers.css`](../ui/DRAWER_DESIGN_SYSTEM.md)，检视抽屉也在同一文件收敛。共用令牌包含浅灰画布 `#f4f6f9`、白卡 12px 圆角、轻阴影、细分隔线、蓝色主操作和统一图标按钮；白卡不再用外边框勾边，卡内也不再逐行套框。
 - **检视抽屉采用同一外壳。** 物料、单据、伙伴、包裹、组装批次改用白色顶栏、类型眉题和线性关闭按钮；字段说明进入顶栏，只在有说明内容的物料检视显示。内容用灰底白卡分层，页签改为与操作抽屉一致的蓝色底线；快捷操作降为白底细边按钮，流水与联系人改为细分隔线行。
 - **低频修改默认收起。** 包裹检视中的物流、运单、签收信息默认显示为“修改物流 / 收货信息”摘要，点击后才展开；实际发货更正仍保留在展开区内的二次折叠。物料检视的字段说明与操作抽屉共用同一个顶栏按钮开关。
 - **调拨 / 盘点补齐库存前置反馈。** 调拨首行、追加的同单明细行以及盘点调整都显示行内库存胶囊；切换调出仓位、保管人、批次或数量会实时重算。盘点填负数导致仓位不足时，胶囊、物料行和底部汇总同时预警。调拨仍用原生数字输入承载盘点正负差额，不强行套用只适合正整数的步进器。
 - **操作层级统一。** 收料、发货、组装、调拨的提交按钮统一为蓝色主按钮，取消、打印等为白底次按钮；调拨的批量选择、添加物料降为轻量文字或虚线入口，移除行采用统一 × 图标。原有批次、权限、防透支、整单关联与提交校验不改。
-- **可验收的规范。** 七条可复用原则、五条不能机械照搬的边界、层级表和验收清单见 [`DRAWER_DESIGN_SYSTEM.md`](DRAWER_DESIGN_SYSTEM.md)。
+- **可验收的规范。** 七条可复用原则、五条不能机械照搬的边界、层级表和验收清单见 [`DRAWER_DESIGN_SYSTEM.md`](../ui/DRAWER_DESIGN_SYSTEM.md)。
 
 ## 四模式操作抽屉改版（`7ce0248`）
 

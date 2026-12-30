@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>控件预览 · Allocation</title>
-  <link rel="stylesheet" href="../styles/base.css?v=20261227type4">
-  <link rel="stylesheet" href="../styles/layout.css?v=20261227type3">
-  <link rel="stylesheet" href="../styles/views.css?v=ui1">
-  <link rel="stylesheet" href="../styles/workbench.css?v=20261227type3">
-  <link rel="stylesheet" href="../styles/dispatch.css?v=prodPick">
-  <link rel="stylesheet" href="../styles/bom.css?v=20261227type3">
-  <link rel="stylesheet" href="../styles/assist.css?v=20261227type3">
-  <link rel="stylesheet" href="../styles/photos.css?v=20261227type3">
-  <link rel="stylesheet" href="../styles/dialog-ux.css?v=20261227type3">
-  <link rel="stylesheet" href="../styles/kit.css?v=ui1">
-  <link rel="stylesheet" href="../styles/orders.css?v=20261228po">
-  <link rel="stylesheet" href="../styles/rowMove.css?v=20261227type3">
-  <link rel="stylesheet" href="../styles/components.css?v=ui1">
+  <link rel="stylesheet" href="../../styles/base.css?v=20261227type4">
+  <link rel="stylesheet" href="../../styles/layout.css?v=20261227type3">
+  <link rel="stylesheet" href="../../styles/views.css?v=ui1">
+  <link rel="stylesheet" href="../../styles/workbench.css?v=20261227type3">
+  <link rel="stylesheet" href="../../styles/dispatch.css?v=prodPick">
+  <link rel="stylesheet" href="../../styles/bom.css?v=20261227type3">
+  <link rel="stylesheet" href="../../styles/assist.css?v=20261227type3">
+  <link rel="stylesheet" href="../../styles/photos.css?v=20261227type3">
+  <link rel="stylesheet" href="../../styles/dialog-ux.css?v=20261227type3">
+  <link rel="stylesheet" href="../../styles/kit.css?v=ui1">
+  <link rel="stylesheet" href="../../styles/orders.css?v=20261228po">
+  <link rel="stylesheet" href="../../styles/rowMove.css?v=20261227type3">
+  <link rel="stylesheet" href="../../styles/components.css?v=ui1">
   <style>
     body { overflow:auto; height:auto; }
     main { max-width:880px; margin:5vh auto; padding:16px; display:grid; gap:16px; }
@@ -51,9 +51,9 @@
   <form method="dialog" class="modal-scroll form-stack"><p></p><div class="dialog-actions"><button>取消</button><button class="primary">确认并关闭</button></div></form>
 </dialog>
 <script type="module">
-  import {installLookups} from '../src/components/lookup.js?v=ui1';
-  import {showChoices,materialChoice} from '../src/ui/choices.js';
-  import {createMockData} from '../src/mock.js';
+  import {installLookups} from '../../src/components/lookup.js?v=ui1';
+  import {showChoices,materialChoice} from '../../src/ui/choices.js';
+  import {createMockData} from '../../src/mock.js';
   const data=createMockData(), q=s=>document.querySelector(s), field=q('[data-lookup=item]');
   data.Item_Master=Array.from({length:120},(_,i)=>({
     Item_ID:'DEMO-'+String(i+1).padStart(3,'0'),Item_Name:['左侧线束','导光柱','右侧线束'][i%3]+' '+(i+1),

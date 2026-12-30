@@ -304,7 +304,7 @@
 | K、L | Created_At、Created_By | 创建时间与应用来源 |
 | M、N | Record_Version、Is_Archived | 并发校验版本和归档标记 |
 
-详见[物料图册与业务图片](PHOTOS.md)。附件上传不创建库存流水。
+详见[物料图册与业务图片](../guides/PHOTOS.md)。附件上传不创建库存流水。
 
 ## 五、只读自动汇总视图
 

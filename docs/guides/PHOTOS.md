@@ -9,7 +9,7 @@
 
 ## 管理员配置
 
-1. 在私有的 Allocation-Workbench 下设置 01. Database、02. Documents、03. Attachments、04. Backup、05. System。将原表放入 01. Database，保持原表 ID。按 [表结构](SHEET_SCHEMA.md) 核对 Attachment_Master。
+1. 在私有的 Allocation-Workbench 下设置 01. Database、02. Documents、03. Attachments、04. Backup、05. System。将原表放入 01. Database，保持原表 ID。按 [表结构](../reference/SHEET_SCHEMA.md) 核对 Attachment_Master。
 2. 在 03. Attachments 下准备 Items、Orders、Inventory、Production、Subcontract、Partners。按业务 ID 分目录，跨月记录归在同一处。流水优先按 Movement_Group_ID、Assembly_Batch_ID、Shipment_ID 依次取首个可用值，旧记录无分组时按 Ledger_ID 区分。
 3. 更新 `gas/Code.gs`，并将 `gas/appsscript.json` 中的 oauthScopes 合入线上清单，保留原 webapp 和其他设置。在同一个 Apps Script 项目中，用部署账号从编辑器手工运行 `configureAllocationPhotos` 并授权 Drive 读写。程序在 Items 下新建临时目录，写入并读回测试文件，随后将临时目录移入回收站。确认日志显示「Drive 建目录、写入和读回成功」。编辑原部署选择新版本，保留原网址并刷新工作台。
 4. 用非敏感测试图验证保存、刷新回读、查看大图和打印。换浏览器验证后再交接。缩略图和大图读取一次后保存在本机浏览器（IndexedDB，按表格、图片和版本区分，替换图片后自动失效；最多约 400 张缩略图、80 张大图，旧图自动清理）。公用电脑交接前请清除站点数据。若发生版本冲突，先刷新检查他人修改。

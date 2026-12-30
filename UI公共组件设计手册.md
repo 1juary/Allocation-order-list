@@ -1,6 +1,6 @@
 # Allocation 工作台｜UI 公共组件设计手册
 
-候选控件基线 `0610aa8` · 侧边抽屉与弹窗 `drawer63` · 客户履约层级 `cpo53` · [在线体验控件](https://1juary.github.io/Allocation-order-list/docs/ui.html) · [开发引用规范](docs/ui-guidelines.md)
+候选控件基线 `0610aa8` · 侧边抽屉与弹窗 `drawer63` · 客户履约层级 `cpo53` · [在线体验控件](https://1juary.github.io/Allocation-order-list/docs/ui/ui.html) · [开发引用规范](docs/ui/ui-guidelines.md)
 
 想看实际效果，先打开预览页。它提供 120 项模拟物料，可切换标准和紧凑模式，体验搜索、选批次、选择配方卡片与确认弹窗。预览页不连接 GAS，也不写入业务数据。
 
@@ -125,7 +125,7 @@
 | 候选行内容、分批显示、键盘跨页 | [choices.js](src/ui/choices.js) |
 | Ctrl+K 结果、跳转定位、悬停全文 | [commandPalette.js](src/components/commandPalette.js)、[app.js](src/app.js) |
 | 物料是否可选、库存从哪个仓扣 | 先查第 1 节对应的业务模块及后端校验，避免在公共外观代码中改变业务规则 |
-| 预览样例与自动化回归 | [预览页源码](docs/ui.html)、[候选列表测试](tests/uiChoices.test.mjs)、[搜索测试](tests/lookup.test.mjs) |
+| 预览样例与自动化回归 | [预览页源码](docs/ui/ui.html)、[候选列表测试](tests/uiChoices.test.mjs)、[搜索测试](tests/lookup.test.mjs) |
 
 公共候选列表每批追加 40 项，搜索始终覆盖完整候选集。原生表单保留完整选项，用于提交、必填校验和浏览器回退。这个优化主要减少打开列表和输入时的渲染量，多行表单仍有生成完整选项的开销。
 

@@ -6,13 +6,13 @@
 
 ## 同事接手
 
-[项目进度与上线状态](docs/PROJECT_STATUS.md) · [快速上手指南](docs/QUICK_START.md) · [日常业务操作手册](docs/DAILY_OPERATIONS.md) · [系统维护与交接手册](docs/HANDOVER.md)
+[文档导航](docs/README.md) · [项目进度与上线状态](docs/project/PROJECT_STATUS.md) · [快速上手指南](docs/guides/QUICK_START.md) · [日常业务操作手册](docs/guides/DAILY_OPERATIONS.md) · [系统维护与交接手册](docs/guides/HANDOVER.md)
 
 在工作台按 **F1** 搜索操作说明，按 **Ctrl + K** 查找物料和单据。库存操作提交前可查看各仓余额变化。交接时先核对工作簿和待同步记录，避免用真实订单练习。
 
 ## 图片资料
 
-支持物料图册、业务照片和可选图文领料单。升级时在同一份 `gas/Code.gs` 项目中由编辑器运行一次 `configureAllocationPhotos`，然后发布 Web App 新版本。详见[图片资料与交接](docs/PHOTOS.md)。
+支持物料图册、业务照片和可选图文领料单。升级时在同一份 `gas/Code.gs` 项目中由编辑器运行一次 `configureAllocationPhotos`，然后发布 Web App 新版本。详见[图片资料与交接](docs/guides/PHOTOS.md)。
 
 ## 核心功能与项目进展（GAS 5.1）
 
@@ -20,7 +20,7 @@
    - 交易对象（客户公司）是正式 PO 与临时订单 TMP 的共同归属。两类订单平级，各自维护物料白名单、授权量、已发和待发占用；TMP 的 `reference_po_id` 只是同公司正式 PO 的选填线索，不参与配额、完成率或合并。
    - 正式客户出货单必须绑定已有正式 PO 或 TMP。服务端在同一脚本锁内检查公司、白名单、`已发＋待发占用＋本次`，并拒绝把客户端传入的已发数当账本；实际出库仍按原订单行核销，待发会自动转成已发而不会双算。
    - TMP 可独立转正，也可把多张同公司 TMP 合并成一张新正式 PO，或并入已有正式 PO。合并前可预览逐物料差异；确认后聚合授权、重绑 ORD 明细并归档来源 TMP，`PO_Change_Log` 保留转正、合并和数量调整记录。
-   - 订单页新增“按公司 / 按订单平铺 / 按出货单 ORD”。公司行只显示进行中正式单与全部待补签 TMP，逾期直接透出，历史可展开；正式和临时进度永不混算。设计、迁移和操作边界见[客户 PO / TMP 履约](docs/CUSTOMER_PO.md)。
+   - 订单页新增“按公司 / 按订单平铺 / 按出货单 ORD”。公司行只显示进行中正式单与全部待补签 TMP，逾期直接透出，历史可展开；正式和临时进度永不混算。设计、迁移和操作边界见[客户 PO / TMP 履约](docs/reference/CUSTOMER_PO.md)。
    - 发货抽屉允许从同公司其他 ORD 勾选待发明细共同装入一个 `Shipment_ID`；同一物料来自两张 ORD 时仍拆成两条带各自 `Ref_Order_ID / Ref_Order_Line_ID` 的流水，分别核销与冲销。
    - **契约公司与交付对象分开（GAS 5.1）。** 绑定 PO 的正式 ORD 以 `Contract_Company_ID` 保存签约公司，`Partner_ID / Contact_ID` 继续表示本次交付对象，可发给合同客户或其指定收货方。实际出库校验契约公司、交付对象与白名单一致；采购与发货汇总按契约公司统计下单方。`assignOrdersToCustomerPO` 可把历史未归属 ORD 批量分配到已有 PO/TMP，保留原交付对象并统一检查配额。
 
@@ -73,7 +73,7 @@
 
 当前 [`gas/Code.gs`](gas/Code.gs) 的 `TABLES` 声明 **20 张逻辑表、247 个字段**。前端业务快照读取这些表；首次写入还会自动创建隐藏的 `Write_Receipts` 表，保存 `action + requestId + payload digest + result`，用于请求幂等与响应丢失后的核对。`initSchema_` 另外尝试建立库存汇总、订单履约两张公式视图，它们不属于业务写入表，也不随快照返回。
 
-> 这是仓库源码的目标结构，**不是对生产工作簿的实时审计结果**。部署前必须备份工作簿并在测试副本核对表头与数据迁移；真实线上版本、实际表数和业务余额未由本次前端优化读取或修改。历史表结构说明见[逐表表头](docs/SHEET_SCHEMA.md)、[字段字典与移动类型](docs/DATABASE_DESIGN.md)，其中旧版本差异以当前源码和线上核对结果为准。
+> 这是仓库源码的目标结构，**不是对生产工作簿的实时审计结果**。部署前必须备份工作簿并在测试副本核对表头与数据迁移；真实线上版本、实际表数和业务余额未由本次前端优化读取或修改。历史表结构说明见[逐表表头](docs/reference/SHEET_SCHEMA.md)、[字段字典与移动类型](docs/reference/DATABASE_DESIGN.md)，其中旧版本差异以当前源码和线上核对结果为准。
 
 | 逻辑表 | 列数 | 用途 |
 |---|---:|---|
@@ -102,7 +102,7 @@
 
 **查进度**时，一个订单可有多条明细，每条明细可分批执行。产线领料单的已执行数量表示累计领料量，完工入库另查生产流水。领料单 PDF 由前端生成，不写入发货通知单归档。
 
-> 新建工作簿请注意：`setupSheetsManually` 只为新建或空的底表写入表头，并在空的 `Location_Master` 预填四条标准仓位；它不会为已有业务表自动补列或迁移旧视图。已有工作簿升级前先按[项目进度与上线状态](docs/PROJECT_STATUS.md)核对实际部署与表头，测试副本验收通过后再接入。
+> 新建工作簿请注意：`setupSheetsManually` 只为新建或空的底表写入表头，并在空的 `Location_Master` 预填四条标准仓位；它不会为已有业务表自动补列或迁移旧视图。已有工作簿升级前先按[项目进度与上线状态](docs/project/PROJECT_STATUS.md)核对实际部署与表头，测试副本验收通过后再接入。
 
 ---
 

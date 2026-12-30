@@ -36,7 +36,7 @@
 
 ### 1. 所有单据类型都渲染默认发货人区块（高优先级）
 
-位置：[src/components/orderModal.js](../src/components/orderModal.js)
+位置：[src/components/orderModal.js](../../src/components/orderModal.js)
 
 - `renderOrderModalHtml` 对七类单据都输出 `#ord-default-sender`，只在必填星号上区分 `meta.dir === 'OUTBOUND'`。
 - 只要 `Employee_Master` 里只有一个启用员工，无论单据类型都会把该员工设为 `defaultSenderId`，于是供应商采购、自由零采、委外、产线领料、内部领用都会出现已选员工及公司、电话、地址预览。
@@ -47,9 +47,9 @@
 
 涉及位置：
 
-- [src/components/orderModal.js](../src/components/orderModal.js) 的 `orderPayload`
-- [gas/Code.gs](../gas/Code.gs) 的 `saveOrder_`
-- [src/store.js](../src/store.js) 的本地演示 `saveOrder`
+- [src/components/orderModal.js](../../src/components/orderModal.js) 的 `orderPayload`
+- [gas/Code.gs](../../gas/Code.gs) 的 `saveOrder_`
+- [src/store.js](../../src/store.js) 的本地演示 `saveOrder`
 
 现状：
 
@@ -60,14 +60,14 @@
 
 ### 3. 切换单据类型时不会隐藏或清空已选员工（中优先级）
 
-位置：[src/components/orderModal.js](../src/components/orderModal.js) 的 `syncDefaultSender` 与 `catSel` 的 `change` 监听。
+位置：[src/components/orderModal.js](../../src/components/orderModal.js) 的 `syncDefaultSender` 与 `catSel` 的 `change` 监听。
 
 - 从 `SO_FORMAL`／`RD_SAMPLE` 切换为采购、委外、生产或内部领用时，仅取消必填星号，不隐藏区块、不清空下拉值。
 - 从非出库类型切换为出库类型时，如果此前因为“唯一启用员工”被自动带出，该员工会继续作为默认发货人，用户未必意识到这是自动建议值。
 
 ### 4. 收料与委外单据的联系人措辞仍是“收件人”（中优先级）
 
-位置：[src/components/orderModal.js](../src/components/orderModal.js)
+位置：[src/components/orderModal.js](../../src/components/orderModal.js)
 
 - `PO_SUPPLIER`、`SUBCONTRACT` 的联系人标签仍为“收件 / 对接联系人”，按钮为“＋ 新收件人”。
 - 快捷新增联系人面板仍显示 `NEW RECIPIENT`、“新收件人姓名”“详细收件地址”。
@@ -76,14 +76,14 @@
 
 ### 5. 文档与测试仍固化了“始终显示默认发货人”的旧口径（随主问题一并更新）
 
-- [tests/senderInfo.test.mjs](../tests/senderInfo.test.mjs) 有一条“订单弹窗始终包含默认发货人模块”的断言，与目标规则冲突。
-- [tests/fixedWarehouses.test.mjs](../tests/fixedWarehouses.test.mjs) 只验证了出库类必填与有效员工校验，没有覆盖“非出库类不得保存员工”。
-- [docs/PROJECT_STATUS.md](PROJECT_STATUS.md) 仍写“订单弹窗始终有默认发货人模块”。
-- [docs/DATABASE_DESIGN.md](DATABASE_DESIGN.md) 对该列写了“出货类必填”，实施后建议进一步明确为仅 `SO_FORMAL`、`RD_SAMPLE` 可持有值。
+- [tests/senderInfo.test.mjs](../../tests/senderInfo.test.mjs) 有一条“订单弹窗始终包含默认发货人模块”的断言，与目标规则冲突。
+- [tests/fixedWarehouses.test.mjs](../../tests/fixedWarehouses.test.mjs) 只验证了出库类必填与有效员工校验，没有覆盖“非出库类不得保存员工”。
+- [PROJECT_STATUS.md](PROJECT_STATUS.md) 仍写“订单弹窗始终有默认发货人模块”。
+- [DATABASE_DESIGN.md](../reference/DATABASE_DESIGN.md) 对该列写了“出货类必填”，实施后建议进一步明确为仅 `SO_FORMAL`、`RD_SAMPLE` 可持有值。
 
 ## 四、本地 V1.2 数据库副本核查
 
-只读检查文件：[docs/20261231_Allocation-order-list-物料追踪_V1.2.xlsx](20261231_Allocation-order-list-物料追踪_V1.2.xlsx)
+只读检查文件：[docs/data/20261231_Allocation-order-list-物料追踪_V1.2.xlsx](../data/20261231_Allocation-order-list-物料追踪_V1.2.xlsx)
 
 `Order_Master` 共 47 张有效订单，`Default_Sender_Employee_ID` 分布如下：
 
@@ -117,7 +117,7 @@
 
 ### 1. 前端建单／编辑弹窗
 
-文件：[src/components/orderModal.js](../src/components/orderModal.js)
+文件：[src/components/orderModal.js](../../src/components/orderModal.js)
 
 - 只有 `SO_FORMAL`、`RD_SAMPLE` 渲染 `#ord-default-sender`。
 - 非出库类型初始不计算 `defaultSenderId`、不展示摘要、不显示预览，也不出现“请先建立物流发货人”的提示。
@@ -128,7 +128,7 @@
 
 ### 2. GAS 保存兜底
 
-文件：[gas/Code.gs](../gas/Code.gs) 的 `saveOrder_`
+文件：[gas/Code.gs](../../gas/Code.gs) 的 `saveOrder_`
 
 建议后端采用“强制归一化”而不是仅报错：
 
@@ -140,8 +140,8 @@
 
 ### 3. 本地演示保存与读取兜底
 
-- [src/store.js](../src/store.js) 本地 `saveOrder`：与 GAS 相同，非白名单类型保存前清空该字段。
-- [src/senderInfo.js](../src/senderInfo.js) 的聚合读取可考虑只读取白名单类型，防止未来误把收料单传进送货单聚合时带出无意义值。
+- [src/store.js](../../src/store.js) 本地 `saveOrder`：与 GAS 相同，非白名单类型保存前清空该字段。
+- [src/senderInfo.js](../../src/senderInfo.js) 的聚合读取可考虑只读取白名单类型，防止未来误把收料单传进送货单聚合时带出无意义值。
 
 ### 4. 收料类联系人措辞
 
@@ -157,13 +157,13 @@
 
 ### 5. 测试调整
 
-- 修改 [tests/senderInfo.test.mjs](../tests/senderInfo.test.mjs)：
+- 修改 [tests/senderInfo.test.mjs](../../tests/senderInfo.test.mjs)：
   - `SO_FORMAL`、`RD_SAMPLE` 必须有默认发货人模块、必填标记和员工预览。
   - 其余五类均不出现 `#ord-default-sender`，不出现默认选中的员工。
 - 为 `orderModal.js` 的类型切换行为增加可测入口或渲染后脚本测试：出库切到非出库后选择被清空。
-- 修改 [tests/fixedWarehouses.test.mjs](../tests/fixedWarehouses.test.mjs)：GAS 非出库类型即使请求里带有效员工 ID，保存结果也必须为空；出库必填与员工失效校验保持通过。
+- 修改 [tests/fixedWarehouses.test.mjs](../../tests/fixedWarehouses.test.mjs)：GAS 非出库类型即使请求里带有效员工 ID，保存结果也必须为空；出库必填与员工失效校验保持通过。
 - 增加本地演示保存测试：非出库类型不得持有默认发货人。
-- 更新 [docs/PROJECT_STATUS.md](PROJECT_STATUS.md) 与 [docs/DATABASE_DESIGN.md](DATABASE_DESIGN.md) 的旧口径。
+- 更新 [PROJECT_STATUS.md](PROJECT_STATUS.md) 与 [DATABASE_DESIGN.md](../reference/DATABASE_DESIGN.md) 的旧口径。
 - 实施完成后运行完整 `node --test`，确认原默认发货人、出库带入、打印快照、所有订单类型测试均通过。
 
 ## 六、数据清理评估

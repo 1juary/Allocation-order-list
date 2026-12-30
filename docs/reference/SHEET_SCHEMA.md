@@ -1,6 +1,6 @@
 # Google Sheets 建表核对清单
 
-核对日期为 2026-12-30；补充 GAS 5.1 契约公司与客户 PO / TMP 目标结构。已有 4.2 工作簿依次运行 `migrateAllocation50`、`migrateAllocation51` 追加末尾列和新建三张表，已经是 5.0 的工作簿只运行 51，不要重排旧列。以下仅列结构和公式，不含业务记录。[客户 PO 业务规则](CUSTOMER_PO.md) · [字段含义](DATABASE_DESIGN.md) · [项目进度](PROJECT_STATUS.md) · [返回首页](../README.md)
+核对日期为 2026-12-30；补充 GAS 5.1 契约公司与客户 PO / TMP 目标结构。已有 4.2 工作簿依次运行 `migrateAllocation50`、`migrateAllocation51` 追加末尾列和新建三张表，已经是 5.0 的工作簿只运行 51，不要重排旧列。以下仅列结构和公式，不含业务记录。[客户 PO 业务规则](CUSTOMER_PO.md) · [字段含义](DATABASE_DESIGN.md) · [项目进度](../project/PROJECT_STATUS.md) · [返回首页](../../README.md)
 
 1. 在空白副本中运行 `setupSheetsManually`，逐张比对底表 A1 起的表头。下方代码块以制表符分隔，可整行复制。已有数据的表请先备份并按字段映射迁移，避免直接覆盖表头造成错列。
 2. 维护 `Location_Master`。GAS 2.9 的标准固定仓位为 `主仓库`、`实验室`、`产线仓`、`个人借用仓`；产线仓须启用、类型为 `PRODUCTION` 且名称精确为 `产线仓`。领用人写入 `Inventory_Ledger.Holder_Person`，不新建以姓名为名的仓位。
@@ -192,7 +192,7 @@ Location_ID	Location_Name	Location_Type	Is_Available	Enabled
 
 ## Attachment_Master
 
-图片关联索引 · 14 列 · 从 A1 粘贴表头。图片本体保存在 Drive，移除只归档关联。详见[图片说明](PHOTOS.md)。
+图片关联索引 · 14 列 · 从 A1 粘贴表头。图片本体保存在 Drive，移除只归档关联。详见[图片说明](../guides/PHOTOS.md)。
 
 ```text
 Attachment_ID	Entity_Type	Entity_ID	File_ID	File_URL	File_Name	Image_Type	Description	Sort_Order	Is_Cover	Created_At	Created_By	Record_Version	Is_Archived
