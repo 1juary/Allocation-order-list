@@ -459,6 +459,131 @@ function removeApprovedOrdersV1(){
   }finally{lock.releaseLock()}
 }
 
+/* ==================== 一次性履约归集 V1（仅编辑器手工运行） ==================== */
+const FULFILLMENT_RECONCILIATION_V1_PROPERTY='FULFILLMENT_RECONCILIATION_V1';
+const FULFILLMENT_RECONCILIATION_V1_EVENT='RECONCILE_FULFILLMENT_V1';
+
+function fulfillmentReconciliationConfigV1_(){
+  const raw=String(PropertiesService.getScriptProperties().getProperty(FULFILLMENT_RECONCILIATION_V1_PROPERTY)||'').trim();
+  if(!raw)fail_('CONFIGURATION','请先设置脚本属性 '+FULFILLMENT_RECONCILIATION_V1_PROPERTY);
+  let cfg;try{cfg=JSON.parse(raw)}catch(_){fail_('INVALID_INPUT','履约归集配置必须是有效 JSON')}
+  if(!cfg||typeof cfg!=='object'||Array.isArray(cfg)||!cfg.contractPoId||!cfg.companyId||!cfg.projectId||!Array.isArray(cfg.cancelPoLineIds)||!Array.isArray(cfg.wholeFormalOrderIds)||!Array.isArray(cfg.splits)||!cfg.returnReversal)
+    fail_('INVALID_INPUT','履约归集配置结构不完整');
+  return cfg;
+}
+
+function cloneDbForMaintenanceV1_(db){
+  const copy={useApi:false,ss:null,requests:[],fallbackOps:[],receipts:[],receiptId:null,tables:{}};
+  for(const [name,t] of Object.entries(db.tables)){
+    const rows=t.rows.map(e=>({rowIndex:e.rowIndex,data:{...e.data}}));
+    copy.tables[name]={name:t.name,sheetId:t.sheetId,headers:t.headers.slice(),idField:t.idField,rows,byId:new Map(rows.map(e=>[String(e.data[t.idField]||''),e])),nextRowIndex:t.nextRowIndex};
+  }
+  return copy;
+}
+
+function reconcileFulfillmentV1_(db,cfg,now){
+  if(db.tables.PO_Change_Log.rows.some(r=>r.data.Event_Type===FULFILLMENT_RECONCILIATION_V1_EVENT))
+    return {alreadyApplied:true,event:FULFILLMENT_RECONCILIATION_V1_EVENT};
+  const po=db.tables.Customer_PO.byId.get(cfg.contractPoId)?.data;
+  if(!po||po.PO_Type!=='FORMAL'||po.Status!=='Active'||po.Company_ID!==cfg.companyId||po.Project_ID!==cfg.projectId)
+    fail_('BLOCKED','目标正式 PO、公司或项目与清单不符');
+  validateCompany_(db,po.Company_ID);
+  const activeBefore=poLinesFor_(db,po.PO_ID,true);
+  const release=activeBefore.filter(l=>cfg.cancelPoLineIds.includes(l.PO_Line_ID));
+  if(release.length!==cfg.cancelPoLineIds.length)fail_('BLOCKED','待取消白名单行不存在或已失效');
+  const hasRefs=new Set(db.tables.Order_Line.rows.filter(r=>r.data.PO_Line_ID).map(r=>String(r.data.PO_Line_ID)));
+  if(release.some(l=>hasRefs.has(l.PO_Line_ID)))fail_('BLOCKED','待取消白名单行已经被订单明细引用');
+  const remaining=activeBefore.filter(l=>!cfg.cancelPoLineIds.includes(l.PO_Line_ID));
+  if(remaining.some(l=>Number(l.Ordered_Qty)!==10)||remaining.length!==3||remaining.map(l=>l.Item_ID).sort().join()!=='ITM-005,ITM-006,ITM-151')
+    fail_('BLOCKED','现有正式白名单与已确认的三项各 10 不符');
+  const formalByItem=new Map(remaining.map(l=>[l.Item_ID,l]));
+  const master=id=>db.tables.Order_Master.byId.get(id)?.data;
+  const linesOf=id=>db.tables.Order_Line.rows.map(r=>r.data).filter(l=>l.Order_ID===id);
+  const delivery=order=>{
+    const p=db.tables.Partner_Master.byId.get(String(order.Partner_ID||''))?.data;
+    if(!p||isArchivedValue_(p.Is_Archived)||p.Partner_Type==='Internal_Loc')fail_('BLOCKED',order.Order_ID+' 缺少有效交付对象');
+  };
+  const whole=cfg.wholeFormalOrderIds.map(id=>{
+    const o=master(id),ls=linesOf(id).filter(l=>l.Line_Status!=='Cancelled');
+    if(!o||o.Order_Category!=='SO_FORMAL'||o.Is_Archived||o.Status==='Cancelled'||o.PO_ID||!ls.length)fail_('BLOCKED',id+' 不是可绑定的未归属正式订单');
+    delivery(o);
+    if(ls.some(l=>!formalByItem.has(l.Item_ID)))fail_('BLOCKED',id+' 含正式 PO 白名单外物料');
+    return {o,ls};
+  });
+  const splits=cfg.splits.map(s=>{
+    const o=master(s.sourceOrderId),all=linesOf(s.sourceOrderId),active=all.filter(l=>l.Line_Status!=='Cancelled');
+    if(!o||o.Order_Category!=='SO_FORMAL'||o.Is_Archived||o.Status==='Cancelled'||o.PO_ID||!active.length)fail_('BLOCKED',s.sourceOrderId+' 不是可拆分的未归属正式订单');
+    delivery(o);
+    const formalSet=new Set(s.formalLineIds),formal=active.filter(l=>formalSet.has(l.Order_Line_ID)),moved=active.filter(l=>!formalSet.has(l.Order_Line_ID));
+    if(formal.length!==formalSet.size||!moved.length||formal.some(l=>!formalByItem.has(l.Item_ID))||moved.some(l=>l.Line_Status!=='Done'||Number(l.Requested_Qty)<=0||Number(l.Fulfilled_Qty)!==Number(l.Requested_Qty)))fail_('BLOCKED',s.sourceOrderId+' 的正式/临时明细划分与当前状态不符');
+    if(master(s.derivedOrderId))fail_('BLOCKED','派生订单号已存在: '+s.derivedOrderId);
+    if(db.tables.Customer_PO.byId.has(s.tempPoId))fail_('BLOCKED','临时订单 ID 已存在: '+s.tempPoId);
+    if(db.tables.Customer_PO.rows.some(r=>normalizePoNo_(r.data.PO_No)===normalizePoNo_(s.tempPoNo)))fail_('BLOCKED','临时单号已存在: '+s.tempPoNo);
+    const movedIds=new Set(moved.map(l=>l.Order_Line_ID)),ledgers=db.tables.Inventory_Ledger.rows.map(r=>r.data).filter(r=>movedIds.has(String(r.Ref_Order_Line_ID||'')));
+    if(!ledgers.length||ledgers.some(r=>String(r.Ref_Order_ID||'')!==s.sourceOrderId))fail_('BLOCKED',s.sourceOrderId+' 的派生明细缺少可改挂到派生单的库存流水');
+    return {s,o,formal,moved,ledgers};
+  });
+  const rr=cfg.returnReversal,ro=master(rr.orderId),rl=db.tables.Order_Line.byId.get(rr.lineId)?.data,out=db.tables.Inventory_Ledger.byId.get(rr.outboundLedgerId)?.data,ret=db.tables.Inventory_Ledger.byId.get(rr.returnLedgerId)?.data,ship=db.tables.Shipment_Header.byId.get(rr.shipmentId)?.data;
+  if(!ro||ro.Order_Category!=='SO_FORMAL'||ro.Status!=='Done'||ro.PO_ID||!rl||rl.Order_ID!==rr.orderId||rl.Item_ID!=='ITM-151'||Number(rl.Requested_Qty)!==1||Number(rl.Fulfilled_Qty)!==1||rl.Line_Status!=='Done')fail_('BLOCKED','待作废订单/明细已变化');
+  if(!out||out.Movement_Type!=='201_DIRECT_OUT'||out.Item_ID!=='ITM-151'||Number(out.Qty_Delta)!==-1||out.Ref_Order_ID!==rr.orderId||out.Ref_Order_Line_ID!==rr.lineId||!ret||ret.Movement_Type!=='103_RETURN_IN'||ret.Item_ID!=='ITM-151'||Number(ret.Qty_Delta)!==1||ret.Related_Ledger_ID||ret.Ref_Order_ID||String(ret.Notes||'').includes('[冲销'))fail_('BLOCKED','错发与已退回流水不符合“沿用现有退回作为冲销”的前置状态');
+  if(!ship||ship.Direction!=='OUTBOUND'||ship.Partner_ID!==ro.Partner_ID)fail_('BLOCKED','错发包裹状态不符');
+
+  const report={event:FULFILLMENT_RECONCILIATION_V1_EVENT,poId:po.PO_ID,cancelledPoLines:release.map(l=>l.PO_Line_ID),formalOrders:[],temporaryOrders:[],movedLines:{},movedLedgers:0,returnReversal:{outbound:out.Ledger_ID,reusedReturn:ret.Ledger_ID,newStockRows:0,stockDelta:0}};
+  upsertDbRow_(db,'Customer_PO',{...po},false);
+  for(const l of release)upsertDbRow_(db,'Customer_PO_Line',{...l,Line_Status:'Cancelled'},false);
+  for(const {o,ls} of whole){
+    upsertDbRow_(db,'Order_Master',{...o,PO_ID:po.PO_ID,Contract_Company_ID:po.Company_ID,External_Order_No:po.PO_No},false);
+    for(const l of ls)upsertDbRow_(db,'Order_Line',{...l,PO_Line_ID:formalByItem.get(l.Item_ID).PO_Line_ID},false);
+    report.formalOrders.push({orderId:o.Order_ID,action:'BOUND',lines:ls.length});
+  }
+  for(const {s,o,formal,moved,ledgers} of splits){
+    const grouped=new Map();
+    for(const l of moved){const g=grouped.get(l.Item_ID)||{item:l.Item_ID,qty:0,dates:[]};g.qty+=Number(l.Requested_Qty);if(l.Planned_Date)g.dates.push(l.Planned_Date);grouped.set(l.Item_ID,g);}
+    const temp=upsertDbRow_(db,'Customer_PO',{PO_ID:s.tempPoId,Company_ID:po.Company_ID,PO_Type:'TEMP',PO_No:s.tempPoNo,Project_ID:po.Project_ID,Reference_PO_ID:po.PO_ID,Resolved_PO_ID:'',Status:'Active',Purpose_Background:'[历史临时订单归集自 '+s.sourceOrderId+'] 待补签',Attachment_URL:'',Is_Archived:false},false);
+    const tempByItem=new Map();
+    for(const g of grouped.values()){
+      const line=upsertDbRow_(db,'Customer_PO_Line',{PO_Line_ID:nextSeqIdDb_(db,'Customer_PO_Line','CPL'),PO_ID:temp.PO_ID,Item_ID:g.item,Ordered_Qty:g.qty,Planned_Date:g.dates.sort()[0]||'',Line_Status:'Active',Notes:'历史归集自 '+s.sourceOrderId},false);
+      tempByItem.set(g.item,line);
+    }
+    const derived=upsertDbRow_(db,'Order_Master',{...o,Order_ID:s.derivedOrderId,Order_Category:'SO_FORMAL',PO_ID:temp.PO_ID,Contract_Company_ID:po.Company_ID,External_Order_No:temp.PO_No,Status:'Done',Invoice_Status:'Pending',Invoice_No:'',Expected_Payment_Date:'',Actual_Payment_Date:'',Payment_Amount:0,Purpose_Background:'[历史TMP归集自 '+s.sourceOrderId+'] '+(o.Purpose_Background||''),Created_At:now,Created_By:'GASMaintenanceV1',Is_Archived:false},false);
+    for(const l of moved)upsertDbRow_(db,'Order_Line',{...l,Order_ID:derived.Order_ID,PO_Line_ID:tempByItem.get(l.Item_ID).PO_Line_ID},false);
+    for(const ledger of ledgers)upsertDbRow_(db,'Inventory_Ledger',{...ledger,Ref_Order_ID:derived.Order_ID},false);
+    for(const l of formal)upsertDbRow_(db,'Order_Line',{...l,PO_Line_ID:formalByItem.get(l.Item_ID).PO_Line_ID},false);
+    const formalDone=formal.every(l=>l.Line_Status==='Done');
+    upsertDbRow_(db,'Order_Master',{...o,PO_ID:po.PO_ID,Contract_Company_ID:po.Company_ID,External_Order_No:po.PO_No,Status:formalDone?'Done':o.Status},false);
+    appendPoChange_(db,'CREATE',temp.PO_ID,temp.PO_ID,{via:FULFILLMENT_RECONCILIATION_V1_EVENT,sourceOrderId:s.sourceOrderId,derivedOrderId:s.derivedOrderId,lines:Array.from(grouped.values(),g=>({Item_ID:g.item,Ordered_Qty:g.qty}))});
+    report.formalOrders.push({orderId:s.sourceOrderId,action:'SPLIT_FORMAL',lines:formal.map(l=>l.Order_Line_ID)});
+    report.temporaryOrders.push({poId:temp.PO_ID,poNo:temp.PO_No,orderId:s.derivedOrderId,lines:moved.length,items:Array.from(grouped.values(),g=>[g.item,g.qty])});
+    report.movedLines[s.sourceOrderId]=moved.map(l=>l.Order_Line_ID);report.movedLedgers+=ledgers.length;
+  }
+  upsertDbRow_(db,'Inventory_Ledger',{...out,Notes:(String(out.Notes||'').trim()+' [已冲销]').trim()},false);
+  upsertDbRow_(db,'Inventory_Ledger',{...ret,Ref_Order_ID:rr.orderId,Ref_Order_Line_ID:rr.lineId,Shipment_ID:out.Shipment_ID,Related_Ledger_ID:out.Ledger_ID,Business_Type:'REVERSAL',Reason_Code:'CORRECTION',Source_Channel:'红字冲销',Notes:'[冲销 '+out.Ledger_ID+'] · 原因: 误操作错发后实际退回；沿用原退回入库流水'},false);
+  upsertDbRow_(db,'Order_Line',{...rl,Requested_Qty:0,Fulfilled_Qty:0,Original_Requested_Qty:1,Line_Status:'Cancelled',Notes:(String(rl.Notes||'').trim()+' 【取消交付】误操作作废：'+out.Ledger_ID+' 已由原退回流水 '+ret.Ledger_ID+' 冲销，不计入正式 PO 履约。').trim()},false);
+  upsertDbRow_(db,'Order_Master',{...ro,Status:'Cancelled',Purpose_Background:(String(ro.Purpose_Background||'').trim()+' [误操作作废：出库已由退回流水冲销，不占用正式 PO 上限]').trim()},false);
+  upsertDbRow_(db,'Shipment_Header',{...ship,Notes:(String(ship.Notes||'').trim()+' [误发已退回并冲销；不计有效履约]').trim()},false);
+  appendPoChange_(db,FULFILLMENT_RECONCILIATION_V1_EVENT,po.PO_ID,po.PO_ID,{report:report,createdAtNote:'one-time fulfillment reconciliation V1'});
+  return report;
+}
+
+function previewFulfillmentReconciliationV1(){
+  const cfg=fulfillmentReconciliationConfigV1_(),sheetId=PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if(!sheetId)fail_('CONFIGURATION','缺少 SPREADSHEET_ID');
+  const db=openDb_(sheetId,true),copy=cloneDbForMaintenanceV1_(db),report=reconcileFulfillmentV1_(copy,cfg,nowIso_());
+  console.log(JSON.stringify(report,null,2));return report;
+}
+
+function applyFulfillmentReconciliationV1(){
+  const cfg=fulfillmentReconciliationConfigV1_(),sheetId=PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if(!sheetId)fail_('CONFIGURATION','缺少 SPREADSHEET_ID');
+  const lock=LockService.getScriptLock();if(!lock.tryLock(15000))fail_('BUSY','有业务写入进行中，请稍后重试');
+  try{
+    const db=openDb_(sheetId,false);if(!db.useApi)fail_('CONFIGURATION','履约归集需要 Sheets API v4');
+    const report=reconcileFulfillmentV1_(db,cfg,nowIso_());
+    if(!report.alreadyApplied)commitDb_(db);
+    console.log(JSON.stringify(report,null,2));return report;
+  }finally{lock.releaseLock()}
+}
+
 function setupSheetsManually() {
   const sheetId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
   if (!sheetId) throw new Error('请先在脚本属性中配置 SPREADSHEET_ID');
