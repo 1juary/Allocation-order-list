@@ -31,7 +31,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=drawer62'
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=po50';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=cpo53';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=drawer61';
 import {
@@ -55,13 +55,13 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=po51';
+import { renderOrdersView } from './views/ordersView.js?v=cpo53';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
 import { createBackgroundSync, BACKGROUND_SYNC_INTERVAL_MS } from './backgroundSync.js?sync46';
 import { popoverPosition } from './components/filterPopover.js?v=drawer61';
-import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=po50';
+import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=cpo53';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -972,7 +972,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       const primary=(store.state.data.Order_Master||[]).find(o=>o.Order_ID===ordSel.value);
       const peers=primary?(store.state.data.Order_Master||[]).filter(o=>o.Order_ID!==primary.Order_ID&&o.Partner_ID===primary.Partner_ID&&['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category)&&!['Done','Cancelled'].includes(o.Status)&&(store.state.data.Order_Line||[]).some(l=>l.Order_ID===o.Order_ID&&!['Done','Cancelled'].includes(l.Line_Status))):[];
       outPeerWrap.hidden=!peers.length;
-      outPeerWrap.querySelector('#out-peer-orders').innerHTML=peers.map(o=>`<label><input type="checkbox" name="Extra_Order_ID" value="${escapeHtml(o.Order_ID)}"><span><b class="mono">${escapeHtml(o.Order_ID)}</b>${o.PO_ID?` · ${escapeHtml((store.state.data.Customer_PO||[]).find(p=>p.PO_ID===o.PO_ID)?.PO_No||'')}`:''}</span></label>`).join('');
+      outPeerWrap.querySelector('#out-peer-orders').innerHTML=peers.map(o=>`<label class="out-peer-option"><input type="checkbox" name="Extra_Order_ID" value="${escapeHtml(o.Order_ID)}"><span class="out-peer-copy"><strong class="mono">${escapeHtml(o.Order_ID)}</strong><small>${escapeHtml((store.state.data.Customer_PO||[]).find(p=>p.PO_ID===o.PO_ID)?.PO_No||'未绑定 PO')}</small></span></label>`).join('');
     };
     outPeerWrap?.addEventListener('change',renderOutboundRows);
     ordSel?.addEventListener('change', () => {

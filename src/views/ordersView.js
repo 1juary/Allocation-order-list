@@ -9,7 +9,7 @@ import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
-import { renderCustomerPOView } from './customerPOView.js?v=po50';
+import { renderCustomerPOView } from './customerPOView.js?v=cpo53';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';

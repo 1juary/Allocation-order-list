@@ -24,17 +24,28 @@ export function renderCustomerPOFormHtml(data, options = {}) {
   const formalTargets = (data.Customer_PO || []).filter(p => p.PO_Type === 'FORMAL' && p.Status === 'Active');
   const defaultRef = edit?.Reference_PO_ID || options.referencePoId || '';
   return `<form id="customer-po-form" class="form-stack cpo-form" data-edit-po-id="${escapeHtml(edit?.PO_ID || '')}" data-record-version="${escapeHtml(edit?.Record_Version || '')}" data-po-type="${escapeHtml(type)}">
-    <div class="cpo-type-banner ${type === 'TEMP' ? 'temp' : ''}"><strong>${type === 'FORMAL' ? '正式 PO' : '临时订单 TMP'}</strong><span>${type === 'FORMAL' ? '公司名下已签约的客户承诺，授权数量是硬上限。' : '同样归属公司并独立占用配额，不计入任何正式 PO 完成率；正式编号由系统自动生成。'}</span></div>
-    <div class="form-grid">
-      <label class="field"><span>归属公司 *</span><select name="Company_ID" id="cpo-company" required ${edit ? 'disabled' : ''}><option value="">选择客户公司</option>${companies.map(p => `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === companyId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`).join('')}</select></label>
-      <label class="field"><span>${type === 'TEMP' ? '关联项目（选填）' : '归属项目 *'}</span><input name="Project_ID" id="cpo-project" list="cpo-project-list" value="${escapeHtml(edit?.Project_ID || options.projectId || '')}" placeholder="选择或填写项目" ${type === 'FORMAL' ? 'required' : ''}><datalist id="cpo-project-list">${[...new Set((data.Order_Master || []).map(o => o.Project_ID).filter(Boolean))].map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist></label>
+    <div class="cpo-type-banner ${type === 'TEMP' ? 'temp' : ''}" role="status">
+      <span class="cpo-type-mark" aria-hidden="true">${icon(type === 'FORMAL' ? 'orders' : 'plus')}</span>
+      <div><strong>${type === 'FORMAL' ? '正式 PO' : '临时订单 TMP'}</strong><span>${type === 'FORMAL' ? '公司名下已签约的客户承诺，授权数量是履约硬上限。' : '归属同一公司并独立占用配额，不计入正式合同完成率；短号由系统生成。'}</span></div>
     </div>
-    ${type === 'FORMAL' ? `<label class="field"><span>正式合同号 / 客户 PO 号 *</span><input name="PO_No" id="cpo-no" value="${escapeHtml(edit?.PO_No || options.poNo || '')}" placeholder="输入客户正式 PO 或合同编号" required autocomplete="off"></label>` : `<div class="cpo-temp-note"><strong>${escapeHtml(edit?.PO_No || options.tempNo || '保存后自动生成 TMP 短号')}</strong><span>可选参考某张正式 PO，仅作线索，不影响归属、配额或合并。</span><label class="field"><span>参考正式 PO（选填弱引用）</span><select name="Reference_PO_ID" id="cpo-reference"><option value="">不参考指定 PO</option>${formalTargets.map(p => `<option value="${escapeHtml(p.PO_ID)}" data-company="${escapeHtml(p.Company_ID)}" ${p.PO_ID === defaultRef ? 'selected' : ''}>${escapeHtml(p.PO_No)} · ${escapeHtml((data.Partner_Master || []).find(c => c.Partner_ID === p.Company_ID)?.Partner_Name || p.Company_ID)}</option>`).join('')}</select></label></div>`}
-    <label class="field"><span>用途 / 背景</span><textarea name="Purpose_Background" rows="2" placeholder="记录客户约定、交付背景或待补签说明">${escapeHtml(edit?.Purpose_Background || options.purpose || '')}</textarea></label>
-    <label class="field"><span>合同 / 凭证链接（选填）</span><input name="Attachment_URL" type="url" value="${escapeHtml(edit?.Attachment_URL || '')}" placeholder="https://..."></label>
-    <div class="cpo-whitelist-head"><div><strong>物料白名单与授权量 *</strong><small>同一物料只保留一行；订单已发出或占用的数量不能通过降额、移除来抹去。</small></div><button type="button" class="sm" id="btn-add-cpo-line">${icon('plus')} 添加物料</button></div>
-    <div id="cpo-lines" class="cpo-lines">${lines.map(l => renderCustomerPOLineRow(data, l)).join('')}</div>
-    <div class="dialog-actions"><button type="submit" class="primary">${edit ? '保存 PO 修改' : `创建${type === 'FORMAL' ? '正式 PO' : '临时订单'}`}</button></div>
+    <section class="cpo-card">
+      <header class="cpo-card-head"><div><h3>基础信息</h3><p>先确定契约归属，再维护允许出货的范围。</p></div><span class="cpo-kind-tag ${type === 'TEMP' ? 'temp' : ''}">${type === 'FORMAL' ? '已签约' : '待补签'}</span></header>
+      <div class="form-grid cpo-basic-grid">
+        <label class="field"><span>归属公司 *</span><select name="Company_ID" id="cpo-company" required ${edit ? 'disabled' : ''}><option value="">选择客户公司</option>${companies.map(p => `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === companyId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`).join('')}</select></label>
+        <label class="field"><span>${type === 'TEMP' ? '关联项目（选填）' : '归属项目 *'}</span><input name="Project_ID" id="cpo-project" list="cpo-project-list" value="${escapeHtml(edit?.Project_ID || options.projectId || '')}" placeholder="选择或填写项目" ${type === 'FORMAL' ? 'required' : ''}><datalist id="cpo-project-list">${[...new Set((data.Order_Master || []).map(o => o.Project_ID).filter(Boolean))].map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist></label>
+      </div>
+      <div class="cpo-field-stack">
+        ${type === 'FORMAL' ? `<label class="field"><span>正式合同号 / 客户 PO 号 *</span><input name="PO_No" id="cpo-no" value="${escapeHtml(edit?.PO_No || options.poNo || '')}" placeholder="输入客户正式 PO 或合同编号" required autocomplete="off"></label>` : `<div class="cpo-temp-note"><div><span class="micro-label">系统短号</span><strong>${escapeHtml(edit?.PO_No || options.tempNo || '保存后自动生成 TMP 短号')}</strong><p>可参考一张同公司正式 PO 作为线索；弱引用不影响归属、配额或合并。</p></div><label class="field"><span>参考正式 PO（选填弱引用）</span><select name="Reference_PO_ID" id="cpo-reference"><option value="">不参考指定 PO</option>${formalTargets.map(p => `<option value="${escapeHtml(p.PO_ID)}" data-company="${escapeHtml(p.Company_ID)}" ${p.PO_ID === defaultRef ? 'selected' : ''}>${escapeHtml(p.PO_No)} · ${escapeHtml((data.Partner_Master || []).find(c => c.Partner_ID === p.Company_ID)?.Partner_Name || p.Company_ID)}</option>`).join('')}</select></label></div>`}
+        <label class="field"><span>用途 / 背景</span><textarea name="Purpose_Background" rows="2" placeholder="记录客户约定、交付背景或待补签说明">${escapeHtml(edit?.Purpose_Background || options.purpose || '')}</textarea></label>
+        <label class="field"><span>合同 / 凭证链接（选填）</span><input name="Attachment_URL" type="url" value="${escapeHtml(edit?.Attachment_URL || '')}" placeholder="https://..."></label>
+      </div>
+    </section>
+    <section class="cpo-card cpo-whitelist-card">
+      <header class="cpo-card-head"><div><h3>物料白名单与授权量 *</h3><p>同一物料只保留一行；已被 ORD 占用或发出的数量不能通过降额、移除来抹去。</p></div><button type="button" class="sm cpo-add-line" id="btn-add-cpo-line">${icon('plus')} 添加物料</button></header>
+      <div class="cpo-lines-head" aria-hidden="true"><span>物料</span><span>授权量</span><span>计划交期</span><span>备注</span><span></span></div>
+      <div id="cpo-lines" class="cpo-lines">${lines.map(l => renderCustomerPOLineRow(data, l)).join('')}</div>
+    </section>
+    <div class="dialog-actions cpo-dialog-actions"><span class="cpo-action-hint">${type === 'FORMAL' ? '正式合同额度用于约束出货占用与待排余量。' : 'TMP 独立统计，补签后再转正或并入正式 PO。'}</span><div class="cpo-action-buttons"><button type="button" data-close="modal-dialog">取消</button><button type="submit" class="primary">${edit ? '保存 PO 修改' : `创建${type === 'FORMAL' ? '正式 PO' : '临时订单'}`}</button></div></div>
   </form>`;
 }
 
@@ -106,17 +117,21 @@ export function renderConversionFormHtml(data, sourcePoId) {
   const targets = (data.Customer_PO || []).filter(p => p.Company_ID === source.Company_ID && p.PO_Type === 'FORMAL' && p.Status === 'Active');
   const company = (data.Partner_Master || []).find(p => p.Partner_ID === source.Company_ID);
   return `<form id="customer-po-convert-form" class="form-stack cpo-convert-form" data-source="${escapeHtml(sourcePoId)}" data-company="${escapeHtml(source.Company_ID)}">
-    <div class="cpo-type-banner temp"><strong>${escapeHtml(company?.Partner_Name || source.Company_ID)} · 临时单转正</strong><span>只处理同一家公司下的有效 TMP。原单、ORD 与正式账户之间的迁移会留下业务记录。</span></div>
-    <fieldset class="cpo-choice-group"><legend>选择来源临时订单</legend>${peers.map(p => `<label><input type="checkbox" name="cpoSource" value="${escapeHtml(p.PO_ID)}" ${p.PO_ID === sourcePoId ? 'checked' : ''}><span><b class="mono">${escapeHtml(p.PO_No)}</b><small>${escapeHtml(p.Project_ID || '项目待定')} · ${poMetrics(data, p.PO_ID).ordered} 件授权</small></span></label>`).join('')}</fieldset>
-    <fieldset class="cpo-choice-group"><legend>目标方式</legend>
-      <label><input type="radio" name="cpoMode" value="promote" checked><span><b>独立转正为一张正式 PO</b><small>仅选一张 TMP；原编号、ORD 和历史不断开。</small></span></label>
-      <label><input type="radio" name="cpoMode" value="combine-new"><span><b>多张合并，补签成一张新正式 PO</b><small>所选 TMP 的数量汇总到新正式单。</small></span></label>
-      <label><input type="radio" name="cpoMode" value="combine-existing"><span><b>并入已有正式 PO</b><small>增加目标白名单授权量，并转入对应 ORD。</small></span></label>
-    </fieldset>
-    <div id="cpo-target-existing" hidden><label class="field"><span>目标正式 PO *</span><select name="Target_PO_ID"><option value="">选择同公司正式 PO</option>${targets.map(p => `<option value="${escapeHtml(p.PO_ID)}">${escapeHtml(p.PO_No)} · ${escapeHtml(p.Project_ID || '')}</option>`).join('')}</select></label></div>
-    <div class="form-grid"><label class="field" id="cpo-official-wrap"><span>正式合同号 / 客户 PO 号 *</span><input name="Official_PO_No" placeholder="客户给出的正式编号"></label><label class="field" id="cpo-convert-project-wrap"><span>归属项目 *</span><input name="Project_ID" list="cpo-convert-projects" value="${escapeHtml(source.Project_ID || '')}" placeholder="选择或填写项目"><datalist id="cpo-convert-projects">${[...new Set([...(peers.map(p => p.Project_ID)), ...(data.Order_Master || []).map(o => o.Project_ID)].filter(Boolean))].map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist></label></div>
-    <div class="cpo-preview-box"><strong>合并差异预览</strong><div id="cpo-convert-preview">${previewHtml(data, [sourcePoId], '')}</div></div>
-    <div class="dialog-actions"><button type="submit" class="primary">确认转正 / 合并</button></div>
+    <div class="cpo-type-banner temp" role="status"><span class="cpo-type-mark" aria-hidden="true">${icon('refresh')}</span><div><strong>${escapeHtml(company?.Partner_Name || source.Company_ID)} · 临时单转正</strong><span>只处理同一家公司下的有效 TMP。原单、ORD 与正式账之间的迁移会留下变更记录。</span></div></div>
+    <section class="cpo-card"><header class="cpo-card-head"><div><h3>来源与去向</h3><p>先选择要处理的 TMP，再决定保留为独立正式单或合并。</p></div><span class="cpo-kind-tag temp">待补签</span></header>
+      <fieldset class="cpo-choice-group"><legend>来源临时订单</legend><div class="cpo-choice-list">${peers.map(p => `<label class="cpo-choice"><input type="checkbox" name="cpoSource" value="${escapeHtml(p.PO_ID)}" ${p.PO_ID === sourcePoId ? 'checked' : ''}><span><b class="mono">${escapeHtml(p.PO_No)}</b><small>${escapeHtml(p.Project_ID || '项目待定')} · ${poMetrics(data, p.PO_ID).ordered} 件授权</small></span></label>`).join('')}</div></fieldset>
+      <fieldset class="cpo-choice-group"><legend>处理方式</legend><div class="cpo-choice-list">
+        <label class="cpo-choice"><input type="radio" name="cpoMode" value="promote" checked><span><b>独立转正为一张正式 PO</b><small>仅选一张 TMP；内部编号、ORD 和历史不断开。</small></span></label>
+        <label class="cpo-choice"><input type="radio" name="cpoMode" value="combine-new"><span><b>多张合并，补签成一张新正式 PO</b><small>所选 TMP 的数量汇总到新正式单。</small></span></label>
+        <label class="cpo-choice"><input type="radio" name="cpoMode" value="combine-existing"><span><b>并入已有正式 PO</b><small>增加目标白名单授权量，并转入对应 ORD。</small></span></label>
+      </div></fieldset>
+    </section>
+    <section class="cpo-card"><header class="cpo-card-head"><div><h3>正式合同信息</h3><p>独立转正或新建正式单时填写客户给出的正式编号。</p></div></header>
+      <div id="cpo-target-existing" hidden><label class="field"><span>目标正式 PO *</span><select name="Target_PO_ID"><option value="">选择同公司正式 PO</option>${targets.map(p => `<option value="${escapeHtml(p.PO_ID)}">${escapeHtml(p.PO_No)} · ${escapeHtml(p.Project_ID || '')}</option>`).join('')}</select></label></div>
+      <div class="form-grid cpo-basic-grid"><label class="field" id="cpo-official-wrap"><span>正式合同号 / 客户 PO 号 *</span><input name="Official_PO_No" placeholder="客户给出的正式编号"></label><label class="field" id="cpo-convert-project-wrap"><span>归属项目 *</span><input name="Project_ID" list="cpo-convert-projects" value="${escapeHtml(source.Project_ID || '')}" placeholder="选择或填写项目"><datalist id="cpo-convert-projects">${[...new Set([...(peers.map(p => p.Project_ID)), ...(data.Order_Master || []).map(o => o.Project_ID)].filter(Boolean))].map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist></label></div>
+    </section>
+    <section class="cpo-card cpo-preview-box"><header class="cpo-card-head"><div><h3>合并差异预览</h3><p>确认转入后各物料的授权上限，再提交事务。</p></div></header><div id="cpo-convert-preview" class="cpo-preview-scroll">${previewHtml(data, [sourcePoId], '')}</div></section>
+    <div class="dialog-actions cpo-dialog-actions"><span class="cpo-action-hint">确认后会同步处理来源 TMP、相关 ORD 和履约归属。</span><div class="cpo-action-buttons"><button type="button" data-close="modal-dialog">取消</button><button type="submit" class="primary">确认转正 / 合并</button></div></div>
   </form>`;
 }
 

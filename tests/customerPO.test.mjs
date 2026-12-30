@@ -237,6 +237,24 @@ test('公司视图平级展示正式与临时区域，默认藏已完成但保�
   assert.ok(history.includes('PO-X-20261201'));
 });
 
+test('客户 PO 新界面遵循公共控件、卡片、状态色和吸底操作栏规范', () => {
+  const data = createMockData();
+  const view = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
+  const form = renderCustomerPOFormHtml(data, { type: 'FORMAL', companyId: 'PRT-001' });
+  const convert = renderConversionFormHtml(data, 'CPO-003');
+  const css = readFileSync('styles/customer-po.css', 'utf8');
+  assert.ok(view.includes('po-row po-row-head'));
+  assert.ok(view.includes('class="po-company-summary"'));
+  assert.ok(view.includes('class="po-company-actions"'));
+  assert.ok(form.includes('class="cpo-card"'));
+  assert.ok(form.includes('class="cpo-lines-head"'));
+  assert.ok(form.includes('dialog-actions cpo-dialog-actions'));
+  assert.ok(form.includes('data-close="modal-dialog"'));
+  assert.ok(convert.includes('class="cpo-choice"'));
+  assert.ok(convert.includes('class="cpo-preview-scroll"'));
+  for (const rule of ['var(--ui-control', 'var(--ui-small', '.cpo-card{', '.cpo-line-row{', '#action-drawer-form .out-peer-wrap{', '@media(max-width:560px)']) assert.ok(css.includes(rule), rule);
+});
+
 test('表单显示公司、正式编号或 TMP 弱引用、白名单列；转正页提供三种目标方式', () => {
   const data = createMockData();
   const formal = renderCustomerPOFormHtml(data, { type: 'FORMAL', companyId: 'PRT-001' });
@@ -273,7 +291,8 @@ test('发货抽屉提供同公司 ORD 选择，并保留逐行订单引用', () 
   const data = createMockData();
   const html = renderActionDrawer('outbound', data, {});
   assert.ok(html.includes('id="out-peer-wrap"'));
-  assert.ok(html.includes('同公司合包'));
+  assert.ok(html.includes('同交付对象合包'));
+  assert.ok(html.includes('class="out-peer-options"'));
   assert.ok(html.includes('data-ref-order'));
 });
 

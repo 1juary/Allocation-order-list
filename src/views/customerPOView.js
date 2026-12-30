@@ -36,6 +36,10 @@ function poStatus(p) {
   return { label: '待执行', tone: 'idle' };
 }
 
+function renderPoColumns() {
+  return `<div class="po-row po-row-head" aria-hidden="true"><span>订单编号</span><span>项目</span><span>白名单物料</span><span>履约进度</span><span>计划交期</span><span>状态</span><span>操作</span></div>`;
+}
+
 function renderPoRow(data, p, opts = {}) {
   const m = p.metrics, status = poStatus(p);
   const ref = p.po.Reference_PO_ID ? (data.Customer_PO || []).find(x => x.PO_ID === p.po.Reference_PO_ID) : null;
@@ -56,7 +60,7 @@ function renderPoRow(data, p, opts = {}) {
     <div class="po-cell-project"><span>${escapeHtml(p.po.Project_ID || '未指定项目')}</span>${ref ? `<small>参考 ${escapeHtml(ref.PO_No)}</small>` : ''}</div>
     <div class="po-cell-items" title="${escapeHtml(names.join('；'))}"><span>${escapeHtml(itemText || '无有效物料')}</span><small>${m.lines.length} 项白名单</small></div>
     <div class="po-cell-progress" title="${escapeHtml(progressMain + ' · ' + progressNote)}"><strong>${escapeHtml(progressMain)}</strong><div class="po-meter"><i style="width:${meterPct}%"></i></div><small>${escapeHtml(progressNote)}</small></div>
-    <div class="po-cell-date mono">${escapeHtml(dateText)}</div>
+    <div class="po-cell-date mono">${m.overdueCount ? icon('warn') : ''}<span>${escapeHtml(dateText)}</span></div>
     <div class="po-cell-status"><span class="po-status ${status.tone}">${status.label}</span></div>
     <div class="po-cell-actions">
       ${p.po.Status === 'Active' ? `<button type="button" class="primary sm" data-new-ord-for-po="${escapeHtml(p.po.PO_ID)}">发起出货</button><button type="button" class="ghost-btn sm" data-edit-cpo="${escapeHtml(p.po.PO_ID)}">编辑</button>${p.po.PO_Type === 'TEMP' ? `<button type="button" class="ghost-btn sm" data-convert-cpo="${escapeHtml(p.po.PO_ID)}">转正 / 合并</button>` : ''}` : `<button type="button" class="ghost-btn sm" data-show-po-history="1">查看历史</button>`}
@@ -90,14 +94,14 @@ export function renderCustomerPOView(data, state) {
     return `<section class="po-company ${overdue ? 'has-risk' : ''}" data-company-id="${escapeHtml(g.company.Partner_ID)}">
       <header class="po-company-head">
         <button type="button" class="po-company-toggle" data-toggle-company="${escapeHtml(g.company.Partner_ID)}" aria-expanded="${open}">${icon(open ? 'chevronDown' : 'chevronRight')}<span class="po-company-name">${escapeHtml(g.company.Partner_Name)}</span><small>${escapeHtml(projects.join(' · ') || '项目待定')}</small></button>
-        <div class="po-company-summary"><span><b>正式单 ${activeFormal.filter(x => !x.metrics.complete).length}</b>${formalPending ? ` · 待发 ${formalPending}` : ''}</span><span class="temp">临时单 ${activeTemp.length} 张${tempPending ? ` · 待补签待发 ${tempPending}` : ''}</span>${overdue ? `<strong class="po-risk">${overdue} 项逾期</strong>` : ''}</div>
+        <div class="po-company-summary"><span><b>正式单 ${activeFormal.filter(x => !x.metrics.complete).length}</b>${formalPending ? ` · 待发 ${formalPending}` : ''}</span><span class="temp">临时单 ${activeTemp.length} 张${tempPending ? ` · 待补签待发 ${tempPending}` : ''}</span>${overdue ? `<strong class="po-risk">${icon('warn')}${overdue} 项逾期</strong>` : ''}</div>
         <div class="po-company-actions"><button type="button" class="sm" data-new-cpo="FORMAL" data-company-id="${escapeHtml(g.company.Partner_ID)}">${icon('plus')} 建正式 PO</button><button type="button" class="sm" data-new-cpo="TEMP" data-company-id="${escapeHtml(g.company.Partner_ID)}">${icon('plus')} 建 TMP</button></div>
       </header>
       ${open ? `<div class="po-company-body">
         <div class="po-section-title"><strong>正式订单</strong><span>只统计已签约授权与履约</span></div>
-        ${formal.length ? formal.map(x => renderPoRow(data, x)).join('') : '<div class="po-empty-line">当前没有需要显示的正式订单</div>'}
+        ${formal.length ? renderPoColumns() + formal.map(x => renderPoRow(data, x)).join('') : '<div class="po-empty-line">当前没有需要显示的正式订单</div>'}
         <div class="po-section-title temp"><strong>临时订单（待补签）</strong><span>独立配额，不计入正式合同完成率</span></div>
-        ${temp.length ? temp.map(x => renderPoRow(data, x)).join('') : '<div class="po-empty-line">没有待补签临时订单</div>'}
+        ${temp.length ? renderPoColumns() + temp.map(x => renderPoRow(data, x)).join('') : '<div class="po-empty-line">没有待补签临时订单</div>'}
         ${merged.length || hiddenComplete ? `<button type="button" class="ghost-btn sm po-history-toggle" data-toggle-po-history="1">${showHistory ? '收起已履约 / 已合并历史' : `显示已履约 / 已合并 (${merged.length + hiddenComplete})`}</button>${showHistory && merged.length ? `<div class="po-merged-history">${merged.map(x => renderPoRow(data, x)).join('')}</div>` : ''}` : ''}
       </div>` : ''}
     </section>`;
