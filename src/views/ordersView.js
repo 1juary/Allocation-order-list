@@ -420,7 +420,9 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const deliveryDiff=ptn&&account&&ptn.Partner_ID!==account.Partner_ID?ptn.Partner_Name:'';
               const rawReference=linkedPo?.PO_No||dispatchPO(o.External_Order_No);
               const shortReference=compactReference(rawReference);
-              const referenceKind=linkedPo?(linkedPo.PO_Type==='TEMP'?'TMP':'PO'):(rawReference?'外部':'未关联');
+              const isTempReference=linkedPo?.PO_Type==='TEMP';
+              const referenceLabel=linkedPo?(isTempReference?'临时 TMP':'正式 PO'):'外部单号';
+              const referenceClass=linkedPo?(isTempReference?'is-tmp':'is-po'):'is-external';
               const readiness=orderReadiness(o,displayLines,id=>invMap.get(id)?.localQty||0,itemsById);
               const visibleCount=(contentLines.length?contentLines:displayLines).length;
               const contentHeadline=!skuList.length?'暂无物料':visibleCount<=1?skuList[0].name:`${skuList[0].name} 等 ${visibleCount} 项`;
@@ -480,8 +482,8 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                     ${selectable.length ? (() => { const allChecked=selectable.every(l=>dnSelectedSet.has(l.Order_Line_ID)); return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked?'checked':''} title="全选/取消本单全部明细">`; })() : ''}
                     <div class="order-who-copy order-account" title="${escapeHtml([o.Our_DRI?`我司 DRI：${o.Our_DRI}`:'',cnt?.Contact_Name?`联系人：${cnt.Contact_Name}`:'',cnt?.Phone||'',stamp.primary?`${stamp.latest ? `业务时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`}`:''].filter(Boolean).join(' · '))}">
                       <div class="order-primary-line">
-                        <button type="button" class="title-link mono order-number order-list-link" title="查看 ${escapeHtml(o.Order_ID)}" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(o.Order_ID)}</button>
-                        ${rawReference?`<span class="order-ref-inline"><span class="order-ref-kind ${linkedPo?.PO_Type==='TEMP'?'is-tmp':''}">${escapeHtml(referenceKind)}</span><span class="mono order-ref-short" title="${escapeHtml(rawReference)}" aria-label="PO · ${escapeHtml(rawReference)}">${escapeHtml(shortReference)}</span><button type="button" class="order-copy-btn" data-copy-text="${escapeHtml(rawReference)}" data-copy-label="完整单号" aria-label="复制完整单号 ${escapeHtml(rawReference)}" title="复制完整单号">${icon('copy')}</button></span>`:''}
+                        <span class="order-id-group"><span class="order-id-label">订单</span><button type="button" class="title-link mono order-number order-list-link" title="查看 ${escapeHtml(o.Order_ID)}" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(o.Order_ID)}</button></span>
+                        ${rawReference?`<span class="order-ref-inline"><span class="order-ref-kind ${referenceClass}">${escapeHtml(referenceLabel)}</span><span class="mono order-ref-short" title="${escapeHtml(rawReference)}" aria-label="${escapeHtml(referenceLabel)} · ${escapeHtml(rawReference)}">${escapeHtml(shortReference)}</span><button type="button" class="order-copy-btn" data-copy-text="${escapeHtml(rawReference)}" data-copy-label="完整单号" aria-label="复制完整${escapeHtml(referenceLabel)} ${escapeHtml(rawReference)}" title="复制完整${escapeHtml(referenceLabel)}">${icon('copy')}</button></span>`:''}
                       </div>
                       <div class="order-who-meta">
                         <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(o.Production_Location || account?.Partner_Name || o.Partner_ID || '内部流转')}</button>

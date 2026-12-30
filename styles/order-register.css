@@ -85,6 +85,7 @@
 .modern-register .orders-table tbody tr.modern-order-row:focus-within > td { background: #fbfdff; }
 .modern-register .orders-table tbody tr.is-expanded > td { background: #f7faff; }
 .modern-register .orders-table tbody tr.is-closed > td { background: #fcfcfd; color: var(--ink-muted); }
+.modern-register .orders-table tr.is-closed .order-id-label { background: #f1f3f6; color: #8793a3; }
 .modern-register .orders-table tr.is-closed .order-primary-line .order-number { color: #64748b; font-weight: 600; }
 .modern-register .orders-table tr.is-closed .order-who-meta > .title-link { color: #7b8796; font-weight: 500; }
 .modern-register .orders-table tr.is-closed .order-ref-kind { background: #f1f3f6; color: #788597; }
@@ -128,10 +129,12 @@
 }
 .order-who-copy { min-width: 0; }
 .order-account { min-width: 0; }
-.order-primary-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.order-primary-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.order-id-group { display: inline-flex; align-items: center; flex: none; gap: 5px; }
+.order-id-label { flex: none; padding: 1px 5px; border-radius: 4px; background: #eef2f6; color: #526278; font-size: 10.5px; font-weight: 600; line-height: 1.5; letter-spacing: .02em; }
 .modern-register .orders-table .order-primary-line .order-number { flex: none; padding: 0; border: 0; background: none; color: var(--ink-primary); font-size: 13px; font-weight: 700; }
-.order-ref-inline { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
-.order-who-meta { display: flex; align-items: center; gap: 3px 6px; margin-top: 4px; flex-wrap: wrap; color: var(--ink-secondary); font-size: 12px; }
+.order-ref-inline { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.order-who-meta { display: flex; align-items: center; gap: 3px 6px; margin-top: 3px; flex-wrap: wrap; color: var(--ink-secondary); font-size: 12px; }
 .modern-register .orders-table .order-who-meta > .title-link { min-width: 0; max-width: 100%; overflow: hidden; padding: 0; color: var(--ink-secondary); font-size: 12px; font-weight: 550; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .order-project { padding: 1px 6px; border-radius: 5px; background: #f1f5f9; color: #526278; font-weight: 550; }
 .order-delivery-to { padding: 0; border-radius: 0; background: transparent; color: var(--ink-muted, #7c8796); font-size: 11.5px; font-weight: 500; }
@@ -160,16 +163,17 @@
 }
 
 .order-ref-main { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.order-ref-kind { flex: none; padding: 1px 5px; border-radius: 5px; background: var(--cobalt-soft, #e8f0fe); color: var(--cobalt, #0b57d0); font-size: 11px; font-weight: 700; }
-.order-ref-kind.is-tmp { background: #fff7e8; color: #80540c; }
-.order-ref-short { min-width: 0; overflow: hidden; color: var(--ink-primary); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.order-ref-kind { flex: none; padding: 1px 5px; border-radius: 4px; background: #eaf1fb; color: #1d5fa8; font-size: 10.5px; font-weight: 650; line-height: 1.5; white-space: nowrap; }
+.order-ref-kind.is-tmp { background: #fff5e3; color: #8a560d; }
+.order-ref-kind.is-external { background: #eef1f5; color: #566579; }
+.order-ref-short { min-width: 0; overflow: hidden; color: var(--ink-primary); font-size: 12px; font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .order-copy-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -178,7 +182,7 @@
 }
 .order-copy-btn:hover,
 .order-copy-btn:focus-visible { background: var(--cobalt-soft, #e8f0fe); color: var(--cobalt); }
-.order-copy-btn .ui-icon { width: 14px; height: 14px; }
+.order-copy-btn .ui-icon { width: 13px; height: 13px; }
 .order-ref-sub { margin-top: 3px; overflow: hidden; color: var(--ink-secondary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 
 .order-progress-line { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-top: 0; }
@@ -237,8 +241,8 @@
 .order-readiness.short { padding: 2px 8px; border-radius: 6px; background: #fff1f0; color: #c5221f; font-weight: 700; }
 .order-readiness.short .ui-icon { width: 15px; height: 15px; }
 .order-readiness.none { color: var(--ink-muted); font-weight: 400; }
-.modern-register .order-expand-row > td { padding: 0 !important; background: #f8fafc !important; border-bottom: 1px solid var(--order-line); }
-.modern-register .order-expand-panel { box-shadow: inset 3px 0 #dbe4ee; }
+.modern-register .order-expand-row > td { padding: 0 0 12px !important; background: #fff !important; border-bottom: 0; }
+.modern-register .order-expand-panel { background: #f7f9fc; border-top: 1px solid #e4edf6; border-bottom: 1px solid #dce7f2; box-shadow: inset 3px 0 #8eafd5; }
 .modern-register .order-expand-panel .line-columns,
 .modern-register .order-expand-panel .fulfill-item[data-movable] {
   display: grid;
@@ -260,7 +264,7 @@
   line-height: 1.4;
   letter-spacing: .01em;
 }
-.modern-register .order-expand-panel .line-columns > span { min-width: 0; padding: 4px 10px 3px; white-space: nowrap; }
+.modern-register .order-expand-panel .line-columns > span { min-width: 0; padding: 7px 10px 5px; white-space: nowrap; }
 .modern-register .order-expand-panel .line-columns > .line-col-main { padding-left: 34px; }
 .modern-register .order-expand-panel .line-columns em { margin-left: 4px; color: #b0bac8; font-style: normal; font-weight: 400; }
 .modern-register .order-expand-panel .line-col-action { text-align: right; }
@@ -331,7 +335,8 @@
   .modern-register .orders-table .orders-actions-wrap { justify-content: flex-start; }
   .modern-register .orders-table .orders-actions-wrap > .row-action-btn:first-child { margin-right: auto; }
   .modern-register .orders-table .order-expand-row { display: block; }
-  .modern-register .orders-table .order-expand-row > td { display: block; padding: 0 8px 10px !important; border: 0; }
+  .modern-register .orders-table .order-expand-row > td { display: block; padding: 0 8px 4px !important; border: 0; background: transparent !important; }
+  .modern-register .orders-table .order-expand-row .order-expand-panel { border: 1px solid #dfe8f2; border-radius: 8px; overflow: hidden; }
 }
 
 @media (max-width: 640px) {

@@ -141,3 +141,38 @@ test('已完结父行与已完成子行整体降权，真实缺口使用淡红�
   assert.ok(css.includes('.modern-register .order-expand-panel .fulfill-item.is-line-closed .fulfill-fill.is-done { background: #a9d3b8; }'));
   assert.ok(css.includes('.order-readiness.short { padding: 2px 8px; border-radius: 6px; background: #fff1f0; color: #c5221f; font-weight: 700; }'));
 });
+
+test('订单与契约号明文分层：订单、正式 PO、临时 TMP、外部单号各自带标签', () => {
+  const formalData = createMockData();
+  formalData.Customer_PO.find(po => po.PO_ID === 'CPO-001').PO_No = 'C0N2026120215442900003';
+  const state = { scope: 'ALL', filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table' } };
+  const formalHtml = renderOrdersView(formalData, state);
+  assert.ok(formalHtml.includes('class="order-id-group"'));
+  assert.ok(formalHtml.includes('<span class="order-id-label">订单</span>'));
+  assert.ok(formalHtml.includes('class="order-ref-kind is-po">正式 PO</span>'));
+  assert.ok(formalHtml.includes('aria-label="正式 PO · C0N2026120215442900003"'));
+  assert.ok(formalHtml.includes('class="order-ref-kind is-external">外部单号</span>'));
+
+  const tempData = createMockData();
+  tempData.Order_Master.find(order => order.Order_ID === 'ORD-202612-002').PO_ID = 'CPO-003';
+  const tempHtml = renderOrdersView(tempData, state);
+  assert.ok(tempHtml.includes('class="order-ref-kind is-tmp">临时 TMP</span>'));
+  assert.ok(tempHtml.includes('aria-label="临时 TMP · TMP-2612-01"'));
+  assert.equal(tempHtml.includes('aria-label="PO · TMP-2612-01"'), false);
+  assert.ok(tempHtml.includes('aria-label="复制完整临时 TMP TMP-2612-01"'));
+
+  const css = readFileSync('styles/order-register.css', 'utf8');
+  assert.ok(css.includes('.order-primary-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }'));
+  assert.ok(css.includes('.order-id-group { display: inline-flex; align-items: center; flex: none; gap: 5px; }'));
+  assert.ok(css.includes('.order-ref-inline { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }'));
+  assert.ok(css.includes('.modern-register .orders-table tr.is-closed .order-id-label { background: #f1f3f6; color: #8793a3; }'));
+});
+
+test('展开明细与上下相邻订单之间保留留白，窄屏改为内嵌圆角面板', () => {
+  const css = readFileSync('styles/order-register.css', 'utf8');
+  assert.ok(css.includes('.modern-register .order-expand-row > td { padding: 0 0 12px !important; background: #fff !important; border-bottom: 0; }'));
+  assert.ok(css.includes('.modern-register .order-expand-panel { background: #f7f9fc; border-top: 1px solid #e4edf6; border-bottom: 1px solid #dce7f2; box-shadow: inset 3px 0 #8eafd5; }'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .line-columns > span { min-width: 0; padding: 7px 10px 5px; white-space: nowrap; }'));
+  assert.ok(css.includes('.modern-register .orders-table .order-expand-row > td { display: block; padding: 0 8px 4px !important; border: 0; background: transparent !important; }'));
+  assert.ok(css.includes('.modern-register .orders-table .order-expand-row .order-expand-panel { border: 1px solid #dfe8f2; border-radius: 8px; overflow: hidden; }'));
+});
