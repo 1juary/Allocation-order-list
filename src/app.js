@@ -3,7 +3,8 @@ import {bindLoanForm} from './components/loanForm.js?v=qa43';
 import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa44';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender52';
-import {bindDestination,bindReturn} from './routing.js?v=drawer56';
+import './components/drawerHelp.js?v=drawer60';
+import {bindDestination,bindReturn} from './routing.js?v=drawer60';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
 import {holderStock} from './shipping.js';
@@ -29,7 +30,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer58';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer60';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=drawer59';
 import {
@@ -874,7 +875,6 @@ function bindActionDrawerForm(tab, container, dlg) {
         const policyText=linked?'关联订单由主仓库发货。个人保管的成品请先实际归还主仓。':
           personal?'无订单个人直发，按所选保管人和批次扣减库存。':canShip?'关联订单须从主仓库发货。':'个人直发需先升级到 GAS 3.1。';
         policy.dataset.tip=policyText;
-        policy.title=policyText;
         policy.setAttribute('aria-label',policyText);
         form.querySelector('[data-pick-many]').hidden=personal||linked;
         form.querySelector('[data-open-new-item]').hidden=personal||linked;

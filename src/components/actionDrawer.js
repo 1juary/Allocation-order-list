@@ -5,6 +5,11 @@ import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } 
 import { inStockLots, resolveDeductLotTag } from '../search.js';
 import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
 
+function helpDot(text){
+  const safe=escapeHtml(text);
+  return `<button type="button" class="help-dot" data-tip="${safe}" aria-label="${safe}">?</button>`;
+}
+
 function todayStr() {
   return businessDate();
 }
@@ -126,12 +131,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     return `
       <form id="action-drawer-form" data-action="recordInbound" class="form-stack">
         <div class="field order-link-field">
-          <div class="order-link-head"><span>关联采购单 <small>整单带入会替换下方明细</small></span><span data-fill-slot></span></div>
+          <div class="order-link-head"><span>关联采购单 ${helpDot('整单带入会替换下方明细')}</span><span data-fill-slot></span></div>
           <select data-lookup="order" id="in-order-select">${poOrderOpts}</select>
         </div>
 
         <div class="drawer-primary-box">
-          <div class="form-grid drawer-group"><h3><span>1. 入库与物料</span><small>支持采购单收料 / 退货回库</small></h3>
+          <div class="form-grid drawer-group"><h3><span>1. 入库与物料</span>${helpDot('支持采购单收料 / 退货回库')}</h3>
             <label class="field">
               <span>入库移动类型</span>
               <select name="Movement_Type">
@@ -224,12 +229,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     return `
       <form id="action-drawer-form" data-action="recordOutbound" class="form-stack">
         <div class="field order-link-field">
-          <div class="order-link-head"><span>关联发货单 <small>选填 · 自动带入收货资料与待发物料</small></span><span data-fill-slot></span></div>
+          <div class="order-link-head"><span>关联发货单 ${helpDot('选填 · 自动带入收货资料与待发物料')}</span><span data-fill-slot></span></div>
           <select data-lookup="order" id="out-order-select">${outOrderOpts}</select>
         </div>
 
         <section class="drawer-primary-box outbound-main-card">
-          <div class="form-grid drawer-group"><h3><span>1. 出库与物料</span><small>切换仓位实时重算可用库存</small></h3>
+          <div class="form-grid drawer-group"><h3><span>1. 出库与物料</span>${helpDot('切换仓位实时重算可用库存')}</h3>
             <label class="field">
               <span class="field-label-line">物料发出仓位 * <button type="button" class="help-dot" data-out-policy aria-label="仓位规则">?</button></span>
               <select name="Location_Holder" required>${renderLocOpts('',true)}</select>
@@ -262,7 +267,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
         </section>
 
-        <section class="form-grid drawer-group out-receiver-group"><h3><span>2. 收货与物流</span><button type="button" class="receiver-edit-toggle">修改 / 跨公司收货</button></h3>
+        <section class="form-grid drawer-group out-receiver-group"><h3><span>2. 收货与物流 ${helpDot('关联订单后可修改收货人或选择跨公司代收。未关联订单时，选择收货伙伴或通讯录联系人即可带入实际收货资料。')}</span><button type="button" class="receiver-edit-toggle">修改 / 跨公司收货</button></h3>
           <div class="out-recipient-editor">
             <label class="field">
               <span id="partner-label">收货伙伴（可跨公司）</span>
@@ -302,7 +307,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </section>
         <label class="check-banner">
           <input type="checkbox" name="Auto_Zero_In" value="1">
-          <span><strong>先补入库，再发货</strong>：若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 <code>102_FREE_IN</code> 再执行 <code>201_DIRECT_OUT</code>，避免产生负库存。</span>
+          <span><strong>先补入库，再发货</strong> ${helpDot('若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 102_FREE_IN 再执行 201_DIRECT_OUT，避免产生负库存。')}</span>
         </label>
         <div class="dialog-actions has-impact">
           <span class="footer-hint">提交前请核对仓位与批次</span>
@@ -328,9 +333,9 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
     return `
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack" data-prefill-comp="${escapeHtml(prefill.Component_Item_ID || '')}">
-        <p class="callout">默认带入我司必选件。修改产量只重算未手改的配方用量，请核对手填数量及选配件。</p>
+
         <div class="drawer-primary-box">
-          <div class="form-grid drawer-group"><h3><span>1. 目标成品与耗料清单</span><small>自动带入我司必选件</small></h3>
+          <div class="form-grid drawer-group"><h3><span>1. 目标成品与耗料清单</span>${helpDot('默认带入我司必选件。修改产量只重算未手改的配方用量，请核对手填数量及选配件。')}</h3>
             <label class="field">
               <span>组装目标成品 / 模组 *</span>
               <select data-lookup="item" name="Parent_Item_ID" id="assy-parent-id" required><option value="">请选择组装目标</option>${parentOpts}</select>
@@ -468,11 +473,11 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       <input type="hidden" name="Ref_Order_ID" id="tr-ref-order" value="${escapeHtml(firstLinked?.Ref_Order_ID || prefill.Ref_Order_ID || '')}">
       <input type="hidden" name="Ref_Order_Line_ID" id="tr-ref-line" value="${escapeHtml(firstLinked?.Ref_Order_Line_ID || prefill.Ref_Order_Line_ID || '')}">
       <div class="field order-link-field" id="tr-internal-order-wrap">
-        <div class="order-link-head"><span>关联内部领用单 <small>选填 · 整单带入物料、去向与领用人</small></span><span data-fill-slot></span></div>
+        <div class="order-link-head"><span>关联内部领用单 ${helpDot('选填 · 整单带入物料、去向与领用人')}</span><span data-fill-slot></span></div>
         <select data-lookup="order" id="tr-order-select">${internalOrderOpts}</select>
       </div>
       <div class="drawer-primary-box">
-        <div class="form-grid drawer-group"><h3><span>1. 调拨 / 盘点业务与物料</span><small>切换凭证类型调整必填项</small></h3>
+        <div class="form-grid drawer-group"><h3><span>1. 调拨 / 盘点业务与物料</span>${helpDot('切换凭证类型调整必填项')}</h3>
           <label class="field">
             <span>凭证类型</span>
             <select name="Movement_Type" id="tr-type">
@@ -511,7 +516,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <button type="button" class="sm" data-pick-many=".tr-item">批量选择</button>
           <button type="button" class="sm" id="tr-add">＋ 添加物料</button>
           <button type="button" class="ghost-btn sm" id="tr-load-rest" hidden>载入同单其余待调拨明细</button>
-          <small class="muted">同一批共用仓位、领用人、发生日期与借用期限</small>
+          ${helpDot('同一批共用仓位、领用人、发生日期与借用期限')}
         </div>
       </section>
       </div>

@@ -17,8 +17,8 @@ export function bindDestination(form,data,enabled){
       el.hidden=!cross&&!editing;
       el.textContent=cross?`下单单位：${companyName(contract.Partner_ID)} · 跨公司代收`:`下单单位：${companyName(contract.Partner_ID)}`;
     }else{
-      receiverGroup?.classList.remove('has-cross-receiver');el.hidden=false;
-      el.textContent='无关联订单：选择收货伙伴或通讯录联系人后自动带入实际收货资料';
+      receiverGroup?.classList.remove('has-cross-receiver');el.hidden=true;
+      el.textContent='';
     }
   }
   function warn(){
