@@ -255,6 +255,12 @@ body {
 .badge-btn[data-kind="live"] { border-color: rgba(57, 105, 79, 0.35); color: var(--sage); background: var(--sage-soft); }
 .badge-btn[data-kind="live"] .dot { background: var(--sage); }
 .badge-btn[data-kind="mock"] { border-color: rgba(136, 84, 16, 0.32); color: var(--amber); background: var(--amber-soft); }
+.badge-btn[data-kind="pending"] { border-color: rgba(136, 84, 16, 0.36); color: var(--amber); background: var(--amber-soft); }
+.badge-btn[data-kind="pending"] .dot { background: var(--amber); }
+.badge-btn[data-kind="sync"] { border-color: transparent; color: var(--ink-secondary); background: transparent; }
+.badge-btn[data-kind="sync"] .dot { background: var(--cobalt); }
+.badge-btn[data-kind="error"] { border-color: rgba(173, 52, 39, 0.35); color: var(--terracotta); background: #fce8e6; }
+.badge-btn[data-kind="error"] .dot { background: var(--terracotta); }
 
 .queue-pill {
   padding: 0.04rem 0.36rem;

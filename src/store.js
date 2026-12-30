@@ -101,6 +101,28 @@ export function createStore(onChange, options = {}) {
   // 当已配置 GAS 连接时：优先立即渲染上次真实业务快照（Stale-While-Revalidate），绝不闪现本地抽象样例数据
   const hasGasConfig = Boolean(initialCfg && initialCfg.gasUrl && initialCfg.token);
 
+  const initialFilters = {
+    stockScope: 'focus',
+    stockView: 'cards',
+    location: '主仓库',
+    stockQuery: '',
+    orderCategory: 'ALL',
+    orderStatus: 'ACTIVE',
+    orderSortField: 'smart',
+    orderSortDir: 'asc',
+    orderQuery: '',
+    partnerType: 'ALL',
+    partnerQuery: '',
+    ledgerGroup: 'all',
+    ledgerQuery: '',
+    masterQuery: '',
+    ...(savedUi.filters || {})
+  };
+  if (!savedUi.filters?.warehouseV2) initialFilters.location = '主仓库';
+  initialFilters.warehouseV2 = true;
+  initialFilters.dnSelectMode = false;
+  initialFilters.dnSelectedLines = [];
+
   const state = {
     route: savedUi.route || 'dashboard',
     scope: savedUi.scope || 'ALL',
@@ -113,23 +135,7 @@ export function createStore(onChange, options = {}) {
     config: initialCfg,
     queue: readStorageJson(localStore, QUEUE_KEY, []),
     data: hasGasConfig ? (normalizeCatalog(cachedSnap?.data) || structuredClone(EMPTY_DATA)) : createMockData(),
-    filters: {
-      stockScope: 'focus',
-      stockView: 'cards',
-      location: '主仓库',
-      stockQuery: '',
-      orderCategory: 'ALL',
-      orderStatus: 'ACTIVE',
-      orderSortField: 'smart',
-      orderSortDir: 'asc',
-      orderQuery: '',
-      partnerType: 'ALL',
-      partnerQuery: '',
-      ledgerGroup: 'all',
-      ledgerQuery: '',
-      masterQuery: '',
-      ...(savedUi.filters || {}),location:savedUi.filters?.warehouseV2?savedUi.filters.location:'主仓库',warehouseV2:true,dnSelectMode:false,dnSelectedLines:[]
-    }
+    filters: initialFilters
   };
 
   let lastDataSig = JSON.stringify(state.data);
@@ -153,8 +159,8 @@ export function createStore(onChange, options = {}) {
   let epoch=0;
   const lane=createWriteLane((...args)=>gasCaller(state.config,...args));
   let pendingRefresh;
-  function refresh(){
-    const current=fetchSnapshot();
+  function refresh(options={}){
+    const current=fetchSnapshot(options);
     pendingRefresh=current;
     const clear=()=>{if(pendingRefresh===current)pendingRefresh=null};
     current.then(clear,clear);
@@ -168,8 +174,9 @@ export function createStore(onChange, options = {}) {
     return state.mode==='live'&&!state.lastError&&Number(state.schemaVersion)>0;
   }
 
-  async function fetchSnapshot() {
+  async function fetchSnapshot(options = {}) {
     if(pendingBgSyncCount)return {ok:false,busy:true};
+    const background = options.background === true;
     const ticket=++epoch;
     if (state.config && state.config.gasUrl && state.config.token) {
       const wasInitial = state.initialLoading;
@@ -195,7 +202,7 @@ export function createStore(onChange, options = {}) {
         state.syncing = false;
         saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
         // S0: 若快照内容完全未变，仅更新顶栏同步状态与时间戳，0 主区 DOM 重绘
-        notify({ syncStatusOnly: unchanged, unchanged });
+        notify({ syncStatusOnly: unchanged, unchanged, background });
         return { ok: true, mode: 'live', unchanged };
       } catch (err) {
         if(ticket!==epoch)return {ok:false};
@@ -203,14 +210,14 @@ export function createStore(onChange, options = {}) {
         state.initialLoading = false;
         state.lastError = err.message || '连接失败';
         state.mode = 'live';
-        notify({ syncStatusOnly: !wasInitial });
+        notify({ syncStatusOnly: !wasInitial || background, background });
         return { ok: false, mode: 'live', error: state.lastError };
       }
     }
     state.mode = 'demo';
     state.initialLoading = false;
     lastDataSig = JSON.stringify(state.data);
-    notify();
+    notify({ background });
     return { ok: true, mode: 'demo' };
   }
 

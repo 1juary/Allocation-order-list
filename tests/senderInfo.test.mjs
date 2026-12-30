@@ -36,7 +36,7 @@ test('owners, actual senders and unconfirmed historical partners stay separate',
   assert.equal(orderIds(source,{owner:'陈工',shipper:'陈工'}).size,0);
   assert.equal(summarize(source,{shipper:'乙'}).rows[0].receiver,'未登记');
   assert.match(shippingFilters(source,{buyer:'不存在'}),/暂无发货记录/);
-  assert.match(shippingFilters(source,{}),/未登记/);
+  assert.doesNotMatch(shippingFilters(source,{}),/未登记|未记录/);
   const a=source.rows[0],b={...a,buyerId:'another'};
   const both={lines:[],rows:[a,b]};
   assert.equal(summarize(both,{group:'po'}).groups.length,2);

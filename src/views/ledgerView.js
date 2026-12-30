@@ -4,6 +4,7 @@ import {businessDate} from '../dispatch.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {matchesPlace,placePicker} from '../warehouse.js';
 import {matches} from '../search.js';
+import {filterPopover} from '../components/filterPopover.js?v=filters46';
 import {
   buildIndex,
   cleanLotTag,
@@ -235,11 +236,11 @@ export function renderLedgerView(data, state) {
       <header class="panel-head">
         <div class="panel-title-wrap">
           <span class="section-chip">IMMUTABLE-LEDGER</span><button class="sm" data-loans="active">借用管理</button>
-          <div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div>
         </div>
         <div class="panel-controls">
-          ${placePicker(data,'ledgerPlace',place)}<input data-suggest="" autocomplete="off" id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号、图号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
+          <input data-suggest="" autocomplete="off" id="ledger-q" type="search" style="width:19rem;" placeholder="快递单号、料号、图号或批次" value="${escapeHtml(state.filters.ledgerQuery || '')}">
           ${q||place!=='主仓库'||grp!=='all' ? '<button type="button" data-reset-page="ledger">重置筛选</button>' : ''}
+          ${filterPopover({id:'ledger-extra-filters',label:'更多筛选',active:Number(place!=='主仓库')+Number(grp!=='all'),body:`<div class="ledger-extra-filters"><div class="filter-field"><span>流水类型</span><div class="pill-bar" role="group" aria-label="移动类型筛选">${groupPills}</div></div>${placePicker(data,'ledgerPlace',place)}</div>`})}
         </div>
       </header>
 

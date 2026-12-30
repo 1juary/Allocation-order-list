@@ -90,7 +90,8 @@
 .toolbar .scope-pills button {border:1px solid var(--line);border-radius:999px;background:#FFFFFF;padding:4px 11px;font-size:calc(12.5px + var(--reading-step, 0px));color:#475569}
 .toolbar .scope-pills button:hover {background:#EDF2FA;border-color:#B6CCF0}
 .toolbar .scope-pills button[aria-pressed=true] {background:var(--cobalt-soft);color:var(--cobalt);border-color:#BFDBFE;font-weight:600}
-.toolbar .badge-btn:not([data-kind=error]) {border-color:transparent;background:transparent;box-shadow:none;color:var(--muted)}
+.toolbar .badge-btn {box-shadow:none}
+.toolbar .badge-btn[data-kind=sync] {border-color:transparent;background:transparent;color:var(--muted)}
 .toolbar .badge-btn .dot {width:7px;height:7px}
 .toolbar #btn-density-toggle {padding:4px 10px;font-size:calc(12px + var(--reading-step, 0px));color:#475569;border-color:var(--border-hairline);background:#FFFFFF}
 .toolbar #btn-density-toggle[aria-pressed=true] {background:var(--cobalt-soft);color:var(--cobalt);border-color:#BFDBFE;font-weight:600}

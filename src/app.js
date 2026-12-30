@@ -47,15 +47,18 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=qa46';
+import { createStore, queueMatches } from './store.js?v=sync47';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
-import { renderLedgerView } from './views/ledgerView.js?v=loan38';
+import { renderLedgerView } from './views/ledgerView.js?v=filters47';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=ship43';
-import { exportReport } from './shipmentReport.js?v=ship43';
+import { renderOrdersView } from './views/ordersView.js?v=ship48';
+import { exportReport } from './shipmentReport.js?v=ship48';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
+import { syncBadge } from './syncState.js?sync46';
+import { createBackgroundSync, BACKGROUND_SYNC_INTERVAL_MS } from './backgroundSync.js?sync46';
+import { popoverPosition } from './components/filterPopover.js?filters46';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -70,6 +73,19 @@ const PAINT_CACHE_KEY = 'allocation_workbench_dom_paint_v12';
 
 let activeItemContext = { itemId: '', place: '' };
 let suppressInspectorContextClear = false;
+let backgroundSync = null;
+let deferredBackgroundRender = false;
+
+function hasProtectedEditor() {
+  return Boolean(document.querySelector('#action-drawer[open], #modal-dialog[open], #settings-dialog[open]'));
+}
+
+function flushDeferredBackgroundRender() {
+  if (!deferredBackgroundRender || hasProtectedEditor()) return;
+  deferredBackgroundRender = false;
+  renderShell();
+  backgroundSync?.sync();
+}
 
 function currentInspectedItemId() {
   return store.state.inspected?.kind === 'item' ? (store.state.inspected.id || '') : '';
@@ -79,9 +95,19 @@ const store = createStore((_, meta = {}) => {
   if (meta.syncStatusOnly) {
     syncSortState();
     renderSyncStatusBar();
+    backgroundSync?.sync();
     return;
   }
+  // A silent poll may replace state.data, but never repaint beneath an unsaved form.
+  if (meta.background && hasProtectedEditor()) {
+    deferredBackgroundRender = true;
+    renderSyncStatusBar();
+    backgroundSync?.sync();
+    return;
+  }
+  deferredBackgroundRender = false;
   renderShell();
+  backgroundSync?.sync();
 }, {
   beginWrite,writeSource,
   onSyncError: (err, label, rolledBack) => {
@@ -113,12 +139,11 @@ function renderSyncStatusBar() {
   const modeBtn = document.getElementById('mode-btn');
   const modeLabel = document.getElementById('mode-label');
   const qBadge = document.getElementById('queue-badge');
-  modeBtn.dataset.kind = state.mode === 'live' && !state.lastError ? 'live' : 'mock';
-  modeLabel.textContent = state.syncing
-    ? '正在同步...'
-    : (state.mode === 'live'
-        ? (state.lastError ? '同步异常 (显示缓存)' : state.schemaVersion ? `已连接 GAS ${state.schemaVersion}` : '待核对 GAS 版本')
-        : '本地演示模式');
+  const badge = syncBadge(state);
+  modeBtn.dataset.kind = badge.kind;
+  modeBtn.title = deferredBackgroundRender ? '后台已取得新数据，关闭当前表单后更新视图' : badge.detail;
+  modeBtn.setAttribute('aria-label', `同步状态：${badge.label}`);
+  modeLabel.textContent = badge.label;
   qBadge.textContent = String(state.queue.length);
   qBadge.hidden = state.queue.length === 0;
   renderSyncPopover();
@@ -208,8 +233,21 @@ function changeScope(scope){
   renderShell();
 }
 
+document.addEventListener('beforetoggle',e=>{
+  const pop=e.target;
+  if(pop.matches?.('.filter-popover')&&e.newState==='open'){
+    const trigger=document.querySelector(`[data-filter-trigger="${CSS.escape(pop.id)}"]`);
+    placeFilterPopover(pop,trigger);
+  }
+},true);
 document.addEventListener('toggle',e=>{
   const menu=e.target;
+  if(menu.matches?.('.filter-popover')){
+    const trigger=document.querySelector(`[data-filter-trigger="${CSS.escape(menu.id)}"]`);
+    trigger?.setAttribute('aria-expanded',String(e.newState==='open'));
+    if(e.newState==='open')placeFilterPopover(menu,trigger);
+    return;
+  }
   if(e.newState!=='open'||!menu.matches?.('.order-menu'))return;
   const rect=menu.previousElementSibling.getBoundingClientRect();
   menu.style.left=Math.max(8,rect.right-menu.offsetWidth)+'px';
@@ -220,15 +258,39 @@ function closeOrderMenu(){
   document.querySelector('.order-menu:popover-open')?.hidePopover();
 }
 window.addEventListener('resize',closeOrderMenu);
+window.addEventListener('resize',()=>{
+  document.querySelectorAll('.filter-popover:popover-open').forEach(pop=>{
+    const trigger=document.querySelector(`[data-filter-trigger="${CSS.escape(pop.id)}"]`);
+    placeFilterPopover(pop,trigger);
+  });
+});
 document.addEventListener('scroll',e=>{
   if(e.target.matches?.('.order-register .table-scroll'))closeOrderMenu();
+  if(e.target===document)document.querySelectorAll('.filter-popover:popover-open').forEach(pop=>pop.hidePopover?.());
 },true);
 
 function documentScope(f){
   const base=[store.state.route,store.state.scope,f.orderCategory,f.orderView];
   return JSON.stringify(f.dnKind==='issue'?base:[...base,f.orderStatus,f.orderQuery]);
 }
+function placeFilterPopover(pop, trigger) {
+  if (!pop || !trigger) return;
+  const pos = popoverPosition(trigger.getBoundingClientRect(), {width:innerWidth,height:innerHeight}, 820);
+  pop.style.left = pos.left + 'px';
+  pop.style.top = pos.top + 'px';
+  pop.style.width = pos.width + 'px';
+  pop.style.maxHeight = pos.maxHeight + 'px';
+}
+function syncFilterPopoverState(root=document) {
+  root.querySelectorAll('.filter-popover').forEach(pop => {
+    const trigger = root.querySelector(`[data-filter-trigger="${CSS.escape(pop.id)}"]`);
+    const open = pop.matches(':popover-open');
+    trigger?.setAttribute('aria-expanded', String(open));
+    if (open) placeFilterPopover(pop, trigger);
+  });
+}
 function renderShell() {
+  deferredBackgroundRender = false;
   syncSortState();
   store.state.data=lineView(store.state.data,store.state.config);
   const f=store.state.filters;
@@ -295,6 +357,7 @@ function renderShell() {
     });
     paintLoans();
     appMain.querySelectorAll('.order-lane').forEach((n,i)=>{if(i in openLanes)n.open=openLanes[i]});
+    syncFilterPopoverState(appMain);
   }
 
   document.querySelectorAll('.table-scroll').forEach((el, idx) => {
@@ -332,19 +395,21 @@ function renderShell() {
 
 function renderSyncPopover() {
   const { state } = store;
+  const badge = syncBadge(state);
   const pop = document.getElementById('sync-popover');
   if (!pop) return;
   pop.innerHTML = `
     <div style="display:grid;gap:0.55rem;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <span class="micro-label muted">CONNECTION STATUS</span>
-        <span class="tag" data-tone="${state.mode === 'live' ? 'sage' : 'amber'}">${state.mode === 'live' ? 'Google Sheets 实时模式' : '本地抽象演示模式'}</span>
+        <span class="tag" data-tone="${badge.kind === 'live' ? 'sage' : badge.kind === 'error' ? 'terracotta' : badge.kind === 'pending' || badge.kind === 'mock' ? 'amber' : 'cobalt'}">${escapeHtml(badge.label)}</span>
       </div>
       <div class="muted" style="font-size:12px;">
         ${state.mode === 'live'
-          ? `最近同步时间: <strong class="mono">${escapeHtml(state.lastSyncAt || '刚刚')}</strong>`
+          ? `GAS <strong class="mono">${escapeHtml(state.schemaVersion || '待核对')}</strong> · 最近同步时间: <strong class="mono">${escapeHtml(state.lastSyncAt || '尚未完成')}</strong>`
           : '当前数据仅保存在内存演示沙箱中，点击「连接配置」可绑定你的 Google Sheets。'}
       </div>
+      <div class="muted" style="font-size:11.5px;">${escapeHtml(badge.detail)}${deferredBackgroundRender ? '。新数据已收到，关闭当前表单后会更新视图。' : ''}</div>
       ${state.lastError ? `<p class="callout warn">上次连接提示: ${escapeHtml(state.lastError)}</p>` : ''}
       ${state.queue.length ? `
         <div style="border-top:1px solid var(--border-hairline);padding-top:0.5rem;display:grid;gap:0.4rem;">
@@ -1845,6 +1910,7 @@ function init() {
     if (e.target?.id === 'action-drawer' && !e.target.dataset.saving && !document.getElementById('inspector-drawer')?.open) {
       activeItemContext = { itemId: '', place: '' };
     }
+    setTimeout(flushDeferredBackgroundRender, 0);
   }, true);
 
   // ③ 点击侧边抽屉或弹窗外侧空白遮罩区即可关闭（校验 pointerdown 起点防止表单内拖拽选字误关）
@@ -1881,6 +1947,16 @@ function init() {
 
   // Ctrl+K / Meta+K shortcut
   window.addEventListener('keydown', e => {
+    if(e.key==='Escape'){
+      const pop=document.querySelector('.filter-popover:popover-open');
+      if(pop){
+        e.preventDefault();
+        const trigger=document.querySelector(`[data-filter-trigger="${CSS.escape(pop.id)}"]`);
+        pop.hidePopover();
+        trigger?.focus({preventScroll:true});
+        return;
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openCommandPalette();
@@ -1938,6 +2014,14 @@ function init() {
 
   // Delegated click handling across main canvas, drawers, popovers, command palette
   document.addEventListener('click', async e => {
+    const filterClose = e.target.closest('[data-filter-close]');
+    if (filterClose) {
+      const pop = filterClose.closest('.filter-popover');
+      const trigger = pop && document.querySelector(`[data-filter-trigger="${CSS.escape(pop.id)}"]`);
+      pop?.hidePopover?.();
+      trigger?.focus({preventScroll:true});
+      return;
+    }
     if(e.target.closest('.order-more,[data-order-grip]'))return;
     if(e.target.closest('.order-menu')){
       if(!e.target.closest('button'))return;
@@ -2998,6 +3082,12 @@ function init() {
   } else if (ROUTES[store.state.route] && store.state.route !== 'dashboard') {
     location.hash = '#' + store.state.route;
   }
+  backgroundSync=createBackgroundSync({
+    getState:()=>store.state,
+    refresh:options=>store.refresh(options),
+    intervalMs:BACKGROUND_SYNC_INTERVAL_MS
+  });
+  document.addEventListener('visibilitychange',()=>backgroundSync?.sync());
   renderShell();
   store.refresh();
 }

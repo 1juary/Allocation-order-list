@@ -1,10 +1,12 @@
 import {buildIndex,filterOrdersByScope,escapeHtml as h,parseNum} from './model.js';
 import {dispatchPO} from './dispatch.js?v=po40';
 import {stockWorkbook} from './stockWorkbook.js';
+import {activeFilterCount,filterPopover} from './components/filterPopover.js?v=filters46';
 
 const fields={po:'PO 订单号',buyer:'下单公司',owner:'我司负责人',sender:'发货公司',shipper:'实际发货人',receiver:'实际收货公司',item:'物料',person:'收货人',status:'发货状态'};
 const groupFields={receiver:'收货公司',po:'PO + 下单公司',combined:'PO（跨下单公司）',buyer:'下单公司',sender:'发货公司',item:'物料'};
 const clean=v=>String(v??'').trim()||'未登记';
+const missingLabel=v=>/^(?:未登记|未记录)$/.test(String(v??'').trim());
 const common=['po','buyer','owner','sender','shipper','receiver'];
 const parcelFields=['sender','shipper','receiver','person'];
 const round=n=>Number(n.toFixed(8));
@@ -54,7 +56,8 @@ export function shipmentData(data,scope){
 
 const match=(r,f,keys)=>keys.every(k=>!f[k]||r[k]===f[k]);
 export function orderIds(source,f){
-  const records=f.sender||f.receiver||f.shipper?source.rows:source.orders;
+  if(!common.some(k=>f[k]))return new Set(source.orders.map(r=>r.order));
+  const records=f.sender||f.receiver||f.shipper?source.rows:source.orders.filter(r=>r.outbound);
   return new Set(records.filter(r=>match(r,f,common)).map(r=>r.order));
 }
 
@@ -87,17 +90,27 @@ function select(k,label,options,value){
 export function shippingFilters(source,f,report=false){
   const keys=report?Object.keys(fields):common;
   const inputs=keys.map(k=>{
-    const pool=['po','buyer','owner'].includes(k)?(report?source.lines:source.orders):['item','status'].includes(k)?source.lines:source.rows;
-    const values=new Set(pool.filter(r=>match(r,f,keys.filter(other=>other!==k&&other in r))).map(r=>r[k]));
-    if(f[k])values.add(f[k]);
+    const orderPool=report?source.lines:source.orders.filter(r=>r.outbound);
+    const pool=['po','buyer','owner'].includes(k)?orderPool:['item','status'].includes(k)?source.lines:source.rows;
+    const values=new Set(pool.filter(r=>match(r,f,keys.filter(other=>other!==k&&other in r))).map(r=>r[k]).filter(v=>!missingLabel(v)));
+    if(f[k]&&!missingLabel(f[k]))values.add(f[k]);
     const list=[...values].sort((a,b)=>a.localeCompare(b,'zh-CN'));
-    if(k==='po')return `<label>PO 订单号<input type="search" list="shipping-pos" placeholder="输入或选择完整 PO" data-shipping="po" value="${h(f.po||'')}"><datalist id="shipping-pos">${list.map(v=>`<option value="${h(v)}"></option>`).join('')}</datalist></label>`;
+    if(k==='po')return select(k,fields[k],[['','全部'],...list.map(v=>[v,v])],f[k]);
     const empty=!list.length&&parcelFields.includes(k);
     return select(k,fields[k],[['',empty?'暂无发货记录':'全部'],...list.map(v=>[v,v])],f[k]);
   });
   if(report)for(const [k,label] of [['from','发货起日'],['to','发货止日']])
     inputs.push(`<label>${label}<input type="date" data-shipping="${k}" value="${h(f[k]||'')}"></label>`);
-  return `<div class="ship-filters">${inputs.join('')}<button data-shipping-clear>清空发货筛选</button></div>`;
+  return filterPopover({
+    id:report?'ship-report-filters':'order-ship-filters',
+    label:report?'筛选发货':'更多筛选',
+    active:shippingFilterCount(f,report),
+    body:`<div class="ship-filters">${inputs.join('')}<button type="button" data-shipping-clear>清空发货筛选</button></div>`
+  });
+}
+
+export function shippingFilterCount(f={},report=false){
+  return activeFilterCount(f,report?[...Object.keys(fields),'from','to']:common);
 }
 
 const detail=['发货日期','PO','下单公司','订单号','订单行','我司负责人','发货公司','实际发货人','实际收货公司','收货人','原伙伴（仅参考）','物料','发货量','单位','批次','承运商','快递单号'];

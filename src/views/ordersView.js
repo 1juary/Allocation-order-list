@@ -1,4 +1,4 @@
-import {shipmentData,orderIds,shippingFilters,reportView} from '../shipmentReport.js?v=ship43';
+import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=ship48';
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
 import {dispatchPO} from '../dispatch.js?v=po40';
@@ -239,7 +239,7 @@ export function renderOrdersView(data, state) {
 
   const place=state.filters.orderPlace||'主仓库';
   const expandedOrders = new Set(Array.isArray(state.filters.expandedOrders) ? state.filters.expandedOrders : []);
-  const hasActiveFilter = place!=='主仓库'||catFilter !== 'ALL' || (statusFilter !== 'ACTIVE' && statusFilter !== 'ALL') || Boolean(q) || sortField !== 'smart';
+  const hasActiveFilter = place!=='主仓库'||catFilter !== 'ALL' || (statusFilter !== 'ACTIVE' && statusFilter !== 'ALL') || Boolean(q) || sortField !== 'smart' || shippingFilterCount(f)>0;
 
   const drillBanner = DRILLDOWN_LABELS[catFilter] ? `
     <div class="summary-strip" style="justify-content:space-between;">
@@ -315,10 +315,10 @@ export function renderOrdersView(data, state) {
           ${placePicker(data,'orderPlace',place)}
 
 ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
+          ${shippingFilters(filterSource,f)}
           ${!board&&!dnMode&&visibleEntries.length?`<button class="sm" data-expand-visible="1">全部展开</button><button class="sm" data-expand-visible="0">全部收起</button>`:''}
           <span class="muted result-count">共 ${visibleEntries.length} 笔单据</span>
         </div>
-        ${shippingFilters(filterSource,f)}
       </header>
       ${drillBanner}
 
