@@ -2338,7 +2338,7 @@ function init() {
     const toggleCompany=e.target.closest('[data-toggle-company]');
     if(toggleCompany){const ids=new Set(store.state.filters.expandedCompanies||[]);const id=toggleCompany.dataset.toggleCompany;if(ids.has(id))ids.delete(id);else ids.add(id);store.state.filters.expandedCompanies=[...ids];renderShell();return;}
     const dimensionBtn=e.target.closest('[data-order-dimension]');
-    if(dimensionBtn){store.state.filters.orderDimension=dimensionBtn.dataset.orderDimension;store.state.filters.orderCategory='ALL';store.state.filters.orderView='table';renderShell();return;}
+    if(dimensionBtn){store.state.filters.orderDimension=dimensionBtn.dataset.orderDimension;renderShell();return;}
     if(e.target.closest('[data-toggle-po-history]')){store.state.filters.showCompletedPOs=!store.state.filters.showCompletedPOs;renderShell();return;}
     if (e.target.closest('[data-create-order]')) { openNewOrderModal(store.state.filters.orderCategory==='PRODUCTION'?'PRODUCTION':'RD_SAMPLE'); return; }
     if(e.target.closest('[data-shipping-clear]')){
@@ -3102,6 +3102,8 @@ function init() {
     const field = SEARCH_FILTER_MAP[target?.id];
     if (!field) return;
     store.state.filters[field] = target.value;
+    // Persist immediately; the visual refresh is debounced, but navigation/unload must not lose the last keystroke.
+    store.persistUiState();
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => {
       renderShell();
@@ -3301,6 +3303,7 @@ function init() {
   });
 
   window.addEventListener('beforeunload', savePaintSnapshot);
+  window.addEventListener('pagehide', () => store.persistUiState());
 
   const initHash = location.hash.replace('#', '');
   if (ROUTES[initHash]) {
