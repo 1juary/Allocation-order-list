@@ -9,6 +9,18 @@ export function bindDestination(form,data,enabled){
   const companyName=id=>data.Partner_Master.find(p=>p.Partner_ID===id)?.Partner_Name||'';
   const values=c=>[c?.Contact_Name,c?.Phone,c?.Shipping_Address].map(v=>String(v??''));
   let contract,original;
+  function syncContractHint(){
+    const el=q('[data-contract]');if(!el)return;
+    if(contract){
+      const cross=partner.value!==contract.Partner_ID,editing=receiverGroup?.classList.contains('is-editing-recipient');
+      receiverGroup?.classList.toggle('has-cross-receiver',cross);
+      el.hidden=!cross&&!editing;
+      el.textContent=cross?`下单单位：${companyName(contract.Partner_ID)} · 跨公司代收`:`下单单位：${companyName(contract.Partner_ID)}`;
+    }else{
+      receiverGroup?.classList.remove('has-cross-receiver');el.hidden=false;
+      el.textContent='无关联订单：选择收货伙伴或通讯录联系人后自动带入实际收货资料';
+    }
+  }
   function warn(){
     if(!contract){warning.hidden=true;return}
     warning.hidden=partner.value===contract.Partner_ID&&contacts.value===(contract.Contact_ID||'');
@@ -19,11 +31,18 @@ export function bindDestination(form,data,enabled){
     const person=String(c?.Contact_Name||name.value||'').trim()||'待选择';
     const tel=String(c?.Phone||phone.value||'').trim()||'待选择';
     const addr=String(c?.Shipping_Address||address.value||'').trim()||'待选择';
-    summary.innerHTML=`<div class="receiver-summary-line"><strong>${escapeHtml(unit||'待选择')}</strong><span>·</span><b>${escapeHtml(person)}</b><span>·</span><span class="mono">${escapeHtml(tel)}</span></div><div class="receiver-summary-address">${escapeHtml(addr)}</div>`;
+    const cross=receiverGroup?.classList.contains('has-cross-receiver')?'<span class="receiver-cross-badge">跨公司代收</span>':'';
+    const copy=tel!=='待选择'?`<button type="button" class="receiver-copy-btn" data-receiver-copy aria-label="复制联系电话" title="复制联系电话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>`:'';
+    summary.innerHTML=`${cross}<div class="receiver-summary-line"><strong>${escapeHtml(unit||'待选择')}</strong><span>·</span><b>${escapeHtml(person)}</b><span>·</span><span class="mono">${escapeHtml(tel)}</span>${copy}</div><div class="receiver-summary-address">${escapeHtml(addr)}</div>`;
+    summary.querySelector('[data-receiver-copy]')?.addEventListener('click',async e=>{
+      try{await navigator.clipboard.writeText(tel);e.currentTarget.innerHTML='<span aria-hidden="true">✓</span>';setTimeout(()=>renderSummary(c,companyOverride),1200)}catch(_){}
+    });
   }
   function fill(c,companyOverride=''){
     values(c).forEach((v,i)=>[name,phone,address][i].value=v);
     company.value=companyOverride||companyName(c?.Partner_ID||partner.value);
+    receiverGroup?.classList.toggle('has-cross-receiver',Boolean(contract&&partner.value!==contract.Partner_ID));
+    syncContractHint();
     renderSummary(c,company.value);
     warn();
   }
@@ -49,14 +68,14 @@ export function bindDestination(form,data,enabled){
         contacts.replaceChildren(new Option('从全部通讯录选择联系人',''));
         company.value=name.value=phone.value=address.value='';
       }
-      q('[data-contract]').textContent='无关联订单：选择收货伙伴或通讯录联系人后自动带入实际收货资料';
+      syncContractHint();
       choose('');
       warning.hidden=true;
       return;
     }
     const c=data.Contact_Master.find(x=>x.Partner_ID===contract.Partner_ID&&x.Contact_ID===contract.Contact_ID);
     original=[companyName(contract.Partner_ID),...values(c)];
-    q('[data-contract]').textContent='下单单位：'+original[0];
+    syncContractHint();
     partner.value=contract.Partner_ID;
     choose(contract.Contact_ID||'');
   }
@@ -71,6 +90,7 @@ export function bindDestination(form,data,enabled){
     if(!receiverGroup)return;
     const editing=receiverGroup.classList.toggle('is-editing-recipient');
     receiverToggle.textContent=editing?'完成修改':'修改 / 跨公司收货';
+    syncContractHint();
     if(editing)partner.focus({preventScroll:true});
   });
   q('[data-restore]').onclick=reset;

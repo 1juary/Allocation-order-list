@@ -129,7 +129,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </div>
 
         <div class="drawer-primary-box">
-          <div class="form-grid drawer-group"><h3>1. 入库与物料</h3>
+          <div class="form-grid drawer-group"><h3><span>1. 入库与物料</span><small>支持采购单收料 / 退货回库</small></h3>
             <label class="field">
               <span>入库移动类型</span>
               <select name="Movement_Type">
@@ -150,12 +150,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <div class="drawer-lines-tools">
                 <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">${icon('plus')} 新建未建档料号</button>
                 <button type="button" class="sm" data-pick-many=".pi-item">批量选择</button>
-                <button type="button" class="sm" id="btn-add-parcel-row">${icon('plus')} 同包裹添加物料</button>
               </div>
             </div>
             <div id="parcel-lines-wrap">
               ${parcelRows.map(r => renderParcelItemRow(data, r, invMap, { deduct: false, location: '主仓库' })).join('')}
             </div>
+            <button type="button" class="action-add-line" id="btn-add-parcel-row">${icon('plus')} 添加物料</button>
             ${renderKitExpandBar(data, prefill.Kit_ID || '')}
           </div>
         </div>
@@ -183,6 +183,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
         </div>
         <div class="dialog-actions">
+          <span class="footer-hint">提交前请核对来源、仓位与批次</span>
           <button type="button" data-close="action-drawer">取消</button>
           <button type="submit" class="sage">确认收料入库</button>
         </div>
@@ -226,7 +227,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </div>
 
         <section class="drawer-primary-box outbound-main-card">
-          <div class="form-grid drawer-group"><h3>1. 出库与物料</h3>
+          <div class="form-grid drawer-group"><h3><span>1. 出库与物料</span><small>切换仓位实时重算可用库存</small></h3>
             <label class="field">
               <span class="field-label-line">物料发出仓位 * <button type="button" class="help-dot" data-out-policy aria-label="仓位规则">?</button></span>
               <select name="Location_Holder" required>${renderLocOpts('',true)}</select>
@@ -249,12 +250,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <div class="drawer-lines-tools">
                 <button type="button" class="ghost-btn sm" data-open-new-item="for-drawer">${icon('plus')} 新建未建档料号</button>
                 <button type="button" class="sm" data-pick-many=".pi-item">批量选择</button>
-                <button type="button" class="sm" id="btn-add-parcel-row">${icon('plus')} 添加物料</button>
               </div>
             </div>
             <div id="parcel-lines-wrap">
               ${parcelRows.map(r => renderParcelItemRow(data, r, invMap, { deduct: true, location: outLoc })).join('')}
             </div>
+            <button type="button" class="action-add-line" id="btn-add-parcel-row">${icon('plus')} 添加物料</button>
             ${renderKitExpandBar(data, prefill.Kit_ID || '')}
           </div>
         </section>
@@ -302,6 +303,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <span><strong>先补入库，再发货</strong>：若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 <code>102_FREE_IN</code> 再执行 <code>201_DIRECT_OUT</code>，避免产生负库存。</span>
         </label>
         <div class="dialog-actions has-impact">
+          <span class="footer-hint">提交前请核对仓位与批次</span>
           <button type="button" data-close="action-drawer">取消</button>
           <button type="submit" class="cobalt">确认发货并扣库</button>
         </div>
@@ -326,7 +328,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack" data-prefill-comp="${escapeHtml(prefill.Component_Item_ID || '')}">
         <p class="callout">默认带入我司必选件。修改产量只重算未手改的配方用量，请核对手填数量及选配件。</p>
         <div class="drawer-primary-box">
-          <div class="form-grid drawer-group"><h3>1. 目标成品与耗料清单</h3>
+          <div class="form-grid drawer-group"><h3><span>1. 目标成品与耗料清单</span><small>自动带入我司必选件</small></h3>
             <label class="field">
               <span>组装目标成品 / 模组 *</span>
               <select data-lookup="item" name="Parent_Item_ID" id="assy-parent-id" required><option value="">请选择组装目标</option>${parentOpts}</select>
@@ -349,10 +351,10 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <span>消耗子料清单 *</span>
               <div class="drawer-lines-tools">
                 <button type="button" class="sm" data-pick-many=".comp-item">批量选择</button>
-                <button type="button" id="btn-add-assy-row" class="sm">${icon('plus')} 增加子料</button>
               </div>
             </div>
             <div id="assy-rows-wrap"></div>
+            <button type="button" id="btn-add-assy-row" class="action-add-line">${icon('plus')} 添加子料</button>
             ${renderKitExpandBar(data, prefill.Kit_ID || '')}
           </div>
         </div>
@@ -367,6 +369,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
         </div>
         <div class="dialog-actions">
+          <span class="footer-hint">提交前请核对产出与耗料批次</span>
           <button type="button" data-close="action-drawer">取消</button>
           <button type="submit" class="primary">确认组装完工入库</button>
         </div>
@@ -467,7 +470,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <select data-lookup="order" id="tr-order-select">${internalOrderOpts}</select>
       </div>
       <div class="drawer-primary-box">
-        <div class="form-grid drawer-group"><h3>1. 调拨 / 盘点业务与物料</h3>
+        <div class="form-grid drawer-group"><h3><span>1. 调拨 / 盘点业务与物料</span><small>切换凭证类型调整必填项</small></h3>
           <label class="field">
             <span>凭证类型</span>
             <select name="Movement_Type" id="tr-type">
@@ -535,6 +538,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <textarea name="Notes" placeholder="如：移交实验室做可靠性测试 / 月末实物盘点对齐">${escapeHtml(initNotes)}</textarea>
       </label></div>
       <div class="dialog-actions">
+        <span class="footer-hint">提交前请核对流向、领用人与库存</span>
         <button type="button" data-close="action-drawer">取消</button>
         <button type="button" id="tr-print">打印调拨单 / PDF</button>
         <button type="submit" class="primary">提交台账凭证</button>

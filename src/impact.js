@@ -1,5 +1,6 @@
 import {inStockLots} from './search.js';
 import {cleanLotTag, escapeHtml as h} from './model.js';
+import {icon} from './icons.js?v=drawer55';
 
 export function impact(data,rows,options={}){
   const balances=new Map(),items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
@@ -79,7 +80,7 @@ export function fillRemaining(form,data,toast){
   const button=document.createElement('button');
   button.type='button';
   button.dataset.fillRemaining='';
-  button.innerHTML='<span aria-hidden="true">⚡</span> 按订单填入可执行量';
+  button.innerHTML=icon('zap')+'<span>按订单填入可执行量</span>';
   const rows=()=>move
     ? [...(form.querySelector('.tr-primary-row')?.hidden?[]:[form]),...form.querySelectorAll('.tr-extra .tr-extra-row')]
     : [...form.querySelectorAll('.parcel-item-row')];

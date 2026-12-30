@@ -29,6 +29,8 @@ const PATHS = {
   chevronUp: '<path d="m6.5 14.5 5.5-5.5 5.5 5.5"/>',
   check: '<path d="m5 12.5 4.5 4.5 9.5-9.5"/>',
   arrowRight: '<path d="M5 12h14m0 0-5-5m5 5-5 5"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   grip: '<circle cx="9" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="17.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="17.5" r="1.2" fill="currentColor" stroke="none"/>'
 };

@@ -3,7 +3,7 @@ import {bindLoanForm} from './components/loanForm.js?v=qa43';
 import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa43';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender52';
-import {bindDestination,bindReturn} from './routing.js?v=drawer54';
+import {bindDestination,bindReturn} from './routing.js?v=drawer55';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
 import {holderStock} from './shipping.js';
@@ -13,7 +13,7 @@ import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
-import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=drawer54';
+import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=drawer55';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
 import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions, inStockLots} from './search.js';
@@ -24,12 +24,12 @@ import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=sender52';
-import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer54';
+import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer55';
 import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer54';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer55';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender51';
 import {
@@ -726,6 +726,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       const pill=row.querySelector('[data-line-stock]'),field=row.querySelector('.pi-item,.comp-item'),qtyIn=row.querySelector('.pi-qty,.comp-qty');
       if(!pill||!field||!qtyIn)continue;
       const id=field.value;
+      row.classList.remove('has-risk');
       if(!id){pill.hidden=true;continue}
       const item=(store.state.data.Item_Master||[]).find(x=>x.Item_ID===id),unit=item?.Unit||'';
       const qty=Math.max(0,parseNum(qtyIn.value||0));
@@ -738,6 +739,7 @@ function bindActionDrawerForm(tab, container, dlg) {
         const exact=lots.find(l=>l.tag===tag);
         const current=exact?exact.qty:lots.reduce((n,l)=>n+l.qty,0),after=current-qty;
         pill.hidden=false;pill.dataset.tone=after<0?'danger':'stock';
+        row.classList.toggle('has-risk',after<0);
         pill.textContent=after<0?`${locLabel}余 ${current}${unit} · 将负库存`:`${locLabel}余 ${current}${unit}`;
       }
     }
