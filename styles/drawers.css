@@ -718,3 +718,84 @@ dialog#action-drawer.side-drawer {padding:0}
 @media(max-width:380px){
   #action-drawer #drawer-tabs button {font-size:12px!important;padding-inline:1px!important;letter-spacing:0} #action-drawer .action-head-tools {gap:0}
 }
+
+/* Inspector rows reserve a separate lane for reorder handles. */
+#inspector-body :is(.trace-node,.callout)[data-movable],
+#inspector-body tr[data-movable] > td:first-child {
+  position:relative;
+  padding-inline-start:32px!important;
+}
+#inspector-body .trace-node[data-movable] {flex-wrap:wrap;gap:8px}
+#inspector-body .trace-node[data-movable] > div:first-of-type {min-width:0;overflow-wrap:anywhere}
+#inspector-body .contact-actions,
+#inspector-body .shipment-actions {display:flex;flex-wrap:wrap;gap:6px;max-width:100%;margin-left:auto}
+#inspector-body .contact-actions {flex-shrink:0}
+#inspector-body .shipment-actions:empty {display:none}
+#inspector-body .shipment-actions [data-deliver-shipment] {color:var(--drawer-accent)!important;background:#edf4fd!important}
+#inspector-title,#inspector-body :is(.drawer-group,.kv-grid dd,.title-link,.spec-inline) {
+  overflow-wrap:anywhere;
+  white-space:normal;
+  max-width:100%;
+}
+#inspector-body .drawer-matrix :is(td,th) {min-width:0;text-align:left}
+#inspector-body .drawer-matrix :is(td,th):last-child {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#inspector-body .drawer-matrix th:first-child {padding-left:32px!important}
+#inspector-body .order-lines-table-wrap {container-type:inline-size}
+#inspector-body .order-lines-table :is(.item-cell,.item-cell-text,.ol-name,.spec-inline) {min-width:0;margin-inline:0}
+@container (max-width: 600px) {
+  #inspector-body .order-lines-table,
+  #inspector-body .order-lines-table tbody {display:block;min-width:0;width:100%}
+  #inspector-body .order-lines-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #inspector-body .order-lines-table tr[data-movable] {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;
+    gap:6px;padding:12px 0;border-bottom:1px solid var(--drawer-line-soft);
+  }
+  #inspector-body .order-lines-table tr[data-movable]:last-child {border-bottom:0}
+  #inspector-body .order-lines-table tbody td {padding:4px;min-width:0;width:auto;border:0;white-space:normal}
+  #inspector-body .order-lines-table td:not(.num-col) {grid-column:1/-1}
+  #inspector-body .order-lines-table td.num-col {text-align:center;border-radius:6px;background:#f5f7fa;overflow-wrap:anywhere}
+  #inspector-body .order-lines-table td.focus-qty {background:#eaf3ff;color:var(--drawer-accent)}
+  #inspector-body .order-lines-table td.num-col::before {content:attr(data-metric);display:block;font:500 12px/1.5 var(--font-sans);color:var(--drawer-muted)}
+  #inspector-body .order-lines-table .ol-act-stack {flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+}
+@media(max-width:620px){
+  #inspector-body .drawer-matrix :is(th,td) {padding:9px 4px!important}
+  #inspector-body .drawer-matrix th {white-space:normal}
+  #inspector-body .drawer-matrix td:first-child {min-width:7em}
+  #inspector-body .drawer-matrix td:first-child .title-link {text-align:left}
+  #inspector-body .insp-edit-fold > form.form-grid {grid-template-columns:minmax(0,1fr)!important}
+  #inspector-body .insp-edit-fold > summary {flex-wrap:wrap}
+  #inspector-body .insp-edit-fold > summary small {order:2;flex-basis:100%}
+}
+
+/* On phones, movement rows keep the signed amount beside the item. */
+#inspector-drawer > .inspector-drawer-head {margin:0}
+#inspector-body .drawer-matrix:has(th:nth-child(4)) {container:movement / inline-size}
+@container movement (max-width:480px) {
+  #inspector-body .drawer-matrix table,
+  #inspector-body .drawer-matrix tbody {display:block;width:100%}
+  #inspector-body .drawer-matrix thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #inspector-body .drawer-matrix tbody tr {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(5em,auto);
+    gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--drawer-line-soft);
+  }
+  #inspector-body .drawer-matrix tbody tr:last-child {border:0}
+  #inspector-body .drawer-matrix tbody tr td {padding:0!important;border:0!important;min-width:0}
+  #inspector-body .drawer-matrix tbody tr td:first-child {padding-left:32px!important}
+  #inspector-body .drawer-matrix tbody tr td:last-child {grid-area:1/2;align-self:start}
+  #inspector-body .drawer-matrix tbody tr td:nth-child(2),
+  #inspector-body .drawer-matrix tbody tr td:nth-child(3) {font-size:12px;color:var(--drawer-muted)}
+  #inspector-body .drawer-matrix tbody tr td:nth-child(2) {padding-left:32px!important}
+  #inspector-body .drawer-matrix tbody tr td:nth-child(2)::before {content:"批次 "}
+  #inspector-body .drawer-matrix tbody tr td:nth-child(3) {text-align:right;max-width:9em;justify-self:end}
+  #inspector-body .drawer-matrix tbody tr td:nth-child(3)::before {content:"库位 "}
+}
+@media(max-width:480px){
+  #inspector-body .insp-stock-metrics {display:flex;flex-direction:column}
+  #inspector-body .insp-stock-metrics .insp-stat-cell {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+    padding:9px 14px!important;gap:2px 8px;border-left:0;border-top:1px solid var(--drawer-line-soft);
+  }
+  #inspector-body .insp-stat-cell > small {grid-column:1/-1;white-space:normal}
+  #inspector-body .insp-stat-cell > strong {text-align:right}
+}

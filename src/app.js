@@ -31,7 +31,7 @@ import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
 import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer58';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender52';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=drawer59';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,

@@ -379,7 +379,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
             </div>
             ${progress.move ? `<div class="callout" style="margin-bottom:8px;">累计调拨记录本单执行量，仓位现存包含其他单据的出入库。</div>` : ''}
             ${(() => {
-              const sampleMetrics = lines.length ? progress.metrics(lines[0], invMap.get(lines[0].Item_ID)) : [];
+              const sample = lines.find(line => line.Line_Status !== 'Cancelled');
+              const sampleMetrics = sample ? progress.metrics(sample, invMap.get(sample.Item_ID)) : [];
               return `
                 <div class="order-lines-table-wrap">
                   <table class="order-lines-table">
@@ -433,7 +434,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                                 </div>
                               </div>
                             </td>
-                            ${metrics.map(([, n, key]) => `<td class="mono num-col ${key ? 'focus-qty' : (!Number(n) ? 'empty-qty' : '')}">${escapeHtml(String(n ?? '—'))}</td>`).join('')}
+                            ${metrics.map(([label, n, key]) => `<td data-metric="${escapeHtml(label)}" class="mono num-col ${key ? 'focus-qty' : (!Number(n) ? 'empty-qty' : '')}">${escapeHtml(String(n ?? '—'))}</td>`).join('')}
+                            ${!metrics.length && sampleMetrics.length ? `<td class="cancelled-metrics muted" colspan="${sampleMetrics.length}">已取消</td>` : ''}
                             <td class="ol-act">
                               <div class="ol-act-stack">
                                 ${actionBtn}
@@ -529,7 +531,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               <span class="tag" data-tone="${shipment.Direction === 'INBOUND' ? 'sage' : 'cobalt'}">${escapeHtml(shipment.Direction)}</span>
               <span class="tag" data-tone="${isDelivered ? 'sage' : 'amber'}">${escapeHtml(shipment.Logistics_Status || 'Pending')}</span>
             </div>
-            <div style="display:flex;gap:0.35rem;">
+            <div class="shipment-actions">
               ${shipment.Direction==='OUTBOUND' && packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT') ? `<button type="button" class="sm" data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打实际出库单</button>${packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT'&&r.Ref_Order_ID)?`<button type="button" class="sm" data-formal-reprint data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打正式送货单</button>`:''}`:''}
               ${!isDelivered
                 ? `<button type="button" class="primary sm" data-deliver-shipment="${escapeHtml(shipment.Shipment_ID)}">${icon('check')} 标记已签收</button>`
@@ -656,7 +658,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                   ${c.Phone?`<div class="contact-number">${escapeHtml(c.Phone)}</div>`:''}
                   <div class="muted" style="font-size:11.5px;">${escapeHtml(c.Shipping_Address || '')}</div>
                 </div>
-                <div style="display:flex;gap:0.25rem;">
+                <div class="contact-actions">
                   <button type="button" class="sm" data-edit-contact="${escapeHtml(c.Contact_ID)}">编辑</button>
                   <button type="button" class="sm" data-copy-text="${escapeHtml(`${c.Contact_Name} ${c.Phone || ''} ${c.Shipping_Address || ''}`)}">复制</button>
                 </div>
