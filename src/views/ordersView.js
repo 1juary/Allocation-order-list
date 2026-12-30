@@ -100,16 +100,18 @@ function orderHeading(o){
 }
 
 export function renderOrdersView(data, state) {
-  if((state.filters?.orderDimension||'flat')==='company')return renderCustomerPOView(data,state);
+  const supportsCustomerPO=Array.isArray(data.Customer_PO);
+  if(supportsCustomerPO&&(state.filters?.orderDimension||'flat')==='company')return renderCustomerPOView(data,state);
+  const effectiveDimension=supportsCustomerPO?(state.filters?.orderDimension||'flat'):'';
   const scope = state.scope || 'ALL';
   const f=state.filters.shipping||{}, source=shipmentData(data,scope);
-  const dimensionNav=state.filters?.orderDimension?`<div class="switch-set po-scope-switch" role="group" aria-label="客户订单视图"><button type="button" data-order-dimension="company" aria-pressed="false">按公司</button><button type="button" data-order-dimension="flat" aria-pressed="${state.filters.orderDimension==='flat'}">按订单平铺</button><button type="button" data-order-dimension="ord" aria-pressed="${state.filters.orderDimension==='ord'}">按出货单 ORD</button></div>`:'';
+  const dimensionNav=effectiveDimension?`<div class="switch-set po-scope-switch" role="group" aria-label="客户订单视图"><button type="button" data-order-dimension="company" aria-pressed="false">按公司</button><button type="button" data-order-dimension="flat" aria-pressed="${effectiveDimension==='flat'}">按订单平铺</button><button type="button" data-order-dimension="ord" aria-pressed="${effectiveDimension==='ord'}">按出货单 ORD</button></div>`:'';
   const switcher=`${dimensionNav}<div class="switch-set" role="group" aria-label="单据视图">
     ${[['table','表格'],['board','看板'],['report','发货汇总']].map(([v,label])=>`<button type="button" data-order-view="${v}" aria-pressed="${(state.filters.orderView||'table')===v}">${label}</button>`).join('')}
   </div>`;
   if(state.filters.orderView==='report')return reportView(source,f,switcher);
   const allowed=orderIds(source,f);
-  const ordMode = state.filters?.orderDimension === 'ord';
+  const ordMode = effectiveDimension === 'ord';
   const catFilter = ordMode ? 'ALL' : (state.filters.orderCategory || 'ALL');
   const statusFilter = state.filters.orderStatus || 'ALL';
   const sortField = state.filters.orderSortField || 'smart';

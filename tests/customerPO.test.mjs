@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createMockData } from '../src/mock.js';
 import { companyPoGroups, convertCustomerPOLocal, poMetrics, saveCustomerPOLocal, validateOrderAgainstPO } from '../src/customerPO.js';
 import { renderCustomerPOView } from '../src/views/customerPOView.js';
+import { renderOrdersView } from '../src/views/ordersView.js';
 import { renderCustomerPOFormHtml, renderConversionFormHtml } from '../src/components/customerPOModal.js';
 import { renderActionDrawer } from '../src/components/actionDrawer.js';
 import { createStore } from '../src/store.js';
@@ -199,6 +200,15 @@ test('旧 GAS 不会静默丢掉客户 PO 写入或绑定字段', async () => {
   await assert.rejects(() => store.mutate('saveCustomerPO', { po: {}, lines: [] }), /GAS 5\.0/);
   await assert.rejects(() => store.mutate('saveOrder', { order: { Order_Category: 'SO_FORMAL', PO_ID: 'CPO-002' }, lines: [] }), /GAS 5\.0/);
   assert.equal(called, false);
+});
+
+test('网页先发布而 GAS 仍是旧版时自动保留原订单台账，不显示空白公司视图', () => {
+  const legacy = createMockData();
+  delete legacy.Customer_PO; delete legacy.Customer_PO_Line; delete legacy.PO_Change_Log;
+  const html = renderOrdersView(legacy, { scope: 'ALL', filters: { orderDimension: 'company', orderCategory: 'ALL', orderStatus: 'ALL' } });
+  assert.ok(html.includes('class="orders-table"'));
+  assert.ok(html.includes('ORD-202612-001'));
+  assert.equal(html.includes('data-order-dimension='), false);
 });
 
 test('发货抽屉提供同公司 ORD 选择，并保留逐行订单引用', () => {

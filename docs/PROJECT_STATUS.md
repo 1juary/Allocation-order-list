@@ -13,7 +13,7 @@
 | 仓库与 GitHub Pages | 客户 PO 版本已推送，入口使用 `app.js?v=po50` / `customer-po.css?v=po50`；完整本地演示可走通建正式 PO、白名单 ORD、拦截至 TMP、并入正式 PO和同公司合包核销。 | 已发布并复核 |
 | Apps Script 生产部署 | 最近一次由用户确认的生产 `/exec` 为旧版本；仓库源码现为 GAS 5.0。助手未读取或写入生产 Apps Script / Google Sheets。 | 待维护人备份、迁移并手动部署 5.0 |
 | 生产 Google Sheets | 5.0 需先满足 4.2：`Order_Master` 第 27 列为 `Default_Sender_Employee_ID`。然后运行 `migrateAllocation50`：追加 `Order_Master!AB1=PO_ID`、`Order_Line!M1=PO_Line_ID`，并新建 `Customer_PO`、`Customer_PO_Line`、`PO_Change_Log`。 | 待备份后在副本验收并运行 5.0 迁移 |
-| 自动化与浏览器验证 | `node --test`：194 项通过，其中 12 项客户 PO 专项覆盖白名单、跨 ORD 配额、实际核销、同公司合包、转正合并、审计、旧后端保护与迁移；Chromium 本地演示跑通主要操作并检查窄屏公司卡片。 | 本地通过；真实 GAS 5.0 云端写入待维护人部署后验收 |
+| 自动化与浏览器验证 | `node --test`：195 项通过，其中 13 项客户 PO 专项覆盖白名单、跨 ORD 配额、实际核销、同公司合包、转正合并、审计、旧后端与旧快照回退及迁移；Chromium 本地演示跑通主要操作并检查窄屏公司卡片。 | 本地通过；真实 GAS 5.0 云端写入待维护人部署后验收 |
 
 ## GAS 5.0 完成内容
 
