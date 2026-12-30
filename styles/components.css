@@ -520,12 +520,12 @@ dialog#action-drawer.side-drawer {
 #action-drawer-form .bom-edit-row {
   display:grid;
   position:relative;
-  grid-template-columns:minmax(180px,1fr) auto 118px 92px 28px;
+  grid-template-columns:24px minmax(170px,max-content) minmax(0,1fr) 92px 28px;
+  grid-template-areas:". item item item remove" ". stock lot stepper .";
   align-items:center;
-  gap:8px!important;
+  gap:7px 8px!important;
   margin:0!important;
   padding:8px 0!important;
-  padding-inline-start:30px!important;
   border:0!important;
   border-bottom:1px solid #edf1f5!important;
   border-radius:0!important;
@@ -535,18 +535,18 @@ dialog#action-drawer.side-drawer {
 #action-drawer-form .parcel-item-row:last-child,
 #action-drawer-form .bom-edit-row:last-child {border-bottom:0!important}
 #action-drawer-form .parcel-item-row>select,
-#action-drawer-form .bom-edit-row>select {min-width:0!important;width:100%!important;max-width:100%!important;background:#fff!important}
-#action-drawer-form .parcel-item-row>:is(.pi-tag,.comp-tag) {min-width:0!important;width:100%!important;max-width:100%!important;background:#f8fafc!important}
+#action-drawer-form .bom-edit-row>select {grid-area:item;min-width:0!important;width:100%!important;max-width:100%!important;background:#fff!important}
+#action-drawer-form .parcel-item-row>:is(.pi-tag,.comp-tag) {grid-area:lot;min-width:0!important;width:100%!important;max-width:100%!important;background:#f8fafc!important}
 #action-drawer-form .parcel-item-row>:is(.btn-del-parcel-row,.btn-del-assy-row),
-#action-drawer-form .bom-edit-row>:is(.btn-del-parcel-row,.btn-del-assy-row) {width:28px;height:28px;padding:0!important;border:0!important;background:transparent!important;color:#94a3b8!important}
+#action-drawer-form .bom-edit-row>:is(.btn-del-parcel-row,.btn-del-assy-row) {grid-area:remove;justify-self:end;width:28px;height:28px;padding:0!important;border:0!important;background:transparent!important;color:#94a3b8!important}
 #action-drawer-form .parcel-item-row>:is(.btn-del-parcel-row,.btn-del-assy-row):hover,
 #action-drawer-form .bom-edit-row>:is(.btn-del-parcel-row,.btn-del-assy-row):hover {background:#fff1f2!important;color:#d04444!important}
-.qty-stepper {display:flex;align-items:stretch;width:92px;min-width:92px;max-width:92px;height:34px;border:1px solid #d8e0ea;border-radius:8px;background:#fff;overflow:hidden}
+.qty-stepper {grid-area:stepper;justify-self:end;display:flex;align-items:stretch;width:92px;min-width:92px;max-width:92px;height:34px;border:1px solid #d8e0ea;border-radius:8px;background:#fff;overflow:hidden}
 .qty-stepper button {flex:0 0 27px;width:27px!important;min-width:27px!important;padding:0!important;border:0!important;border-radius:0!important;background:#fff!important;color:#607289!important;box-shadow:none!important;font-size:15px!important}
 .qty-stepper button:hover {background:#eef4fb!important;color:#124c94!important}
 .qty-stepper input {flex:0 0 34px;width:34px!important;min-width:0!important;min-height:32px!important;padding:0!important;border:0!important;border-left:1px solid #edf1f5!important;border-right:1px solid #edf1f5!important;border-radius:0!important;background:#fff!important;text-align:center;font-weight:700;color:#1f3350;-moz-appearance:textfield}
 .qty-stepper input::-webkit-inner-spin-button,.qty-stepper input::-webkit-outer-spin-button {-webkit-appearance:none;margin:0}
-.line-stock-pill {display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:3px 8px;border-radius:6px;white-space:nowrap;font-size:calc(11px + var(--reading-step,0px));font-weight:650;font-variant-numeric:tabular-nums;background:#eef4fb;color:#456680}
+.line-stock-pill {grid-area:stock;justify-self:start;max-width:100%;display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:3px 8px;border-radius:6px;white-space:nowrap;font-size:calc(11px + var(--reading-step,0px));font-weight:650;font-variant-numeric:tabular-nums;background:#eef4fb;color:#456680}
 .line-stock-pill[data-tone="in"] {background:#eaf7ef;color:#26704b}
 .line-stock-pill[data-tone="danger"] {background:#feeceb;color:#b42318}
 #action-drawer-form .aux-kit-bar {padding:6px 0 1px;border:0;border-top:1px dashed #e2e8f0;border-radius:0;background:transparent}
@@ -633,12 +633,7 @@ dialog#action-drawer.side-drawer {
 #action-drawer-form textarea {background:#fbfcfe!important}
 
 @media(max-width:620px){
-  #action-drawer-form .parcel-item-row,#action-drawer-form .bom-edit-row {grid-template-columns:minmax(0,1fr) auto 28px;row-gap:7px!important}
-  #action-drawer-form .parcel-item-row>select,#action-drawer-form .bom-edit-row>select {grid-column:1/2;grid-row:1}
-  #action-drawer-form .parcel-item-row .line-stock-pill,#action-drawer-form .bom-edit-row .line-stock-pill {grid-column:2/3;grid-row:1;justify-self:end}
-  #action-drawer-form .parcel-item-row>:is(.btn-del-parcel-row,.btn-del-assy-row),#action-drawer-form .bom-edit-row>:is(.btn-del-parcel-row,.btn-del-assy-row) {grid-column:3/4;grid-row:1}
-  #action-drawer-form .parcel-item-row>:is(.pi-tag,.comp-tag) {grid-column:1/2;grid-row:2}
-  #action-drawer-form .parcel-item-row .qty-stepper,#action-drawer-form .bom-edit-row .qty-stepper {grid-column:2/4;grid-row:2;justify-self:end}
+  #action-drawer-form .parcel-item-row,#action-drawer-form .bom-edit-row {grid-template-columns:24px minmax(0,1fr) auto 28px;grid-template-areas:". item item remove" ". lot lot lot" ". stock stepper stepper";row-gap:7px!important}
   .out-recipient-editor,#action-drawer-form .outbound-main-card>.drawer-group,.out-low-priority .sender-panel .form-grid {grid-template-columns:1fr!important}
   .impact-copy small {white-space:normal}
 }
@@ -659,7 +654,7 @@ body dialog#action-drawer.side-drawer {width:min(668px,100vw);min-width:0;max-wi
 .action-add-line .ui-icon {width:14px;height:14px}
 .action-add-line:hover {border-color:#93b4dc!important;background:#f4f8fd!important;color:#155bbb!important}
 #action-drawer-form .parcel-item-row.has-risk,
-#action-drawer-form .bom-edit-row.has-risk {margin:3px 0!important;padding:8px 8px 8px 8px!important;padding-inline-start:30px!important;border:1px solid #fecaca!important;border-radius:9px!important;background:#fff7f7!important}
+#action-drawer-form .bom-edit-row.has-risk {margin:3px 0!important;padding:8px!important;border:1px solid #fecaca!important;border-radius:9px!important;background:#fff7f7!important}
 .line-stock-pill[data-tone="danger"]::before {content:"!";width:13px;height:13px;margin-right:4px;display:inline-grid;place-items:center;border-radius:50%;background:#dc4c4c;color:#fff;font:800 9px/1 var(--font-mono)}
 .receiver-cross-badge {justify-self:start;width:fit-content;padding:2px 6px;border-radius:5px;background:#e4efff;color:#145fb8;font-size:calc(10.5px + var(--reading-step,0px));font-weight:700}
 .receiver-copy-btn {width:22px;height:22px;display:inline-grid;place-items:center;padding:0;margin-left:2px;border:0;border-radius:5px;background:transparent;color:#94a3b8;box-shadow:none;vertical-align:middle}

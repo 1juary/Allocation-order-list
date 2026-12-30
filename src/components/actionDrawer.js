@@ -39,14 +39,16 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
     : '选填变体/批次（常规留空）';
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料 —</option>`;
   const itemOpts = placeholderOpt + (data.Item_Master || []).filter(i=>i.Item_Type!=='KIT').map(i =>
-    `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
+    `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_ID)} · ${escapeHtml(i.Item_Name)}${i.Drawing_Number?' · '+escapeHtml(i.Drawing_Number):''}</option>`
   ).join('');
+  const selectedItem=(data.Item_Master||[]).find(i=>i.Item_ID===row.Item_ID);
+  const selectedLabel=selectedItem?[selectedItem.Item_ID,selectedItem.Item_Name,selectedItem.Drawing_Number].filter(Boolean).join(' · '):'';
 
   return `
     <div class="bom-edit-row parcel-item-row" data-movable=""
          data-current-item="${escapeHtml(row.Item_ID || '')}" data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
-      ${grip("移动收发物料")}<select data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
+      ${grip("移动收发物料")}<select data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}" required>${itemOpts}</select>
       <span class="line-stock-pill" data-line-stock hidden></span>
       <input data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
       <div class="qty-stepper"><button type="button" data-qty-step="-1" aria-label="减少数量">−</button><input class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量"><button type="button" data-qty-step="1" aria-label="增加数量">+</button></div>
@@ -555,11 +557,13 @@ export function renderAssyComponentRow(data, comp = {}, location = '主仓库') 
   const tagPh = deductTagPlaceholder(data, comp.Item_ID, location);
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择耗料 —</option>`;
   const opts = placeholderOpt + (data.Item_Master || []).filter(i=>i.Item_Type!=='KIT').map(i =>
-    `<option value="${escapeHtml(i.Item_ID)}" ${comp.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)}</option>`
+    `<option value="${escapeHtml(i.Item_ID)}" ${comp.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_ID)} · ${escapeHtml(i.Item_Name)}</option>`
   ).join('');
+  const selectedItem=(data.Item_Master||[]).find(i=>i.Item_ID===comp.Item_ID);
+  const selectedLabel=selectedItem?[selectedItem.Item_ID,selectedItem.Item_Name,selectedItem.Drawing_Number].filter(Boolean).join(' · '):'';
   return `
     <div class="bom-edit-row" data-movable="">${grip("移动耗料")}
-      <select data-lookup="item" required class="comp-item ${!hasItem ? 'is-placeholder' : ''}">${opts}</select>
+      <select data-lookup="item" required class="comp-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}">${opts}</select>
       <span class="line-stock-pill" data-line-stock hidden></span>
       <input data-suggest="tag" data-tag-deduct="1" class="comp-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
       <div class="qty-stepper"><button type="button" data-qty-step="-1" aria-label="减少数量">−</button><input class="comp-qty" type="number" min="1" step="1" required value="${escapeHtml(comp.Qty || 1)}"><button type="button" data-qty-step="1" aria-label="增加数量">+</button></div>

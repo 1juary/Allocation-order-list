@@ -1,6 +1,6 @@
 import {inStockLots} from './search.js';
 import {cleanLotTag, escapeHtml as h} from './model.js';
-import {icon} from './icons.js?v=drawer55';
+import {icon} from './icons.js?v=drawer56';
 
 export function impact(data,rows,options={}){
   const balances=new Map(),items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
