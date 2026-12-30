@@ -160,7 +160,8 @@ test('GAS 4.2 迁移只给 Order_Master 追加默认发货人列',()=>{
   assert.equal(sheet.headers[26],'Default_Sender_Employee_ID');
   gas.migrateAllocation42();
   assert.equal(writes,1);
-  assert.deepEqual([...sheet.headers],[...gas.tables.Order_Master]);
+  // 4.2 remains a narrow migration; later schema columns are owned by migrateAllocation50.
+  assert.deepEqual([...sheet.headers],[...gas.tables.Order_Master.slice(0,27)]);
 });
 
 test('前端与 GAS 发货校验、个人库存分摊逻辑一致',()=>{

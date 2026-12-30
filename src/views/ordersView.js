@@ -9,6 +9,7 @@ import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
+import { renderCustomerPOView } from './customerPOView.js?v=po50';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
@@ -99,14 +100,17 @@ function orderHeading(o){
 }
 
 export function renderOrdersView(data, state) {
+  if((state.filters?.orderDimension||'flat')==='company')return renderCustomerPOView(data,state);
   const scope = state.scope || 'ALL';
   const f=state.filters.shipping||{}, source=shipmentData(data,scope);
-  const switcher=`<div class="switch-set" role="group" aria-label="单据视图">
+  const dimensionNav=state.filters?.orderDimension?`<div class="switch-set po-scope-switch" role="group" aria-label="客户订单视图"><button type="button" data-order-dimension="company" aria-pressed="false">按公司</button><button type="button" data-order-dimension="flat" aria-pressed="${state.filters.orderDimension==='flat'}">按订单平铺</button><button type="button" data-order-dimension="ord" aria-pressed="${state.filters.orderDimension==='ord'}">按出货单 ORD</button></div>`:'';
+  const switcher=`${dimensionNav}<div class="switch-set" role="group" aria-label="单据视图">
     ${[['table','表格'],['board','看板'],['report','发货汇总']].map(([v,label])=>`<button type="button" data-order-view="${v}" aria-pressed="${(state.filters.orderView||'table')===v}">${label}</button>`).join('')}
   </div>`;
   if(state.filters.orderView==='report')return reportView(source,f,switcher);
   const allowed=orderIds(source,f);
-  const catFilter = state.filters.orderCategory || 'ALL';
+  const ordMode = state.filters?.orderDimension === 'ord';
+  const catFilter = ordMode ? 'ALL' : (state.filters.orderCategory || 'ALL');
   const statusFilter = state.filters.orderStatus || 'ALL';
   const sortField = state.filters.orderSortField || 'smart';
   const sortDir = state.filters.orderSortDir || 'asc';
@@ -142,6 +146,7 @@ export function renderOrdersView(data, state) {
   };
 
   const categoryEntries = scopedOrders.filter(({ o, lines, alert, stamp }) => {
+    if(ordMode&&!['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category))return false;
     // 1) 类型或驾驶舱下钻过滤
     if (catFilter === 'OUTBOUND_OPEN') {
       if (!((o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && !alert.isClosed)) return false;
@@ -292,7 +297,7 @@ export function renderOrdersView(data, state) {
       <header class="panel-head">
         <div class="orders-tools">
           ${switcher}
-          <div class="pill-bar order-types" role="group" aria-label="单据类型筛选">${catPills}</div>
+          ${ordMode?'':`<div class="pill-bar order-types" role="group" aria-label="单据类型筛选">${catPills}</div>`}
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
             ${!board ? (dnMode ? `

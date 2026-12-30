@@ -1,11 +1,35 @@
 # Google Sheets 建表核对清单
 
-核对日期为 2026-12-23；2026-12-26 补充 GAS 2.9 目标结构。以下仅列结构和公式，不含业务记录。[字段含义](DATABASE_DESIGN.md) · [项目进度](PROJECT_STATUS.md) · [返回首页](../README.md)
+核对日期为 2026-12-30；补充 GAS 5.0 客户 PO / TMP 目标结构。已有工作簿优先运行 `migrateAllocation50` 追加末尾列和新建三张表，不要重排旧列。以下仅列结构和公式，不含业务记录。[客户 PO 业务规则](CUSTOMER_PO.md) · [字段含义](DATABASE_DESIGN.md) · [项目进度](PROJECT_STATUS.md) · [返回首页](../README.md)
 
 1. 在空白副本中运行 `setupSheetsManually`，逐张比对底表 A1 起的表头。下方代码块以制表符分隔，可整行复制。已有数据的表请先备份并按字段映射迁移，避免直接覆盖表头造成错列。
 2. 维护 `Location_Master`。GAS 2.9 的标准固定仓位为 `主仓库`、`实验室`、`产线仓`、`个人借用仓`；产线仓须启用、类型为 `PRODUCTION` 且名称精确为 `产线仓`。领用人写入 `Inventory_Ledger.Holder_Person`，不新建以姓名为名的仓位。
 3. 初始化脚本生成的旧视图从第 1 行开始。在新建副本中先移除旧视图公式和表头，再按下方位置填写两张视图。第 1、2 行可留作说明，第 4 行以下保留足够空行供公式展开，无需向下填充。
 4. 在测试副本中验证一次调拨。主仓 7 件发往产线 3 件，若无其他库存，库存视图 G、H、I、M、O 应依次为 7、4、3、4、3。若该行计划领 3 件，履约视图 J、K、L 应为 3、3、0。
+
+## Customer_PO
+
+公司名下的正式 PO 与临时 TMP · 16 列
+
+```text
+PO_ID	Company_ID	PO_Type	PO_No	Project_ID	Reference_PO_ID	Resolved_PO_ID	Status	Purpose_Background	Attachment_URL	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived
+```
+
+## Customer_PO_Line
+
+PO / TMP 自己的物料白名单与授权量 · 9 列
+
+```text
+PO_Line_ID	PO_ID	Item_ID	Ordered_Qty	Planned_Date	Line_Status	Notes	Created_At	Updated_At
+```
+
+## PO_Change_Log
+
+创建、修改、独立转正与合并审计 · 7 列
+
+```text
+Change_ID	Event_Type	Source_PO_ID	Target_PO_ID	Details_JSON	Created_At	Created_By
+```
 
 ## Item_Master
 
@@ -41,18 +65,18 @@ Recipe_ID	Parent_Item_ID	Child_Item_ID	Qty_Per_Unit	Is_Optional	Notes	Supply_Mod
 
 ## Order_Master
 
-单据类型和业务状态 · 27 列 · 从 A1 粘贴表头（存量表升级只追加 AA 列）
+单据类型和业务状态 · 28 列 · 从 A1 粘贴表头（4.2 追加 AA，5.0 只追加 AB=`PO_ID`）
 
 ```text
-Order_ID	Order_Category	Project_ID	Partner_ID	Contact_ID	Our_DRI	Stage	External_Order_No	Attachment_URL	Purpose_Background	Status	Invoice_Status	Invoice_No	Expected_Payment_Date	Actual_Payment_Date	Payment_Amount	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived	Production_Location	Output_Item_ID	Production_Status	Closed_Date	Default_Sender_Employee_ID
+Order_ID	Order_Category	Project_ID	Partner_ID	Contact_ID	Our_DRI	Stage	External_Order_No	Attachment_URL	Purpose_Background	Status	Invoice_Status	Invoice_No	Expected_Payment_Date	Actual_Payment_Date	Payment_Amount	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived	Production_Location	Output_Item_ID	Production_Status	Closed_Date	Default_Sender_Employee_ID	PO_ID
 ```
 
 ## Order_Line
 
-逐行需求、交期与执行数量 · 9 列 · 从 A1 粘贴表头
+逐行需求、交期与执行数量 · 13 列 · 从 A1 粘贴表头（5.0 只追加 M=`PO_Line_ID`）
 
 ```text
-Order_Line_ID	Order_ID	Item_ID	Spec_Variant	Requested_Qty	Fulfilled_Qty	Planned_Date	Line_Status	Notes
+Order_Line_ID	Order_ID	Item_ID	Spec_Variant	Requested_Qty	Fulfilled_Qty	Planned_Date	Line_Status	Notes	Original_Requested_Qty	Line_Type	Parent_Order_Line_ID	PO_Line_ID
 ```
 
 ## Shipment_Header

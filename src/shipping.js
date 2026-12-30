@@ -8,6 +8,7 @@ export function checkShipment(data,p,items){
   if(linked&&(place!=='主仓库'||p.Auto_Zero_In))throw Error('关联订单只允许主仓库实库存发货，请先归还主仓');
   if(personal&&(!person||p.Auto_Zero_In))throw Error('个人直发必须选择保管人，不能自动补入库');
   const requested=new Map();
+  let linkedPartner='';
   for(const i of items){
     if(!i.Item_ID||!Number.isFinite(Number(i.Qty))||Number(i.Qty)<=0)throw Error('请核对发货物料和数量');
     if(linked){
@@ -16,6 +17,16 @@ export function checkShipment(data,p,items){
       if(!order||!['SO_FORMAL','RD_SAMPLE'].includes(order.Order_Category)||!line||
         line.Order_ID!==order.Order_ID||line.Item_ID!==i.Item_ID||
         [order.Status,line.Line_Status].some(s=>['Cancelled','Done'].includes(s)))throw Error('请核对关联订单、明细和物料');
+      if(order.PO_ID){
+        const po=(data.Customer_PO||[]).find(p=>p.PO_ID===order.PO_ID);
+        const poLine=(data.Customer_PO_Line||[]).find(l=>l.PO_Line_ID===line.PO_Line_ID);
+        if(!po||po.Status!=='Active'||String(po.Company_ID||'')!==String(order.Partner_ID||'')||
+          !poLine||poLine.PO_ID!==po.PO_ID||poLine.Item_ID!==line.Item_ID||String(poLine.Line_Status||'Active')!=='Active')
+          throw Error('客户 PO / TMP 或白名单已变化，请刷新核对');
+      }
+      const linkedCompany=String(order.Partner_ID||'');
+      if(linkedCompany&&linkedPartner&&linkedPartner!==linkedCompany)throw Error('同一包裹只能合并同一家公司的出货订单');
+      if(linkedCompany)linkedPartner=linkedCompany;
       if(p.Partner_ID&&order.Partner_ID&&p.Partner_ID!==order.Partner_ID)throw Error('收件单位与订单不一致');
       const n=(requested.get(line)||0)+Number(i.Qty);
       if(n>Number(line.Requested_Qty)-Number(line.Fulfilled_Qty||0))throw Error('发货超过订单待发数量');

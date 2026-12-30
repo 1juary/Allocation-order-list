@@ -227,6 +227,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <div class="field order-link-field">
           <div class="order-link-head"><span>关联发货单 ${helpDot('选填 · 自动带入收货资料与待发物料')}</span><span data-fill-slot></span></div>
           <select data-lookup="order" id="out-order-select">${outOrderOpts}</select>
+          <div id="out-peer-wrap" class="out-peer-wrap" hidden><small>同公司合包 · 勾选其他 ORD（仍按各自订单行核销）</small><div id="out-peer-orders"></div></div>
         </div>
 
         <section class="drawer-primary-box outbound-main-card">

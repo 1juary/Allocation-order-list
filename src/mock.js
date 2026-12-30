@@ -5,6 +5,18 @@
  */
 export function createMockData() {
   return {
+    Customer_PO: [
+      { PO_ID: 'CPO-001', Company_ID: 'PRT-001', PO_Type: 'FORMAL', PO_No: 'PO-X-20261201', Project_ID: 'Project-Alpha', Reference_PO_ID: '', Resolved_PO_ID: '', Status: 'Active', Purpose_Background: '客户 X DVT 阶段终端整机正式采购', Attachment_URL: '', Record_Version: 1, Is_Archived: false },
+      { PO_ID: 'CPO-002', Company_ID: 'PRT-001', PO_Type: 'FORMAL', PO_No: 'PO-X-20261220', Project_ID: 'Project-Alpha', Reference_PO_ID: '', Resolved_PO_ID: '', Status: 'Active', Purpose_Background: '客户 X 下一批终端整机与接口板', Attachment_URL: '', Record_Version: 1, Is_Archived: false },
+      { PO_ID: 'CPO-003', Company_ID: 'PRT-001', PO_Type: 'TEMP', PO_No: 'TMP-2612-01', Project_ID: 'Project-Alpha', Reference_PO_ID: 'CPO-002', Resolved_PO_ID: '', Status: 'Active', Purpose_Background: '客户口头追加，等待补签正式合同号', Attachment_URL: '', Record_Version: 1, Is_Archived: false }
+    ],
+    Customer_PO_Line: [
+      { PO_Line_ID: 'CPL-001', PO_ID: 'CPO-001', Item_ID: 'ITM-001', Ordered_Qty: 8, Planned_Date: '2026-12-10', Line_Status: 'Active', Notes: '已按正式单交付' },
+      { PO_Line_ID: 'CPL-002', PO_ID: 'CPO-002', Item_ID: 'ITM-001', Ordered_Qty: 12, Planned_Date: '2027-01-15', Line_Status: 'Active', Notes: '首批整机' },
+      { PO_Line_ID: 'CPL-003', PO_ID: 'CPO-002', Item_ID: 'ITM-003', Ordered_Qty: 6, Planned_Date: '2027-01-15', Line_Status: 'Active', Notes: '随整机配套' },
+      { PO_Line_ID: 'CPL-004', PO_ID: 'CPO-003', Item_ID: 'ITM-003', Ordered_Qty: 5, Planned_Date: '2027-01-10', Line_Status: 'Active', Notes: '口头增料，待补签' }
+    ],
+    PO_Change_Log: [],
     Item_Master: [
       {
         Item_ID: 'ITM-001', Drawing_Number: '', Item_Name: '物料 A · 智能终端整机（组装成品）',
@@ -69,7 +81,7 @@ export function createMockData() {
         Order_ID: 'ORD-202612-001', Order_Category: 'SO_FORMAL', Project_ID: 'Project-Alpha',
         Partner_ID: 'PRT-001', Contact_ID: 'CNT-001', Our_DRI: '张经理', Default_Sender_Employee_ID: 'EMP-001', Stage: 'DVT',
         External_Order_No: 'SO-X-20261201', Attachment_URL: '',
-        Purpose_Background: '客户 X DVT 阶段正式采购 8 套终端整机', Status: 'Done',
+        Purpose_Background: '客户 X DVT 阶段正式采购 8 套终端整机', Status: 'Done', PO_ID: 'CPO-001',
         Invoice_Status: 'Invoiced', Invoice_No: 'INV-2026-101', Expected_Payment_Date: '2026-12-28',
         Actual_Payment_Date: '', Payment_Amount: 32000, Record_Version: 1
       },
@@ -107,7 +119,7 @@ export function createMockData() {
       }
     ],
     Order_Line: [
-      { Order_Line_ID: 'OL-001', Order_ID: 'ORD-202612-001', Item_ID: 'ITM-001', Spec_Variant: 'Addr-A / 标准V2', Requested_Qty: 8, Fulfilled_Qty: 8, Planned_Date: '2026-12-10', Line_Status: 'Done', Notes: '整批交付完成' },
+      { Order_Line_ID: 'OL-001', Order_ID: 'ORD-202612-001', Item_ID: 'ITM-001', Spec_Variant: 'Addr-A / 标准V2', Requested_Qty: 8, Fulfilled_Qty: 8, Planned_Date: '2026-12-10', Line_Status: 'Done', Notes: '整批交付完成', PO_Line_ID: 'CPL-001' },
       { Order_Line_ID: 'OL-002', Order_ID: 'ORD-202612-002', Item_ID: 'ITM-004', Spec_Variant: '已校准', Requested_Qty: 6, Fulfilled_Qty: 3, Planned_Date: '2026-12-16', Line_Status: 'Partial', Notes: '首批已发 3 片，余 3 片待发' },
       { Order_Line_ID: 'OL-003', Order_ID: 'ORD-202612-003', Item_ID: 'ITM-002', Spec_Variant: 'Addr-A', Requested_Qty: 20, Fulfilled_Qty: 15, Planned_Date: '2026-12-18', Line_Status: 'Partial', Notes: '首批到货 15 颗，5 颗在途' },
       { Order_Line_ID: 'OL-004', Order_ID: 'ORD-202612-003', Item_ID: 'ITM-003', Spec_Variant: '标准固件', Requested_Qty: 15, Fulfilled_Qty: 15, Planned_Date: '2026-12-05', Line_Status: 'Done', Notes: '已全部到货' },

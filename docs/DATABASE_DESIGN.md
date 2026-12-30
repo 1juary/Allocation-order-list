@@ -1,5 +1,7 @@
 # Allocation Workbench — 数据库表结构设计原则与字段字典（Schema V2.9）
 
+> 历史字段字典的核对基准为 Schema V2.9。当前代码目标已到 GAS 5.0（20 张逻辑表、246 个字段）；本文保留原有业务移动与库存模型说明，新增的客户 PO、白名单、变更审计、`Order_Master.PO_ID` 与 `Order_Line.PO_Line_ID` 以[客户 PO / TMP 履约](CUSTOMER_PO.md)和[建表核对清单](SHEET_SCHEMA.md)为准。
+
 本文档说明 Allocation Workbench 底层 Google Sheets 数据库的设计原则、全部 **13 张底层数据表 + 2 张只读自动汇总视图（共 15 张工作表）** 的完整字段规范、业务移动类型（`101–605`）闭环逻辑、工作簿统一排版规范，以及部分业务样例。
 
 ---

@@ -10,6 +10,7 @@ import { callGas, loadConfig, saveConfig } from './api.js';
 import { createMockData } from './mock.js';
 import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
+import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
 // Normalize old server responses and local snapshots once at the boundary.
@@ -28,6 +29,9 @@ export function queueMatches(item,config){
   return Boolean(config?.gasUrl && config.spreadsheetId && item.gasUrl===config.gasUrl && item.spreadsheetId===config.spreadsheetId);
 }
 const EMPTY_DATA = {
+  Customer_PO: [],
+  Customer_PO_Line: [],
+  PO_Change_Log: [],
   Subcontract_BOM: [],
   Delivery_Note: [],
   Item_Master: [],
@@ -102,6 +106,7 @@ export function createStore(onChange, options = {}) {
   const hasGasConfig = Boolean(initialCfg && initialCfg.gasUrl && initialCfg.token);
 
   const initialFilters = {
+    orderDimension: 'company',
     stockScope: 'focus',
     stockView: 'cards',
     location: '主仓库',
@@ -438,6 +443,10 @@ export function createStore(onChange, options = {}) {
       return { deleted: true, Recipe_ID: payload.Recipe_ID };
     }
 
+    if (action === 'saveCustomerPO') return saveCustomerPOLocal(state.data, payload);
+
+    if (action === 'convertCustomerPO') return convertCustomerPOLocal(state.data, payload);
+
     if (action === 'saveOrder') {
       const ordIn = { ...(payload.order || payload) };
       let createdPartner = null;
@@ -461,6 +470,12 @@ export function createStore(onChange, options = {}) {
         return { order: { ...ordIn, Order_ID: oid, Is_Archived: true } };
       }
       const existingIdx = state.data.Order_Master.findIndex(o => o.Order_ID === oid);
+      if (ordIn.Order_Category === 'SO_FORMAL' && ordIn.PO_ID) {
+        const checked = validateOrderAgainstPO(state.data, { poId: ordIn.PO_ID, companyId: ordIn.Partner_ID, orderId: existingIdx >= 0 ? oid : '', lines: payload.lines || [] });
+        if (!checked.ok) throw Error(checked.message);
+        ordIn.Partner_ID = checked.po.Company_ID;
+        ordIn.External_Order_No = checked.po.PO_No;
+      }
       let savedOrder;
       if (existingIdx >= 0) {
         const prev = state.data.Order_Master[existingIdx];
@@ -494,6 +509,11 @@ export function createStore(onChange, options = {}) {
             Fulfilled_Qty: ful,
             Line_Status: computedStatus
           };
+          if (savedOrder.PO_ID) {
+            const pl = (state.data.Customer_PO_Line || []).find(l => l.PO_ID === savedOrder.PO_ID && l.Item_ID === line.Item_ID && String(l.Line_Status || 'Active') === 'Active');
+            if (!pl) throw Error(`${line.Item_ID} 不在 ${ordIn.External_Order_No || savedOrder.PO_ID} 的白名单中`);
+            nextLine.PO_Line_ID = pl.PO_Line_ID;
+          }
           if(ordIn.Order_Category==='SUBCONTRACT' && computedStatus!=='Cancelled'){
             const frozen=state.data.Subcontract_BOM ||= [];
             const existing=frozen.find(r=>r.Order_Line_ID===lid);
@@ -880,6 +900,7 @@ export function createStore(onChange, options = {}) {
       throw Error('请先升级 GAS 3.5 并刷新，再保存员工或送货方资料');
     if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.8)&&(action==='changeLoanTerms'||payload.Loan_Type||payload.Loan_Source_Ledger_ID))throw Error('请先部署 GAS 3.8 并刷新');
     if(action==='saveOrder'&&payload.order&&Object.prototype.hasOwnProperty.call(payload.order,'Default_Sender_Employee_ID')&&state.mode==='live'&&!(Number(state.schemaVersion)>=4.2))throw Error('保存订单默认发货人需要 GAS 4.2，请先完成表头迁移并部署新版本');
+    if((action==='saveCustomerPO'||action==='convertCustomerPO'||(action==='saveOrder'&&payload.order?.PO_ID))&&state.mode==='live'&&!(Number(state.schemaVersion)>=5))throw Error('客户 PO / TMP 履约功能需要 GAS 5.0，请先部署新版本并刷新');
     if(action==='recordTransferBatch'&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.7))
       throw Error('多物料调拨需先部署 GAS 3.7 并刷新');
     if(action==='reverseLedgerEntry'){

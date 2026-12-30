@@ -24,6 +24,7 @@ import {
 } from '../model.js';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
+import { activePoLines, poAvailableForOrder, validateOrderAgainstPO } from '../customerPO.js';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -62,7 +63,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
   const editOrder = options.editOrder || null;
   const convertFrom = options.convertFrom || null;
   const srcOrd = editOrder?.order || convertFrom?.order || options.copy?.order || null;
-  const srcLines = (editOrder?.lines || convertFrom?.lines || options.copy?.lines || (options.prefillItemId ? [{ Item_ID: options.prefillItemId, Requested_Qty: 1 }] : [])).filter(l =>
+  const srcLines = (editOrder?.lines || convertFrom?.lines || options.copy?.lines || options.prefillLines || (options.prefillItemId ? [{ Item_ID: options.prefillItemId, Requested_Qty: 1 }] : [])).filter(l =>
     srcOrd?.Status === 'Cancelled' || l.Line_Status !== 'Cancelled'
   );
 
@@ -70,14 +71,17 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     ? (srcOrd.Order_Category || initialCat)
     : (convertFrom ? 'SO_FORMAL' : initialCat);
   const meta = ORDER_CATEGORY_META[activeCat] || ORDER_CATEGORY_META.RD_SAMPLE;
+  const selectedPoId = String(options.poId || srcOrd?.PO_ID || '').trim();
+  const poChoices = (data.Customer_PO || []).filter(p => p.Status === 'Active' && String(p.Is_Archived).toLowerCase() !== 'true');
+  const selectedPo = poChoices.find(p => p.PO_ID === selectedPoId) || null;
 
   const scopes = extractProjectScopes(data);
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
   const externalPartners = (data.Partner_Master || []).filter(p =>
     p.Partner_Type !== 'Internal_Loc' || (activeCat !== 'INTERNAL' && srcOrd?.Partner_ID === p.Partner_ID)
   );
-  const firstPartnerId = (activeCat !== 'INTERNAL' && srcOrd?.Partner_ID && externalPartners.some(p => p.Partner_ID === srcOrd.Partner_ID))
-    ? srcOrd.Partner_ID
+  const firstPartnerId = (activeCat !== 'INTERNAL' && (srcOrd?.Partner_ID || selectedPo?.Company_ID) && externalPartners.some(p => p.Partner_ID === (srcOrd?.Partner_ID || selectedPo?.Company_ID)))
+    ? (srcOrd?.Partner_ID || selectedPo.Company_ID)
     : '';
 
   const partnerOpts = '<option value="">请选择往来伙伴</option>' + externalPartners.map(p =>
@@ -130,7 +134,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
         <label class="field">
           <span>归属项目 *</span>
-          <input data-suggest="project" name="Project_ID" value="${escapeHtml(srcOrd?.Project_ID || '')}" placeholder="请选择或输入归属项目..." required>
+          <input data-suggest="project" name="Project_ID" value="${escapeHtml(srcOrd?.Project_ID || selectedPo?.Project_ID || '')}" placeholder="请选择或输入归属项目..." required>
         </label>
       </div>
 
@@ -246,10 +250,20 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         ` : '<div></div>'}
       </div>
 
-      <div class="form-grid" id="ord-extno-wrap" ${!meta.requireExtNo && !srcOrd?.External_Order_No ? 'hidden' : ''}>
+      <div class="form-grid" id="ord-po-wrap" ${activeCat !== 'SO_FORMAL' ? 'hidden' : ''}>
+        <label class="field"><span>客户 PO / 临时订单 *</span>
+          <select name="PO_ID" id="ord-po-select" ${activeCat === 'SO_FORMAL' ? 'required' : ''}>
+            <option value="">选择已经建立的正式 PO 或 TMP</option>
+            ${poChoices.map(p => `<option value="${escapeHtml(p.PO_ID)}" ${p.PO_ID === selectedPoId ? 'selected' : ''}>${p.PO_Type === 'TEMP' ? '[TMP 待补签] ' : '[正式 PO] '}${escapeHtml(p.PO_No)} · ${escapeHtml((data.Partner_Master || []).find(c => c.Partner_ID === p.Company_ID)?.Partner_Name || p.Company_ID)}</option>`).join('')}
+          </select><small id="ord-po-hint">选定后只可发白名单物料，并自动按已发和其他出货单占用计算可用量。</small>
+        </label>
+        <label class="field"><span>合同 / 附件链接（选填）</span><input name="Attachment_URL" type="url" value="${escapeHtml(srcOrd?.Attachment_URL || '')}" placeholder="https://..."></label>
+      </div>
+
+      <div class="form-grid" id="ord-extno-wrap" ${activeCat === 'SO_FORMAL' || (!meta.requireExtNo && !srcOrd?.External_Order_No) ? 'hidden' : ''}>
         <label class="field">
-          <span>外部合同号 / 正式 PO 单号 ${meta.requireExtNo ? '*' : ''}</span>
-          <input name="External_Order_No" id="ord-extno-input" value="${escapeHtml(srcOrd?.External_Order_No || '')}" placeholder="如 SO-202612-01" ${meta.requireExtNo ? 'required' : ''}>
+          <span>外部合同号 / 单号 ${meta.requireExtNo && activeCat !== 'SO_FORMAL' ? '*' : ''}</span>
+          <input name="External_Order_No" id="ord-extno-input" value="${escapeHtml(srcOrd?.External_Order_No || '')}" placeholder="如 SO-202612-01" ${meta.requireExtNo && activeCat !== 'SO_FORMAL' ? 'required' : ''}>
         </label>
         <label class="field">
           <span>合同 / 附件链接（选填）</span>
@@ -341,7 +355,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </div>
         <div id="ord-lines-wrap" style="display:grid;gap:0.45rem;margin-top:0.35rem;">
           ${(srcLines && srcLines.length ? srcLines : [{}]).map(line =>
-            renderOrderLineInputRow(data, editOrder ? line : { ...line, Planned_Date:'', Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
+            renderOrderLineInputRow(data, editOrder ? line : options.prefillLines ? { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 } : { ...line, Planned_Date:'', Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
           ).join('')}
         </div>
         <div class="quick-chips" id="spec-quick-chips">
@@ -415,6 +429,9 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const plannedInput = form.querySelector('#ord-planned-date');
   const extWrap = form.querySelector('#ord-extno-wrap');
   const extInput = form.querySelector('#ord-extno-input');
+  const poWrap = form.querySelector('#ord-po-wrap');
+  const poSel = form.querySelector('#ord-po-select');
+  const poHint = form.querySelector('#ord-po-hint');
   const commWrap = form.querySelector('#ord-commercial-wrap');
   const linesWrap = form.querySelector('#ord-lines-wrap');
   const defaultSenderBox=form.querySelector('#ord-default-sender');
@@ -777,11 +794,32 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       useDate.textContent='采用建议日期 '+defaultPlannedDateFor(catSel.value);
     }
 
-    extWrap.hidden = !m.requireExtNo;
-    extInput.required = m.requireExtNo;
+    const customerPoMode = catSel.value === 'SO_FORMAL';
+    poWrap.hidden = !customerPoMode;
+    poSel.required = customerPoMode;
+    extWrap.hidden = customerPoMode || !m.requireExtNo;
+    extInput.required = !customerPoMode && m.requireExtNo;
     commWrap.hidden = !m.showCommercial;
+    syncPoWhitelist();
     syncContactRequired();
   });
+
+  function syncPoWhitelist(){
+    const formal=catSel.value==='SO_FORMAL';
+    const po=(data.Customer_PO||[]).find(p=>p.PO_ID===poSel.value&&p.Status==='Active');
+    if(!formal||!po){if(poHint)poHint.textContent='选定后只可发白名单物料，并自动按已发和其他出货单占用计算可用量。';return;}
+    if(ptnSel.querySelector(`option[value="${CSS.escape(po.Company_ID)}"]`))ptnSel.value=po.Company_ID;
+    const avail=poAvailableForOrder(data,po.PO_ID,form.dataset.editOrderId||'');
+    if(poHint)poHint.textContent=`${po.PO_Type==='TEMP'?'TMP 独立配额':'正式 PO 白名单'} · ${[...avail.values()].map(x=>`${x.Item_ID} 还可排 ${Math.max(0,x.available)}`).join(' · ')}`;
+    for(const row of linesWrap.querySelectorAll('.order-line-row')){
+      const sel=row.querySelector('.ol-item');if(!sel)continue;
+      for(const opt of sel.options){
+        if(!opt.value)continue;
+        const ok=avail.has(opt.value);opt.hidden=!ok;opt.disabled=!ok;
+      }
+      if(sel.value&&!avail.has(sel.value))sel.value='';
+    }
+  }
 
   catSel.addEventListener('change',()=>{
     renderPurposeQuickfill();
@@ -792,9 +830,12 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
   syncProduction();
   syncDefaultSender();
+  if(isEdit&&form.dataset.editOrderId){const bound=(data.Order_Master||[]).find(o=>o.Order_ID===form.dataset.editOrderId)?.PO_ID;if(bound)poSel.disabled=true;}
+  syncPoWhitelist();
   form.querySelector('#btn-add-order-line').addEventListener('click', () => {
     linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
     lastFocusedSpec = linesWrap.lastElementChild?.querySelector('.ol-spec') || lastFocusedSpec;
+    syncPoWhitelist();
   });
 
   linesWrap.addEventListener('click', e => {
@@ -805,8 +846,10 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       if (!linesWrap.querySelector('.order-line-row')) {
         linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
       }
+      syncPoWhitelist();
     }
   });
+  poSel?.addEventListener('change',syncPoWhitelist);
 
   lockFormOnce(form, async (_e, sessionReqId) => {
     if(!form.reportValidity())return false;
@@ -834,6 +877,23 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       return false;
     }
     const lines = activeLines;
+    const chosenPo = catSel.value === 'SO_FORMAL' ? (data.Customer_PO || []).find(p => p.PO_ID === poSel.value) : null;
+    if (catSel.value === 'SO_FORMAL') {
+      if (!chosenPo) { poSel.focus(); return false; }
+      const checked = validateOrderAgainstPO(data, { poId: chosenPo.PO_ID, companyId: chosenPo.Company_ID, orderId: form.dataset.editOrderId || '', lines });
+      if (!checked.ok) {
+        const sourceLine = lines.find(l => l.Item_ID === checked.itemId) || lines[0];
+        const proposal = {
+          companyId: chosenPo.Company_ID, projectId: (d.Project_ID || '').trim() || chosenPo.Project_ID || '',
+          referencePoId: chosenPo.PO_ID, sourcePoId: chosenPo.PO_ID, issue: checked,
+          itemId: checked.itemId || sourceLine.Item_ID,
+          qty: checked.code === 'PO_QUOTA_EXCEEDED' ? Math.max(1, checked.requested - Math.max(0, checked.available)) : Math.max(1, parseNum(sourceLine.Requested_Qty)),
+          plannedDate: sourceLine.Planned_Date || '', purpose: `由 ${chosenPo.PO_No} 出货受阻转入：${checked.message}`
+        };
+        if (typeof extraHandlers.onFulfillmentBlock === 'function' && await extraHandlers.onFulfillmentBlock(proposal)) return false;
+        alert(checked.message); return false;
+      }
+    }
 
     const inlinePartner = d.Order_Category!=='INTERNAL' && (inlinePartnerBox && !inlinePartnerBox.hidden && ipName?.value.trim()) ? {
       Partner_Name: ipName.value.trim(),
@@ -864,6 +924,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         Record_Version: parseNum(form.dataset.recordVersion || 1)
       } : {}),
       Order_Category: d.Order_Category,
+      ...(catSel.value === 'SO_FORMAL' ? { PO_ID: chosenPo.PO_ID, Partner_ID: chosenPo.Company_ID } : {}),
       ...(d.Order_Category==='PRODUCTION'?{Production_Location:d.Production_Location,Output_Item_ID:d.Output_Item_ID,Production_Status:'待领料'}:{}),
       Project_ID: projId,
       Partner_ID: d.Order_Category === 'INTERNAL' ? d.Internal_Location : (d.Partner_ID || ''),
@@ -871,8 +932,8 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Our_DRI: d.Our_DRI.trim(),
       Default_Sender_Employee_ID: (d.Default_Sender_Employee_ID || '').trim(),
       Stage: d.Stage,
-      External_Order_No: extWrap.hidden ? '' : (d.External_Order_No || '').trim(),
-      Attachment_URL: extWrap.hidden ? '' : (d.Attachment_URL || '').trim(),
+      External_Order_No: catSel.value === 'SO_FORMAL' ? chosenPo.PO_No : (extWrap.hidden ? '' : (d.External_Order_No || '').trim()),
+      Attachment_URL: catSel.value === 'SO_FORMAL' ? String(poWrap.querySelector('[name="Attachment_URL"]')?.value || '').trim() : (extWrap.hidden ? '' : (d.Attachment_URL || '').trim()),
       Purpose_Background: d.Purpose_Background.trim(),
       Status: d.Status || 'Open',
       Invoice_Status: commWrap.hidden ? 'Not_Required' : (d.Invoice_Status || 'Pending'),
