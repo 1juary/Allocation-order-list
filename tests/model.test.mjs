@@ -308,7 +308,7 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.match(expanded,/popovertarget="order-menu-0"/);
   const selection = renderOrdersView(data,{...state,filters:{...state.filters,dnSelectMode:true,dnKind:'out'}});
   assert.ok(selection.includes('fulfill-nums'));
-  assert.match(selection,/<tr class="order-expand-row">\s*<td colspan="6">[\s\S]*?class="line-columns"[\s\S]*?data-dn-toggle-line=[\s\S]*?class="line-date mono"[\s\S]*?class="line-stock"/);
+  assert.match(selection,/<tr class="order-expand-row">\s*<td colspan="6">[\s\S]*?class="line-columns"[\s\S]*?class="line-main"[\s\S]*?data-dn-toggle-line=[\s\S]*?class="fulfill-meter"[\s\S]*?class="line-stock"/);
   assert.doesNotMatch(selection,/<td class="orders-col-lines">(?:(?!<\/td>)[\s\S])*?fulfill-bar/);
   assert.ok(ordersHtml.includes('class="orders-table"'));
   assert.ok(selection.includes('class="fulfill-item"'));

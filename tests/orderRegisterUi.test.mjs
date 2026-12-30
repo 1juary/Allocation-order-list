@@ -67,3 +67,77 @@ test('默认不展开：单项无箭头，2～3 项可展开，4 项以上交给
   const large = renderOrdersView(many, state);
   assert.equal(large.includes('data-toggle-order-expand="ORD-202612-001"'), false);
 });
+
+test('展开子表收为四列：物料、进度、库存、操作，进度和操作跟随父列对齐', () => {
+  const data = createMockData();
+  const html = renderOrdersView(data, {
+    scope: 'ALL',
+    filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table', expandedOrders: ['ORD-202612-003'] }
+  });
+  const header = html.match(/<div class="line-columns">([\s\S]*?)<\/div>/)?.[1] || '';
+  assert.equal((header.match(/class="line-col-/g) || []).length, 4);
+  assert.ok(header.includes('class="line-col-main"'));
+  assert.ok(header.includes('class="line-col-progress"'));
+  assert.ok(header.includes('class="line-col-stock"'));
+  assert.ok(header.includes('class="line-col-action"'));
+  assert.equal(header.includes('计划交期'), false);
+  assert.equal(header.includes('交期状态'), false);
+
+  const css = readFileSync('styles/order-register.css', 'utf8');
+  assert.ok(css.includes('grid-template-columns: 64% 15% 12% 9%'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .line-main { grid-column: 1;'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .fulfill-meter { grid-column: 2;'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .line-stock { grid-column: 3;'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .line-action { grid-column: 4;'));
+});
+
+test('分批交期只贴在交期不同的物料下，继承主单交期的子行不再重复显示日期', () => {
+  const data = createMockData();
+  const html = renderOrdersView(data, {
+    scope: 'ALL',
+    filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table', expandedOrders: ['ORD-202612-003'] }
+  });
+  const schedules = html.match(/class="line-batch-schedule"/g) || [];
+  assert.equal(schedules.length, 1);
+  const schedule = html.match(/<div class="line-batch-schedule">[\s\S]*?<\/div>/)?.[0] || '';
+  assert.ok(schedule.includes('2026-12-05'));
+  assert.ok(schedule.includes('已完成'));
+  assert.ok(html.includes('class="fulfill-item is-line-closed"'));
+});
+
+test('父行移除重复的左侧日期并把交付对象降为纯文字，业务时间保留在悬停说明中', () => {
+  const data = createMockData();
+  data.Order_Master.find(order => order.Order_ID === 'ORD-202612-002').PO_ID = 'CPO-001';
+  const html = renderOrdersView(data, {
+    scope: 'ALL',
+    filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table' }
+  });
+  const metas = [...html.matchAll(/<div class="order-who-meta">([\s\S]*?)<\/div>/g)].map(match => match[1]);
+  assert.ok(metas.length >= 5);
+  assert.ok(metas.every(meta => !meta.includes('class="mono muted"')));
+  assert.ok(html.includes('业务时间 2026-12-12'));
+  assert.ok(html.includes('class="order-delivery-to"'));
+  assert.ok(html.includes('交付 伙伴 Z（方案联调方）'));
+
+  const css = readFileSync('styles/order-register.css', 'utf8');
+  assert.ok(css.includes('.order-delivery-to { padding: 0; border-radius: 0; background: transparent; color: var(--ink-muted, #7c8796);'));
+});
+
+test('已完结父行与已完成子行整体降权，真实缺口使用淡红胶囊', () => {
+  const data = createMockData();
+  data.Order_Line.find(line => line.Order_Line_ID === 'OL-002').Requested_Qty = 50;
+  const html = renderOrdersView(data, {
+    scope: 'ALL',
+    filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table', expandedOrders: ['ORD-202612-003'] }
+  });
+  assert.ok(html.includes('class="order-readiness short"'));
+  assert.ok(html.includes('缺 40 pcs'));
+  assert.match(html, /class="clickable-row modern-order-row[^"]*is-closed/);
+
+  const css = readFileSync('styles/order-register.css', 'utf8');
+  assert.ok(css.includes('.modern-register .orders-table tbody tr.is-closed > td { background: #fcfcfd; color: var(--ink-muted); }'));
+  assert.ok(css.includes('.modern-register .orders-table tr.is-closed .order-sku-lead { color: #64748b; font-weight: 500; }'));
+  assert.ok(css.includes('.modern-register .orders-table tr.is-closed .order-modern-meter i.is-done { background: #a9d3b8; }'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .fulfill-item.is-line-closed .fulfill-fill.is-done { background: #a9d3b8; }'));
+  assert.ok(css.includes('.order-readiness.short { padding: 2px 8px; border-radius: 6px; background: #fff1f0; color: #c5221f; font-weight: 700; }'));
+});

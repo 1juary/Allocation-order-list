@@ -392,7 +392,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const isNonCommercial = amt <= 0 && invRaw === 'Not_Required' && !o.Invoice_No && !o.Actual_Payment_Date && !o.Expected_Payment_Date;
               const selectable = dnMode ? displayLines.filter(l=>canSelect(o,l)) : [];
               const isExpanded = dnMode ? selectable.length > 0 : (displayLines.length >= 2 && displayLines.length <= 3 && expandedOrders.has(o.Order_ID));
-              const dates = dnMode ? new Set(displayLines.map(l=>String(l.Planned_Date||'').trim()).filter(Boolean)).size : 0;
+              const dates = new Set(displayLines.map(l=>String(l.Planned_Date||'').trim()).filter(Boolean)).size;
               const totalReq = displayLines.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
               const totalFul = displayLines.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
               const aggPct = totalReq > 0 ? Math.min(100, Math.round((totalFul / totalReq) * 100)) : 0;
@@ -441,34 +441,33 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                 const isLineChecked = dnMode && dnSelectedSet.has(l.Order_Line_ID);
                 const hasCheck = dnMode && canSelect(o, l);
                 return `
-                  <div data-movable="lines:${escapeHtml(o.Order_ID)}" data-move-id="${escapeHtml(l.Order_Line_ID)}" class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}">
+                  <div data-movable="lines:${escapeHtml(o.Order_ID)}" data-move-id="${escapeHtml(l.Order_Line_ID)}" class="fulfill-item${isLineChecked ? ' is-dn-selected' : ''}${lineOpen ? '' : ' is-line-closed'}">
                     ${grip("移动物料明细")}
-                    <div class="fulfill-info">
-                      ${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
-                      <div class="item-cell">
-                        <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
-                        <div class="item-cell-text">
-                          <div class="fulfill-name">${progress.prod&&(l.Line_Type==='SUPPLEMENT'||(!l.Line_Type&&String(l.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':''}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
-                    <div class="fulfill-sub mono"><span title="料号：${escapeHtml(l.Item_ID)}">${escapeHtml(l.Item_ID)}</span><span title="批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}">${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
-                  </div></div></div>
-                  <span class="line-date mono" ${inheritedTiming?'aria-hidden="true"':''}>${inheritedTiming?'':escapeHtml(lineDate||'—')}</span>
-
+                    <div class="line-main">
+                      <div class="fulfill-info">
+                        ${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
+                        <div class="item-cell">
+                          <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
+                          <div class="item-cell-text">
+                            <div class="fulfill-name">${progress.prod&&(l.Line_Type==='SUPPLEMENT'||(!l.Line_Type&&String(l.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':''}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
+                            <div class="fulfill-sub mono"><span title="料号：${escapeHtml(l.Item_ID)}">${escapeHtml(l.Item_ID)}</span><span title="批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}">${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
+                            ${inheritedTiming ? '' : `<div class="line-batch-schedule"><span class="line-batch-label">本批交期</span><span class="line-date mono">${escapeHtml(lineDate||'—')}</span><span class="line-timing" data-level="${escapeHtml(lineDateLevel)}">${escapeHtml(timing)}</span></div>`}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                     <div class="fulfill-meter">
-                      <span class="fulfill-nums">
-                        <span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span>
-
-                      </span>
+                      <span class="fulfill-nums"><span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span></span>
                       <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
-                  </div>
-                  <span class="line-timing" data-level="${inheritedTiming?'normal':lineDateLevel}" ${inheritedTiming?'aria-hidden="true"':''}>${inheritedTiming?'':timing}</span>
-                  <div class="line-stock">${readinessHtml}</div>
-                  <div class="line-action">
-                    ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
-                      `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
-                      (lineOpen && o.Order_Category==='INTERNAL' ?
-                        `<button type="button" class="line-exec" data-exec-move="${escapeHtml(l.Order_Line_ID)}">调拨</button>` :
-                        `<button type="button" class="line-exec" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情</button>`)}
-                  </div>
+                    </div>
+                    <div class="line-stock">${readinessHtml}</div>
+                    <div class="line-action">
+                      ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
+                        `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
+                        (lineOpen && o.Order_Category==='INTERNAL' ?
+                          `<button type="button" class="line-exec" data-exec-move="${escapeHtml(l.Order_Line_ID)}">调拨</button>` :
+                          `<button type="button" class="line-exec" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情</button>`)}
+                    </div>
                   </div>
                 `;
               }).join('') : `<span class="muted">无明细行</span>`;
@@ -479,7 +478,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                     <button type="button" class="order-grip" draggable="true" data-order-grip="${escapeHtml(o.Order_ID)}" title="拖动调整订单顺序，也可按 ↑ ↓ 移动" aria-label="调整订单 ${escapeHtml(o.Order_ID)} 顺序">${icon('grip')}</button>
                     ${inlineExpandable ? `<button type="button" class="order-expand-btn" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${isExpanded}" aria-label="${isExpanded?'收起':'展开'}物料明细" title="${isExpanded ? '收起物料明细' : '展开物料明细'}"><span aria-hidden="true"></span></button>` : ''}
                     ${selectable.length ? (() => { const allChecked=selectable.every(l=>dnSelectedSet.has(l.Order_Line_ID)); return `<input type="checkbox" class="dn-check" data-dn-toggle-order="${escapeHtml(o.Order_ID)}" ${allChecked?'checked':''} title="全选/取消本单全部明细">`; })() : ''}
-                    <div class="order-who-copy order-account" title="${escapeHtml([o.Our_DRI?`我司 DRI：${o.Our_DRI}`:'',cnt?.Contact_Name?`联系人：${cnt.Contact_Name}`:'',cnt?.Phone||''].filter(Boolean).join(' · '))}">
+                    <div class="order-who-copy order-account" title="${escapeHtml([o.Our_DRI?`我司 DRI：${o.Our_DRI}`:'',cnt?.Contact_Name?`联系人：${cnt.Contact_Name}`:'',cnt?.Phone||'',stamp.primary?`${stamp.latest ? `业务时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`}`:''].filter(Boolean).join(' · '))}">
                       <div class="order-primary-line">
                         <button type="button" class="title-link mono order-number order-list-link" title="查看 ${escapeHtml(o.Order_ID)}" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(o.Order_ID)}</button>
                         ${rawReference?`<span class="order-ref-inline"><span class="order-ref-kind ${linkedPo?.PO_Type==='TEMP'?'is-tmp':''}">${escapeHtml(referenceKind)}</span><span class="mono order-ref-short" title="${escapeHtml(rawReference)}" aria-label="PO · ${escapeHtml(rawReference)}">${escapeHtml(shortReference)}</span><button type="button" class="order-copy-btn" data-copy-text="${escapeHtml(rawReference)}" data-copy-label="完整单号" aria-label="复制完整单号 ${escapeHtml(rawReference)}" title="复制完整单号">${icon('copy')}</button></span>`:''}
@@ -487,8 +486,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                       <div class="order-who-meta">
                         <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(o.Production_Location || account?.Partner_Name || o.Partner_ID || '内部流转')}</button>
                         ${o.Project_ID?`<span class="order-project">${escapeHtml(o.Project_ID)}</span>`:''}
-                        <span class="mono muted" title="${escapeHtml(stamp.latest ? `建单时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`)}">${escapeHtml(String(stamp.primary).split(' ')[0].replace(/^\d{4}-/,''))}</span>
-                        ${deliveryDiff?`<span class="order-delivery-to" title="本次交付对象">交付 ${escapeHtml(deliveryDiff)}</span>`:''}
+                        ${deliveryDiff?`<span class="order-delivery-to" title="契约归属 ${escapeHtml(account?.Partner_Name||contractId)}，本次交付至 ${escapeHtml(deliveryDiff)}">交付 ${escapeHtml(deliveryDiff)}</span>`:''}
                       </div>
                     </div>
                   </div></td>
@@ -502,7 +500,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                 <tr class="order-expand-row">
                   <td colspan="6">
                     <div class="order-expand-panel">
-                <div class="line-columns"><span>物料 / 料号 / 批次（${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}）</span><span>计划交期</span><span>${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span>交期状态</span><span>仓位库存 / 缺口</span><span>快捷操作</span></div>
+                <div class="line-columns"><span class="line-col-main">物料明细 <em>${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}</em></span><span class="line-col-progress">${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span class="line-col-stock">仓位库存 / 缺口</span><span class="line-col-action">快捷操作</span></div>
                       <div class="fulfill-bar">${renderLineItemsHtml()}</div>
                     </div>
                   </td>
