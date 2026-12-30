@@ -1,6 +1,6 @@
 import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=qa43';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa43';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa44';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender52';
 import {bindDestination,bindReturn} from './routing.js?v=drawer56';
@@ -29,9 +29,9 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer56';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer57';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender51';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender52';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -495,6 +495,11 @@ function decorateInspectorHeader(body, kind, id) {
   }
 
   if (kind === 'item') body.insertAdjacentHTML('afterbegin', fieldTips());
+  const infoBtn = document.getElementById('inspector-info-btn');
+  if (infoBtn) {
+    infoBtn.hidden = kind !== 'item';
+    infoBtn.setAttribute('aria-expanded', 'false');
+  }
 }
 
 const dossierTabs = new Map([
@@ -733,7 +738,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       const qty=Math.max(0,parseNum(qtyIn.value||0));
       if(tab==='inbound'){
         const current=(data.Inventory_Ledger||[]).filter(r=>r.Item_ID===id&&!r.Custodian_Partner_ID&&String(r.Location_Holder||'主仓库')===loc).reduce((n,r)=>n+parseNum(r.Qty_Delta),0);
-        pill.hidden=false;pill.dataset.tone='in';pill.textContent=`现有 ${current} → ${current+qty}${unit}`;continue;
+        pill.hidden=false;pill.dataset.tone='in';pill.textContent=`现有 ${current} → ${current+qty} ${unit}`;continue;
       }
       if(tab==='outbound'||tab==='assembly'){
         const lots=inStockLots(data,id,loc),tag=String(row.querySelector('.pi-tag,.comp-tag')?.value||'').trim();
@@ -741,10 +746,36 @@ function bindActionDrawerForm(tab, container, dlg) {
         const current=exact?exact.qty:lots.reduce((n,l)=>n+l.qty,0),after=current-qty;
         pill.hidden=false;pill.dataset.tone=after<0?'danger':'stock';
         row.classList.toggle('has-risk',after<0);
-        pill.textContent=after<0?`${locLabel}余 ${current}${unit} · 将负库存`:`${locLabel}余 ${current}${unit}`;
+        pill.textContent=after<0?`${locLabel}余 ${current} ${unit} · 将负库存`:`${locLabel}余 ${current} ${unit}`;
+      }
+    }
+    if(tab==='transfer'){
+      const type=form.querySelector('#tr-type')?.value||'202_INTERNAL_MOVE';
+      const adjustment=type==='401_ADJUST';
+      const loc=adjustment?String(form.elements.Location_Holder?.value||'').trim():String(form.elements.From_Location?.value||'').trim();
+      const holder=String(form.elements.Holder_Person?.value||'').trim();
+      const source=!adjustment&&loc==='个人借用仓'?holderStock(store.state.data,holder):store.state.data;
+      const label=placeName(loc)||loc;
+      for(const row of form.querySelectorAll('.tr-primary-row,.tr-extra-row')){
+        const pill=row.querySelector('[data-line-stock]'),field=row.querySelector('.tr-col-item select'),qtyIn=row.querySelector('.tr-col-qty input[type="number"]');
+        if(!pill||!field||!qtyIn)continue;
+        row.classList.remove('has-risk');
+        const id=field.value;
+        if(row.hidden||!id||!loc){pill.hidden=true;continue;}
+        const item=(store.state.data.Item_Master||[]).find(x=>x.Item_ID===id),unit=item?.Unit||'';
+        const lots=inStockLots(source,id,loc);
+        const tag=String(row.querySelector('.tr-col-lot input')?.value||row.querySelector('.tr-col-lot select')?.selectedOptions?.[0]?.dataset.tag||'').trim();
+        const exact=lots.find(l=>l.tag===tag);
+        const current=exact?exact.qty:lots.reduce((n,l)=>n+l.qty,0);
+        const qty=parseNum(qtyIn.value||0),after=adjustment?current+qty:current-qty,risk=after<0;
+        pill.hidden=false;
+        pill.dataset.tone=risk?'danger':(adjustment?'in':'stock');
+        pill.textContent=risk?`${label}余 ${current} ${unit} · 将负库存`:(adjustment?`${label}余 ${current} → ${after} ${unit}`:`${label}余 ${current} ${unit}`);
+        row.classList.toggle('has-risk',risk);
       }
     }
   };
+  form._syncStockPills=syncStockPills;
   form.addEventListener('click',e=>{
     const stepBtn=e.target.closest('[data-qty-step]');
     if(stepBtn){
@@ -1929,13 +1960,20 @@ function init() {
   document.getElementById('btn-quick-move').addEventListener('click',()=>openActionDrawer('transfer'));
   document.getElementById('btn-quick-assy').addEventListener('click', () => openActionDrawer('assembly'));
   document.getElementById('btn-command').addEventListener('click', openCommandPalette);
-  document.getElementById('action-info-btn')?.addEventListener('click', e => {
-    const tips=document.querySelector('#action-drawer-form .field-tips');
-    if(!tips)return;
-    tips.open=!tips.open;
-    e.currentTarget.setAttribute('aria-expanded',String(tips.open));
-    if(tips.open)tips.scrollIntoView({block:'nearest'});
-  });
+  const bindDrawerTips = (buttonId, bodyId) => {
+    const button = document.getElementById(buttonId);
+    if (!button) return;
+    button.addEventListener('click', () => {
+      const body = document.getElementById(bodyId);
+      const tips = body?.querySelector('.field-tips');
+      if (!tips) return;
+      tips.open = !tips.open;
+      button.setAttribute('aria-expanded', String(tips.open));
+      if (tips.open) tips.scrollIntoView({ block: 'nearest' });
+    });
+  };
+  bindDrawerTips('action-info-btn', 'drawer-body');
+  bindDrawerTips('inspector-info-btn', 'inspector-body');
   document.getElementById('btn-new-order').addEventListener('click', () => openNewOrderModal('RD_SAMPLE'));
   const densityBtn = document.getElementById('btn-density-toggle');
   if (densityBtn) {

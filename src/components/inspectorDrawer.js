@@ -541,7 +541,9 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
           </div>
           ${shipment.Ship_To_Company?`<div class="drawer-group">实际收货：${escapeHtml([shipment.Ship_To_Company,shipment.Ship_To_Name,shipment.Ship_To_Phone].filter(Boolean).join(' · '))}</div>`:''}
           ${senderText(shipment)?`<div class="drawer-group">${escapeHtml(senderText(shipment))}</div>`:''}
-          <form class="form-grid" data-quick-ship-form="${escapeHtml(shipment.Shipment_ID)}" style="margin-top:0.25rem;">
+          <details class="insp-edit-fold">
+          <summary><span>修改物流 / 收货信息</span><small>仅在需要补录或更正时展开</small></summary>
+          <form class="form-grid" data-quick-ship-form="${escapeHtml(shipment.Shipment_ID)}">
             <label class="field">
               <span>承运方式</span>
               <select name="Carrier">
@@ -583,6 +585,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               <button type="submit" class="sm">保存包裹与运单修改</button>
             </div>
           </form>
+          </details>
         </div>
         <div class="insp-section">
           <span class="micro-label muted">一票多料装箱明细 (${packingRows.length} 项流水)</span>

@@ -490,6 +490,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <label class="field tr-col-item">
             <span>目标物料 *</span>
             <select data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required title="${escapeHtml(itemsById[initTrItemId]?.Item_Name || '')}">${trItemOptions}</select>
+            <span class="line-stock-pill" data-line-stock hidden></span>
           </label>
           <label class="field tr-col-lot">
             <span>批次</span>

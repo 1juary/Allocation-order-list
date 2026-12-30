@@ -251,6 +251,11 @@ export function bindTransfer(form,store,toast,open){
     sel.classList.toggle('is-placeholder',!sel.value);
     sel.title=sel.selectedOptions?.[0]?.textContent||'';
     label.append(sel);
+    const stockPill=document.createElement('span');
+    stockPill.className='line-stock-pill';
+    stockPill.dataset.lineStock='';
+    stockPill.hidden=true;
+    label.append(stockPill);
     row.prepend(label);
 
     const qtyInput=row.querySelector('input[type="number"]');
@@ -287,6 +292,7 @@ export function bindTransfer(form,store,toast,open){
     list.append(row);
     lots(row);
     tools();
+    form._syncStockPills?.();
     return row;
   }
 
