@@ -128,7 +128,9 @@ export function createStore(onChange, options = {}) {
   initialFilters.dnSelectMode = false;
   initialFilters.dnSelectedLines = [];
   // Row/company expansion is a temporary inspection action, not a filter.
-  initialFilters.expandedOrders = [];
+  // undefined asks the orders view to apply its risk-based auto-expand defaults;
+  // an explicit array (including []) is the user's manual expansion state.
+  initialFilters.expandedOrders = undefined;
   initialFilters.expandedCompanies = [];
 
   const state = {

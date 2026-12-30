@@ -268,6 +268,7 @@ export function renderOrdersView(data, state) {
   ].map(([k,label])=>`<option value="${escapeHtml(k)}"${statusFilter===k?' selected':''}>${escapeHtml(label)} (${count(k)})</option>`).join('');
 
   const place=state.filters.orderPlace||'主仓库';
+  const autoExpandDefaults=!Array.isArray(state.filters.expandedOrders);
   const expandedOrders = new Set(Array.isArray(state.filters.expandedOrders) ? state.filters.expandedOrders : []);
   const hasActiveFilter = place!=='主仓库'||catFilter !== 'ALL' || (statusFilter !== 'ACTIVE' && statusFilter !== 'ALL') || Boolean(q) || sortField !== 'smart' || shippingFilterCount(f)>0;
 
@@ -391,7 +392,6 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const invLabel = INVOICE_CN[invRaw] || invRaw;
               const isNonCommercial = amt <= 0 && invRaw === 'Not_Required' && !o.Invoice_No && !o.Actual_Payment_Date && !o.Expected_Payment_Date;
               const selectable = dnMode ? displayLines.filter(l=>canSelect(o,l)) : [];
-              const isExpanded = dnMode ? selectable.length > 0 : (displayLines.length >= 2 && displayLines.length <= 3 && expandedOrders.has(o.Order_ID));
               const dates = new Set(displayLines.map(l=>String(l.Planned_Date||'').trim()).filter(Boolean)).size;
               const totalReq = displayLines.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
               const totalFul = displayLines.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
@@ -427,6 +427,8 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const visibleCount=(contentLines.length?contentLines:displayLines).length;
               const contentHeadline=!skuList.length?'暂无物料':visibleCount<=1?skuList[0].name:`${skuList[0].name} 等 ${visibleCount} 项`;
               const inlineExpandable=!dnMode&&displayLines.length>=2&&displayLines.length<=3;
+              const autoExpand=autoExpandDefaults&&!alert.isClosed&&openLines.length>0&&inlineExpandable&&(readiness.tone==='short'||['overdue','stale_overdue','today'].includes(alert.deliveryLevel));
+              const isExpanded = dnMode ? selectable.length > 0 : (inlineExpandable && (expandedOrders.has(o.Order_ID) || autoExpand));
 
               const renderLineItemsHtml = () => displayLines.length ? displayLines.map(l => {
                 const it = itemsById[l.Item_ID];
@@ -458,11 +460,11 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                         </div>
                       </div>
                     </div>
+                    <div class="line-stock">${readinessHtml}</div>
                     <div class="fulfill-meter">
                       <span class="fulfill-nums"><span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span></span>
                       <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
                     </div>
-                    <div class="line-stock">${readinessHtml}</div>
                     <div class="line-action">
                       ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
                         `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
@@ -502,7 +504,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                 <tr class="order-expand-row">
                   <td colspan="6">
                     <div class="order-expand-panel">
-                <div class="line-columns"><span class="line-col-main">物料明细 <em>${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}</em></span><span class="line-col-progress">${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span class="line-col-stock">仓位库存 / 缺口</span><span class="line-col-action">快捷操作</span></div>
+                <div class="line-columns"><span class="line-col-main">物料明细 <em>${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}</em></span><span class="line-col-stock">仓位库存 / 缺口</span><span class="line-col-progress">${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span class="line-col-action">快捷操作</span></div>
                       <div class="fulfill-bar">${renderLineItemsHtml()}</div>
                     </div>
                   </td>

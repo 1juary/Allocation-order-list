@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createMockData } from '../src/mock.js';
 import { renderOrdersView } from '../src/views/ordersView.js';
 import { orderReadiness } from '../src/orderReadiness.js';
+import { businessDate } from '../src/dispatch.js';
 
 test('现代订单台账把物料、短 PO、交付进度、交期和主动作拆成清晰六列', () => {
   const data = createMockData();
@@ -55,7 +56,7 @@ test('父行库存齐套按业务方向汇总，只有真实缺口使用警示�
   assert.equal(orderReadiness({ Order_Category: 'SO_FORMAL', Status: 'Done' }, [lineA], () => 0, items).label, '—');
 });
 
-test('默认不展开：单项无箭头，2～3 项可展开，4 项以上交给详情抽屉', () => {
+test('行内展开权限：单项无箭头，2～3 项可展开，4 项以上交给详情抽屉', () => {
   const base = createMockData();
   const state = { scope: 'ALL', filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table', expandedOrders: ['ORD-202612-001', 'ORD-202612-003'] } };
   const html = renderOrdersView(base, state);
@@ -68,7 +69,7 @@ test('默认不展开：单项无箭头，2～3 项可展开，4 项以上交给
   assert.equal(large.includes('data-toggle-order-expand="ORD-202612-001"'), false);
 });
 
-test('展开子表收为四列：物料、进度、库存、操作，进度和操作跟随父列对齐', () => {
+test('展开子表收为四列：物料、库存、进度、操作，库存与进度分别对齐父列', () => {
   const data = createMockData();
   const html = renderOrdersView(data, {
     scope: 'ALL',
@@ -80,14 +81,16 @@ test('展开子表收为四列：物料、进度、库存、操作，进度和�
   assert.ok(header.includes('class="line-col-progress"'));
   assert.ok(header.includes('class="line-col-stock"'));
   assert.ok(header.includes('class="line-col-action"'));
+  const order = ['line-col-main', 'line-col-stock', 'line-col-progress', 'line-col-action'].map(name => header.indexOf(name));
+  assert.ok(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])));
   assert.equal(header.includes('计划交期'), false);
   assert.equal(header.includes('交期状态'), false);
 
   const css = readFileSync('styles/order-register.css', 'utf8');
-  assert.ok(css.includes('grid-template-columns: 64% 15% 12% 9%'));
+  assert.ok(css.includes('grid-template-columns: 50% 14% 15% 21%'));
   assert.ok(css.includes('.modern-register .order-expand-panel .line-main { grid-column: 1;'));
-  assert.ok(css.includes('.modern-register .order-expand-panel .fulfill-meter { grid-column: 2;'));
-  assert.ok(css.includes('.modern-register .order-expand-panel .line-stock { grid-column: 3;'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .line-stock { grid-column: 2;'));
+  assert.ok(css.includes('.modern-register .order-expand-panel .fulfill-meter { grid-column: 3;'));
   assert.ok(css.includes('.modern-register .order-expand-panel .line-action { grid-column: 4;'));
 });
 
@@ -175,4 +178,37 @@ test('展开明细与上下相邻订单之间保留留白，窄屏改为内嵌�
   assert.ok(css.includes('.modern-register .order-expand-panel .line-columns > span { min-width: 0; padding: 7px 10px 5px; white-space: nowrap; }'));
   assert.ok(css.includes('.modern-register .orders-table .order-expand-row > td { display: block; padding: 0 8px 4px !important; border: 0; background: transparent !important; }'));
   assert.ok(css.includes('.modern-register .orders-table .order-expand-row .order-expand-panel { border: 1px solid #dfe8f2; border-radius: 8px; overflow: hidden; }'));
+});
+
+test('默认仅自动展开有缺料、逾期或今日到期的活跃 2～3 项订单，已完结默认收起', () => {
+  const state = (extra = {}) => ({ scope: 'ALL', filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table', ...extra } });
+  const base = createMockData();
+  const autoHtml = renderOrdersView(base, state());
+  assert.match(autoHtml, /data-toggle-order-expand="ORD-202612-003" aria-expanded="true"/);
+  assert.equal((autoHtml.match(/class="order-expand-row"/g) || []).length, 1);
+
+  const allCollapsed = renderOrdersView(base, state({ expandedOrders: [] }));
+  assert.match(allCollapsed, /data-toggle-order-expand="ORD-202612-003" aria-expanded="false"/);
+  assert.equal(allCollapsed.includes('class="order-expand-row"'), false);
+
+  const closed = structuredClone(base);
+  closed.Order_Line.push({ ...closed.Order_Line.find(line => line.Order_ID === 'ORD-202612-001'), Order_Line_ID: 'OL-001-B', Planned_Date: '2020-01-01' });
+  const closedHtml = renderOrdersView(closed, state());
+  assert.match(closedHtml, /data-toggle-order-expand="ORD-202612-001" aria-expanded="false"/);
+  assert.match(renderOrdersView(closed, state({ expandedOrders: ['ORD-202612-001'] })), /data-toggle-order-expand="ORD-202612-001" aria-expanded="true"/);
+
+  const calm = structuredClone(base);
+  const calmLine = calm.Order_Line.find(line => line.Order_ID === 'ORD-202612-002');
+  calmLine.Planned_Date = '2099-12-31';
+  calm.Order_Line.push({ ...calmLine, Order_Line_ID: 'OL-002-B' });
+  const calmHtml = renderOrdersView(calm, state());
+  assert.match(calmHtml, /data-toggle-order-expand="ORD-202612-002" aria-expanded="false"/);
+
+  const shortage = structuredClone(calm);
+  Object.assign(shortage.Order_Line.find(line => line.Order_Line_ID === 'OL-002-B'), { Requested_Qty: 50, Fulfilled_Qty: 0, Line_Status: 'Open' });
+  assert.match(renderOrdersView(shortage, state()), /data-toggle-order-expand="ORD-202612-002" aria-expanded="true"/);
+
+  const dueToday = structuredClone(calm);
+  for (const line of dueToday.Order_Line.filter(item => item.Order_ID === 'ORD-202612-002')) line.Planned_Date = businessDate();
+  assert.match(renderOrdersView(dueToday, state()), /data-toggle-order-expand="ORD-202612-002" aria-expanded="true"/);
 });

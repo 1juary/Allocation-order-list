@@ -55,7 +55,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=density59';
+import { renderOrdersView } from './views/ordersView.js?v=density60';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
@@ -2044,7 +2044,7 @@ function init() {
     const h = location.hash.replace('#', '') || 'dashboard';
     if (ROUTES[h]) {
       if (inspector.open && h !== store.state.route) inspector.close();
-      if(h!==store.state.route){store.state.filters.expandedOrders=[];store.state.filters.expandedCompanies=[];}
+      if(h!==store.state.route){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];}
       store.state.route = h;
       document.getElementById('sidebar').dataset.open = 'false';
       document.getElementById('toggle-nav').setAttribute('aria-expanded','false');
@@ -2339,7 +2339,7 @@ function init() {
     const toggleCompany=e.target.closest('[data-toggle-company]');
     if(toggleCompany){const ids=new Set(store.state.filters.expandedCompanies||[]);const id=toggleCompany.dataset.toggleCompany;if(ids.has(id))ids.delete(id);else ids.add(id);store.state.filters.expandedCompanies=[...ids];renderShell();return;}
     const dimensionBtn=e.target.closest('[data-order-dimension]');
-    if(dimensionBtn){const next=dimensionBtn.dataset.orderDimension;if(store.state.filters.orderDimension!==next){store.state.filters.expandedOrders=[];store.state.filters.expandedCompanies=[];}store.state.filters.orderDimension=next;renderShell();return;}
+    if(dimensionBtn){const next=dimensionBtn.dataset.orderDimension;if(store.state.filters.orderDimension!==next){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];}store.state.filters.orderDimension=next;renderShell();return;}
     if(e.target.closest('[data-toggle-po-history]')){store.state.filters.showCompletedPOs=!store.state.filters.showCompletedPOs;renderShell();return;}
     if (e.target.closest('[data-create-order]')) { openNewOrderModal(store.state.filters.orderCategory==='PRODUCTION'?'PRODUCTION':'RD_SAMPLE'); return; }
     if(e.target.closest('[data-shipping-clear]')){
@@ -2419,7 +2419,9 @@ function init() {
     if (orderExpandBtn) {
       e.stopPropagation();
       const oid = orderExpandBtn.dataset.toggleOrderExpand;
-      const list = Array.isArray(store.state.filters.expandedOrders) ? [...store.state.filters.expandedOrders] : [];
+      const list = Array.isArray(store.state.filters.expandedOrders)
+        ? [...store.state.filters.expandedOrders]
+        : [...document.querySelectorAll('.orders-table [data-toggle-order-expand][aria-expanded="true"]')].map(btn => btn.dataset.toggleOrderExpand);
       const idx = list.indexOf(oid);
       if (idx >= 0) list.splice(idx, 1);
       else list.push(oid);
@@ -2444,7 +2446,7 @@ function init() {
     const reset=e.target.closest('[data-reset-page]');
     if(reset){
       const defaults={
-        orders:{shipping:{},orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ACTIVE',orderSortField:'smart',orderSortDir:'asc',orderQuery:'',expandedOrders:[],expandedCompanies:[],showCompletedPOs:false},
+        orders:{shipping:{},orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ACTIVE',orderSortField:'smart',orderSortDir:'asc',orderQuery:'',expandedOrders:undefined,expandedCompanies:[],showCompletedPOs:false},
         dashboard:{stockQuery:'',stockScope:'focus',location:'主仓库'},
         ledger:{ledgerPlace:'主仓库',ledgerQuery:'',ledgerGroup:'all'},
         partners:{partnerQuery:'',partnerType:'ALL'},
