@@ -3,7 +3,7 @@ import {bindLoanForm} from './components/loanForm.js?v=qa43';
 import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa43';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender52';
-import {bindDestination,bindReturn} from './routing.js?v=sender52';
+import {bindDestination,bindReturn} from './routing.js?v=drawer54';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
 import {holderStock} from './shipping.js';
@@ -13,10 +13,10 @@ import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
-import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=trSingle41';
+import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=drawer54';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
 import {openProduction} from './components/productionModal.js?v=ship31';
-import {matches, resolveDeductLotTag, validateBatchDeductions} from './search.js';
+import {matches, resolveDeductLotTag, validateBatchDeductions, inStockLots} from './search.js';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=batch37';
 import {pending,openReminder} from './components/reminder.js?v=20261228po';
@@ -24,12 +24,12 @@ import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=sender52';
-import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=sender52';
+import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer54';
 import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
-import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=sender52';
+import { resolveFixedLocation, placeName } from './warehouse.js';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer54';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender51';
 import {
@@ -677,7 +677,12 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
   rememberForm(dlg,store.state.data);
   bindActionDrawerForm(tab, body, dlg);
   const form=body.querySelector('#action-drawer-form');
-  if(form)form.insertAdjacentHTML('afterbegin',fieldTips());
+  if(form){
+    form.insertAdjacentHTML('afterbegin',fieldTips());
+    const tips=form.querySelector('.field-tips');
+    if(tips)tips.open=false;
+    document.getElementById('action-info-btn')?.setAttribute('aria-expanded','false');
+  }
   if(form)fillRemaining(form,store.state.data,toast);
   if(tab==='transfer'){
     bindTransfer(form,store,toast,openCenterModal);
@@ -715,6 +720,44 @@ function bindActionDrawerForm(tab, container, dlg) {
     const holder=form.querySelector('[data-out-holder] select:enabled');
     return holder?holderStock(store.state.data,holder.value):store.state.data;
   };
+  const syncStockPills=()=>{
+    const data=stockData(),loc=currentDeductLoc()||'主仓库',locLabel=placeName(loc)||loc;
+    for(const row of form.querySelectorAll('.parcel-item-row,.bom-edit-row')){
+      const pill=row.querySelector('[data-line-stock]'),field=row.querySelector('.pi-item,.comp-item'),qtyIn=row.querySelector('.pi-qty,.comp-qty');
+      if(!pill||!field||!qtyIn)continue;
+      const id=field.value;
+      if(!id){pill.hidden=true;continue}
+      const item=(store.state.data.Item_Master||[]).find(x=>x.Item_ID===id),unit=item?.Unit||'';
+      const qty=Math.max(0,parseNum(qtyIn.value||0));
+      if(tab==='inbound'){
+        const current=(data.Inventory_Ledger||[]).filter(r=>r.Item_ID===id&&!r.Custodian_Partner_ID&&String(r.Location_Holder||'主仓库')===loc).reduce((n,r)=>n+parseNum(r.Qty_Delta),0);
+        pill.hidden=false;pill.dataset.tone='in';pill.textContent=`现有 ${current} → ${current+qty}${unit}`;continue;
+      }
+      if(tab==='outbound'||tab==='assembly'){
+        const lots=inStockLots(data,id,loc),tag=String(row.querySelector('.pi-tag,.comp-tag')?.value||'').trim();
+        const exact=lots.find(l=>l.tag===tag);
+        const current=exact?exact.qty:lots.reduce((n,l)=>n+l.qty,0),after=current-qty;
+        pill.hidden=false;pill.dataset.tone=after<0?'danger':'stock';
+        pill.textContent=after<0?`${locLabel}余 ${current}${unit} · 将负库存`:`${locLabel}余 ${current}${unit}`;
+      }
+    }
+  };
+  form.addEventListener('click',e=>{
+    const stepBtn=e.target.closest('[data-qty-step]');
+    if(stepBtn){
+      const input=stepBtn.closest('.qty-stepper')?.querySelector('input');
+      if(input){
+        const min=Number(input.min||1),max=input.max!==''?Number(input.max):Infinity,now=Number(input.value||min);
+        input.value=String(Math.min(max,Math.max(min,now+Number(stepBtn.dataset.qtyStep||0))));
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      e.preventDefault();
+    }
+    queueMicrotask(syncStockPills);
+  });
+  form.addEventListener('input',syncStockPills);
+  form.addEventListener('change',syncStockPills);
   const syncRowDeductTag = (itemId, tagInput, preferred = '') => {
     if (!tagInput) return;
     const loc = currentDeductLoc();
@@ -781,8 +824,11 @@ function bindActionDrawerForm(tab, container, dlg) {
         auto.disabled=linked||personal;
         if(auto.disabled)auto.checked=false;
         auto.closest('label').hidden=auto.disabled;
-        policy.textContent=linked?'关联订单由主仓库发货。个人保管的成品请先实际归还主仓。':
+        const policyText=linked?'关联订单由主仓库发货。个人保管的成品请先实际归还主仓。':
           personal?'无订单个人直发，按所选保管人和批次扣减库存。':canShip?'关联订单须从主仓库发货。':'个人直发需先升级到 GAS 3.1。';
+        policy.dataset.tip=policyText;
+        policy.title=policyText;
+        policy.setAttribute('aria-label',policyText);
         form.querySelector('[data-pick-many]').hidden=personal||linked;
         form.querySelector('[data-open-new-item]').hidden=personal||linked;
         form.querySelector('#btn-add-parcel-row').hidden=linked;
@@ -857,11 +903,11 @@ function bindActionDrawerForm(tab, container, dlg) {
 
   const upgraded=store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.4;
   if(tab==='outbound'&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)){
-    form.querySelector('#ship-to').closest('.drawer-group').insertAdjacentHTML('beforebegin',senderFields(store.state.data,{},{
-      title:'本次实际发货信息',open:true,required:true,
+    form.querySelector('[data-out-low-priority]').innerHTML=senderFields(store.state.data,{},{
+      title:'本次实际发货信息',open:false,required:true,
       labels:{Sender_Company:'实际发货公司',Sender_Name:'实际发货人',Sender_Phone:'实际发货电话',Sender_Address:'实际发货地址'},
       note:'关联订单会按订单的默认发货人带入员工档案；修改只影响本次包裹，不回写员工档案或订单默认值。'
-    }));
+    });
     bindSender(form,store.state.data);
     initOrderSender(form,store.state.data);
   }
@@ -1109,6 +1155,8 @@ function bindActionDrawerForm(tab, container, dlg) {
       form.dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
+
+  syncStockPills();
 
   lockFormOnce(form, async (_e, sessionReqId) => {
     const action = form.dataset.action;
@@ -1878,6 +1926,13 @@ function init() {
   document.getElementById('btn-quick-move').addEventListener('click',()=>openActionDrawer('transfer'));
   document.getElementById('btn-quick-assy').addEventListener('click', () => openActionDrawer('assembly'));
   document.getElementById('btn-command').addEventListener('click', openCommandPalette);
+  document.getElementById('action-info-btn')?.addEventListener('click', e => {
+    const tips=document.querySelector('#action-drawer-form .field-tips');
+    if(!tips)return;
+    tips.open=!tips.open;
+    e.currentTarget.setAttribute('aria-expanded',String(tips.open));
+    if(tips.open)tips.scrollIntoView({block:'nearest'});
+  });
   document.getElementById('btn-new-order').addEventListener('click', () => openNewOrderModal('RD_SAMPLE'));
   const densityBtn = document.getElementById('btn-density-toggle');
   if (densityBtn) {

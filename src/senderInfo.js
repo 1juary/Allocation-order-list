@@ -60,10 +60,10 @@ export function initOrderSender(form,data){
     const next=o?defaultSenderForOrder(data,o):{};
     box.querySelector('[data-staff]').value=next.Employee_ID||'';
     for(const k of senderKeys)form.elements[k].value=next[k]||'';
-    box.open=true;
+    box.open=!o||!next.Employee_ID;
     box.querySelector('summary').textContent=!o?'本次实际发货信息（现场直发可手填）':
-      next.Sender_Name?`本次实际发货信息 · 已按订单默认发货人${next.Sender_Name}带入，请核对`:
-      '本次实际发货信息 · 该订单未设置默认发货人，请选择实际发货员工';
+      next.Sender_Name?`发货人：${next.Sender_Name} · 按订单默认发货人带入`:
+      '该订单未设置默认发货人 · 点击选择实际发货员工';
     applyRequirements();
   }
   order.addEventListener('change',fill);

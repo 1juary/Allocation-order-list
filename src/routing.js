@@ -4,6 +4,7 @@ export function bindDestination(form,data,enabled){
   const q=s=>form.querySelector(s), box=q('#ship-to'), order=q('#out-order-select');
   const partner=q('#out-partner-id'), contacts=q('[data-contacts]'), warning=q('[data-different]');
   const summary=q('[data-receiver-summary]');
+  const receiverGroup=box.closest('.out-receiver-group'), receiverToggle=q('.receiver-edit-toggle');
   const {Ship_To_Company:company,Ship_To_Name:name,Ship_To_Phone:phone,Shipping_Address_Snapshot:address}=form.elements;
   const companyName=id=>data.Partner_Master.find(p=>p.Partner_ID===id)?.Partner_Name||'';
   const values=c=>[c?.Contact_Name,c?.Phone,c?.Shipping_Address].map(v=>String(v??''));
@@ -15,13 +16,10 @@ export function bindDestination(form,data,enabled){
   }
   function renderSummary(c,companyOverride=''){
     const unit=String(companyOverride||companyName(c?.Partner_ID)||company.value||'').trim();
-    const items=[
-      ['实际收货单位',unit||'待选择'],
-      ['收件人',String(c?.Contact_Name||name.value||'').trim()||'待选择'],
-      ['联系电话',String(c?.Phone||phone.value||'').trim()||'待选择'],
-      ['收货地址',String(c?.Shipping_Address||address.value||'').trim()||'待选择']
-    ];
-    summary.innerHTML=items.map(([label,value])=>`<div><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong></div>`).join('');
+    const person=String(c?.Contact_Name||name.value||'').trim()||'待选择';
+    const tel=String(c?.Phone||phone.value||'').trim()||'待选择';
+    const addr=String(c?.Shipping_Address||address.value||'').trim()||'待选择';
+    summary.innerHTML=`<div class="receiver-summary-line"><strong>${escapeHtml(unit||'待选择')}</strong><span>·</span><b>${escapeHtml(person)}</b><span>·</span><span class="mono">${escapeHtml(tel)}</span></div><div class="receiver-summary-address">${escapeHtml(addr)}</div>`;
   }
   function fill(c,companyOverride=''){
     values(c).forEach((v,i)=>[name,phone,address][i].value=v);
@@ -39,6 +37,10 @@ export function bindDestination(form,data,enabled){
   function reset(){
     const wasContract=Boolean(contract);
     contract=enabled&&data.Order_Master.find(o=>o.Order_ID===order.value);
+    if(receiverGroup){
+      receiverGroup.classList.toggle('is-editing-recipient',!contract);
+      if(receiverToggle)receiverToggle.textContent=contract?'修改 / 跨公司收货':'完成修改';
+    }
     box.hidden=false;
     q('#partner-label').textContent=contract?'收货伙伴（可跨公司）':'收货伙伴（客户 / 供应商，选填）';
     if(!contract){
@@ -65,6 +67,12 @@ export function bindDestination(form,data,enabled){
     if(c&&!partner.value)partner.value=c.Partner_ID;
     fill(c||null,companyName(c?.Partner_ID||partner.value));
   };
+  receiverToggle?.addEventListener('click',()=>{
+    if(!receiverGroup)return;
+    const editing=receiverGroup.classList.toggle('is-editing-recipient');
+    receiverToggle.textContent=editing?'完成修改':'修改 / 跨公司收货';
+    if(editing)partner.focus({preventScroll:true});
+  });
   q('[data-restore]').onclick=reset;
   reset();
   return p=>{

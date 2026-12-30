@@ -1,7 +1,7 @@
 import {inStockLots} from './search.js';
 import {cleanLotTag, escapeHtml as h} from './model.js';
 
-export function impact(data,rows){
+export function impact(data,rows,options={}){
   const balances=new Map(),items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
   const loc=r=>r.Location_Holder==='个人借用仓'&&r.Holder_Person
     ? '个人借用仓 · '+String(r.Holder_Person).trim()
@@ -18,10 +18,17 @@ export function impact(data,rows){
     totals.set(r.Item_ID,(totals.get(r.Item_ID)||0)+Number(r.Qty_Delta));
   }
   if(!rows.length)return '';
-  return `<section class="impact"><b>预计库存变化</b> · 各仓全部批次
-    <table><thead><tr><th>物料 / 仓位</th><th>当前</th><th>变动</th><th>操作后</th></tr></thead><tbody>
-    ${[...changes.values()].map(a=>`<tr><td>${h(a.name)}<br><small>${h(a.place)}</small></td><td>${a.before}</td><td>${a.delta>0?'+':''}${a.delta}</td><td><b style="color:${a.before+a.delta<0?'#b42318':'inherit'}">${a.before+a.delta}</b></td></tr>`).join('')}
-    </tbody></table>${[...totals.values()].every(n=>n===0)?'各物料全仓总量不变。':''} 提交前请核对仓位与批次。</section>`;
+  const list=[...changes.values()],negative=list.filter(a=>a.before+a.delta<0),first=negative[0]||list[0];
+  const verb=options.action==='recordInbound'?'入库':options.action==='recordAssembly'?'组装':options.action==='recordOutbound'?'出库':'库存变动';
+  const title=negative.length?`库存预警：${negative.length} 项将产生负库存`:`校验通过：本次${verb} ${list.length} 项`;
+  const summary=negative.length
+    ?`${first.name}（${first.place}）${first.before} → ${first.before+first.delta}`
+    :`${first.name} · ${first.place} ${first.before} → ${first.before+first.delta}${list.length>1?' 等':''}`;
+  return `<section class="impact ${negative.length?'has-warning':'is-ok'}" data-impact-compact>
+    <div class="impact-summary"><span class="impact-symbol" aria-hidden="true">${negative.length?'!':'✓'}</span><span class="impact-copy"><strong>${title}</strong><small>${h(summary)}</small></span></div>
+    <details class="impact-details"><summary>查看明细</summary><table><thead><tr><th>物料 / 仓位</th><th>当前</th><th>变动</th><th>操作后</th></tr></thead><tbody>
+    ${list.map(a=>`<tr><td>${h(a.name)}<br><small>${h(a.place)}</small></td><td>${a.before}</td><td>${a.delta>0?'+':''}${a.delta}</td><td><b style="color:${a.before+a.delta<0?'#b42318':'inherit'}">${a.before+a.delta}</b></td></tr>`).join('')}
+    </tbody></table><p class="impact-foot">预计库存变化 · 各仓全部批次。${[...totals.values()].every(n=>n===0)?'各物料全仓总量不变。':''} 提交前请核对仓位与批次。</p></details></section>`;
 }
 
 export function watchImpact(form,data,plan){
@@ -29,9 +36,11 @@ export function watchImpact(form,data,plan){
   box.setAttribute('aria-live','polite');
   const submit=form.querySelector('[type=submit]');
   const footer=submit.closest('.dialog-actions')||submit.parentElement;
-  (footer===form?submit:footer).before(box);
+  box.className='impact-slot';
+  if(footer!==form){footer.classList.add('has-impact');footer.prepend(box)}
+  else submit.before(box);
   function draw(){
-    try{box.innerHTML=impact(data,plan())}
+    try{box.innerHTML=impact(data,plan(),{action:form.dataset.action})}
     catch(err){box.textContent='待核对 · '+err.message}
   }
   let timer;
@@ -70,7 +79,7 @@ export function fillRemaining(form,data,toast){
   const button=document.createElement('button');
   button.type='button';
   button.dataset.fillRemaining='';
-  button.textContent='按订单填入可执行量';
+  button.innerHTML='<span aria-hidden="true">⚡</span> 按订单填入可执行量';
   const rows=()=>move
     ? [...(form.querySelector('.tr-primary-row')?.hidden?[]:[form]),...form.querySelectorAll('.tr-extra .tr-extra-row')]
     : [...form.querySelectorAll('.parcel-item-row')];
@@ -78,7 +87,9 @@ export function fillRemaining(form,data,toast){
     ? (r===form?form.elements.Ref_Order_Line_ID.value:(r.dataset.refLine||r.querySelector('select[data-lookup="line"]')?.value||''))
     : r.dataset.refLine;
   const sync=()=>button.hidden=!rows().some(ref);
-  form.querySelector('.field-tips').after(button);
+  const slot=form.querySelector('[data-fill-slot]');
+  if(slot)slot.appendChild(button);
+  else form.querySelector('.field-tips').after(button);
   form.addEventListener('change',sync);form.addEventListener('click',sync);sync();
   button.onclick=()=>{
     const remaining=new Map(), available=new Map(), changes=[];
