@@ -337,6 +337,128 @@ function migrateAllocation51(){
   }finally{lock.releaseLock()}
 }
 
+/* ==================== 一次性订单清理 V1（仅编辑器手工运行） ==================== */
+// Set Script Property ORDER_REMOVAL_V1_IDS to a comma-separated list or JSON array.
+// Preview first. removeApprovedOrdersV1 physically deletes only the exact IDs listed there.
+const ORDER_REMOVAL_V1_PROPERTY='ORDER_REMOVAL_V1_IDS';
+
+function approvedOrderRemovalIdsV1_(){
+  const raw=String(PropertiesService.getScriptProperties().getProperty(ORDER_REMOVAL_V1_PROPERTY)||'').trim();
+  if(!raw)fail_('CONFIGURATION','请先在脚本属性设置 '+ORDER_REMOVAL_V1_PROPERTY+' 为要清理的订单号');
+  let parsed;
+  try{parsed=JSON.parse(raw)}catch(_){parsed=raw.split(/[\s,，]+/)}
+  if(!Array.isArray(parsed))fail_('INVALID_INPUT',ORDER_REMOVAL_V1_PROPERTY+' 必须是 JSON 数组或逗号分隔订单号');
+  const ids=Array.from(new Set(parsed.map(v=>String(v||'').trim()).filter(Boolean)));
+  if(!ids.length||ids.some(id=>!/^ORD-\d{6}-\d{3,}$/.test(id)))
+    fail_('INVALID_INPUT','订单号列表格式无效，只允许精确的 ORD-YYMMDD-NNN 格式');
+  return ids;
+}
+
+function receiptRowsForOrderRemovalV1_(sheetId){
+  const sheet=SpreadsheetApp.openById(sheetId).getSheetByName('Write_Receipts');
+  if(!sheet||sheet.getLastRow()<2)return [];
+  const values=sheet.getRange(2,1,sheet.getLastRow()-1,4).getValues();
+  return values.map((r,i)=>({rowIndex:i+1,action:String(r[0]||''),requestId:String(r[1]||''),result:String(r[3]||'')})).filter(r=>r.action);
+}
+
+function planOrderRemovalV1_(db,receiptRows,orderIds){
+  const targets=new Set(orderIds);
+  const rowsOf=name=>db.tables[name].rows;
+  const orderEntries=rowsOf('Order_Master').filter(r=>targets.has(String(r.data.Order_ID||'')));
+  const found=orderEntries.map(r=>String(r.data.Order_ID));
+  const missing=orderIds.filter(id=>!found.includes(id));
+  const lineEntries=rowsOf('Order_Line').filter(r=>targets.has(String(r.data.Order_ID||'')));
+  const lineIds=new Set(lineEntries.map(r=>String(r.data.Order_Line_ID||'')));
+  let grew=true;
+  while(grew){
+    grew=false;
+    for(const r of rowsOf('Order_Line')){
+      const lid=String(r.data.Order_Line_ID||''),parent=String(r.data.Parent_Order_Line_ID||'');
+      if(!lineIds.has(lid)&&lineIds.has(parent)){lineEntries.push(r);lineIds.add(lid);grew=true;}
+    }
+  }
+  const ledgerEntries=rowsOf('Inventory_Ledger').filter(r=>targets.has(String(r.data.Ref_Order_ID||''))||lineIds.has(String(r.data.Ref_Order_Line_ID||'')));
+  const ledgerIds=new Set(ledgerEntries.map(r=>String(r.data.Ledger_ID||'')));
+  const allocationEntries=rowsOf('Inventory_Allocation').filter(r=>ledgerIds.has(String(r.data.Source_Ledger_ID||''))||ledgerIds.has(String(r.data.Target_Ledger_ID||'')));
+  const loanEntries=rowsOf('Loan_Change_Log').filter(r=>ledgerIds.has(String(r.data.Source_Ledger_ID||'')));
+  const subcontractEntries=rowsOf('Subcontract_BOM').filter(r=>lineIds.has(String(r.data.Order_Line_ID||'')));
+  const attachmentEntries=rowsOf('Attachment_Master').filter(r=>targets.has(String(r.data.Entity_ID||''))||lineIds.has(String(r.data.Entity_ID||'')));
+  const tokens=orderIds.concat(Array.from(lineIds));
+  const snapshotRefs=[];
+  for(const [table,field] of [['PO_Change_Log','Details_JSON'],['Delivery_Note','Document_JSON']]){
+    for(const r of rowsOf(table))if(tokens.some(t=>String(r.data[field]||'').includes(t)))
+      snapshotRefs.push({table,id:String(r.data[Object.keys(r.data)[0]]||''),row:r.rowIndex+1});
+  }
+  const preferenceDeletes=[],preferenceUpdates=[];
+  for(const r of rowsOf('UI_Sort_Preference')){
+    const d=r.data,module=String(d.Module||''),scope=String(d.Scope_ID||''),prefId=String(d.Preference_ID||'');
+    const direct=targets.has(scope)||Array.from(targets).some(id=>prefId==='lines:'+id);
+    let list=[];let valid=true;try{list=JSON.parse(String(d.Sort_Order_JSON||'[]'))}catch(_){valid=false}
+    const kept=Array.isArray(list)?list.filter(id=>!targets.has(String(id))):list;
+    const hadIds=Array.isArray(list)&&kept.length!==list.length;
+    if(direct){preferenceDeletes.push(r);continue;}
+    if(hadIds){
+      if(kept.length===0)preferenceDeletes.push(r);
+      else preferenceUpdates.push({entry:r,sortOrder:JSON.stringify(kept),removed:list.length-kept.length});
+    }
+  }
+  const receiptDeletes=receiptRows.filter(r=>tokens.some(t=>r.result.includes(t)));
+  const blockers=[];
+  if(ledgerEntries.length)blockers.push('发现 '+ledgerEntries.length+' 条关联库存流水；V1 不对已有库存变动的订单做物理删除');
+  if(allocationEntries.length)blockers.push('发现 '+allocationEntries.length+' 条关联库存分摊');
+  if(loanEntries.length)blockers.push('发现 '+loanEntries.length+' 条关联借用变更历史');
+  if(snapshotRefs.length)blockers.push('发现 '+snapshotRefs.length+' 条快照/审计 JSON 引用，需人工确认归属');
+  return {targets:orderIds.slice(),found,missing,orderEntries,lineEntries,lineIds:Array.from(lineIds),ledgerEntries,attachmentEntries,subcontractEntries,preferenceDeletes,preferenceUpdates,receiptDeletes,snapshotRefs,blockers,
+    counts:{Order_Master:orderEntries.length,Order_Line:lineEntries.length,Attachment_Master:attachmentEntries.length,Subcontract_BOM:subcontractEntries.length,UI_Sort_Preference:preferenceDeletes.length,Write_Receipts:receiptDeletes.length,preferencesUpdated:preferenceUpdates.length,inventoryLedger:ledgerEntries.length}};
+}
+
+function orderRemovalReportV1_(plan){
+  return {targets:plan.targets,found:plan.found,missing:plan.missing,deleteCounts:plan.counts,blockers:plan.blockers,
+    orderLineIds:plan.lineIds,preferenceDeletes:plan.preferenceDeletes.map(r=>String(r.data.Preference_ID||'')),preferenceUpdates:plan.preferenceUpdates.map(x=>({preference:String(x.entry.data.Preference_ID||''),removed:x.removed})),receiptRequestIds:plan.receiptDeletes.map(r=>r.requestId),inventoryImpact:plan.ledgerEntries.length?'BLOCKED':0};
+}
+
+function previewApprovedOrderRemovalV1(){
+  const ids=approvedOrderRemovalIdsV1_();
+  const sheetId=PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if(!sheetId)fail_('CONFIGURATION','缺少 SPREADSHEET_ID');
+  const db=openDb_(sheetId,true);
+  const report=orderRemovalReportV1_(planOrderRemovalV1_(db,receiptRowsForOrderRemovalV1_(sheetId),ids));
+  console.log(JSON.stringify(report,null,2));
+  return report;
+}
+
+function removeApprovedOrdersV1(){
+  const ids=approvedOrderRemovalIdsV1_();
+  const props=PropertiesService.getScriptProperties(),sheetId=props.getProperty('SPREADSHEET_ID');
+  if(!sheetId)fail_('CONFIGURATION','缺少 SPREADSHEET_ID');
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(15000))fail_('BUSY','有业务写入进行中，请稍后重试');
+  try{
+    const db=openDb_(sheetId,false);
+    if(!db.useApi)fail_('CONFIGURATION','物理清理需要 Sheets API v4');
+    const plan=planOrderRemovalV1_(db,receiptRowsForOrderRemovalV1_(sheetId),ids);
+    if(plan.blockers.length)fail_('BLOCKED',plan.blockers.join('；'));
+    for(const change of plan.preferenceUpdates){
+      upsertDbRow_(db,'UI_Sort_Preference',{...change.entry.data,Sort_Order_JSON:change.sortOrder},false);
+    }
+    deleteDbRows_(db,'Order_Line',plan.lineEntries);
+    deleteDbRows_(db,'Attachment_Master',plan.attachmentEntries);
+    deleteDbRows_(db,'Subcontract_BOM',plan.subcontractEntries);
+    deleteDbRows_(db,'Order_Master',plan.orderEntries);
+    deleteDbRows_(db,'UI_Sort_Preference',plan.preferenceDeletes);
+    if(plan.receiptDeletes.length){
+      if(db.receiptId==null)fail_('MISSING_SHEET','缺少 Write_Receipts，无法清理关联回执');
+      for(const r of plan.receiptDeletes.slice().sort((a,b)=>b.rowIndex-a.rowIndex)){
+        db.requests.push({deleteDimension:{range:{sheetId:db.receiptId,dimension:'ROWS',startIndex:r.rowIndex,endIndex:r.rowIndex+1}}});
+      }
+    }
+    commitDb_(db);
+    const report=orderRemovalReportV1_(plan);
+    console.log(JSON.stringify(report,null,2));
+    return report;
+  }finally{lock.releaseLock()}
+}
+
 function setupSheetsManually() {
   const sheetId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
   if (!sheetId) throw new Error('请先在脚本属性中配置 SPREADSHEET_ID');
