@@ -145,7 +145,7 @@
 
 ## 三、单据、生产与快照层（Orders & Snapshots — 4 张表）
 
-### 6. `Order_Master`（统一业务单据头表 — 26 列 `A:Z`）
+### 6. `Order_Master`（统一业务单据头表 — 27 列 `A:AA`）
 **定位**：统一承载 **7 类业务单据**，覆盖销售交付、研发寄样、采购入库、委外加工、产线领料生产与内部领用。
 
 | 列序 | 字段名 | 类型/枚举 | 必填 | 设计规范与原则 |
@@ -171,6 +171,7 @@
 | X | `Output_Item_ID` | String | 否 | `PRODUCTION` 可选：预计完工入主仓的半成品/成品 `Item_ID` |
 | Y | `Production_Status` | String | 否 | `PRODUCTION` 生产进度标签：`待领料` / `部分领料` / `已领齐` / `已结案` |
 | Z | `Closed_Date` | Date (`YYYY-MM-DD`) | 否 | `PRODUCTION` 工单结案日期 |
+| AA | `Default_Sender_Employee_ID` | String | 出货类必填 | 订单默认发货人，引用 `Employee_Master.Employee_ID`；与 `Our_DRI` 订单负责人分开，实际出库时带入并形成本次包裹快照 |
 
 **7 类 `Order_Category` 业务边界矩阵**：
 

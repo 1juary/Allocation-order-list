@@ -86,6 +86,16 @@ test('自提面交只需实际发货公司和发货人，直发仍可登记实�
   assert.equal(direct.Shipping_Address_Snapshot,'第三方地址');
 });
 
+test('新建出货类订单必须保存独立于 Our_DRI 的有效默认发货人',()=>{
+  const db=database({Employee_Master:[{Employee_ID:'EMP-001',Employee_Name:'物流员',Status:'Active',Is_Archived:false}]});
+  const base={Order_Category:'SO_FORMAL',Project_ID:'P',Partner_ID:'A',Contact_ID:'C',Our_DRI:'销售甲',Purpose_Background:'交付',Status:'Open'};
+  assert.throws(()=>gas.saveOrder_(db,{order:base,lines:[]}),/默认发货人/);
+  const {order}=gas.saveOrder_(db,{order:{...base,Default_Sender_Employee_ID:'EMP-001'},lines:[]});
+  assert.equal(order.Our_DRI,'销售甲');
+  assert.equal(order.Default_Sender_Employee_ID,'EMP-001');
+  assert.throws(()=>gas.saveOrder_(db,{order:{...base,Order_ID:'X',Default_Sender_Employee_ID:'EMP-404'},lines:[]}),/默认发货人/);
+});
+
 test('个人直发按保管人核销多笔领用，冲销恢复原来源',()=>{
   const db=database({Item_Master:[{Item_ID:'I',Item_Type:'FG'}],Inventory_Ledger:[row('甲',2),row('乙',7),row('甲',3)]});
   const p={Item_ID:'I',Qty:4,Lot_Spec_Tag:'X',Location_Holder:'个人借用仓',Holder_Person:'甲'};
@@ -131,6 +141,26 @@ test('迁移先核对所有旧表，再追加表头，重复运行不再写入',
   gas.migrateAllocation35();
   assert.equal(writes,7);
   for(const [k,sheet] of Object.entries(sheets))assert.deepEqual([...sheet.headers],[...gas.tables[k]]);
+});
+
+test('GAS 4.2 迁移只给 Order_Master 追加默认发货人列',()=>{
+  let writes=0;
+  const sheet={headers:gas.tables.Order_Master.slice(0,26),maxColumns:26,
+    getLastColumn(){return this.headers.length},getMaxColumns(){return this.maxColumns},
+    insertColumnsAfter(after,n){this.maxColumns+=n},
+    getRange(row,col,rows,cols){return {
+      getValues:()=>[sheet.headers.slice(col-1,col-1+cols)],
+      setValue:value=>{while(sheet.headers.length<col-1)sheet.headers.push('');sheet.headers[col-1]=value;writes++}
+    }}};
+  gas.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};
+  gas.PropertiesService={getScriptProperties:()=>({getProperty:()=>'test'})};
+  gas.SpreadsheetApp={openById:()=>({getSheetByName:name=>name==='Order_Master'?sheet:null}),flush(){}};
+  const result=gas.migrateAllocation42();
+  assert.equal(result.header,'Default_Sender_Employee_ID');
+  assert.equal(sheet.headers[26],'Default_Sender_Employee_ID');
+  gas.migrateAllocation42();
+  assert.equal(writes,1);
+  assert.deepEqual([...sheet.headers],[...gas.tables.Order_Master]);
 });
 
 test('前端与 GAS 发货校验、个人库存分摊逻辑一致',()=>{

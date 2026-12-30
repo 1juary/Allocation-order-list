@@ -1,21 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {suggestedEmployee,suggestedSender,shipmentCorrections,missingSenderFields,outboundSenderRequirements} from '../src/senderInfo.js';
+import {senderEmployeeById,senderFromEmployee,defaultSenderForOrder,defaultSenderForOrders,shipmentCorrections,missingSenderFields,outboundSenderRequirements} from '../src/senderInfo.js';
 import {shipmentData,summarize,orderIds,shippingFilters} from '../src/shipmentReport.js';
 import {drafts,reprintShipment} from '../src/components/deliveryNoteModal.js';
 import {formalDraft} from '../src/components/formalDelivery.js';
 import {senderFields} from '../src/components/employees.js';
+import {renderOrderModalHtml} from '../src/components/orderModal.js';
 import {createMockData} from '../src/mock.js';
+import {createStore} from '../src/store.js';
 
-const e={Employee_ID:'EMP-T',Employee_Name:'陈工',Company:'测试',Phone:'0123',Sender_Address:'地址'};
+const e={Employee_ID:'EMP-T',Employee_Name:'陈工',Company:'测试',Phone:'0123',Sender_Address:'地址',Status:'Active',Is_Archived:false};
 const data=createMockData();
 data.Employee_Master=[e];
-test('only one active employee may supply sender defaults',()=>{
-  assert.equal(suggestedEmployee(data,['陈工']).Employee_ID,'EMP-T');
-  assert.equal(suggestedSender(data,['陈工','陈工']).Sender_Phone,'0123');
-  for(const owners of [['陈工',''],['陈工','张工'],['张工']])assert.deepEqual(suggestedSender(data,owners),{});
-  for(const list of [[e,e],[{...e,Status:'Deprecated'}],[{...e,Is_Archived:true}]]){
-    assert.deepEqual(suggestedSender({Employee_Master:list},['陈工']),{});
+data.Order_Master.find(o=>o.Order_ID==='ORD-202612-002').Default_Sender_Employee_ID='EMP-T';
+test('default sender follows the explicit employee ID, never Our_DRI',()=>{
+  assert.equal(senderEmployeeById(data,'EMP-T').Employee_ID,'EMP-T');
+  assert.equal(senderFromEmployee(data,'EMP-T').Sender_Phone,'0123');
+  assert.deepEqual(defaultSenderForOrder(data,{Our_DRI:'陈工'}),{});
+  assert.equal(defaultSenderForOrder(data,{Default_Sender_Employee_ID:'EMP-T'}).Sender_Name,'陈工');
+  assert.equal(defaultSenderForOrders(data,['ORD-202612-002']).Sender_Name,'陈工');
+  assert.deepEqual(defaultSenderForOrders(data,['ORD-202612-002','ORD-202612-001']),{});
+  const same=structuredClone(data);same.Order_Master.find(o=>o.Order_ID==='ORD-202612-001').Default_Sender_Employee_ID='EMP-T';
+  assert.equal(defaultSenderForOrders(same,['ORD-202612-002','ORD-202612-001']).Sender_Name,'陈工');
+  for(const list of [[{...e,Status:'Deprecated'}],[{...e,Is_Archived:true}]]){
+    assert.equal(senderEmployeeById({Employee_Master:list},'EMP-T'),null);
   }
 });
 test('order-linked outbound sender requirements follow carrier and detect missing fields',()=>{
@@ -27,8 +35,8 @@ test('order-linked outbound sender requirements follow carrier and detect missin
   assert.deepEqual(missingSenderFields({Sender_Company:'',Sender_Name:'陈工'},order,'自提/面交'),['Sender_Company']);
   assert.deepEqual(missingSenderFields({},null,'顺丰'),[]);
 });
-test('planned formal note prefills DRI employee but never replaces an actual shipment snapshot',()=>{
-  const base=drafts(data,['OL-002'])[0];base.dri='陈工';
+test('planned formal note prefills the order default sender but never replaces an actual shipment snapshot',()=>{
+  const base=drafts(data,['OL-002'])[0];
   assert.equal(formalDraft(base,data).Sender_Name,'陈工');
   assert.equal(formalDraft({...base,Sender_Name:'实发人',Sender_Company:'实发公司',Sender_Phone:'9',Sender_Address:'实发地'},data).Sender_Name,'实发人');
 });
@@ -40,7 +48,24 @@ test('outbound sender panel is open, labeled for actual shipping and shows the m
   assert.match(html,/实际发货人/);
   assert.match(html,/data-sender-req="Sender_Company" hidden/);
 });
-test('draft uses DRI and reprint preserves actual sender',()=>{
+test('order modal always contains the default sender module and keeps it separate from Our_DRI',()=>{
+  for(const category of ['SO_FORMAL','PO_SUPPLIER']){
+    const html=renderOrderModalHtml(data,category);
+    assert.match(html,/id="ord-default-sender"/);
+    assert.match(html,/name="Default_Sender_Employee_ID"/);
+    assert.match(html,/value="EMP-T" selected/);
+  }
+  const edit=renderOrderModalHtml(data,'SO_FORMAL',{editOrder:{order:{...data.Order_Master.find(o=>o.Order_ID==='ORD-202612-002'),Our_DRI:'销售甲'},lines:[]}});
+  assert.match(edit,/name="Our_DRI" value="销售甲"/);
+  assert.match(edit,/name="Default_Sender_Employee_ID"/);
+});
+test('frontend refuses to silently drop default sender on a live GAS older than 4.2',async()=>{
+  let called=false;
+  const store=createStore(()=>{},{initialConfig:{gasUrl:'https://example.test/exec',token:'secret'},callGas:async()=>{called=true;return {schemaVersion:'4.1',data:createMockData()}}});
+  await assert.rejects(()=>store.mutate('saveOrder',{order:{Order_Category:'SO_FORMAL',Default_Sender_Employee_ID:'EMP-T'},lines:[]}),/GAS 4\.2/);
+  assert.equal(called,false);
+});
+test('draft uses the order default sender and reprint preserves actual sender',()=>{
   assert.equal(drafts(data,['OL-002'])[0].Sender_Name,'陈工');
   const d=structuredClone(data);
   d.Shipment_Header.find(x=>x.Shipment_ID==='SHP-003').Sender_Name='另一位';

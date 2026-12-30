@@ -37,7 +37,7 @@ export const glossary=[
  ['盘点','调整量填实盘减账面的差额，盘亏填负数。']
 ];
 export function copyDraft(o,lines){
-  const keys=['Project_ID','Partner_ID','Contact_ID','Our_DRI','Stage','Purpose_Background','Production_Location','Output_Item_ID'];
+  const keys=['Project_ID','Partner_ID','Contact_ID','Our_DRI','Default_Sender_Employee_ID','Stage','Purpose_Background','Production_Location','Output_Item_ID'];
   return {order:Object.fromEntries(keys.map(k=>[k,o[k]])),
     lines:lines.filter(l=>l.Order_ID===o.Order_ID&&l.Line_Status!=='Cancelled')
       .map(({Item_ID,Requested_Qty,Spec_Variant})=>({Item_ID,Requested_Qty,Spec_Variant}))};

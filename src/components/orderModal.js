@@ -105,6 +105,10 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     : (srcOrd?.Purpose_Background || '');
 
   const hideContact = activeCat === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(activeCat);
+  const activeSenderEmployees=(data.Employee_Master||[]).filter(e=>e.Status==='Active'&&String(e.Is_Archived).toLowerCase()!=='true');
+  const storedSenderId=String(srcOrd?.Default_Sender_Employee_ID||'').trim();
+  const defaultSenderId=activeSenderEmployees.some(e=>e.Employee_ID===storedSenderId)?storedSenderId:(activeSenderEmployees.length===1?activeSenderEmployees[0].Employee_ID:'');
+  const defaultSender=activeSenderEmployees.find(e=>e.Employee_ID===defaultSenderId)||null;
 
   return `
     <form id="new-order-form" class="form-stack"
@@ -204,6 +208,23 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           <small id="ord-date-error" role="alert" hidden>请手动选择交期。</small>
         </label>
       </div>
+
+      <details id="ord-default-sender" class="optional-group default-sender-order" ${defaultSenderId?'':'open'}>
+        <summary>默认发货人 · <span data-default-sender-summary>${defaultSender?escapeHtml([defaultSender.Employee_Name,defaultSender.Company].filter(Boolean).join(' · ')):'请选择默认发货人'}</span></summary>
+        <div class="form-grid">
+          <label class="field">
+            <span>默认发货人 / 物流负责人 <span class="req-star" data-default-sender-star>${meta.dir==='OUTBOUND'?'*':''}</span></span>
+            <select name="Default_Sender_Employee_ID" id="ord-default-sender-select" ${meta.dir==='OUTBOUND'?'required':''}>
+              <option value="">请选择员工档案</option>
+              ${activeSenderEmployees.map(e=>`<option value="${escapeHtml(e.Employee_ID)}" ${e.Employee_ID===defaultSenderId?'selected':''}>${escapeHtml(e.Employee_Name)}${e.Company?' · '+escapeHtml(e.Company):''}</option>`).join('')}
+            </select>
+          </label>
+          <div class="default-sender-preview" data-default-sender-preview>
+            ${defaultSender?`<strong>${escapeHtml(defaultSender.Employee_Name)}</strong><span>${escapeHtml(defaultSender.Company||'未填写公司')}</span><span>${escapeHtml(defaultSender.Phone||'未填写电话')}</span><span>${escapeHtml(defaultSender.Sender_Address||'未填写寄件地址')}</span>`:'<span>尚无有效员工档案。请先到「客户与伙伴 → 我司员工」建立物流发货人的资料。</span>'}
+          </div>
+        </div>
+        <p class="sender-note">这里保存的是订单的默认发货人，与订单负责人 Our_DRI 分开。实际出库时按此默认值带入，仍可临时改成本次真实发货人；员工档案以后修改不会改写历史包裹快照。</p>
+      </details>
 
       <div class="form-grid">
         <label class="field">
@@ -398,6 +419,22 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const extInput = form.querySelector('#ord-extno-input');
   const commWrap = form.querySelector('#ord-commercial-wrap');
   const linesWrap = form.querySelector('#ord-lines-wrap');
+  const defaultSenderBox=form.querySelector('#ord-default-sender');
+  const defaultSenderSel=form.querySelector('#ord-default-sender-select');
+  const defaultSenderSummary=form.querySelector('[data-default-sender-summary]');
+  const defaultSenderPreview=form.querySelector('[data-default-sender-preview]');
+  const defaultSenderStar=form.querySelector('[data-default-sender-star]');
+  const activeSenderEmployees=(data.Employee_Master||[]).filter(e=>e.Status==='Active'&&String(e.Is_Archived).toLowerCase()!=='true');
+  function syncDefaultSender(){
+    const employee=activeSenderEmployees.find(e=>e.Employee_ID===defaultSenderSel.value);
+    const outbound=['SO_FORMAL','RD_SAMPLE'].includes(catSel.value);
+    defaultSenderSel.required=outbound;
+    if(defaultSenderStar)defaultSenderStar.textContent=outbound?'*':'';
+    if(defaultSenderSummary)defaultSenderSummary.textContent=employee?[employee.Employee_Name,employee.Company].filter(Boolean).join(' · '):'请选择默认发货人';
+    if(defaultSenderPreview)defaultSenderPreview.innerHTML=employee?`<strong>${escapeHtml(employee.Employee_Name)}</strong><span>${escapeHtml(employee.Company||'未填写公司')}</span><span>${escapeHtml(employee.Phone||'未填写电话')}</span><span>${escapeHtml(employee.Sender_Address||'未填写寄件地址')}</span>`:'<span>尚无有效员工档案。请先到「客户与伙伴 → 我司员工」建立物流发货人的资料。</span>';
+    if(outbound&&!employee&&defaultSenderBox)defaultSenderBox.open=true;
+  }
+  defaultSenderSel?.addEventListener('change',syncDefaultSender);
 
   const useDate=form.querySelector('#ord-use-date');
   const dateError=form.querySelector('#ord-date-error');
@@ -752,8 +789,10 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     form.elements.Internal_Location.value='';
     form.elements.Production_Location.value='';
     syncProduction();
+    syncDefaultSender();
   });
   syncProduction();
+  syncDefaultSender();
   form.querySelector('#btn-add-order-line').addEventListener('click', () => {
     linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
     lastFocusedSpec = linesWrap.lastElementChild?.querySelector('.ol-spec') || lastFocusedSpec;
@@ -831,6 +870,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Partner_ID: d.Order_Category === 'INTERNAL' ? d.Internal_Location : (d.Partner_ID || ''),
       Contact_ID: cntWrap.hidden ? '' : (d.Contact_ID || ''),
       Our_DRI: d.Our_DRI.trim(),
+      Default_Sender_Employee_ID: (d.Default_Sender_Employee_ID || '').trim(),
       Stage: d.Stage,
       External_Order_No: extWrap.hidden ? '' : (d.External_Order_No || '').trim(),
       Attachment_URL: extWrap.hidden ? '' : (d.Attachment_URL || '').trim(),

@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 4.1 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 4.2 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：库存、订单与借用管理
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '4.1';
+const SCHEMA_VERSION = '4.2';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -42,7 +42,7 @@ const TABLES = {
     'Stage', 'External_Order_No', 'Attachment_URL', 'Purpose_Background', 'Status',
     'Invoice_Status', 'Invoice_No', 'Expected_Payment_Date', 'Actual_Payment_Date', 'Payment_Amount',
     'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived',
-    'Production_Location','Output_Item_ID','Production_Status','Closed_Date'
+    'Production_Location','Output_Item_ID','Production_Status','Closed_Date','Default_Sender_Employee_ID'
   ],
   Order_Line: [
     'Order_Line_ID', 'Order_ID', 'Item_ID', 'Spec_Variant', 'Requested_Qty',
@@ -262,6 +262,26 @@ function migrateAllocation38(){
   }finally{lock.releaseLock()}
 }
 
+// GAS 4.2: append the order-level default sender reference without touching business rows.
+function migrateAllocation42(){
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try{
+    const book=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
+    const sheet=book.getSheetByName('Order_Master');
+    if(!sheet)throw Error('缺少 Order_Master');
+    const headers=TABLES.Order_Master;
+    if(sheet.getMaxColumns()<headers.length)sheet.insertColumnsAfter(sheet.getMaxColumns(),headers.length-sheet.getMaxColumns());
+    const width=sheet.getLastColumn();
+    const actual=sheet.getRange(1,1,1,Math.max(26,width)).getValues()[0];
+    if(actual.length<26||actual.slice(0,26).some((value,i)=>value!==headers[i]))throw Error('Order_Master 原 26 列表头或列顺序不符，已停止迁移');
+    if(width>=27&&String(actual[26]||'').trim()&&actual[26]!==headers[26])throw Error('Order_Master 第 27 列不是 Default_Sender_Employee_ID，已停止迁移');
+    if(!String(actual[26]||'').trim())sheet.getRange(1,27).setValue(headers[26]);
+    SpreadsheetApp.flush();
+    return {migrated:true,sheet:'Order_Master',column:27,header:headers[26]};
+  }finally{lock.releaseLock()}
+}
+
 function setupSheetsManually() {
   const sheetId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
   if (!sheetId) throw new Error('请先在脚本属性中配置 SPREADSHEET_ID');
@@ -444,7 +464,7 @@ function readSheetTable_(name, gid, expectedHeaders, rawValues) {
       fail_('CONFIGURATION','Item_Master 表头不匹配，请核对 A:Q 列顺序');
     actualHeaders.splice(0,2,'Item_ID','Drawing_Number');
   }
-  if(['Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master','UI_Sort_Preference','Loan_Change_Log'].includes(name)&&
+  if(['Order_Master','Order_Line','Inventory_Ledger','Inventory_Allocation','Shipment_Header','Employee_Master','UI_Sort_Preference','Loan_Change_Log'].includes(name)&&
     (!rawValues.length||expectedHeaders.some((field,i)=>actualHeaders[i]!==field)))
     fail_('CONFIGURATION',name+' 请先运行 migrateAllocation38 核对表头');
   return buildMemoryTable_(name,gid,expectedHeaders,rawValues,actualHeaders);
@@ -1129,6 +1149,14 @@ function saveOrder_(db, p) {
     Order_ID: existingId || nextOrderIdDb_(db)
   };
   const old = db.tables.Order_Master.byId.get(existingId)?.data;
+  const defaultSenderId=String(orderRec.Default_Sender_Employee_ID||'').trim();
+  const outboundDispatch=['SO_FORMAL','RD_SAMPLE'].includes(orderRec.Order_Category);
+  if(outboundDispatch&&!defaultSenderId)fail_('INVALID_INPUT','请选择默认发货人');
+  if(defaultSenderId){
+    const senderEmployee=db.tables.Employee_Master.byId.get(defaultSenderId)?.data;
+    if(!senderEmployee||senderEmployee.Status!=='Active'||String(senderEmployee.Is_Archived).toLowerCase()==='true')fail_('INVALID_INPUT','默认发货人不存在、已停用或已归档，请重新选择');
+    orderRec.Default_Sender_Employee_ID=defaultSenderId;
+  }else orderRec.Default_Sender_Employee_ID='';
   if(old?.Order_Category==='PRODUCTION' || orderRec.Order_Category==='PRODUCTION'){
     if(!db.useApi)fail_('INVALID_INPUT','生产业务需要 Sheets API');
     if(old && (orderRec.Order_Category!=='PRODUCTION'||!['INTERNAL','PRODUCTION'].includes(old.Order_Category)||

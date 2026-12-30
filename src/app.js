@@ -2,8 +2,8 @@ import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=qa43';
 import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa43';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
-import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender51';
-import {bindDestination,bindReturn} from './routing.js?v=sender51';
+import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender52';
+import {bindDestination,bindReturn} from './routing.js?v=sender52';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
 import {holderStock} from './shipping.js';
@@ -23,13 +23,13 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=sender51';
-import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=sender51';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=sender52';
+import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=sender52';
 import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=sender51';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=sender52';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender51';
 import {
@@ -38,7 +38,7 @@ import {
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=date1';
+} from './components/orderModal.js?v=sender52';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -857,10 +857,10 @@ function bindActionDrawerForm(tab, container, dlg) {
 
   const upgraded=store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.4;
   if(tab==='outbound'&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)){
-    form.querySelector('#out-addr').closest('.drawer-group').insertAdjacentHTML('afterend',senderFields(store.state.data,{},{
+    form.querySelector('#ship-to').closest('.drawer-group').insertAdjacentHTML('beforebegin',senderFields(store.state.data,{},{
       title:'本次实际发货信息',open:true,required:true,
       labels:{Sender_Company:'实际发货公司',Sender_Name:'实际发货人',Sender_Phone:'实际发货电话',Sender_Address:'实际发货地址'},
-      note:'关联订单会按负责人匹配员工档案并带入；修改只影响本次包裹，不回写员工档案。'
+      note:'关联订单会按订单的默认发货人带入员工档案；修改只影响本次包裹，不回写员工档案或订单默认值。'
     }));
     bindSender(form,store.state.data);
     initOrderSender(form,store.state.data);

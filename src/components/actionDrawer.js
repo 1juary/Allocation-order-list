@@ -262,20 +262,23 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
         </div>
 
-        <div class="form-grid drawer-group"><h3>接收方与物流信息</h3>
+        <div class="form-grid drawer-group out-receiver-group"><h3>实际收货与物流信息</h3>
           <label class="field">
-            <span id="partner-label">接收伙伴（客户 / 供应商）</span>
+            <span id="partner-label">收货伙伴（客户 / 供应商）</span>
             <select data-lookup="partner" name="Partner_ID" id="out-partner-id">${outPartnerOptions}</select>
           </label>
-          <div id="ship-to" style="grid-column:1/-1">
+          <label class="field">
+            <span>通讯录联系人</span>
+            <select data-contacts></select>
+          </label>
+          <div id="ship-to" class="out-party-summary" style="grid-column:1/-1">
             <strong data-contract></strong>
-            <div class="form-grid">
-              <label class="field">实际收货单位<input name="Ship_To_Company" maxlength="180" value="${escapeHtml(prefill.Ship_To_Company||'')}" placeholder="选择伙伴带入或手填"></label>
-              <label class="field">通讯录<select data-contacts></select></label>
-              <label class="field">收件人<input name="Ship_To_Name" maxlength="180" value="${escapeHtml(prefill.Ship_To_Name||'')}" placeholder="可手填"></label>
-              <label class="field">联系电话<input name="Ship_To_Phone" type="tel" maxlength="80" value="${escapeHtml(prefill.Ship_To_Phone||'')}"></label>
-            </div>
-            <div data-different hidden role="status" style="padding:10px;background:#fff5dc;color:#814800;border-radius:8px">
+            <input type="hidden" name="Ship_To_Company" value="${escapeHtml(prefill.Ship_To_Company||'')}">
+            <input type="hidden" name="Ship_To_Name" value="${escapeHtml(prefill.Ship_To_Name||'')}">
+            <input type="hidden" name="Ship_To_Phone" value="${escapeHtml(prefill.Ship_To_Phone||'')}">
+            <input type="hidden" name="Shipping_Address_Snapshot" id="out-addr" value="${escapeHtml(prefill.Shipping_Address_Snapshot||'')}">
+            <div class="receiver-snapshot" data-receiver-summary aria-live="polite"></div>
+            <div data-different hidden role="status" class="receiver-warning">
               <span></span> <button type="button" class="sm" data-restore>恢复订单收货信息</button>
             </div>
           </div>
@@ -291,10 +294,6 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <label class="field">
             <span>快递运单号（选填）</span>
             <input name="Tracking_No" placeholder="同一包裹生成一个 Shipment_ID">
-          </label>
-          <label class="field">
-            <span>收件地址快照（选填）</span>
-            <input data-suggest="address" name="Shipping_Address_Snapshot" id="out-addr" value="${escapeHtml(prefill.Shipping_Address_Snapshot || '')}" placeholder="保留本次发货地址快照">
           </label>
         </div>
         <label class="check-banner">

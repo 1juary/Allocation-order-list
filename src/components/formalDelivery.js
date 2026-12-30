@@ -1,13 +1,13 @@
-import {senderText} from './employees.js?v=sender51';
+import {senderText} from './employees.js?v=sender52';
 import {escapeHtml as h,ITEM_TYPE_META} from '../model.js';
 import {dispatchTotals,dispatchPO} from '../dispatch.js?v=po40';
 import {grip} from '../rowMove.js';
-import {senderKeys,suggestedSender} from '../senderInfo.js?v=sender51';
+import {senderKeys,defaultSenderForOrders} from '../senderInfo.js?v=sender52';
 
 export function formalDraft(d,data){
   const types=new Map(data.Item_Master.map(it=>[it.Item_ID,ITEM_TYPE_META[it.Item_Type]?.label||it.Item_Type||""]));
   const contact=data.Contact_Master.find(c=>c.Contact_ID===d.rows[0].contact);
-  const defaults=senderKeys.some(k=>String(d[k]||'').trim())?{}:suggestedSender(data,[d.dri]);
+  const defaults=senderKeys.some(k=>String(d[k]||'').trim())?{}:defaultSenderForOrders(data,d.rows.map(r=>r.order));
   return {...d,...defaults,templateType:'formal',templateVersion:1,title:'送货单',deliveryDate:d.date,
     recipientName:contact?.Contact_Name||'',recipientPhone:contact?.Phone||'',dri:'',memo:'',
     rows:d.rows.map(r=>({...r,printType:types.get(r.item)||'',printSpec:String(r.spec??'').trim(),printRemark:''}))};

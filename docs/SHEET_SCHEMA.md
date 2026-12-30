@@ -41,10 +41,10 @@ Recipe_ID	Parent_Item_ID	Child_Item_ID	Qty_Per_Unit	Is_Optional	Notes	Supply_Mod
 
 ## Order_Master
 
-单据类型和业务状态 · 26 列 · 从 A1 粘贴表头
+单据类型和业务状态 · 27 列 · 从 A1 粘贴表头（存量表升级只追加 AA 列）
 
 ```text
-Order_ID	Order_Category	Project_ID	Partner_ID	Contact_ID	Our_DRI	Stage	External_Order_No	Attachment_URL	Purpose_Background	Status	Invoice_Status	Invoice_No	Expected_Payment_Date	Actual_Payment_Date	Payment_Amount	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived	Production_Location	Output_Item_ID	Production_Status	Closed_Date
+Order_ID	Order_Category	Project_ID	Partner_ID	Contact_ID	Our_DRI	Stage	External_Order_No	Attachment_URL	Purpose_Background	Status	Invoice_Status	Invoice_No	Expected_Payment_Date	Actual_Payment_Date	Payment_Amount	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived	Production_Location	Output_Item_ID	Production_Status	Closed_Date	Default_Sender_Employee_ID
 ```
 
 ## Order_Line

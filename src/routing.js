@@ -1,85 +1,80 @@
-import {cleanLotTag} from './model.js';
+import {cleanLotTag,escapeHtml} from './model.js';
 
 export function bindDestination(form,data,enabled){
   const q=s=>form.querySelector(s), box=q('#ship-to'), order=q('#out-order-select');
   const partner=q('#out-partner-id'), contacts=q('[data-contacts]'), warning=q('[data-different]');
+  const summary=q('[data-receiver-summary]');
   const {Ship_To_Company:company,Ship_To_Name:name,Ship_To_Phone:phone,Shipping_Address_Snapshot:address}=form.elements;
-  const fields=[company,name,phone,address];
   const companyName=id=>data.Partner_Master.find(p=>p.Partner_ID===id)?.Partner_Name||'';
   const values=c=>[c?.Contact_Name,c?.Phone,c?.Shipping_Address].map(v=>String(v??''));
   let contract,original;
   function warn(){
-    if(!contract)return;
-    warning.hidden=partner.value===contract.Partner_ID&&fields.every((f,i)=>f.value.trim()===original[i].trim());
-    warning.querySelector('span').textContent=`收货信息与订单不一致。下单单位：${original[0]}，实际收货：${company.value||'未填写'}。请核对联系人、电话及地址后发货。`;
+    if(!contract){warning.hidden=true;return}
+    warning.hidden=partner.value===contract.Partner_ID&&contacts.value===(contract.Contact_ID||'');
+    warning.querySelector('span').textContent=`实际收货资料与订单不一致。下单单位：${original[0]}，本次实际收货：${company.value||'未选择'}。将按本次选择登记收货快照。`;
   }
-  function fill(c){
-    values(c).forEach((v,i)=>fields[i+1].value=v);
+  function renderSummary(c,companyOverride=''){
+    const unit=String(companyOverride||companyName(c?.Partner_ID)||company.value||'').trim();
+    const items=[
+      ['实际收货单位',unit||'待选择'],
+      ['收件人',String(c?.Contact_Name||name.value||'').trim()||'待选择'],
+      ['联系电话',String(c?.Phone||phone.value||'').trim()||'待选择'],
+      ['收货地址',String(c?.Shipping_Address||address.value||'').trim()||'待选择']
+    ];
+    summary.innerHTML=items.map(([label,value])=>`<div><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong></div>`).join('');
+  }
+  function fill(c,companyOverride=''){
+    values(c).forEach((v,i)=>[name,phone,address][i].value=v);
+    company.value=companyOverride||companyName(c?.Partner_ID||partner.value);
+    renderSummary(c,company.value);
     warn();
   }
   function choose(id){
-    const list=data.Contact_Master.filter(c=>partner.value&&c.Partner_ID===partner.value&&String(c.Is_Archived).toUpperCase()!=='TRUE');
-    const current=id===undefined?list.find(c=>c.Is_Default===true||String(c.Is_Default).toLowerCase()==='true')||list[0]:list.find(c=>c.Contact_ID===id);
-    contacts.replaceChildren(new Option('手动填写',''),...list.map(c=>new Option(values(c).filter(Boolean).join(' · '),c.Contact_ID)));
+    const list=data.Contact_Master.filter(c=>(!partner.value||c.Partner_ID===partner.value)&&String(c.Is_Archived).toUpperCase()!=='TRUE');
+    const current=id===undefined?(partner.value?list.find(c=>c.Is_Default===true||String(c.Is_Default).toLowerCase()==='true')||list[0]:null):(list.find(c=>c.Contact_ID===id)||null);
+    contacts.replaceChildren(new Option(partner.value?'请选择联系人':'从全部通讯录选择联系人',''),...list.map(c=>new Option([partner.value?'':companyName(c.Partner_ID),...values(c)].filter(Boolean).join(' · '),c.Contact_ID)));
     contacts.value=current?.Contact_ID||'';
-    company.value=companyName(partner.value);
-    fill(current);
-  }
-  function chooseDirect(){
-    const list=data.Contact_Master.filter(c=>partner.value&&c.Partner_ID===partner.value&&String(c.Is_Archived).toUpperCase()!=='TRUE');
-    const current=list.find(c=>c.Is_Default===true||String(c.Is_Default).toLowerCase()==='true')||list[0];
-    contacts.replaceChildren(new Option('手动填写',''),...list.map(c=>new Option(values(c).filter(Boolean).join(' · '),c.Contact_ID)));
-    contacts.value=current?.Contact_ID||'';
-    if(partner.value){company.value=companyName(partner.value);fill(current)}
+    fill(current,companyName(partner.value));
   }
   function reset(){
     const wasContract=Boolean(contract);
     contract=enabled&&data.Order_Master.find(o=>o.Order_ID===order.value);
     box.hidden=false;
-    for(const el of box.querySelectorAll('input,select'))el.disabled=false;
-    company.required=!!contract;
-    company.pattern='.*\\S.*';
-    q('#partner-label').textContent=contract?'选择收货伙伴（可跨公司）':'接收伙伴（客户 / 供应商）';
+    q('#partner-label').textContent=contract?'收货伙伴（可跨公司）':'收货伙伴（客户 / 供应商，选填）';
     if(!contract){
       if(wasContract){
-        fields.forEach(f=>{f.value=''});
         partner.value='';
-        contacts.replaceChildren(new Option('手动填写',''));
-      }else if(partner.value&&!company.value){
-        company.value=companyName(partner.value);
+        contacts.replaceChildren(new Option('从全部通讯录选择联系人',''));
+        company.value=name.value=phone.value=address.value='';
       }
+      q('[data-contract]').textContent='无关联订单：选择收货伙伴或通讯录联系人后自动带入实际收货资料';
+      choose('');
       warning.hidden=true;
-      q('[data-contract]').textContent='无关联订单：可直接填写本次实际收货资料（选填）';
       return;
     }
     const c=data.Contact_Master.find(x=>x.Partner_ID===contract.Partner_ID&&x.Contact_ID===contract.Contact_ID);
     original=[companyName(contract.Partner_ID),...values(c)];
     q('[data-contract]').textContent='下单单位：'+original[0];
-    warning.hidden=false;
     partner.value=contract.Partner_ID;
     choose(contract.Contact_ID||'');
-    fields.forEach((f,i)=>f.value=original[i]);
-    warn();
   }
   order.addEventListener('change',reset);
-  partner.addEventListener('change',()=>{if(contract)choose();else chooseDirect()});
-  contacts.onchange=()=>fill(data.Contact_Master.find(c=>c.Partner_ID===partner.value&&c.Contact_ID===contacts.value));
-  for(const field of fields)field.addEventListener('input',()=>{
-    if(field===company&&company.value!==companyName(partner.value)&&partner.value){
-      partner.value='';
-      contacts.replaceChildren(new Option('手动填写',''));
-      // A manual company correction must not destroy the entered delivery details.
-    }else if(field!==company)contacts.value='';
-    if(contract)warn();
-  });
+  partner.addEventListener('change',()=>choose());
+  contacts.onchange=()=>{
+    const c=data.Contact_Master.find(x=>x.Contact_ID===contacts.value);
+    if(c&&!partner.value)partner.value=c.Partner_ID;
+    fill(c||null,companyName(c?.Partner_ID||partner.value));
+  };
   q('[data-restore]').onclick=reset;
   reset();
   return p=>{
     if(!contract){
-      p.Ship_To_Partner_ID=partner.value&&company.value===companyName(partner.value)?partner.value:'';
+      p.Partner_ID=partner.value||'';
+      p.Contact_ID=contacts.value||'';
+      p.Ship_To_Partner_ID=partner.value||'';
       return;
     }
-    p.Ship_To_Partner_ID=company.value===companyName(partner.value)?partner.value:'';
+    p.Ship_To_Partner_ID=partner.value||'';
     p.Partner_ID=contract.Partner_ID;
     p.Contact_ID=contract.Contact_ID||'';
   };

@@ -43,6 +43,9 @@ export function createMockData() {
         Notes: '无正式料号，电商/打样自由采购临时物料', Record_Version: 1
       }
     ],
+    Employee_Master: [
+      { Employee_ID: 'EMP-001', Employee_Name: '物流示例员', Department: '制造部', Company: '示例制造有限公司', Phone: '13800000000', Sender_Address: '示例市物流园 1 号', Status: 'Active', Is_Archived: false, Record_Version: 1 }
+    ],
     Partner_Master: [
       { Partner_ID: 'PRT-001', Partner_Name: '客户 X（装备制造）', Partner_Type: 'Customer', Category: '整机客户', Our_Account_DRI: '张经理', Notes: '核心正式订单客户，偶有样机退回调测', Record_Version: 1 },
       { Partner_ID: 'PRT-002', Partner_Name: '供应商 Y（精密电子）', Partner_Type: 'Both', Category: '核心模组代工厂', Our_Account_DRI: '李工', Notes: '供货传感模组与主控板，同时接收我司联调样件', Record_Version: 1 },
@@ -64,7 +67,7 @@ export function createMockData() {
     Order_Master: [
       {
         Order_ID: 'ORD-202612-001', Order_Category: 'SO_FORMAL', Project_ID: 'Project-Alpha',
-        Partner_ID: 'PRT-001', Contact_ID: 'CNT-001', Our_DRI: '张经理', Stage: 'DVT',
+        Partner_ID: 'PRT-001', Contact_ID: 'CNT-001', Our_DRI: '张经理', Default_Sender_Employee_ID: 'EMP-001', Stage: 'DVT',
         External_Order_No: 'SO-X-20261201', Attachment_URL: '',
         Purpose_Background: '客户 X DVT 阶段正式采购 8 套终端整机', Status: 'Done',
         Invoice_Status: 'Invoiced', Invoice_No: 'INV-2026-101', Expected_Payment_Date: '2026-12-28',
@@ -72,7 +75,7 @@ export function createMockData() {
       },
       {
         Order_ID: 'ORD-202612-002', Order_Category: 'RD_SAMPLE', Project_ID: 'Project-Beta',
-        Partner_ID: 'PRT-003', Contact_ID: 'CNT-003', Our_DRI: '陈工', Stage: 'EVT',
+        Partner_ID: 'PRT-003', Contact_ID: 'CNT-003', Our_DRI: '陈工', Default_Sender_Employee_ID: 'EMP-001', Stage: 'EVT',
         External_Order_No: '', Attachment_URL: '',
         Purpose_Background: '向伙伴 Z 寄送光学采集子板用于算法联调，分两批寄送', Status: 'Partial',
         Invoice_Status: 'Not_Required', Invoice_No: '', Expected_Payment_Date: '',

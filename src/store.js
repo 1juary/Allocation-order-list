@@ -879,6 +879,7 @@ export function createStore(onChange, options = {}) {
         ['Sender_Company','Sender_Name','Sender_Address','Sender_Phone'].some(k=>(payload.doc||payload)[k])))
       throw Error('请先升级 GAS 3.5 并刷新，再保存员工或送货方资料');
     if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.8)&&(action==='changeLoanTerms'||payload.Loan_Type||payload.Loan_Source_Ledger_ID))throw Error('请先部署 GAS 3.8 并刷新');
+    if(action==='saveOrder'&&payload.order&&Object.prototype.hasOwnProperty.call(payload.order,'Default_Sender_Employee_ID')&&state.mode==='live'&&!(Number(state.schemaVersion)>=4.2))throw Error('保存订单默认发货人需要 GAS 4.2，请先完成表头迁移并部署新版本');
     if(action==='recordTransferBatch'&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.7))
       throw Error('多物料调拨需先部署 GAS 3.7 并刷新');
     if(action==='reverseLedgerEntry'){
