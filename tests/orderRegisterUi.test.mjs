@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { createMockData } from '../src/mock.js';
 import { renderOrdersView } from '../src/views/ordersView.js';
@@ -25,6 +26,13 @@ test('超长关联 PO 在主表缩短并保留完整复制值，商务信息移�
   const html = renderOrdersView(data, { scope: 'ALL', filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table' } });
   assert.ok(html.includes('C0N…0003'));
   assert.ok(html.includes('data-copy-text="C0N2026120215442900003"'));
+  assert.ok(html.includes('data-copy-label="完整单号"'));
   assert.ok(html.includes('class="order-menu-meta"'));
   assert.equal(html.includes('class="orders-col-comm"'), false);
+});
+
+test('订单更多菜单中的业务操作覆盖公共隐藏规则，保持可见且可点击', () => {
+  const css = readFileSync('styles/order-register.css', 'utf8');
+  assert.ok(css.includes('.order-menu .row-action-btn { opacity: 1 !important; pointer-events: auto !important; }'));
+  assert.ok(css.includes("content: '商务状态'"));
 });

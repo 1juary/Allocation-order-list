@@ -55,7 +55,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=register54';
+import { renderOrdersView } from './views/ordersView.js?v=register55';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
@@ -2949,7 +2949,7 @@ function init() {
       e.stopPropagation();
       try {
         await navigator.clipboard.writeText(copyBtn.dataset.copyText);
-        toast('已复制收件人信息到剪贴板', 'success');
+        toast(`已复制${copyBtn.dataset.copyLabel||'收件人信息'}到剪贴板`, 'success');
       } catch (_) {
         toast(copyBtn.dataset.copyText, 'info');
       }
