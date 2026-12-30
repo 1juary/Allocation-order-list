@@ -1,6 +1,6 @@
 import {senderText} from './employees.js?v=staff35';
 import {escapeHtml as h,ITEM_TYPE_META} from '../model.js';
-import {dispatchTotals} from '../dispatch.js';
+import {dispatchTotals,dispatchPO} from '../dispatch.js?v=po40';
 import {grip} from '../rowMove.js';
 
 export function formalDraft(d,data){
@@ -13,7 +13,7 @@ export function formalDraft(d,data){
 
 const labels={company:'收货单位',recipientName:'联系人',recipientPhone:'联系电话',deliveryDate:'送货日期',address:'送货地址',memo:'整单备注'};
 export const columns=['NO','客户订单号','产品物料名称','类型','规格型号','单位','数量','备注'];
-export const cells=(r,i)=>[i+1,r.po||'/',[r.name,r.part].filter(Boolean).join('\n'),r.printType||'/',r.printSpec||'/',r.unit,r.qty,r.printRemark||''];
+export const cells=(r,i)=>[i+1,dispatchPO(r.po)||'/',[r.name,r.part].filter(Boolean).join('\n'),r.printType||'/',r.printSpec||'/',r.unit,r.qty,r.printRemark||''];
 
 export function shipmentDraft(doc,data){
   const shipment=data.Shipment_Header.find(s=>s.Shipment_ID===doc.noteNo);

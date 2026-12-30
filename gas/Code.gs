@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 3.9 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 4.0 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：库存、订单与借用管理
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '3.9';
+const SCHEMA_VERSION = '4.0';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -2072,16 +2072,21 @@ function dispatchRows(data, ids, quantities = {}) {
   }).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')) || a.id.localeCompare(b.id));
 }
 
-function groupDispatch(rows) {
+function dispatchPO(value){
+  return String(value||'').trim().replace(/^(?:PO\s*[·:：]\s*)+/i,'').trim();
+}
+
+function groupDispatch(rows,byPO=false) {
   const groups=new Map();
   for(const r of rows){
-    const key=JSON.stringify([r.partner,r.contact,r.address,r.contact?'':r.order]);
+    const po=dispatchPO(r.po);
+    const valid=po&& !/^(?:TBD|TBA|N\/A|NA|NONE|NULL|待定|待补|暂无|无|[-—/]+)$/i.test(po);
+    const key=JSON.stringify(byPO&&valid?['po',po]:[r.partner,r.contact,r.address,r.contact?'':r.order,byPO?po:'']);
     if(!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(r);
   }
   return [...groups.values()];
 }
-
 
 function archiveNote_(db,p) {
   if (!db.useApi || !p.requestId) fail_('INVALID_INPUT','归档需要 Sheets API 和请求编号');
@@ -2091,7 +2096,8 @@ function archiveNote_(db,p) {
   const draft=p.doc;
   const rows=dispatchRows(exportDbSnapshot_(db).data,draft.rows.map(r=>r.id),
     Object.fromEntries(draft.rows.map(r=>[r.id,r.qty])));
-  if(groupDispatch(rows).length!==1 || rows.some((row,i)=>Object.keys(row).some(k=>row[k]!==draft.rows[i][k])))
+  const mixed=groupDispatch(rows).length!==1;
+  if((mixed&&(!draft.mergeByPO||groupDispatch(rows,true).length!==1||!rows.some(r=>r.id===draft.destinationId))) || rows.some((row,i)=>Object.keys(row).some(k=>row[k]!==draft.rows[i][k])))
     fail_('INVALID_INPUT','明细或收件信息已变更，请刷新后重新核对');
   const date=todayStr_();
   const prefix='DN-'+date.replace(/-/g,'')+'-';
@@ -2107,13 +2113,19 @@ function archiveNote_(db,p) {
   for(const key of ['company','recipient','address','title','dri','po','memo','project','checker','sign'])
     doc[key]=String(draft[key]||'').trim();
   if(!doc.title||!doc.company||!doc.recipient||!doc.address) fail_('INVALID_INPUT','请补全收件资料');
+  const destination=rows.find(r=>r.id===draft.destinationId)||rows[0];
+  if(mixed){
+    doc.mergeByPO=true;
+    doc.destinationId=destination.id;
+    doc.po=dispatchPO(destination.po);
+  }
+  Object.assign(doc,senderSnapshot_(draft));
   if(draft.templateType==='formal'){
     if(draft.templateVersion!==1)fail_('INVALID_INPUT','送货单模板版本不兼容');
     doc.templateType='formal';
     doc.templateVersion=1;
     doc.title='送货单';
     doc.dri=doc.checker=doc.sign='';
-    Object.assign(doc,senderSnapshot_(draft));
     for(const key of ['deliveryDate','recipientName','recipientPhone'])doc[key]=String(draft[key]||'').trim();
     if(!doc.recipientName||!/^\d{4}-\d{2}-\d{2}$/.test(doc.deliveryDate)||
       !Number.isFinite(Date.parse(doc.deliveryDate))||new Date(doc.deliveryDate).toISOString().slice(0,10)!==doc.deliveryDate)
@@ -2130,7 +2142,7 @@ function archiveNote_(db,p) {
   const json=JSON.stringify(doc);
   if(json.length>48000)fail_('INVALID_INPUT','单据过长，请拆单');
   const note=upsertDbRow_(db,'Delivery_Note',{Note_ID:doc.noteNo,Request_ID:p.requestId,Print_Date:date,
-    Partner_ID:rows[0].partner,Document_JSON:json},false);
+    Partner_ID:destination.partner,Document_JSON:json},false);
   return {note};
 }
 

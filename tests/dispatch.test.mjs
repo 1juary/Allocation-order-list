@@ -184,3 +184,51 @@ test('第三方收货补打优先使用包裹快照，不改原客户',()=>{
    for(const v of ['代收公司','李工','0123','第三方地址'])assert.ok(text.includes(v));
  assert.equal(s.Partner_ID,partner);
 });
+
+test('同 PO 合并跨收货方明细，必须确认统一去向才能归档，空值和占位号不跨单位合并',()=>{
+  const {data,id,o,l}=sample();
+  const contact=data.Contact_Master.find(c=>c.Partner_ID!==o.Partner_ID&&c.Shipping_Address);
+  const other={...o,Order_ID:'ALT',Partner_ID:contact.Partner_ID,Contact_ID:contact.Contact_ID};
+  data.Order_Master.push(other);
+  data.Order_Line.push({...l,Order_ID:'ALT',Order_Line_ID:'ALT-L'});
+  const ids=[id,'ALT-L'];
+  for(const po of ['','TBD','待定','—','N/A']){
+    o.External_Order_No=other.External_Order_No=po;
+    assert.equal(drafts(data,ids).length,2);
+  }
+  o.External_Order_No='PO · ABC009';other.External_Order_No='ABC009';
+  assert.equal(drafts(data,ids,true,false).length,2);
+  const docs=drafts(data,ids,true);
+  assert.equal(docs.length,1);
+  const doc=docs[0];
+  assert.equal(doc.po,'ABC009');
+  assert.deepEqual(doc.rows.map(r=>r.id),ids);
+  const ctx=vm.createContext({data,Utilities:{formatDate:()=> '2026-12-30'}});
+  vm.runInContext(readFileSync('gas/Code.gs','utf8')+`
+    const db={useApi:true,tables:{},requests:[]};
+    for(const [key,headers] of Object.entries(TABLES))
+      db.tables[key]=buildMemoryTable_(key,1,headers,[headers,...(data[key]||[]).map(r=>headers.map(k=>r[k]??''))]);
+    this.archive=p=>archiveNote_(db,p);
+  `,ctx);
+  doc.rows.sort((a,b)=>a.id.localeCompare(b.id));
+  assert.throws(()=>ctx.archive({requestId:'no',doc}),/核对/);
+  const dest=doc.rows.find(r=>r.id==='ALT-L');
+  Object.assign(doc,{destinationId:dest.id,company:dest.company,recipient:dest.recipient,address:dest.address,Sender_Address:'发货仓 A'});
+  const note=ctx.archive({requestId:'yes',doc}).note;
+  assert.equal(note.Partner_ID,contact.Partner_ID);
+  assert.equal(JSON.parse(note.Document_JSON).Sender_Address,'发货仓 A');
+  assert.equal(JSON.parse(note.Document_JSON).rows.length,2);
+  other.External_Order_No='ABC010';
+  assert.equal(drafts(data,ids).length,2);
+});
+test('状态筛选按当前类别与搜索结果计数，展示 PO 和我司负责人',()=>{
+  const {data,o}=sample();
+  o.External_Order_No='PO · PO · QA999';
+  const html=renderOrdersView(data,{scope:'ALL',filters:{orderCategory:'RD_SAMPLE',orderStatus:'state:部分发货',orderQuery:'QA999'}});
+  assert.match(html,/部分发货 \(1\)/);
+  assert.match(html,/全部状态 \(1\)/);
+  assert.match(html,/我司 DRI：/);
+  assert.match(html,/PO · QA999/);
+  assert.doesNotMatch(html,/PO · PO · QA999/);
+  assert.match(html,/全部展开/);
+});

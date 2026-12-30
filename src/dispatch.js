@@ -27,10 +27,16 @@ export function dispatchRows(data, ids, quantities = {}) {
   }).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')) || a.id.localeCompare(b.id));
 }
 
-export function groupDispatch(rows) {
+export function dispatchPO(value){
+  return String(value||'').trim().replace(/^(?:PO\s*[·:：]\s*)+/i,'').trim();
+}
+
+export function groupDispatch(rows,byPO=false) {
   const groups=new Map();
   for(const r of rows){
-    const key=JSON.stringify([r.partner,r.contact,r.address,r.contact?'':r.order]);
+    const po=dispatchPO(r.po);
+    const valid=po&& !/^(?:TBD|TBA|N\/A|NA|NONE|NULL|待定|待补|暂无|无|[-—/]+)$/i.test(po);
+    const key=JSON.stringify(byPO&&valid?['po',po]:[r.partner,r.contact,r.address,r.contact?'':r.order,byPO?po:'']);
     if(!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(r);
   }

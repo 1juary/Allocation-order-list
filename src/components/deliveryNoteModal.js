@@ -1,23 +1,24 @@
-import {senderFields,bindSender} from './employees.js?v=staff35';
-import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=fold36';
+import {senderFields,bindSender,senderText} from './employees.js?v=staff35';
+import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=po40';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';
-import {businessDate,dispatchRows,dispatchTotals,groupDispatch} from '../dispatch.js';
+import {businessDate,dispatchRows,dispatchTotals,groupDispatch,dispatchPO} from '../dispatch.js?v=po40';
 import {createRequestId} from '../submitLock.js';
 
 const copies = {white:'存根联',pink:'客户联',yellow:'回单联'};
 const unique = values=>[...new Set(values.filter(Boolean))].join(' / ');
 const fields = {title:'标题',company:'收货单位',recipient:'收件人及电话',address:'地址',project:'项目',po:'合同 / PO',memo:'备注',dri:'制单人',checker:'仓管核对',sign:'跟进 / 签收'};
-export function drafts(data, ids, manual=false) {
+export function drafts(data, ids, manual=false, byPO=true) {
   const validated=dispatchRows(data,ids);
   const positions=new Map(ids.map((id,i)=>[id,i]));
   if(manual)validated.sort((a,b)=>positions.get(a.id)-positions.get(b.id));
-  return groupDispatch(validated).map(rows=>{
+  return groupDispatch(validated,byPO).map(rows=>{
     const first=rows[0];
-    return {rows,noteNo:'草稿-'+createRequestId('DN'),date:businessDate(),title:'发货通知单',
+    const mixed=groupDispatch(rows).length>1;
+    return {rows,mergeByPO:mixed,noteNo:'草稿-'+createRequestId('DN'),date:businessDate(),title:'发货通知单',
       company:first.company,recipient:first.recipient,address:first.address,project:unique(rows.map(r=>r.project)),
-      po:unique(rows.map(r=>r.po)),dri:unique(rows.map(r=>r.dri)),checker:'',sign:'',memo:'请按本次数量备货，实际发出以出库记录为准。'};
+      po:unique(rows.map(r=>dispatchPO(r.po))),dri:unique(rows.map(r=>r.dri)),checker:'',sign:'',memo:'请按本次数量备货，实际发出以出库记录为准。'};
   });
 }
 
@@ -43,7 +44,7 @@ function visibleNumber(d) {
 export function noteText(d) {
   if(d.templateType==='formal')return formalText(d);
   return [d.title+' · 仅供内部参考',[visibleNumber(d),d.date].filter(Boolean).join(' · '),...Object.keys(fields).filter(k=>k!=='title'&&d[k]).map(k=>fields[k]+'：'+d[k]),
-    ...d.rows.map((r,i)=>[i+1,r.date||'待定',r.order,r.name,r.part,r.spec,'× '+r.qty+' '+r.unit].filter(Boolean).join(' ')),
+    ...(senderText(d)?[senderText(d)]:[]),...d.rows.map((r,i)=>[i+1,r.date||'待定',r.order,r.name,r.part,r.spec,'× '+r.qty+' '+r.unit].filter(Boolean).join(' ')),
     '合计：'+dispatchTotals(d.rows)].join('\n');
 }
 
@@ -54,6 +55,7 @@ function sheet(d,paper='white') {
   <header class="dispatch-head"><b>仅供内部参考</b><h2>${h(d.title)}</h2><span>${h(copies[paper])}<br>${h(d.date)}</span></header>
   ${number ? `<p class="dn-code">单号 · ${h(number)}</p>` : ''}
   <div class="dispatch-meta">${['company','recipient','address','project','po'].map(k=>`<div><small>${fields[k]}</small> ${h(d[k]||'—')}</div>`).join('')}</div>
+  ${senderText(d)?`<p>${h(senderText(d))}</p>`:''}
   <table class="dn-table"><colgroup><col style="width:7%"><col style="width:10%"><col style="width:15%"><col style="width:25%"><col style="width:27%"><col style="width:9%"><col style="width:7%"></colgroup><thead><tr><th colspan="7">${[d.company,number,copies[paper]].filter(Boolean).map(h).join(' · ')}</th></tr>
   <tr><th>序号</th><th>日期</th><th>来源单号</th><th>物料 / 料号·图号</th><th>规格</th><th>数量</th><th>单位</th></tr></thead><tbody>
   ${d.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${h(r.date||'待定')}</td><td class="dn-source-order">${h(r.order)}</td><td>${h(r.name)}<br>${h(r.part)}</td><td>${h(r.spec)}</td><td><b>${h(r.qty)}</b></td><td>${h(r.unit)}</td></tr>`).join('')}</tbody></table>
@@ -66,7 +68,8 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
   const actual=!!historyDoc&&formal;
   if(actual)historyDoc=shipmentDraft(historyDoc,data);
   if(historyDoc)formal=historyDoc.templateType==='formal';
-  const docs=historyDoc?[historyDoc]:drafts(data,ids,manual).map(d=>formal?formalDraft(d,data):d);
+  const build=byPO=>drafts(data,ids,manual,byPO).map(d=>formal?formalDraft(d,data):d);
+  const docs=historyDoc?[historyDoc]:build(true);
   const inventory=computeInventoryModel(data).byItemMap;
   const minimum=formal?'3.3':'2.2';
   const live=store.state.mode==='live' && Number(store.state.schemaVersion)>=Number(minimum);
@@ -76,10 +79,16 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
     let index=0,paper='white';
     function show(){
       const d=docs[index], locked=(historyDoc&&!actual)||d.archived;
+      const destinations=d.mergeByPO&&!locked?groupDispatch(d.rows).map(g=>g.find(r=>r.id===d.destinationId)||g[0]):[];
+      const sender=!locked&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)?senderFields(data,d):'';
       container.innerHTML=`
-        ${docs.length>1?`<label class="field">按单位和收件资料拆为 ${docs.length} 张，请逐张核对
-        <select data-lookup="group" id="dn-group">${docs.map((x,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}. ${h(x.company)} · ${h(x.recipient||'待补收件人')} · ${x.rows.length} 项</option>`).join('')}</select></label>`:''}
-        ${locked?'':formal?formalEditor(d,store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5?senderFields(data,d):''):`<details class="optional-group" data-lines><summary>出货明细 · 数量与顺序 <span data-line-total></span></summary><div class="dn-qty">${d.rows.map((r,i)=>`<label data-movable="">${grip("移动出货物料")}<span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div></details>
+        ${destinations.length?`<div class="callout warn"><strong>同一 PO · ${h(d.po)}，收件资料不同</strong>
+        <label class="field">请确认全部 ${d.rows.length} 项的实际收货方
+        <select data-destination><option value="">选择统一收货方后可打印</option>${destinations.map(r=>`<option value="${h(r.id)}" ${r.id===d.destinationId?'selected':''}>${h([r.company,r.recipient,r.address].join(' · '))}</option>`).join('')}</select></label>
+        <button type="button" data-split>按收件资料拆单</button></div>`:''}
+        ${docs.length>1?`<label class="field">按 PO 和收件资料拆为 ${docs.length} 张，请逐张核对
+        <select data-lookup="group" id="dn-group">${docs.map((x,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}. ${h(x.po||"无 PO")} · ${h(x.company)} · ${h(x.recipient||'待补收件人')} · ${x.rows.length} 项</option>`).join('')}</select></label>`:''}
+        ${locked?'':formal?formalEditor(d,sender):`${sender}<details class="optional-group" data-lines><summary>出货明细 · 数量与顺序 <span data-line-total></span></summary><div class="dn-qty">${d.rows.map((r,i)=>`<label data-movable="">${grip("移动出货物料")}<span>${h(r.name)} · ${h(r.spec)} <small>${h(r.order)} · 待发 ${r.remaining} · 本地 ${inventory.get(r.item)?.localQty||0}</small></span><input type="number" min="1" step="1" max="${r.remaining}" required value="${r.qty}" data-qty="${i}">${h(r.unit)}</label>`).join('')}</div></details>
         <details class="optional-group" ${!d.recipient||!d.address?'open':''}><summary>收件信息、备注与签字</summary><div class="form-grid">${Object.keys(fields).map(k=>`<label class="field">${fields[k]}<input ${['checker','dri','sign'].includes(k)?'data-suggest="dri"':k==='project'?'data-suggest="project"':''} maxlength="180"  data-field="${k}" value="${h(d[k])}"></label>`).join('')}</div></details>`}
         <div class="dn-toolbar"><select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>
         <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>${formal?'<button type="button" data-excel>导出 Excel</button>':''}
@@ -87,6 +96,30 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         <div hidden data-destination-warning role="status" style="background:#fff5dc;color:#814800;padding:8px">本单收货信息已修改，请核对实际收件人和地址。修改仅用于本单。</div><output aria-live="polite"></output><div class="dn-stage"></div>`;
       const q=s=>container.querySelector(s);
       bindSender(container,data);
+      if(destinations.length){
+        q('[data-destination]').onchange=e=>{
+          const row=destinations.find(r=>r.id===e.target.value);
+          d.destinationId=row?.id||'';
+          if(row){
+            const c=data.Contact_Master.find(c=>c.Contact_ID===row.contact);
+            Object.assign(d,{company:row.company,address:row.address,recipient:row.recipient,
+              recipientName:c?.Contact_Name||'',recipientPhone:c?.Phone||''});
+          }
+          show();
+        };
+        q('[data-split]').onclick=()=>{
+          const selected=new Map(d.rows.map(r=>[r.id,r]));
+          const parts=drafts(data,[...selected.keys()],true,false).map(part=>{
+            const doc=formal?formalDraft(part,data):part;
+            doc.rows=part.rows.map(r=>selected.get(r.id));
+            for(const k of ['Sender_Name','Sender_Phone','Sender_Company','Sender_Address','deliveryDate','memo','title'])doc[k]=d[k];
+            return doc;
+          });
+          docs.splice(index,1,...parts);
+          original.splice(index,1,...parts.map(({company,recipient,address})=>({company,recipient,address})));
+          show();
+        };
+      }
       const quantities=q('.dn-qty');
       if(quantities)quantities.addEventListener('rowsmoved',({detail:{from,to,rows}})=>{
         d.rows.splice(to,0,d.rows.splice(from,1)[0]);
@@ -106,14 +139,20 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
           q('[data-line-total]').textContent=`（${d.rows.length} 行 · ${invalid?'请核对数量':dispatchTotals(d.rows)}）`;
           if(invalid)lines.open=true;
         }
+        const pendingDestination=destinations.length&&!d.destinationId;
         const missing=!locked && (!d.title.trim()||!d.company.trim()||!d.recipient.trim()||!d.address.trim()||
           (formal&&(!d.deliveryDate||!d.recipientName.trim())));
         const sums=new Map();
         for(const row of d.rows) sums.set(row.item,(sums.get(row.item)||0)+row.qty);
         const shortage=!actual&&!locked && [...sums].some(([key,n])=>n>(inventory.get(key)?.localQty||0));
-        error.textContent=bad?'请填写不超过待发量的正整数':missing?(formal?'请补全送货日期、收货单位、联系人和地址':'请补全标题、收货单位、收件人和地址'):shortage?'本单有物料超过本地可用库存，请确认备货。':'';
-        for(const b of container.querySelectorAll('button:not(.move-grip)')) b.disabled=!!bad||!!missing;
-        q('.dn-stage').innerHTML=bad?'':(paper==='all'?Object.keys(copies):[paper]).map(k=>sheet(d,k)).join('');
+        error.textContent=pendingDestination?'请确认收件资料，或按收件资料拆单':bad?'请填写不超过待发量的正整数':missing?(formal?'请补全送货日期、收货单位、联系人和地址':'请补全标题、收货单位、收件人和地址'):shortage?'本单有物料超过本地可用库存，请确认备货。':'';
+        for(const b of container.querySelectorAll('.dn-toolbar button')) b.disabled=!!bad||!!missing||!!pendingDestination;
+        if(live&&Number(store.state.schemaVersion)<4&&(d.mergeByPO||(!formal&&senderText(d)))&&q('[data-archive]')){
+          q('[data-archive]').disabled=true;
+          q('[data-archive]').textContent='此单归档需 GAS 4.0';
+        }
+        const preview=pendingDestination?{...d,company:'请确认统一收货方',recipient:'',recipientName:'',recipientPhone:'',address:''}:d;
+        q('.dn-stage').innerHTML=bad?'':(paper==='all'?Object.keys(copies):[paper]).map(k=>sheet(preview,k)).join('');
       }
       container.oninput=e=>{
         const el=e.target;
@@ -136,7 +175,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         try{
           const snapshot=structuredClone(d);
           const names=paper==='all'?Object.values(copies):[copies[paper]];
-          const {deliveryWorkbook}=await import('../deliveryWorkbook.js?v=staff35');
+          const {deliveryWorkbook}=await import('../deliveryWorkbook.js?v=po40');
           const link=document.createElement('a');
           link.download=`送货单-${snapshot.company}-${snapshot.deliveryDate}-${names.length===1?names[0]:'全部三联'}.xlsx`.replace(/[\\/:*?"<>|]/g,'_');
           link.href=URL.createObjectURL(deliveryWorkbook(snapshot,names));

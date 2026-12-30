@@ -23,7 +23,7 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=fold36';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=po40';
 import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
@@ -52,7 +52,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=loan38';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=batchMove39';
+import { renderOrdersView } from './views/ordersView.js?v=po40';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 
 const ROUTES = {
@@ -2054,6 +2054,15 @@ function init() {
       return;
     }
 
+    const bulk=e.target.closest('[data-expand-visible]');
+    if(bulk){
+      const ids=new Set(store.state.filters.expandedOrders||[]);
+      for(const btn of document.querySelectorAll('.orders-table [data-toggle-order-expand]')){
+        const id=btn.dataset.toggleOrderExpand;
+        if(bulk.dataset.expandVisible==='1')ids.add(id);else ids.delete(id);
+      }
+      store.state.filters.expandedOrders=[...ids];renderShell();return;
+    }
     const orderExpandBtn = e.target.closest('[data-toggle-order-expand]');
     if (orderExpandBtn) {
       e.stopPropagation();

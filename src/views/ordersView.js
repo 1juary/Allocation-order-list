@@ -1,5 +1,6 @@
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
+import {dispatchPO} from '../dispatch.js?v=po40';
 import {readSequence} from '../orderSequence.js?v=sort36';
 import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
@@ -91,6 +92,11 @@ function sortArrow(activeField, activeDir, field) {
   return `<span class="sort-arrow is-active" aria-hidden="true">${activeDir === 'asc' ? '↑' : '↓'}</span>`;
 }
 
+function orderHeading(o){
+  const po=dispatchPO(o.External_Order_No);
+  return po?'PO · '+po:o.Order_ID;
+}
+
 export function renderOrdersView(data, state) {
   const scope = state.scope || 'ALL';
   const catFilter = state.filters.orderCategory || 'ALL';
@@ -122,24 +128,13 @@ export function renderOrdersView(data, state) {
     counts[key] = scopedOrders.filter(x => x.o.Order_Category === key).length;
   }
 
-  const activeCount = scopedOrders.filter(x => !x.alert.isClosed).length;
-  const closedCount = scopedOrders.filter(x => x.alert.isClosed).length;
-  const commOpenCount = scopedOrders.filter(({ o }) =>
-    (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER') &&
-    o.Status !== 'Cancelled' &&
-    (o.Invoice_Status === 'Pending' || (!o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0))
-  ).length;
-  const overdueCount = scopedOrders.filter(({ alert }) =>
-    alert.deliveryLevel === 'overdue' || alert.deliveryLevel === 'stale_overdue' || alert.paymentOverdue
-  ).length;
-
   const DRILLDOWN_LABELS = {
     OUTBOUND_OPEN: '驾驶舱下钻：待发货单据（正式单 + 研发寄送）',
     INBOUND_OPEN: '驾驶舱下钻：在途待收（采购、零采、委外）',
     RECEIVABLE_OPEN: '驾驶舱下钻：正式订单待回款'
   };
 
-  const visibleEntries = scopedOrders.filter(({ o, lines, alert, stamp }) => {
+  const candidates = scopedOrders.filter(({ o, lines, alert, stamp }) => {
     // 1) 类型或驾驶舱下钻过滤
     if (catFilter === 'OUTBOUND_OPEN') {
       if (!((o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && !alert.isClosed)) return false;
@@ -151,22 +146,22 @@ export function renderOrdersView(data, state) {
       return false;
     }
 
-    // 2) O3: 执行状态二次过滤
-    if (statusFilter === 'ACTIVE' && alert.isClosed) return false;
-    if (statusFilter === 'CLOSED' && !alert.isClosed) return false;
-    if (statusFilter === 'COMMERCIAL_OPEN') {
-      const isComm = (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'SUBCONTRACT' || o.Order_Category === 'PO_SUPPLIER') &&
-        o.Status !== 'Cancelled' &&
-        (o.Invoice_Status === 'Pending' || (!o.Actual_Payment_Date && parseNum(o.Payment_Amount) > 0));
-      if (!isComm) return false;
-    }
-    if (statusFilter === 'OVERDUE') {
-      if (!(alert.deliveryLevel === 'overdue' || alert.deliveryLevel === 'stale_overdue' || alert.paymentOverdue)) return false;
-    }
-
-    // 3) 搜索关键词
-    if (q && !matches(`${orderText(o,idx)} ${stamp.primary}`,q)) return false;
-    return true;
+    return !q||matches(`${orderText(o,idx)} ${stamp.primary}`,q);
+  });
+  const totals=new Map();
+  const count=k=>totals.get(k)||0;
+  const visibleEntries=candidates.filter(entry=>{
+    const {o,lines,alert}=entry;
+    const dir=ORDER_CATEGORY_META[o.Order_Category]?.dir;
+    const progress=entry.progress=orderProgress(data,o,lines,itemsById);
+    const label=entry.label=progress.status||(o.Status==='Partial'?
+      (dir==='INBOUND'?'部分到货':dir==='OUTBOUND'?'部分发货':'部分执行'):STATUS_CN[o.Status]||o.Status||'待执行');
+    const keys=['ALL',alert.isClosed?'CLOSED':'ACTIVE','state:'+label];
+    if(['SO_FORMAL','SUBCONTRACT','PO_SUPPLIER'].includes(o.Order_Category)&&o.Status!=='Cancelled'&&
+      (o.Invoice_Status==='Pending'||(!o.Actual_Payment_Date&&parseNum(o.Payment_Amount)>0)))keys.push('COMMERCIAL_OPEN');
+    if(['overdue','stale_overdue'].includes(alert.deliveryLevel)||alert.paymentOverdue)keys.push('OVERDUE');
+    keys.forEach(k=>totals.set(k,count(k)+1));
+    return keys.includes(statusFilter);
   });
 
   // O3: 表头排序（默认智能排序：未完结逾期优先 -> 计划日期升序 -> 已完结/已取消沉底）
@@ -223,15 +218,13 @@ export function renderOrdersView(data, state) {
   ).join('');
 
   const today=businessDate();
-  const statusOptions = [
-    ['ACTIVE', `进行中 (${activeCount})`],
-    ['CLOSED', `已完结 / 取消 (${closedCount})`],
-    ['ALL', '全部状态'],
-    ['COMMERCIAL_OPEN', `待开票/回款 (${commOpenCount})`],
-    ['OVERDUE', `已逾期 (${overdueCount})`]
-  ].map(([k, label]) =>
-    `<option value="${k}"${statusFilter===k?" selected":""}>${label}</option>`
-  ).join('');
+  const exact=new Set(['待执行','部分发货','部分到货','待调拨','部分调拨','已调拨','已完结','已取消']);
+  for(const k of [...totals.keys(),statusFilter])if(k.startsWith('state:'))exact.add(k.slice(6));
+  const statusOptions=[
+    ['ACTIVE','进行中'],['ALL','全部状态'],
+    ...[...exact].filter(label=>count('state:'+label)||statusFilter==='state:'+label||(['SO_FORMAL','RD_SAMPLE'].includes(catFilter)&&['待执行','部分发货','已完结','已取消'].includes(label))).map(label=>['state:'+label,label]),
+    ['CLOSED','已完结 / 取消'],['COMMERCIAL_OPEN','待开票/回款'],['OVERDUE','已逾期']
+  ].map(([k,label])=>`<option value="${escapeHtml(k)}"${statusFilter===k?' selected':''}>${escapeHtml(label)} (${count(k)})</option>`).join('');
 
   const place=state.filters.orderPlace||'主仓库';
   const expandedOrders = new Set(Array.isArray(state.filters.expandedOrders) ? state.filters.expandedOrders : []);
@@ -249,9 +242,9 @@ export function renderOrdersView(data, state) {
   const cards = board ? lanes.map(([status,label]) => {
     const group = visibleEntries.filter(({o}) => (lanes.some(([key])=>key===o.Status) ? o.Status : 'Open') === status);
     return `<details class="order-lane" ${['Done','Cancelled'].includes(status)?'':'open'}><summary><i data-lane="${status}"></i>${label}<small>${group.length}</small></summary>
-      ${group.map(({o,lines,alert,stamp})=>{
+      ${group.map(({o,lines,alert,stamp,progress})=>{
         const active = lines.filter(l => l.Line_Status !== 'Cancelled');
-        const progress=orderProgress(data,o,lines,itemsById);
+
         const cardReq = active.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
         const cardFul = active.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
         const cardPct = cardReq > 0 ? Math.min(100, Math.round((cardFul / cardReq) * 100)) : 0;
@@ -259,7 +252,7 @@ export function renderOrdersView(data, state) {
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
           <small class="mono" style="display:flex;justify-content:space-between;gap:0.4rem;width:100%;"><span>${escapeHtml(o.Order_ID)}</span><span class="muted">${escapeHtml(stamp.day || stamp.primary)}</span></small>
           <strong>${escapeHtml(partnersById[o.Partner_ID]?.Partner_Name || (o.Order_Category==='INTERNAL' && o.Partner_ID) || o.Project_ID || '内部单据')}</strong>
-          <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)}</span>
+          <span>${escapeHtml(ORDER_CATEGORY_META[o.Order_Category]?.label || o.Order_Category)} · 我司 DRI：${escapeHtml(o.Our_DRI||"—")}</span>
           <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
           ${cardReq > 0 ? `<div class="fulfill-track" style="width:100%;margin:4px 0 2px;"><div class="fulfill-fill ${cardPct === 0 ? 'is-zero' : ''} ${cardPct >= 100 ? 'is-done' : ''}" style="width:${cardPct}%"></div></div>` : ''}
           <small>${escapeHtml(progress.summary)} ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
@@ -314,6 +307,7 @@ export function renderOrdersView(data, state) {
           ${placePicker(data,'orderPlace',place)}
 
 ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
+          ${!board&&!dnMode&&visibleEntries.length?`<button class="sm" data-expand-visible="1">全部展开</button><button class="sm" data-expand-visible="0">全部收起</button>`:''}
           <span class="muted result-count">共 ${visibleEntries.length} 笔单据</span>
         </div>
       </header>
@@ -339,10 +333,10 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
               <th class="orders-col-partner">往来对象与项目</th>
               <th class="orders-col-lines">
                 <button type="button" class="th-sort-btn" data-order-sort="planned">
-                  <span>物料清单与执行进度</span>${sortArrow(sortField, sortDir, 'planned')}
+                  <span>订单号与执行进度</span>${sortArrow(sortField, sortDir, 'planned')}
                 </button>
               </th>
-              <th class="orders-col-purpose">背景用途 / 外部单号</th>
+              <th class="orders-col-purpose">背景用途</th>
               <th class="orders-col-comm">
                 <button type="button" class="th-sort-btn" data-order-sort="amount">
                   <span>商务与回款周期</span>${sortArrow(sortField, sortDir, 'amount')}
@@ -352,14 +346,14 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
             </tr>
           </thead>
           <tbody>
-${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowIndex) => {
+${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress, label:statusLabel }, rowIndex) => {
               const meta = ORDER_CATEGORY_META[o.Order_Category] || { label: o.Order_Category, dir: 'OUTBOUND' };
               const ptn = partnersById[o.Partner_ID];
               const cnt = contactsById[o.Contact_ID];
               const isInbound = meta.dir === 'INBOUND';
               const isOutbound = meta.dir === 'OUTBOUND';
               const isInternal = meta.dir === 'INTERNAL';
-              const progress=orderProgress(data,o,lines,itemsById);
+
               const statusRaw = String(o.Status || 'Open');
               const stateKey = statusRaw.toLowerCase();
               const isSelected = state.inspected?.kind === 'order' && state.inspected?.id === o.Order_ID;
@@ -447,7 +441,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                       <span class="mono" style="font-size:12px;color:var(--ink-primary);" title="${escapeHtml(stamp.latest ? `建单时间 ${stamp.primary} · 最近变动 ${stamp.latest}` : `业务时间 ${stamp.primary}`)}">${escapeHtml(String(stamp.primary).split(" ")[0].replace(/^\d{4}-/,""))}</span>
                       <span class="status-inline" data-state="${escapeHtml(stateKey)}">
                             <span class="status-dot" aria-hidden="true"></span>
-                        <span>${escapeHtml(progress.status || (statusRaw==='Partial'?(isInbound?'部分到货':isOutbound?'部分发货':'部分执行'):STATUS_CN[statusRaw]||statusRaw))}</span>
+                        <span>${escapeHtml(statusLabel)}</span>
                           </span>
                       ${catFilter==='ALL'?`<span class="muted">${escapeHtml(meta.label)}</span>`:''}
                         </div>
@@ -458,15 +452,15 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                     <button type="button" class="title-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
                       ${escapeHtml(o.Production_Location || ptn?.Partner_Name || o.Partner_ID || '内部流转')}
                     </button>
-                  <div class="orders-meta-line muted" title="${escapeHtml([o.Stage,o.Our_DRI,cnt?.Contact_Name,cnt?.Phone].filter(Boolean).join(' · '))}">
-                    ${escapeHtml([o.Project_ID||'—',o.Our_DRI].filter(Boolean).join(' · '))}
+                  <div class="orders-meta-line muted" title="${escapeHtml([o.Stage,'我司负责人：'+(o.Our_DRI||'—'),cnt?.Contact_Name&&'对方联系人：'+cnt.Contact_Name,cnt?.Phone].filter(Boolean).join(' · '))}">
+                    ${escapeHtml([o.Project_ID||'—','我司 DRI：'+(o.Our_DRI||'—')].filter(Boolean).join(' · '))}
                   </div>
 
                   </td>
                   <td class="orders-col-lines">
                     <div class="order-summary-head">
-                      <button type="button" class="title-link order-list-link" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
-                        ${escapeHtml(itemsById[displayLines[0]?.Item_ID]?.Item_Name||displayLines[0]?.Item_ID||'无物料')}${displayLines.length>1?' 等 '+displayLines.length+' 项':''}
+                      <button type="button" class="title-link order-list-link" title="${escapeHtml(orderHeading(o))}" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">
+                        ${escapeHtml(orderHeading(o))}
                       </button>
                   </div>
                   <div class="execution-summary">
@@ -480,7 +474,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp }, rowInd
                   <td class="orders-col-purpose">
                     ${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div><span class="tag" data-tone="amber">有取消交付记录</span></div>':''}
                     <div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="${escapeHtml(o.Purpose_Background||'')}">${escapeHtml(o.Purpose_Background || '—')}</div>
-                    ${o.External_Order_No ? `<div><span class="po-badge mono">PO · ${escapeHtml(o.External_Order_No)}</span></div>` : ''}
+
                   </td>
                   <td class="orders-col-comm">
                     ${isNonCommercial ? `<span class="muted" style="font-size:11.8px;">免结算</span>` : `
