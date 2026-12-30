@@ -50,7 +50,7 @@ TMP 的 `Reference_PO_ID` 是选填弱引用，只能指向同一公司的有效
 
 ## 上线与旧数据
 
-1. 备份生产工作簿和 Apps Script 当前部署，先在副本验收。已到 GAS 4.2 的工作簿直接升级到仓库 GAS 5.0；在含 `gas/ops/DatabaseOps.gs` 的维护项目中运行一次 `migrateAllocation50`。
+1. 备份生产工作簿和 Apps Script 当前部署，先在副本验收。已到 GAS 4.2 的工作簿直接升级到仓库 GAS 5.0；在同一 Apps Script 项目由编辑器运行一次 `migrateAllocation50`。
 2. 该迁移只给 `Order_Master` 追加第 28 列 `PO_ID`、给 `Order_Line` 追加第 13 列 `PO_Line_ID`，并新建 `Customer_PO`、`Customer_PO_Line`、`PO_Change_Log` 三张空表。重复运行不会重复写入，不改旧行、库存或原列顺序。
 3. 若生产仍是更早的 GAS 版本，先按原有迁移流程补到 4.2，再运行 5.0。不要把 5.0 源码直接覆盖到尚未补齐旧表头的副本后跳过迁移。
 4. 发布新的 Apps Script Web 版本并刷新工作台。前端只在实时 GAS 版本达到 5.0 后允许客户 PO 写入，旧后端不会静默丢掉关联字段。
@@ -61,7 +61,7 @@ TMP 的 `Reference_PO_ID` 是选填弱引用，只能指向同一公司的有效
 
 ## 代码位置
 
-- 服务端业务、校验、出库复核和转正合并事务：`gas/Code.gs`；建表、迁移和照片目录配置：`gas/ops/DatabaseOps.gs`。职责边界见 [GAS 业务代码与数据库运维](GAS_RUNTIME_AND_OPS.md)。
+- 服务端业务、校验、出库复核、转正合并事务及编辑器手工维护函数统一在 `gas/Code.gs`；过时 migration 已删除，当前保留 GAS 5.0 迁移与现行建表入口。
 - 前端共用进度、公司分组、配额与本地演示事务：`src/customerPO.js`。
 - 公司主列表：`src/views/customerPOView.js`；样式：`styles/customer-po.css`。
 - 建单与转正表单：`src/components/customerPOModal.js`。

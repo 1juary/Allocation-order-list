@@ -15,7 +15,7 @@ function setup(){
     Utilities:{getUuid:()=>String(++n),base64Decode:s=>Array.from(Buffer.from(s,'base64')),
       newBlob:(a,b,c)=>c,computeDigest:(a,b)=>b,DigestAlgorithm:{SHA_256:1},
       base64Encode:()=> 'AQ==',base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url')}};
-  vm.runInNewContext(readFileSync('gas/Code.gs','utf8')+'\n'+readFileSync('gas/ops/DatabaseOps.gs','utf8')+';this.tables=TABLES;',ctx);
+  vm.runInNewContext(readFileSync('gas/Code.gs','utf8')+';this.tables=TABLES;',ctx);
   const db={tables:{},requests:[],useApi:true};
   for(const [k,h] of Object.entries(ctx.tables))db.tables[k]=ctx.buildMemoryTable_(k,1,h,[h,...(k==='Item_Master'?[['A'],['B']]:[])]);
   ctx.openDb_=()=>db;

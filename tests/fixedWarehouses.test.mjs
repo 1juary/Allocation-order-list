@@ -7,9 +7,7 @@ import {renderDashboardView} from '../src/views/dashboardView.js';
 import {fixedLocations,internalTargetLocations,placePicker} from '../src/warehouse.js';
 
 const gas={Utilities:{getUuid:()=> 'fake',formatDate:()=> '2026-12-28'}};
-const runtimeSource=readFileSync('gas/Code.gs','utf8');
-const opsSource=readFileSync('gas/ops/DatabaseOps.gs','utf8');
-vm.runInNewContext(runtimeSource+'\n'+opsSource+';this.tables=TABLES;',gas);
+vm.runInNewContext(readFileSync('gas/Code.gs','utf8')+';this.tables=TABLES;',gas);
 function database(seed){
   const db={requests:[],useApi:true,tables:{},receipts:[]};
   for(const [k,h] of Object.entries(gas.tables))
@@ -118,52 +116,6 @@ test('个人直发按保管人核销多笔领用，冲销恢复原来源',()=>{
   assert.throws(reverse,/冲销/);
   gas.recordOutbound_(db,{...p,Qty:5});
   assert.deepEqual(links().slice(4),[['LED-002',2],['LED-003',3]]);
-});
-
-test('迁移先核对所有旧表，再追加表头，重复运行不再写入',()=>{
-  let writes=0;
-  const sheets={};
-  const create=(name,headers=[])=>sheets[name]={
-    headers,getLastColumn:()=>headers.length,getMaxColumns:()=>26,
-    getRange:(row,col)=>({getValues:()=>[headers],setValues:([values])=>{
-      assert.equal(row,1);assert.equal(col,headers.length+1);headers.push(...values);writes++;
-    }})
-  };
-  create('Shipment_Header',gas.tables.Shipment_Header.slice(0,16));
-  create('Order_Line',gas.tables.Order_Line.slice(0,9));
-  create('Inventory_Ledger',gas.tables.Inventory_Ledger.slice(0,20));
-  gas.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};
-  gas.PropertiesService={getScriptProperties:()=>({getProperty:()=>'test'})};
-  gas.SpreadsheetApp={openById:()=>({getSheetByName:name=>sheets[name],insertSheet:create}),flush(){}};
-  sheets.Inventory_Ledger.headers[19]='unexpected';
-  assert.throws(()=>gas.migrateAllocation35(),/表头/);
-  assert.equal(writes,0);
-  sheets.Inventory_Ledger.headers[19]='Holder_Person';
-  gas.migrateAllocation35();
-  gas.migrateAllocation35();
-  assert.equal(writes,7);
-  for(const [k,sheet] of Object.entries(sheets))assert.deepEqual([...sheet.headers],[...gas.tables[k]]);
-});
-
-test('GAS 4.2 迁移只给 Order_Master 追加默认发货人列',()=>{
-  let writes=0;
-  const sheet={headers:gas.tables.Order_Master.slice(0,26),maxColumns:26,
-    getLastColumn(){return this.headers.length},getMaxColumns(){return this.maxColumns},
-    insertColumnsAfter(after,n){this.maxColumns+=n},
-    getRange(row,col,rows,cols){return {
-      getValues:()=>[sheet.headers.slice(col-1,col-1+cols)],
-      setValue:value=>{while(sheet.headers.length<col-1)sheet.headers.push('');sheet.headers[col-1]=value;writes++}
-    }}};
-  gas.LockService={getScriptLock:()=>({waitLock(){},releaseLock(){}})};
-  gas.PropertiesService={getScriptProperties:()=>({getProperty:()=>'test'})};
-  gas.SpreadsheetApp={openById:()=>({getSheetByName:name=>name==='Order_Master'?sheet:null}),flush(){}};
-  const result=gas.migrateAllocation42();
-  assert.equal(result.header,'Default_Sender_Employee_ID');
-  assert.equal(sheet.headers[26],'Default_Sender_Employee_ID');
-  gas.migrateAllocation42();
-  assert.equal(writes,1);
-  // 4.2 remains a narrow migration; later schema columns are owned by migrateAllocation50.
-  assert.deepEqual([...sheet.headers],[...gas.tables.Order_Master.slice(0,27)]);
 });
 
 test('前端与 GAS 发货校验、个人库存分摊逻辑一致',()=>{

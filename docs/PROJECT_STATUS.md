@@ -13,7 +13,7 @@
 | 仓库与 GitHub Pages | 客户 PO 版本已推送，入口使用 `app.js?v=po51` / `customer-po.css?v=po50`；旧 GAS 尚无客户 PO 表时自动保留原订单台账。完整本地演示可走通建正式 PO、白名单 ORD、拦截至 TMP、并入正式 PO 和同公司合包核销。 | 已发布并复核 |
 | Apps Script 生产部署 | 最近一次由用户确认的生产 `/exec` 为旧版本；仓库源码现为 GAS 5.0。助手未读取或写入生产 Apps Script / Google Sheets。 | 待维护人备份、迁移并手动部署 5.0 |
 | 生产 Google Sheets | 5.0 需先满足 4.2：`Order_Master` 第 27 列为 `Default_Sender_Employee_ID`。然后运行 `migrateAllocation50`：追加 `Order_Master!AB1=PO_ID`、`Order_Line!M1=PO_Line_ID`，并新建 `Customer_PO`、`Customer_PO_Line`、`PO_Change_Log`。 | 待备份后在副本验收并运行 5.0 迁移 |
-| 自动化与浏览器验证 | `node --test`：198 项通过，其中 13 项客户 PO 专项、3 项运行时/数据库运维分离；覆盖白名单、跨 ORD 配额、实际核销、同公司合包、转正合并、审计、旧后端回退、维护脚本隔离与迁移。 | 本地通过；真实 GAS 5.0 云端写入待维护人部署后验收 |
+| 自动化与浏览器验证 | `node --test`：196 项通过，其中 13 项客户 PO 专项、3 项 GAS 清理约束；覆盖白名单、跨 ORD 配额、实际核销、同公司合包、转正合并、审计、旧后端回退、现行迁移与过时 migration 删除。 | 本地通过；真实 GAS 5.0 云端写入待维护人部署后验收 |
 
 ## GAS 5.0 完成内容
 
@@ -24,7 +24,7 @@
 - **同公司合包。** 发货抽屉可勾选其他同公司 ORD，包裹头只有一个，出库流水仍按原 ORD 行各自保存和核销；跨公司合并由前后端共同拒绝。
 - **阻断出口。** 清单外或超量物料提交前可转入独立 TMP，带入原公司、项目建议、参考 PO、物料、数量和日期；创建后只预填 ORD，不自动发货或扣库。
 - **旧数据边界。** `migrateAllocation50` 不自动猜历史单归属。未绑定历史正式单继续显示提示并可在平铺视图核对；未关联 ORD 的直接出库不自动计入 PO。
-- **运行时与数据库运维分离。** 生产 `gas/Code.gs` 不再包含迁移、建表或照片目录配置函数，Web API 拒绝 `initSchema`；这些入口只在 `gas/ops/DatabaseOps.gs` 由维护人从编辑器运行，详见[职责边界](GAS_RUNTIME_AND_OPS.md)。
+- **GAS 单文件清理。** 业务代码与必要的手工数据库维护函数都保留在 `gas/Code.gs`，不新增独立运维项目；删除 3.1–4.2 的旧 migration 链，只保留 `migrateAllocation50`、现行 `setupSheetsManually/initSchema_` 和照片目录配置。维护函数仍不注册为 Web action。
 
 ## GAS 4.2 完成内容
 
@@ -73,16 +73,9 @@
 - **窄屏三行网格。** 390px 下物料独占首行，批次独占第二行，库存胶囊与步进器在第三行左右分开；页面与抽屉横向溢出均为 0。
 - **实测尺寸。** 桌面物料下拉约 525px，可完整显示 `ITM-004 · 物料 D · 光学采集子板 · PN-OPT-301`；库存 106px、批次 247px、步进器 92px、删除 28px，各区域边界无交叠。
 
-## GAS 4.2 + 工作簿手动操作顺序
+## GAS 4.2 历史迁移说明（已失效）
 
-1. 备份生产工作簿与 Apps Script 当前部署。
-2. 在 Apps Script 中用仓库 [`gas/Code.gs`](../gas/Code.gs) 全文替换并保存；脚本属性、`appsscript.json` 和 Sheets 高级服务不变。
-3. **先运行一次 `migrateAllocation42`**。它只在 `Order_Master` 第 27 列写入 `Default_Sender_Employee_ID`，不修改任何业务行。等价手工操作是只往 `Order_Master!AA1` 写该表头。
-4. 确认 `Order_Master!AA1 = Default_Sender_Employee_ID` 后，在“部署 → 管理部署”编辑原 Web 应用，选择新版本发布；保留原 `/exec` 地址。
-5. 重新打开 `/exec`，确认 `schemaVersion` 为 `4.2` 且仍为 `sheets-v4-batch`。
-6. 刷新工作台。新建或编辑出货订单并确认默认发货人；下笔出库应自动带入员工资料，缺少必要实际发货字段时服务端拒绝。
-
-不要运行 `setupSheetsManually`，不要重排旧列。生产仍为旧 GAS 时新前端会提示先升级 4.2，不会把默认发货人静默写丢。
+GAS 4.2 的 `migrateAllocation42` 及其他 3.1–4.2 migration 链已经从当前源码删除，不能再按旧步骤查找或运行。当前工作簿若已完成 4.2（`Order_Master!AA1 = Default_Sender_Employee_ID`），备份后从编辑器运行 `migrateAllocation50` 升级到 5.0；若是空白新工作簿，运行 `setupSheetsManually` 直接建立当前结构。历史版本说明只用于追溯数据来源。
 
 ## 本地验证记录
 
