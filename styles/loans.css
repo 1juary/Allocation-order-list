@@ -40,14 +40,11 @@
 }
 
 /* Transfer, custody and loan sections share one alignment grid. */
-#action-drawer:has(#action-drawer-form[data-action="recordTransferOrAdjust"]) {
-  min-width:min(47rem, 100vw);
-}
 #action-drawer-form[data-action="recordTransferOrAdjust"] {
   container:transfer / inline-size;
   --tr-pad:clamp(12px,1.2vw,16px);
   width:100%;
-  min-width:min(44rem, calc(100vw - 3rem));
+  min-width:0;
 }
 #action-drawer-form .loan-sections { display:contents; }
 #action-drawer-form[data-action="recordTransferOrAdjust"] :is(.drawer-primary-box,#tr-move-fields,[data-loan-terms],[data-sources]) {

@@ -18,7 +18,6 @@
 .sr-only { position:absolute!important; width:1px!important; height:1px!important; padding:0!important; margin:-1px!important; overflow:hidden!important; clip:rect(0,0,0,0)!important; white-space:nowrap!important; border:0!important; }
 
 dialog#action-drawer.side-drawer {
-  width: clamp(660px, 47vw, 860px);
   background:#f4f6f9;
 }
 #action-drawer > .action-drawer-head {
@@ -193,9 +192,7 @@ dialog#action-drawer.side-drawer {
   .impact-copy small {white-space:normal}
 }
 
-/* Reference-alignment pass: exact 640px rhythm, icon buttons, risk rows and compact footer. */
-body {--action-width:min(640px,100vw)}
-body dialog#action-drawer.side-drawer {width:min(640px,100vw);min-width:0;max-width:100vw}
+/* Action drawer controls and footer. */
 #action-drawer > #drawer-body {padding:20px 20px 0}
 .action-info-btn {display:grid;place-items:center;padding:0}
 .action-info-btn svg,.action-close-btn svg {width:17px;height:17px;display:block}
@@ -224,7 +221,6 @@ body dialog#action-drawer.side-drawer {width:min(640px,100vw);min-width:0;max-wi
 .impact-summary {padding-top:9px;padding-bottom:9px}
 .impact-details>summary {top:10px}
 @media(max-width:620px){
-  dialog#action-drawer.side-drawer {width:100vw}
   #action-drawer > #drawer-body {padding:14px 12px 0}
   .footer-hint {display:none}
   #action-drawer-form .dialog-actions [data-close="action-drawer"] {margin-right:auto}
@@ -696,7 +692,7 @@ dialog#action-drawer.side-drawer {padding:0}
 @media print { .help-dot,.drawer-tooltip {display:none!important} }
 /* Five shared layers: navigation, source, materials, destination, actions. */
 body dialog#action-drawer.side-drawer {
-  width:min(640px,100vw);--drawer-canvas:#f5f7fa;--gutter:clamp(16px,calc(50vw - 254px),18px);background:var(--drawer-canvas);
+  min-width:0;--drawer-canvas:#f5f7fa;--gutter:clamp(16px,calc(50vw - 254px),18px);background:var(--drawer-canvas);
 }
 #action-drawer > .drawer-head {margin:0}
 #action-drawer > #drawer-body {background:var(--drawer-canvas);padding:16px var(--gutter) 0}
@@ -822,8 +818,8 @@ body dialog#action-drawer.side-drawer {
   & .footer-hint {margin-right:auto;padding-right:6px;font-size:12px}
   & #tr-print {border:none!important;color:var(--drawer-accent)!important;padding:0 4px!important}
 }
-@media(max-width:540px){
-  body dialog#action-drawer.side-drawer {--gutter:10px}
+@container drawer (max-width:540px){
+  #action-drawer > #drawer-body {--gutter:10px}
   #action-drawer #action-drawer-form {
     & > :is(.drawer-primary-box,.drawer-group) {padding:12px!important}
     & :is(.form-grid,.out-recipient-editor):not([hidden]) {grid-template-columns:minmax(0,1fr)!important}
