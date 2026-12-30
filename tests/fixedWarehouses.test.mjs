@@ -7,7 +7,9 @@ import {renderDashboardView} from '../src/views/dashboardView.js';
 import {fixedLocations,internalTargetLocations,placePicker} from '../src/warehouse.js';
 
 const gas={Utilities:{getUuid:()=> 'fake',formatDate:()=> '2026-12-28'}};
-vm.runInNewContext(readFileSync('gas/Code.gs','utf8')+';this.tables=TABLES;',gas);
+const runtimeSource=readFileSync('gas/Code.gs','utf8');
+const opsSource=readFileSync('gas/ops/DatabaseOps.gs','utf8');
+vm.runInNewContext(runtimeSource+'\n'+opsSource+';this.tables=TABLES;',gas);
 function database(seed){
   const db={requests:[],useApi:true,tables:{},receipts:[]};
   for(const [k,h] of Object.entries(gas.tables))

@@ -12,7 +12,7 @@ import { renderActionDrawer } from '../src/components/actionDrawer.js';
 import { createStore } from '../src/store.js';
 
 const gas = { Utilities: { formatDate: (_d, _tz, pattern) => pattern === 'yyMM' ? '2612' : pattern === 'yyyyMM' ? '202612' : '2026-12-30' }, console };
-vm.runInNewContext(readFileSync('gas/Code.gs', 'utf8') + ';this.tables=TABLES;', gas);
+vm.runInNewContext(readFileSync('gas/Code.gs', 'utf8') + '\n' + readFileSync('gas/ops/DatabaseOps.gs', 'utf8') + ';this.tables=TABLES;', gas);
 
 function database(seed = {}) {
   const db = { requests: [], useApi: true, tables: {}, receipts: [] };

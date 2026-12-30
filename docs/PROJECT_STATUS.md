@@ -13,7 +13,7 @@
 | 仓库与 GitHub Pages | 客户 PO 版本已推送，入口使用 `app.js?v=po51` / `customer-po.css?v=po50`；旧 GAS 尚无客户 PO 表时自动保留原订单台账。完整本地演示可走通建正式 PO、白名单 ORD、拦截至 TMP、并入正式 PO 和同公司合包核销。 | 已发布并复核 |
 | Apps Script 生产部署 | 最近一次由用户确认的生产 `/exec` 为旧版本；仓库源码现为 GAS 5.0。助手未读取或写入生产 Apps Script / Google Sheets。 | 待维护人备份、迁移并手动部署 5.0 |
 | 生产 Google Sheets | 5.0 需先满足 4.2：`Order_Master` 第 27 列为 `Default_Sender_Employee_ID`。然后运行 `migrateAllocation50`：追加 `Order_Master!AB1=PO_ID`、`Order_Line!M1=PO_Line_ID`，并新建 `Customer_PO`、`Customer_PO_Line`、`PO_Change_Log`。 | 待备份后在副本验收并运行 5.0 迁移 |
-| 自动化与浏览器验证 | `node --test`：195 项通过，其中 13 项客户 PO 专项覆盖白名单、跨 ORD 配额、实际核销、同公司合包、转正合并、审计、旧后端与旧快照回退及迁移；Chromium 本地演示跑通主要操作并检查窄屏公司卡片。 | 本地通过；真实 GAS 5.0 云端写入待维护人部署后验收 |
+| 自动化与浏览器验证 | `node --test`：198 项通过，其中 13 项客户 PO 专项、3 项运行时/数据库运维分离；覆盖白名单、跨 ORD 配额、实际核销、同公司合包、转正合并、审计、旧后端回退、维护脚本隔离与迁移。 | 本地通过；真实 GAS 5.0 云端写入待维护人部署后验收 |
 
 ## GAS 5.0 完成内容
 
@@ -24,6 +24,7 @@
 - **同公司合包。** 发货抽屉可勾选其他同公司 ORD，包裹头只有一个，出库流水仍按原 ORD 行各自保存和核销；跨公司合并由前后端共同拒绝。
 - **阻断出口。** 清单外或超量物料提交前可转入独立 TMP，带入原公司、项目建议、参考 PO、物料、数量和日期；创建后只预填 ORD，不自动发货或扣库。
 - **旧数据边界。** `migrateAllocation50` 不自动猜历史单归属。未绑定历史正式单继续显示提示并可在平铺视图核对；未关联 ORD 的直接出库不自动计入 PO。
+- **运行时与数据库运维分离。** 生产 `gas/Code.gs` 不再包含迁移、建表或照片目录配置函数，Web API 拒绝 `initSchema`；这些入口只在 `gas/ops/DatabaseOps.gs` 由维护人从编辑器运行，详见[职责边界](GAS_RUNTIME_AND_OPS.md)。
 
 ## GAS 4.2 完成内容
 

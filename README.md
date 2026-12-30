@@ -6,7 +6,7 @@
 
 ## 同事接手
 
-[项目进度与上线状态](docs/PROJECT_STATUS.md) · [快速上手指南](docs/QUICK_START.md) · [日常业务操作手册](docs/DAILY_OPERATIONS.md) · [系统维护与交接手册](docs/HANDOVER.md)
+[项目进度与上线状态](docs/PROJECT_STATUS.md) · [GAS 业务与数据库运维分离](docs/GAS_RUNTIME_AND_OPS.md) · [快速上手指南](docs/QUICK_START.md) · [日常业务操作手册](docs/DAILY_OPERATIONS.md) · [系统维护与交接手册](docs/HANDOVER.md)
 
 **离线演示：** 下载 [`docs/Allocation-Workbench-离线演示.html`](docs/Allocation-Workbench-离线演示.html) 后直接双击即可。该文件内置全部界面、逻辑与脱敏假数据，不需要本地服务器、网络、Google Sheets 或 GAS；写入操作只在当前演示会话中模拟，刷新后恢复初始数据，也不读取已保存的线上连接信息。
 
@@ -14,7 +14,7 @@
 
 ## 图片资料
 
-支持物料图册、业务照片和可选图文领料单。升级时请先运行 GAS 的 `configureAllocationPhotos` 并部署新版本。详见[图片资料与交接](docs/PHOTOS.md)。
+支持物料图册、业务照片和可选图文领料单。升级时先在维护项目运行 `gas/ops/DatabaseOps.gs` 中的 `configureAllocationPhotos`，生产 Web App 只部署业务运行时。详见[图片资料与交接](docs/PHOTOS.md)。
 
 ## 核心功能与项目进展（GAS 5.0）
 
@@ -117,10 +117,12 @@
 5. 在「项目设置 -> 脚本属性」中添加两项：
    - `SPREADSHEET_ID`：目标 Google Sheets 表格 ID（网址 `/d/` 与 `/edit` 之间的字符串）
    - `API_TOKEN` 使用独立随机密钥，仅保存在受信任的配置中，请勿写入公开仓库。
-6. 首次建表可在编辑器顶部运行一次 `setupSheetsManually`，核对仓位与两张汇总视图后点击 **部署 -> 新建部署 -> Web 应用**：
+6. 首次建表不要把运维文件加入生产部署：在单独的维护项目中放同一份 `gas/Code.gs` 与 `gas/ops/DatabaseOps.gs`，由编辑器运行一次 `setupSheetsManually`。核对仓位与两张汇总视图后，生产项目只部署不含运维脚本的运行时版本：
    - 执行身份：**我**
    - 谁可以访问：**任何人**
    - 授权并复制生成的 `/exec` 网址，填入前端右上角「连接配置」。
+
+生产 Web API 不再接受 `initSchema`。迁移、建表、照片目录配置和后续历史数据回填均在[维护项目](docs/GAS_RUNTIME_AND_OPS.md)中手工执行，不随网页按钮开放。
 
 ### 2. 本地预览、单元验证或发布 GitHub Pages
 - **本地预览**：在仓库根目录运行 `python -m http.server 8000 --bind 127.0.0.1`，访问 `http://127.0.0.1:8000/`（未连接 GAS 时默认加载纯脱敏演示数据集）。
