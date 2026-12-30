@@ -52,7 +52,8 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=loan38';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=po40';
+import { renderOrdersView } from './views/ordersView.js?v=ship42';
+import { exportReport } from './shipmentReport.js';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 
 const ROUTES = {
@@ -171,6 +172,12 @@ function startDocument(kind){
   }
 }
 document.addEventListener('change',e=>{
+  if(e.target.dataset.shipping){
+    const filters=store.state.filters;
+    filters.shipping={...filters.shipping,[e.target.dataset.shipping]:e.target.value.trim()};
+    renderShell();
+    return;
+  }
   if(e.target.id==='order-status-filter'){
     store.state.filters.orderStatus=e.target.value;
     renderShell();
@@ -281,6 +288,10 @@ function renderShell() {
   if (!state.initialLoading) {
     const openLanes=[...appMain.querySelectorAll('.order-lane')].map(n=>n.open);
     morphInnerHTML(appMain, nextMainHtml);
+    if(state.route==='orders')appMain.querySelectorAll('select[data-shipping]').forEach(el=>{
+      const k=el.dataset.shipping;
+      el.value=f.shipping?.[k]||(k==='group'?'receiver':'');
+    });
     paintLoans();
     appMain.querySelectorAll('.order-lane').forEach((n,i)=>{if(i in openLanes)n.open=openLanes[i]});
   }
@@ -2000,6 +2011,15 @@ function init() {
     }
 
     if (e.target.closest('[data-create-order]')) { openNewOrderModal(store.state.filters.orderCategory==='PRODUCTION'?'PRODUCTION':'RD_SAMPLE'); return; }
+    if(e.target.closest('[data-shipping-clear]')){
+      store.state.filters.shipping={};
+      renderShell();
+      return;
+    }
+    if(e.target.dataset.shipExport){
+      exportReport(store.state,e.target.dataset.shipExport);
+      return;
+    }
     const choice = e.target.closest('[data-order-view]');
     if (choice) {
       document.getElementById('inspector-drawer').close();
@@ -2092,7 +2112,7 @@ function init() {
     const reset=e.target.closest('[data-reset-page]');
     if(reset){
       const defaults={
-        orders:{orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ACTIVE',orderSortField:'smart',orderSortDir:'asc',orderQuery:'',expandedOrders:[]},
+        orders:{shipping:{},orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ACTIVE',orderSortField:'smart',orderSortDir:'asc',orderQuery:'',expandedOrders:[]},
         dashboard:{stockQuery:'',stockScope:'focus',location:'主仓库'},
         ledger:{ledgerPlace:'主仓库',ledgerQuery:'',ledgerGroup:'all'},
         partners:{partnerQuery:'',partnerType:'ALL'},

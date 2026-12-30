@@ -1,0 +1,144 @@
+import {buildIndex,filterOrdersByScope,escapeHtml as h,parseNum} from './model.js';
+import {dispatchPO} from './dispatch.js?v=po40';
+import {stockWorkbook} from './stockWorkbook.js';
+
+const fields={po:'PO 订单号',buyer:'下单公司',sender:'发货公司',receiver:'实际收货公司',item:'物料',person:'收货人',status:'发货状态'};
+const groupFields={receiver:'收货公司',po:'PO 订单',buyer:'下单公司',sender:'发货公司',item:'物料'};
+const clean=v=>String(v??'').trim()||'未记录';
+const common=['po','buyer','sender','receiver'];
+const round=n=>Number(n.toFixed(8));
+const batchCount=rows=>new Set(rows.map(r=>r.batch)).size;
+const key=r=>JSON.stringify([r.order,r.line]);
+
+export function shipmentData(data,scope){
+  const idx=buildIndex(data);
+  const orders=filterOrdersByScope(data,scope||'ALL').map(o=>({
+    order:o.Order_ID,po:dispatchPO(o.External_Order_No)||'无 PO',
+    buyer:idx.partnersById[o.Partner_ID]?.Partner_Name||clean(o.Partner_ID),buyerId:o.Partner_ID,
+    outbound:['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category),cancelled:o.Status==='Cancelled'
+  }));
+  const lines=new Map(), rows=[];
+  for(const o of orders){
+    if(!o.outbound)continue;
+    for(const l of idx.linesByOrder[o.order]||[]){
+      const i=idx.itemsById[l.Item_ID], qty=parseNum(l.Requested_Qty);
+      const line={...o,line:l.Order_Line_ID,item:[l.Item_ID,i?.Item_Name].filter(Boolean).join(' · '),
+        unit:clean(i?.Unit),qty,sent:0,cancelled:o.cancelled||l.Line_Status==='Cancelled'};
+      lines.set(key(line),line);
+    }
+  }
+  for(const r of data.Inventory_Ledger||[]){
+    if(r.Movement_Type!=='201_DIRECT_OUT'||!(Number(r.Qty_Delta)<0))continue;
+    const l=lines.get(key({order:r.Ref_Order_ID,line:r.Ref_Order_Line_ID}));
+    if(!l)continue;
+    const s=idx.shipmentsById[r.Shipment_ID]||{};
+    const amount=-Number(r.Qty_Delta);
+    l.sent+=amount;
+    rows.push({...l,amount,batch:r.Shipment_ID||'流水 '+r.Ledger_ID,
+      date:String(s.Ship_Date||r.Txn_Date||'').slice(0,10),sender:clean(s.Sender_Company),
+      receiver:clean(String(s.Ship_To_Company||'').trim()||idx.partnersById[s.Ship_To_Partner_ID]?.Partner_Name),
+      person:clean(s.Ship_To_Name),tracking:clean(s.Tracking_No),carrier:clean(s.Carrier)});
+  }
+  for(const l of lines.values()){
+    l.sent=round(l.sent);
+    l.status=l.cancelled?'已取消':!l.sent?'未发货':l.sent>=l.qty?'全部发货':'部分发货';
+  }
+  for(const r of rows)r.status=lines.get(key(r)).status;
+  rows.sort((a,b)=>b.date.localeCompare(a.date));
+  return {orders,lines:[...lines.values()],rows};
+}
+
+const match=(r,f,keys)=>keys.every(k=>!f[k]||r[k]===f[k]);
+export function orderIds(source,f){
+  const records=f.sender||f.receiver?source.rows:source.orders;
+  return new Set(records.filter(r=>match(r,f,common)).map(r=>r.order));
+}
+
+export function summarize(source,f){
+  const lines=source.lines.filter(l=>match(l,f,['po','buyer','item','status']));
+  const rows=source.rows.filter(r=>match(r,f,Object.keys(fields))&&
+    (!f.from||r.date>=f.from)&&(!f.to||r.date&&r.date<=f.to));
+  const group=f.group||'receiver', groups=new Map();
+  for(const r of rows){
+    const id=JSON.stringify([...(group==='po'?[r.buyerId,r.po==='无 PO'?r.order:'']:[]),
+      group==='buyer'?r.buyerId:r[group],r.item,r.unit]);
+    if(!groups.has(id))groups.set(id,{name:group==='po'?r.buyer+' · '+(r.po==='无 PO'?r.order:r.po):r[group],item:r.item,unit:r.unit,amount:0,rows:[]});
+    const g=groups.get(id);
+    g.amount+=r.amount;
+    g.rows.push(r);
+  }
+  return {lines,rows,groups:[...groups.values()]};
+}
+
+function totals(records,value){
+  const sums=new Map();
+  for(const r of records)sums.set(r.unit,(sums.get(r.unit)||0)+value(r));
+  return [...sums].map(([u,n])=>round(n)+' '+u).join(' / ')||'0';
+}
+function select(k,label,options,value){
+  return `<label>${label}<select data-shipping="${k}">${options.map(([v,t])=>`<option value="${h(v)}" ${(value||'')===v?'selected':''}>${h(t)}</option>`).join('')}</select></label>`;
+}
+export function shippingFilters(source,f,report=false){
+  const keys=report?Object.keys(fields):common;
+  const inputs=keys.map(k=>{
+    const pool=['po','buyer'].includes(k)?(report?source.lines:source.orders):['item','status'].includes(k)?source.lines:source.rows;
+    const values=new Set(pool.filter(r=>match(r,f,keys.filter(other=>other!==k&&other in r))).map(r=>r[k]));
+    if(f[k])values.add(f[k]);
+    const list=[...values].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+    if(k==='po')return `<label>PO 订单号<input type="search" list="shipping-pos" placeholder="输入或选择完整 PO" data-shipping="po" value="${h(f.po||'')}"><datalist id="shipping-pos">${list.map(v=>`<option value="${h(v)}"></option>`).join('')}</datalist></label>`;
+    return select(k,fields[k],[['','全部'],...list.map(v=>[v,v])],f[k]);
+  });
+  if(report)for(const [k,label] of [['from','发货起日'],['to','发货止日']])
+    inputs.push(`<label>${label}<input type="date" data-shipping="${k}" value="${h(f[k]||'')}"></label>`);
+  return `<div class="ship-filters">${inputs.join('')}<button data-shipping-clear>清空发货筛选</button></div>`;
+}
+
+const detail=['发货日期','PO','下单公司','订单号','订单行','发货公司','收货公司','收货人','物料','发货量','单位','批次','承运商','快递单号'];
+const values=r=>[r.date,r.po,r.buyer,r.order,r.line,r.sender,r.receiver,r.person,r.item,r.amount,r.unit,r.batch,r.carrier,r.tracking];
+const headings=labels=>labels.map(x=>`<th>${h(x)}</th>`).join('');
+const cells=arr=>arr.map(x=>`<td>${h(String(x))}</td>`).join('');
+const summaryLabels=group=>[groupFields[group],'物料','累计发货','单位','批次','最近发货'];
+const summaryValues=g=>[g.name,g.item,round(g.amount),g.unit,batchCount(g.rows),g.rows[0].date];
+const lineLabels=['PO','下单公司','订单号','订单行','物料','状态','有效需求','累计发货','待发','单位'];
+const lineValues=l=>[l.po,l.buyer,l.order,l.line,l.item,l.status,l.cancelled?0:l.qty,l.sent,l.cancelled?0:round(Math.max(0,l.qty-l.sent)),l.unit];
+function table(labels,rows){
+  return `<div class="table-scroll"><table><thead><tr>${headings(labels)}</tr></thead><tbody>${rows.map(row=>`<tr>${cells(row)}</tr>`).join('')}</tbody></table></div>`;
+}
+export function reportView(source,f,switcher){
+  const {lines,rows,groups}=summarize(source,f),group=f.group||'receiver';
+  const active=lines.filter(l=>!l.cancelled);
+  const demand=active.reduce((n,l)=>n+l.qty,0);
+  const delivered=active.reduce((n,l)=>n+Math.min(l.qty,l.sent),0);
+  const progress=demand>0&&new Set(active.map(l=>l.unit)).size===1
+    ?[['交付进度',Math.round(delivered/demand*1000)/10+'%']]:[];
+  const metrics=[['有效需求',totals(active,l=>l.qty)],['订单行累计已发',totals(lines,l=>l.sent)],
+    ['剩余待发',totals(active,l=>Math.max(0,l.qty-l.sent))],...progress,['筛选已发',totals(rows,r=>r.amount)],['筛选批次',batchCount(rows)]];
+  return `<section class="panel ship-report">
+  <div class="ship-actions">${switcher}
+    ${select('group','汇总维度',Object.entries(groupFields),group)}
+    <button data-ship-export="lines" ${lines.length?'':'disabled'}>导出订单进度</button>
+    <button data-ship-export="groups" ${rows.length?'':'disabled'}>导出汇总</button>
+    <button class="primary" data-ship-export="rows" ${rows.length?'':'disabled'}>导出明细</button>
+  </div>
+  ${shippingFilters(source,f,true)}
+  <p class="muted">正式订单与研发寄送 · 含已完结订单。订单进度按 PO、下单公司、物料及订单行状态统计。发货公司、收货方和日期只影响筛选已发与批次。</p>
+  <div class="ship-metrics">${metrics.map(([label,v])=>`<div>${label}<strong>${h(String(v))}</strong></div>`).join('')}</div>
+  <details><summary>订单行进度（${lines.length}）</summary>${table(lineLabels,lines.map(lineValues))}</details>
+  <h3>按${groupFields[group]}汇总 · ${groups.length} 组</h3>
+  ${groups.length?`<div class="table-scroll"><div class="ship-groups">
+  <div class="ship-grid">${summaryLabels(group).map(v=>`<span>${v}</span>`).join('')}</div>
+  ${groups.map(g=>`<details><summary class="ship-grid">${summaryValues(g).map(v=>`<span>${h(String(v))}</span>`).join('')}</summary>${table(detail,g.rows.map(values))}</details>`).join('')}
+  </div></div>`:f.from&&f.to&&f.from>f.to?'发货起日不能晚于止日':'没有符合条件的发货流水'}
+  <p class="muted">按关联订单行的实际出库流水统计，未扣退货。取消行保留历史发货，不计需求和待发。相同批次跨组只计一次，缺少批次号时按流水计次。</p></section>`;
+}
+export function exportReport(state,kind){
+  const f=state.filters.shipping||{};
+  const {lines,rows,groups}=summarize(shipmentData(state.data,state.scope),f);
+  const [name,labels,records]=kind==='lines'?['订单进度',lineLabels,lines.map(lineValues)]:
+    kind==='groups'?['发货汇总',summaryLabels(f.group||'receiver'),groups.map(summaryValues)]:['发货明细',detail,rows.map(values)];
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(stockWorkbook(labels.map(label=>({label,width:label==='物料'?38:22})),records,name,{sheetName:name}));
+  link.download=name+'.xlsx';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}

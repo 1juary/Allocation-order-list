@@ -1,3 +1,4 @@
+import {shipmentData,orderIds,shippingFilters,reportView} from '../shipmentReport.js';
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
 import {dispatchPO} from '../dispatch.js?v=po40';
@@ -99,6 +100,12 @@ function orderHeading(o){
 
 export function renderOrdersView(data, state) {
   const scope = state.scope || 'ALL';
+  const f=state.filters.shipping||{}, source=shipmentData(data,scope);
+  const switcher=`<div class="switch-set" role="group" aria-label="单据视图">
+    ${[['table','表格'],['board','看板'],['report','发货汇总']].map(([v,label])=>`<button type="button" data-order-view="${v}" aria-pressed="${(state.filters.orderView||'table')===v}">${label}</button>`).join('')}
+  </div>`;
+  if(state.filters.orderView==='report')return reportView(source,f,switcher);
+  const allowed=orderIds(source,f);
   const catFilter = state.filters.orderCategory || 'ALL';
   const statusFilter = state.filters.orderStatus || 'ALL';
   const sortField = state.filters.orderSortField || 'smart';
@@ -135,6 +142,7 @@ export function renderOrdersView(data, state) {
   };
 
   const candidates = scopedOrders.filter(({ o, lines, alert, stamp }) => {
+    if(!allowed.has(o.Order_ID))return false;
     // 1) 类型或驾驶舱下钻过滤
     if (catFilter === 'OUTBOUND_OPEN') {
       if (!((o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && !alert.isClosed)) return false;
@@ -280,10 +288,7 @@ export function renderOrdersView(data, state) {
     <section class="panel order-register">
       <header class="panel-head">
         <div class="orders-tools">
-          <div class="switch-set" role="group" aria-label="单据视图">
-            <button type="button" data-order-view="table" aria-pressed="${!board}">表格</button>
-            <button type="button" data-order-view="board" aria-pressed="${board}">看板</button>
-          </div>
+          ${switcher}
           <div class="pill-bar order-types" role="group" aria-label="单据类型筛选">${catPills}</div>
           <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             <button type="button" id="dn-history">出货单归档 (${data.Delivery_Note?.length||0})</button>
@@ -310,6 +315,7 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
           ${!board&&!dnMode&&visibleEntries.length?`<button class="sm" data-expand-visible="1">全部展开</button><button class="sm" data-expand-visible="0">全部收起</button>`:''}
           <span class="muted result-count">共 ${visibleEntries.length} 笔单据</span>
         </div>
+        ${shippingFilters(source,f)}
       </header>
       ${drillBanner}
 
