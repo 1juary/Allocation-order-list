@@ -127,6 +127,9 @@ export function createStore(onChange, options = {}) {
   initialFilters.warehouseV2 = true;
   initialFilters.dnSelectMode = false;
   initialFilters.dnSelectedLines = [];
+  // Row/company expansion is a temporary inspection action, not a filter.
+  initialFilters.expandedOrders = [];
+  initialFilters.expandedCompanies = [];
 
   const state = {
     route: savedUi.route || 'dashboard',
@@ -146,7 +149,7 @@ export function createStore(onChange, options = {}) {
   let lastDataSig = JSON.stringify(state.data);
 
   function persistUiState() {
-    const { dnSelectMode: _m, dnSelectedLines: _l, ...persistedFilters } = state.filters;
+    const { dnSelectMode: _m, dnSelectedLines: _l, expandedOrders: _eo, expandedCompanies: _ec, ...persistedFilters } = state.filters;
     const payload = {
       route: state.route,
       scope: state.scope,

@@ -58,12 +58,12 @@
   text-align: left;
   white-space: nowrap;
 }
-.modern-register .orders-table .orders-col-who { width: 20%; }
+.modern-register .orders-table .orders-col-who { width: 22%; }
 .modern-register .orders-table .orders-col-content { width: 28%; }
-.modern-register .orders-table .orders-col-ref { width: 14%; }
-.modern-register .orders-table .orders-col-lines { width: 16%; white-space: normal; }
+.modern-register .orders-table .orders-col-stock { width: 14%; }
+.modern-register .orders-table .orders-col-lines { width: 15%; white-space: normal; }
 .modern-register .orders-table .orders-col-due { width: 12%; }
-.modern-register .orders-table .orders-col-actions { width: 10%; text-align: right; }
+.modern-register .orders-table .orders-col-actions { width: 9%; text-align: right; }
 .modern-register .orders-table .orders-col-content > span,
 .order-head-sorts { margin-left: 6px; color: var(--ink-muted, #94a3b8); font-size: 11.5px; font-weight: 500; }
 .modern-register .orders-table .th-sort-btn { min-height: 28px; padding: 2px 4px; color: inherit; font-size: 12px; font-weight: 600; }
@@ -117,21 +117,12 @@
 }
 .order-who-copy { min-width: 0; }
 .order-account { min-width: 0; }
-.modern-register .orders-table .order-account > .title-link {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--ink-primary, #111827);
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.35;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.order-who-meta { display: flex; align-items: center; gap: 4px 6px; margin-top: 4px; flex-wrap: wrap; color: var(--ink-secondary); font-size: 12px; }
+.order-primary-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.modern-register .orders-table .order-primary-line .order-number { flex: none; padding: 0; border: 0; background: none; color: var(--ink-primary); font-size: 13px; font-weight: 700; }
+.order-ref-inline { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.order-who-meta { display: flex; align-items: center; gap: 3px 6px; margin-top: 4px; flex-wrap: wrap; color: var(--ink-secondary); font-size: 12px; }
+.modern-register .orders-table .order-who-meta > .title-link { min-width: 0; max-width: 100%; overflow: hidden; padding: 0; color: var(--ink-secondary); font-size: 12px; font-weight: 550; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .order-project { padding: 1px 6px; border-radius: 5px; background: #f1f5f9; color: #526278; font-weight: 550; }
-.modern-register .orders-table .order-number { padding: 0; border: 0; background: none; font-size: 11.5px; font-weight: 500; }
 .order-delivery-to { padding: 1px 6px; border-radius: 5px; background: #fff7e8; color: #7c5816; }
 
 .order-sku-summary { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
@@ -231,6 +222,15 @@
 .modern-register .sequence-caption { padding: 6px 12px; border-bottom: 1px solid var(--order-line); background: var(--order-soft); color: var(--ink-secondary); font-size: 12px; text-align: left; }
 .modern-register .sequence-caption button { margin-left: 6px; padding: 2px 6px; color: var(--cobalt); }
 
+.order-readiness { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-secondary); font-size: 12.5px; font-weight: 550; white-space: nowrap; }
+.order-readiness.short { color: var(--terracotta, #d93025); font-weight: 700; }
+.order-readiness.short .ui-icon { width: 15px; height: 15px; }
+.order-readiness.none { color: var(--ink-muted); font-weight: 400; }
+.modern-register .order-expand-row > td { padding: 8px 14px 10px 30px !important; background: #fbfcfd !important; border-bottom: 1px solid var(--order-line); }
+.modern-register .order-expand-panel .line-columns { padding: 6px 10px; border-bottom: 1px solid #e8edf3; border-radius: 0; background: transparent; color: #94a3b8; font-size: 11.5px; font-weight: 500; }
+.modern-register .order-expand-panel .line-timing[aria-hidden="true"],
+.modern-register .order-expand-panel .line-date[aria-hidden="true"] { padding: 0 !important; border: 0 !important; background: transparent !important; }
+
 @media (max-width: 960px) {
   .modern-register > .table-scroll { overflow: visible; border: 0; background: transparent; }
   .modern-register .orders-table,
@@ -256,7 +256,7 @@
   }
   .modern-order-row .orders-col-who,
   .modern-order-row .orders-col-content { grid-column: 1 / -1; }
-  .modern-order-row .orders-col-ref { grid-column: 1 / 2; align-self: center; }
+  .modern-order-row .orders-col-stock { grid-column: 1 / 2; grid-row: 3; align-self: center; }
   .modern-order-row .orders-col-lines { grid-column: 2 / 3; grid-row: 3; align-self: center; }
   .modern-order-row .orders-col-due { grid-column: 1 / -1; }
   .modern-order-row .orders-col-actions { grid-column: 1 / -1; padding-top: 9px !important; border-top: 1px solid var(--order-line) !important; }
@@ -275,7 +275,7 @@
   .modern-register .panel-controls { gap: 7px; }
   .modern-register .result-count { margin-left: 0; }
   .modern-register .orders-table tbody tr.modern-order-row { grid-template-columns: minmax(0, 1fr); }
-  .modern-order-row .orders-col-ref,
+  .modern-order-row .orders-col-stock,
   .modern-order-row .orders-col-lines,
   .modern-order-row .orders-col-due { grid-column: 1 / -1; grid-row: auto; }
   .modern-register .orders-table .order-grip { opacity: .8; }
