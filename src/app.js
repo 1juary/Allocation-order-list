@@ -13,7 +13,7 @@ import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
-import {watchImpact,drawerPayload,fillRemaining} from './impact.js?v=drawer56';
+import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=drawer58';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
 import {openProduction} from './components/productionModal.js?v=ship31';
 import {matches, resolveDeductLotTag, validateBatchDeductions, inStockLots} from './search.js';
@@ -29,7 +29,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer57';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer58';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender52';
 import {
@@ -726,6 +726,12 @@ function bindActionDrawerForm(tab, container, dlg) {
     return holder?holderStock(store.state.data,holder.value):store.state.data;
   };
   const syncStockPills=()=>{
+    const deduct=deductionPreview();
+    const requireLot=pill=>{
+      pill.hidden=false;
+      pill.dataset.tone='danger';
+      pill.textContent='多个批次 · 请选择批次';
+    };
     const data=stockData(),loc=currentDeductLoc()||'主仓库',locLabel=placeName(loc)||loc;
     for(const row of form.querySelectorAll('.parcel-item-row,.bom-edit-row')){
       const pill=row.querySelector('[data-line-stock]'),field=row.querySelector('.pi-item,.comp-item'),qtyIn=row.querySelector('.pi-qty,.comp-qty');
@@ -742,8 +748,12 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
       if(tab==='outbound'||tab==='assembly'){
         const lots=inStockLots(data,id,loc),tag=String(row.querySelector('.pi-tag,.comp-tag')?.value||'').trim();
-        const exact=lots.find(l=>l.tag===tag);
-        const current=exact?exact.qty:lots.reduce((n,l)=>n+l.qty,0),after=current-qty;
+        if(tab==='outbound' && form.elements.Auto_Zero_In?.checked){
+          pill.hidden=false;pill.dataset.tone='in';pill.textContent='先补入库 · 再发货';continue;
+        }
+        const preview=deduct(id,lots,tag,qty);
+        if(!preview){requireLot(pill);continue;}
+        const {current,after}=preview;
         pill.hidden=false;pill.dataset.tone=after<0?'danger':'stock';
         row.classList.toggle('has-risk',after<0);
         pill.textContent=after<0?`${locLabel}余 ${current} ${unit} · 将负库存`:`${locLabel}余 ${current} ${unit}`;
@@ -766,8 +776,11 @@ function bindActionDrawerForm(tab, container, dlg) {
         const lots=inStockLots(source,id,loc);
         const tag=String(row.querySelector('.tr-col-lot input')?.value||row.querySelector('.tr-col-lot select')?.selectedOptions?.[0]?.dataset.tag||'').trim();
         const exact=lots.find(l=>l.tag===tag);
-        const current=exact?exact.qty:lots.reduce((n,l)=>n+l.qty,0);
-        const qty=parseNum(qtyIn.value||0),after=adjustment?current+qty:current-qty,risk=after<0;
+        const qty=parseNum(qtyIn.value||0);
+        const preview=adjustment?null:deduct(id,lots,tag,qty);
+        if(!adjustment&&!preview){requireLot(pill);continue;}
+        const current=preview?.current??exact?.qty??lots.reduce((n,l)=>n+l.qty,0);
+        const after=adjustment?current+qty:preview.after,risk=after<0;
         pill.hidden=false;
         pill.dataset.tone=risk?'danger':(adjustment?'in':'stock');
         pill.textContent=risk?`${label}余 ${current} ${unit} · 将负库存`:(adjustment?`${label}余 ${current} → ${after} ${unit}`:`${label}余 ${current} ${unit}`);

@@ -10,20 +10,20 @@ function todayStr() {
 }
 
 export function deductTagPlaceholder(data, itemId, location = '主仓库') {
-  if (!itemId) return '选填变体/批次（常规自动匹配）';
+  if (!itemId) return '变体 / 批次（选填）';
   const lots = inStockLots(data, itemId, location);
   if (lots.length > 1) {
     const untagged = lots.find(l => !l.tag);
     return untagged
-      ? `默认扣常规(${untagged.qty})，或点选变体(${lots.length}项)`
+      ? `常规余 ${untagged.qty} · 可换批次`
       : `请选择批次 (${lots.length}项在库)`;
   }
   if (lots.length === 1) {
     return lots[0].tag
       ? `在库: ${lots[0].tag}`
-      : `常规可用 ${lots[0].qty} ${lots[0].unit}（无特殊批次）`;
+      : `常规可用 ${lots[0].qty} ${lots[0].unit}`;
   }
-  return `${location}当前无现货`;
+  return `变体 / 批次（选填）`;
 }
 
 export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
@@ -36,7 +36,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
     : cleanLotTag(row.Lot_Spec_Tag);
   const tagPh = isDeduct
     ? deductTagPlaceholder(data, row.Item_ID, loc)
-    : '选填变体/批次（常规留空）';
+    : '变体 / 批次（选填）';
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料 —</option>`;
   const itemOpts = placeholderOpt + (data.Item_Master || []).filter(i=>i.Item_Type!=='KIT').map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_ID)} · ${escapeHtml(i.Item_Name)}${i.Drawing_Number?' · '+escapeHtml(i.Drawing_Number):''}</option>`
@@ -177,7 +177,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
           <label class="field">
             <span>未建档零采渠道 / 来源补充</span>
-            <input data-suggest="source" name="Source_Channel" placeholder="未选伙伴时填：如 淘宝 / 立创商城 / 免费样件">
+            <input data-suggest="source" name="Source_Channel" placeholder="如淘宝、立创商城或免费样件">
           </label>
           <label class="field" style="grid-column:1/-1;">
             <span>验收备注（选填）</span>
@@ -295,7 +295,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </label>
           <label class="field">
             <span>快递运单号（选填）</span>
-            <input name="Tracking_No" placeholder="同一包裹生成一个 Shipment_ID">
+            <input name="Tracking_No" placeholder="同一包裹填一个运单号">
           </label>
           <div class="out-low-priority" data-out-low-priority style="grid-column:1/-1"></div>
           <details class="out-notes-fold" style="grid-column:1/-1"><summary><span class="when-closed">+ 添加发货备注</span><span class="when-open">收起发货备注</span></summary><textarea name="Notes" placeholder="包装清单或签收提醒"></textarea></details>
@@ -341,7 +341,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             </label>
             <label class="field">
               <span>产出成品变体标签（选填）</span>
-              <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="选填变体/批次（常规留空）">
+              <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="变体 / 批次（选填）">
             </label>
             <label class="field">
               <span>完工日期 *</span>
@@ -526,11 +526,11 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </label>
         <label class="field">
           <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' <span class="req-star" aria-hidden="true">*</span>' : ' <small class="muted" style="font-weight:400;">（个人仓必填）</small>'}</span>
-          <input data-suggest="holder" name="Holder_Person" id="tr-holder-person" value="${escapeHtml(initHolder)}" placeholder="填写实际领用或保管同事姓名，如 王琴 / 陆逸" ${needHolder ? 'required' : ''}>
+          <input data-suggest="holder" name="Holder_Person" id="tr-holder-person" value="${escapeHtml(initHolder)}" placeholder="实际领用人或保管人姓名" ${needHolder ? 'required' : ''}>
         </label>
         <label class="field" hidden data-return-holder><span>原保管人 *</span><select disabled></select></label>
         <label class="field" hidden data-return-lot><span>归还批次及可用量 *</span><select disabled></select></label>
-        <label class="field" data-operator><span>本次经办人 <small class="muted" style="font-weight:400;">（选填）</small></span><input data-suggest="dri" name="Operator_Person" placeholder="本人经办可留空，支持代他人领用或归还"></label>
+        <label class="field" data-operator><span>本次经办人 <small class="muted" style="font-weight:400;">（选填）</small></span><input data-suggest="dri" name="Operator_Person" placeholder="本人经办可留空"></label>
       </div>
       <label class="field" id="tr-adj-field"  hidden>
         <span>盘点修正目标仓位 *</span>

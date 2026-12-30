@@ -108,7 +108,7 @@ dialog#action-drawer.side-drawer {
 #action-drawer-form .bom-edit-row {
   display:grid;
   position:relative;
-  grid-template-columns:24px minmax(170px,max-content) minmax(0,1fr) 92px 28px;
+  grid-template-columns:24px minmax(0,max-content) minmax(155px,1fr) 92px 28px;
   grid-template-areas:". item item item remove" ". stock lot stepper .";
   align-items:center;
   gap:7px 8px!important;
@@ -124,7 +124,7 @@ dialog#action-drawer.side-drawer {
 #action-drawer-form .bom-edit-row:last-child {border-bottom:0!important}
 #action-drawer-form .parcel-item-row>select,
 #action-drawer-form .bom-edit-row>select {grid-area:item;min-width:0!important;width:100%!important;max-width:100%!important;background:#fff!important}
-#action-drawer-form .parcel-item-row>:is(.pi-tag,.comp-tag) {grid-area:lot;min-width:0!important;width:100%!important;max-width:100%!important;background:#f8fafc!important}
+#action-drawer-form :is(.parcel-item-row,.bom-edit-row)>:is(.pi-tag,.comp-tag) {grid-area:lot;min-width:0!important;width:100%!important;max-width:100%!important;background:#f8fafc!important}
 #action-drawer-form .parcel-item-row>:is(.btn-del-parcel-row,.btn-del-assy-row),
 #action-drawer-form .bom-edit-row>:is(.btn-del-parcel-row,.btn-del-assy-row) {grid-area:remove;justify-self:end;width:28px;height:28px;padding:0!important;border:0!important;background:transparent!important;color:#94a3b8!important}
 #action-drawer-form .parcel-item-row>:is(.btn-del-parcel-row,.btn-del-assy-row):hover,
@@ -255,7 +255,7 @@ body dialog#action-drawer.side-drawer {width:min(668px,100vw);min-width:0;max-wi
 #action-drawer-form .dialog-actions button {min-height:36px!important;height:36px;padding:0 16px!important;border-radius:8px!important;font-size:calc(13px + var(--reading-step,0px))!important;font-weight:600!important;box-shadow:none}
 #action-drawer-form .dialog-actions [type="submit"] {box-shadow:0 1px 2px rgba(15,23,42,.10)}
 #action-drawer-form .dialog-actions.has-impact {padding-bottom:10px!important}
-#action-drawer-form .dialog-actions {margin:6px -20px -16px!important}
+#action-drawer-form .dialog-actions {margin:auto -20px 0!important}
 .impact-summary {padding-top:9px;padding-bottom:9px}
 .impact-details>summary {top:10px}
 @media(max-width:620px){
@@ -676,4 +676,45 @@ dialog#inspector-drawer > .inspector-drawer-head {
   #inspector-body .dossier-tabs button {padding-inline:5px!important}
   #action-drawer-form[data-action="recordTransferOrAdjust"] > :is(.drawer-primary-box,.drawer-group),
   #action-drawer-form[data-action="recordTransferOrAdjust"] :is([data-loan-terms],[data-sources]) {padding:14px!important}
+}
+
+/* Keep submit controls visible even with long inventory plans. */
+#action-drawer-form .impact-details[open] {max-height:30dvh;overflow:auto;overflow-wrap:anywhere}
+#action-drawer-form .impact-details[open]>summary {position:sticky;top:0;background:#fbfcfd;color:var(--drawer-accent)}
+#action-drawer-form .impact-details[open]>summary::after {content:" ↑ 收起"}
+
+/* Short forms push actions to the bottom. Long forms use the sticky footer. */
+dialog#action-drawer.side-drawer {padding:0}
+#action-drawer-form {display:flex;flex-direction:column;min-height:100%}
+#action-drawer-form > * {flex-shrink:0}
+#action-drawer-form .line-stock-pill {white-space:normal;overflow-wrap:anywhere;min-width:0}
+#action-drawer-form .tr-extra-row:not([hidden]) {
+  grid-template-columns:minmax(0,3fr) minmax(0,2fr) 28px!important;
+  grid-template-areas:"material material remove" "lot quantity quantity";
+  align-items:start;
+}
+#action-drawer-form .tr-col-item {grid-area:material}
+#action-drawer-form .tr-col-lot {grid-area:lot;align-self:end}
+#action-drawer-form .tr-col-qty {grid-area:quantity;align-self:end}
+#action-drawer-form .tr-col-qty > span {white-space:normal!important;flex-wrap:wrap}
+#action-drawer-form .tr-row-act {grid-area:remove;margin-top:20px}
+#action-drawer-form .tr-extra-row:has(.tr-col-lot[hidden]) {grid-template-areas:"material material remove" "quantity quantity quantity"}
+@media(max-width:620px){
+  #action-drawer-form .drawer-lines-head,#action-drawer-form .order-link-head {flex-wrap:wrap}
+  #action-drawer-form .drawer-lines-tools {flex-wrap:wrap;margin-left:auto}
+  #action-drawer-form .dialog-actions button {padding-inline:9px!important}
+  #action-drawer-form .tr-extra-row:not([hidden]) {grid-template-columns:minmax(0,1fr) 85px 28px!important}
+}
+#action-drawer-form .dialog-actions {bottom:0!important}
+#action-drawer-form .tr-col-item .line-stock-pill {grid-area:auto}
+@media(max-width:620px){
+  #action-drawer > .action-drawer-head {padding-inline:6px!important;gap:4px}
+  #action-drawer #drawer-tabs button {flex:1 0 auto;padding-inline:3px!important;min-width:0}
+  #action-drawer #drawer-tabs button[aria-selected="true"]::after {inset-inline:4px}
+  #action-drawer-form[data-action] .drawer-primary-box h3 {flex-wrap:wrap;row-gap:4px}
+  #action-drawer-form[data-action] .drawer-primary-box h3>small {white-space:normal}
+  #action-drawer-form .dialog-actions.has-impact {padding-inline:12px!important}
+}
+@media(max-width:380px){
+  #action-drawer #drawer-tabs button {font-size:12px!important;padding-inline:1px!important;letter-spacing:0} #action-drawer .action-head-tools {gap:0}
 }

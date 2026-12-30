@@ -2,6 +2,20 @@ import {inStockLots} from './search.js';
 import {cleanLotTag, escapeHtml as h} from './model.js';
 import {icon} from './icons.js?v=drawer56';
 
+// One accumulator per refresh and source warehouse, matching batch validation.
+export function deductionPreview(){
+  const used=new Map();
+  return (id,lots,tag,qty)=>{
+    const standard=lots.find(l=>!l.tag);
+    const lot=(tag==='标准版' && standard) || lots.find(l=>l.tag===tag) || (!tag && lots.length===1 && lots[0]);
+    if(!tag && !lot && lots.length>1)return null;
+    const key=JSON.stringify([id,lot?.tag??tag]);
+    const current=(lot?.qty||0)-(used.get(key)||0);
+    used.set(key,(used.get(key)||0)+qty);
+    return {current,after:current-qty};
+  };
+}
+
 export function impact(data,rows,options={}){
   const balances=new Map(),items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
   const loc=r=>r.Location_Holder==='个人借用仓'&&r.Holder_Person
@@ -21,7 +35,7 @@ export function impact(data,rows,options={}){
   if(!rows.length)return '';
   const list=[...changes.values()],negative=list.filter(a=>a.before+a.delta<0),first=negative[0]||list[0];
   const verb=options.action==='recordInbound'?'入库':options.action==='recordAssembly'?'组装':options.action==='recordOutbound'?'出库':'库存变动';
-  const title=negative.length?`库存预警：${negative.length} 项将产生负库存`:`校验通过：本次${verb} ${list.length} 项`;
+  const title=negative.length?`库存预警：${negative.length} 项将产生负库存`:`预计本次${verb} ${list.length} 项`;
   const summary=negative.length
     ?`${first.name}（${first.place}）${first.before} → ${first.before+first.delta}`
     :`${first.name} · ${first.place} ${first.before} → ${first.before+first.delta}${list.length>1?' 等':''}`;
@@ -40,12 +54,25 @@ export function watchImpact(form,data,plan){
   box.className='impact-slot';
   if(footer!==form){footer.classList.add('has-impact');footer.prepend(box)}
   else submit.before(box);
+  let lastImpact;
   function draw(){
-    try{box.innerHTML=impact(data,plan(),{action:form.dataset.action})}
+    try{
+      const expanded=box.querySelector('.impact-details[open]');
+      const html=impact(data,plan(),{action:form.dataset.action});
+      if(html===lastImpact && box.firstElementChild)return;
+      box.innerHTML=html;
+      lastImpact=html;
+      const details=box.querySelector('.impact-details');
+      if(expanded && details)details.open=true;
+    }
     catch(err){box.textContent='待核对 · '+err.message}
   }
   let timer;
-  const refresh=()=>{clearTimeout(timer);timer=setTimeout(draw,60)};
+  const refresh=event=>{
+    if(box.contains(event.target))return;
+    clearTimeout(timer);
+    timer=setTimeout(draw,60);
+  };
   for(const event of ['input','click','change'])form.addEventListener(event,refresh);
   draw();
 }
