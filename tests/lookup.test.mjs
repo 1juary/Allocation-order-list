@@ -96,7 +96,9 @@ test('deduction batch tags auto-fill single in-stock lot, filter out zero-stock 
   assert.equal(resolveDeductLotTag(d,'ITM-A','主仓库',''),'标准接口批次');
   assert.equal(resolveDeductLotTag(d,'ITM-A','主仓库','标准版'),'标准接口批次');
   const trHtml=renderActionDrawer('transfer',d,{Item_ID:'ITM-A',From_Location:'主仓库'});
-  assert.match(trHtml,/id="tr-tag"[^>]*value="标准接口批次"/);
+  // 浏览仓位不能代替业务选仓。选仓后再按上面的规则解析唯一批次。
+  assert.match(trHtml,/id="tr-tag"[^>]*value=""/);
+  assert.match(trHtml,/选定仓位后校验库存/);
 
   // 3) 多个在库批次时不盲猜 '标准版'，强制提示用户点选具体批次
   assert.equal(resolveDeductLotTag(d,'ITM-B','主仓库',''),'');

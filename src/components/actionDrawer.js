@@ -1,5 +1,5 @@
 import {helpDot} from './helpDot.js?v=drawer61';
-import {grip} from '../rowMove.js';
+import {materialLine,stepper} from './materialLine.js?v=drawer62';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
@@ -11,7 +11,7 @@ function todayStr() {
 }
 
 export function deductTagPlaceholder(data, itemId, location = '主仓库') {
-  if (!itemId) return '变体 / 批次（选填）';
+  if (!itemId || !location) return '变体 / 批次（选填）';
   const lots = inStockLots(data, itemId, location);
   if (lots.length > 1) {
     const untagged = lots.find(l => !l.tag);
@@ -28,11 +28,10 @@ export function deductTagPlaceholder(data, itemId, location = '主仓库') {
 }
 
 export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
-  const map = invMap || computeInventoryModel(data, 'ALL').byItemMap;
   const hasItem = Boolean(row.Item_ID);
   const isDeduct = Boolean(opts.deduct);
-  const loc = opts.location || '主仓库';
-  const resolvedTag = isDeduct && hasItem
+  const loc = opts.location ?? '主仓库';
+  const resolvedTag = isDeduct && hasItem && loc
     ? resolveDeductLotTag(data, row.Item_ID, loc, row.Lot_Spec_Tag || '')
     : cleanLotTag(row.Lot_Spec_Tag);
   const tagPh = isDeduct
@@ -46,14 +45,15 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   const selectedLabel=selectedItem?[selectedItem.Item_ID,selectedItem.Item_Name,selectedItem.Drawing_Number].filter(Boolean).join(' · '):'';
 
   return `
-    <div class="bom-edit-row parcel-item-row" data-movable=""
+    <div class="bom-edit-row parcel-item-row" data-material-line data-movable=""
          data-current-item="${escapeHtml(row.Item_ID || '')}" data-ref-order="${escapeHtml(row.Ref_Order_ID || '')}"
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
-      ${grip("移动收发物料")}<select data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}" required>${itemOpts}</select>
-      <span class="line-stock-pill" data-line-stock hidden></span>
-      <input data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
-      <div class="qty-stepper"><button type="button" data-qty-step="-1" aria-label="减少数量">−</button><input class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量"><button type="button" data-qty-step="1" aria-label="增加数量">+</button></div>
-      <button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>
+      ${materialLine({
+        item: `<select aria-label="物料" data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}" required>${itemOpts}</select>`,
+        lot: `<input aria-label="变体或批次" data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">`,
+        quantity: `<input aria-label="数量" class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量">`,
+        remove: `<button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>`
+      })}
     </div>
   `;
 }
@@ -78,17 +78,17 @@ function renderKitExpandBar(data, selectedKitId = '') {
     parentCounts.set(r.Parent_Item_ID, (parentCounts.get(r.Parent_Item_ID) || 0) + 1);
   }
   const kits = (data.Item_Master || []).filter(i => parentCounts.has(i.Item_ID));
-  if (!kits.length) return '';
+
   return `
     <details class="aux-kit-bar" ${selectedKitId ? 'open' : ''}>
-      <summary>${icon('kit')} <span>辅助：按材料包 / 套件批量导入子料，或清空重选</span></summary>
+      <summary>${icon('kit')} <span>${kits.length?'辅助：按材料包 / 套件导入，或清空重选':'辅助：清空明细重选'}</span></summary>
       <div class="aux-kit-controls">
-        <select data-lookup="item" id="kit-expand-select" class="kit-select">
+        <select ${kits.length?'':'hidden disabled'} data-lookup="item" id="kit-expand-select" class="kit-select">
           <option value="">选择材料包 / 套件一键展开全部子料...</option>
           ${kits.map(k => `<option value="${escapeHtml(k.Item_ID)}" ${selectedKitId === k.Item_ID ? 'selected' : ''}>${escapeHtml(k.Item_Name)} (${parentCounts.get(k.Item_ID)} 项子料)</option>`).join('')}
         </select>
-        <input id="kit-expand-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:62px;height:2.1rem;min-height:2.1rem;padding:0.2rem 0.45rem;line-height:1.3;font-size:12.5px;">
-        <button type="button" class="sm" id="btn-expand-kit-rows">追加展开</button>
+        <input ${kits.length?'':'hidden disabled'} id="kit-expand-sets" type="number" min="1" step="1" value="1" title="展开套数" style="width:62px;height:2.1rem;min-height:2.1rem;padding:0.2rem 0.45rem;line-height:1.3;font-size:12.5px;">
+        <button type="button" class="sm" id="btn-expand-kit-rows" ${kits.length?'':'hidden disabled'}>追加展开</button>
         <button type="button" class="ghost-btn sm" id="btn-clear-drawer-rows" style="color:var(--terracotta);" title="清空全部明细行">${icon('trash')} 清空明细</button>
       </div>
     </details>
@@ -104,7 +104,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     `<option value="${escapeHtml(loc)}" ${loc === selected ? 'selected' : ''}>${escapeHtml(loc)}</option>`
   ).join('');
   const extPartners = (data.Partner_Master || []).filter(p => p.Partner_Type !== 'Internal_Loc' || prefill.Partner_ID === p.Partner_ID);
-  const partnerOptions = `<option value="">— 未指定（零散渠道填右侧） —</option>` + extPartners.map(p =>
+  const partnerOptions = `<option value="">— 不指定来料方 —</option>` + extPartners.map(p =>
     `<option value="${escapeHtml(p.Partner_ID)}" ${prefill.Partner_ID === p.Partner_ID ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`
   ).join('');
 
@@ -115,7 +115,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       o.Status !== 'Done' && o.Status !== 'Cancelled' &&
       (linesByOrder[o.Order_ID] || []).some(pending)
     );
-    const poOrderOpts = `<option value="">— 不关联采购单 —</option>` + openPoOrders.map(o => {
+    const poOrderOpts = `<option value="">— 不关联采购单（无单 / 零采入库）—</option>` + openPoOrders.map(o => {
       const openLines = (linesByOrder[o.Order_ID] || []).filter(pending);
       const ptn = partnersById[o.Partner_ID];
       const summary = openLines.map(l => `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty))}`).join(' + ');
@@ -134,8 +134,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <div class="drawer-primary-box">
           <div class="form-grid drawer-group"><h3><span>1. 入库与物料</span>${helpDot('支持采购单收料 / 退货回库')}</h3>
             <label class="field">
-              <span>入库移动类型</span>
-              <select name="Movement_Type">
+              <span>入库移动类型 *</span>
+              <select name="Movement_Type" required>
                 <option value="101_PO_IN">101 供应商采购入库</option>
                 <option value="102_FREE_IN">102 自由零采 / 免费送样 / 打样</option>
                 <option value="103_RETURN_IN">103 客户或伙伴退回入库</option>
@@ -163,25 +163,25 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           </div>
         </div>
 
-        <div class="form-grid drawer-group"><h3>2. 入库去向与来料来源</h3>
-          <label class="field">
+        <div class="form-grid drawer-group"><h3>2. 入库去向与来料来源 ${helpDot('优先选择已建档来料方。未建档时可填写零采渠道。')}</h3>
+          <label class="field wide">
             <span>物料入库目标仓位 *</span>
             <select name="Location_Holder" required>${renderLocOpts('')}</select>
           </label>
           <label class="field">
-            <span>来料快递运单号（选填）</span>
-            <input name="Tracking_No" placeholder="同一包裹只填 1 个运单号">
-          </label>
-          <label class="field">
-            <span>已建档来料方（供应商 / 退回客户）</span>
+            <span>已建档来料方<small class="optional">（选填）</small></span>
             <select data-lookup="partner" name="Partner_ID" id="in-partner-id">${partnerOptions}</select>
           </label>
-          <label class="field">
-            <span>未建档零采渠道 / 来源补充</span>
+          <label class="field source-alternative">
+            <span>未建档零采渠道<small class="optional">（选填）</small></span>
             <input data-suggest="source" name="Source_Channel" placeholder="如淘宝、立创商城或免费样件">
           </label>
+          <label class="field wide">
+            <span>来料快递运单号<small class="optional">（选填）</small></span>
+            <input name="Tracking_No" placeholder="同一包裹只填 1 个运单号">
+          </label>
           <label class="field" style="grid-column:1/-1;">
-            <span>验收备注（选填）</span>
+            <span>验收备注<small class="optional">（选填）</small></span>
             <textarea name="Notes" placeholder="记录外观、版本差异或待检事项"></textarea>
           </label>
         </div>
@@ -200,7 +200,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       o.Status !== 'Done' && o.Status !== 'Cancelled' &&
       (linesByOrder[o.Order_ID] || []).some(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled')
     );
-    const outOrderOpts = `<option value="">— 无关联单据（现场临时直发） —</option>` + openOutOrders.map(o => {
+    const outOrderOpts = `<option value="">— 不关联发货单（现场临时直发）—</option>` + openOutOrders.map(o => {
       const openLines = (linesByOrder[o.Order_ID] || []).filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
       const ptn = partnersById[o.Partner_ID];
       const cnt = contactsById[o.Contact_ID];
@@ -214,7 +214,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       </option>`;
     }).join('');
 
-    const outLoc = '主仓库';
+    const outLoc = prefill.Ref_Order_ID ? '主仓库' : '';
     const holders=[...new Set(data.Inventory_Ledger.filter(r=>r.Location_Holder==='个人借用仓')
       .map(r=>String(r.Holder_Person||'').trim()).filter(Boolean))].sort();
     const parcelRows = resolveInitialParcelRows(data, prefill);
@@ -258,6 +258,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <div id="parcel-lines-wrap">
               ${parcelRows.map(r => renderParcelItemRow(data, r, invMap, { deduct: true, location: outLoc })).join('')}
             </div>
+          <div data-auto-slot><label class="check-banner"><input type="checkbox" name="Auto_Zero_In" value="1"><span><strong>整单先补入库，再发货</strong> ${helpDot('勾选后对本单全部物料生效。若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 102_FREE_IN 再执行 201_DIRECT_OUT，避免产生负库存。')}</span></label></div>
             <button type="button" class="action-add-line" id="btn-add-parcel-row">${icon('plus')} 添加物料</button>
             ${renderKitExpandBar(data, prefill.Kit_ID || '')}
           </div>
@@ -270,7 +271,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <select data-lookup="partner" name="Partner_ID" id="out-partner-id">${outPartnerOptions}</select>
             </label>
             <label class="field">
-              <span>通讯录联系人</span>
+              <span>通讯录联系人<small class="optional">（选填）</small></span>
               <select data-contacts></select>
             </label>
           </div>
@@ -286,8 +287,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             </div>
           </div>
           <label class="field">
-            <span>承运方式</span>
-            <select name="Carrier">
+            <span>承运方式 *</span>
+            <select name="Carrier" required>
               <option value="顺丰">顺丰速运</option>
               <option value="闪送">同城闪送</option>
               <option value="自提/面交">自提 / 当面移交</option>
@@ -295,16 +296,12 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             </select>
           </label>
           <label class="field">
-            <span>快递运单号（选填）</span>
-            <input name="Tracking_No" placeholder="同一包裹填一个运单号">
+            <span>快递运单号<small class="optional">（选填）</small></span>
+            <input name="Tracking_No" placeholder="同一包裹只填 1 个运单号">
           </label>
           <div class="out-low-priority" data-out-low-priority style="grid-column:1/-1"></div>
-          <details class="out-notes-fold" style="grid-column:1/-1"><summary><span class="when-closed">+ 添加发货备注</span><span class="when-open">收起发货备注</span></summary><textarea name="Notes" placeholder="包装清单或签收提醒"></textarea></details>
+          <label class="field wide"><span>发货备注<small class="optional">（选填）</small></span><textarea name="Notes" placeholder="包装清单或签收提醒"></textarea></label>
         </section>
-        <label class="check-banner">
-          <input type="checkbox" name="Auto_Zero_In" value="1">
-          <span><strong>先补入库，再发货</strong> ${helpDot('若发出的免费打样板/零散件此前未登记入库，勾选后系统自动先补录 102_FREE_IN 再执行 201_DIRECT_OUT，避免产生负库存。')}</span>
-        </label>
         <div class="dialog-actions has-impact">
           <span class="footer-hint">提交前请核对仓位与批次</span>
           <button type="button" data-close="action-drawer">取消</button>
@@ -323,13 +320,15 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       (targetParentId && i.Item_ID === targetParentId && i.Item_Type !== 'KIT')
     );
     const parentOpts = (parents.length ? parents : realItems).map(i =>
-      `<option value="${escapeHtml(i.Item_ID)}" ${targetParentId === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
+      `<option value="${escapeHtml(i.Item_ID)}" ${targetParentId === i.Item_ID ? 'selected' : ''}>${escapeHtml([i.Item_ID,i.Item_Name,i.Drawing_Number].filter(Boolean).join(' · '))}</option>`
     ).join('');
-    const selectedAssyLoc = resolveFixedLocation(data, prefill.Location_Holder, '主仓库');
 
     return `
       <form id="action-drawer-form" data-action="recordAssembly" class="form-stack" data-prefill-comp="${escapeHtml(prefill.Component_Item_ID || '')}">
-
+        <div class="field order-link-field">
+          <div class="order-link-head"><span>套用成品 BOM ${helpDot('选择组装目标后自动带入我司必选子料，不关联生产单。')}</span></div>
+          <input aria-label="套用成品 BOM" data-bom-source readonly value="— 选择成品后自动带入配方 —">
+        </div>
         <div class="drawer-primary-box">
           <div class="form-grid drawer-group"><h3><span>1. 目标成品与耗料清单</span>${helpDot('默认带入我司必选件。修改产量只重算未手改的配方用量，请核对手填数量及选配件。')}</h3>
             <label class="field">
@@ -337,17 +336,17 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <select data-lookup="item" name="Parent_Item_ID" id="assy-parent-id" required><option value="">请选择组装目标</option>${parentOpts}</select>
             </label>
             <label class="field">
-              <span>本次完工入库数量 *</span>
-              <input type="number" name="Produce_Qty" id="assy-qty" min="1" step="1" value="1" required>
-            </label>
-            <label class="field">
-              <span>产出成品变体标签（选填）</span>
-              <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="变体 / 批次（选填）">
-            </label>
-            <label class="field">
               <span>完工日期 *</span>
               <input type="date" name="Txn_Date" value="${todayStr()}" required>
             </label>
+            <label class="field">
+              <span>产出变体 / 批次<small class="optional">（选填）</small></span>
+              <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="变体 / 批次（选填）">
+            </label>
+            <div class="field"><label for="assy-qty">本次完工数量 *</label>
+
+              ${stepper(`<input type="number" name="Produce_Qty" id="assy-qty" min="1" step="1" value="1" required>`)}
+            </div>
           </div>
           <div class="field drawer-lines-section">
             <div class="drawer-lines-head">
@@ -361,20 +360,20 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             ${renderKitExpandBar(data, prefill.Kit_ID || '')}
           </div>
         </div>
-        <div class="form-grid drawer-group assembly-output-fields"><h3>2. 入库仓位与备注</h3>
+        <div class="form-grid drawer-group assembly-output-fields"><h3>2. 入库仓位与备注 ${helpDot('子料扣减与成品入库使用同一仓位。')}</h3>
           <label class="field">
             <span>耗料扣减与成品入库仓位 *</span>
             <select name="Location_Holder" required>${renderLocOpts('')}</select>
           </label>
           <label class="field">
-            <span>组装备注（选填）</span>
+            <span>组装备注<small class="optional">（选填）</small></span>
             <textarea name="Notes" placeholder="记录改版配置（如寄存器改地址）、组装人等"></textarea>
           </label>
         </div>
         <div class="dialog-actions">
           <span class="footer-hint">提交前请核对产出与耗料批次</span>
           <button type="button" data-close="action-drawer">取消</button>
-          <button type="submit" class="primary">确认组装完工入库</button>
+          <button type="submit" class="primary">确认组装入库</button>
         </div>
       </form>
     `;
@@ -401,7 +400,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   }
   const selectedOrderId = prefill.Ref_Order_ID || '';
   const selectedOrderEntry = selectedOrderId ? openInternalOrders.find(x => x.o.Order_ID === selectedOrderId) : null;
-  const internalOrderOpts = `<option value="">— 无关联单据（日常自由调拨 / 盘点） —</option>` + openInternalOrders.map(({ o, toLoc, holder, lines }) => {
+  const internalOrderOpts = `<option value="">— 不关联内部领用单（自由调拨 / 盘点）—</option>` + openInternalOrders.map(({ o, toLoc, holder, lines }) => {
     const summary = lines.map(l => {
       const rem = Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
       return `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${rem}`;
@@ -447,20 +446,20 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const firstLinked = prefillTransferLines[0] || null;
   const initTrItemId = firstLinked?.Item_ID || prefill.Item_ID || '';
   const trItemOptions = `<option value="" ${!initTrItemId ? 'selected' : ''}>— 请选择目标物料 —</option>` + realItems.map(i =>
-    `<option value="${escapeHtml(i.Item_ID)}" ${initTrItemId === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))})</option>`
+    `<option value="${escapeHtml(i.Item_ID)}" ${initTrItemId === i.Item_ID ? 'selected' : ''}>${escapeHtml([i.Item_ID,i.Item_Name,i.Drawing_Number].filter(Boolean).join(' · '))}</option>`
   ).join('');
   const initFromLoc = selectedOrderEntry ? '主仓库' : '';
   const initToLoc = selectedOrderEntry ? selectedOrderEntry.toLoc : '';
   const initHolder = selectedOrderEntry ? selectedOrderEntry.holder : (prefill.Holder_Person || '');
   const needHolder = initToLoc === '个人借用仓' || initFromLoc === '个人借用仓';
-  const initTrTag = resolveDeductLotTag(data, initTrItemId, initFromLoc || '主仓库', firstLinked?.Lot_Spec_Tag ?? prefill.Lot_Spec_Tag ?? '');
-  const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc || '主仓库');
+  const initTrTag = initFromLoc ? resolveDeductLotTag(data, initTrItemId, initFromLoc, firstLinked?.Lot_Spec_Tag ?? prefill.Lot_Spec_Tag ?? '') : cleanLotTag(prefill.Lot_Spec_Tag);
+  const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc);
   const firstCap = firstLinked?.Max_Qty || '';
   const firstCapHint = firstLinked
     ? `上限 ${firstLinked.Max_Qty}`
     : '';
   const initNotes = selectedOrderEntry ? (selectedOrderEntry.o.Purpose_Background || '') : '';
-  const initTxnDate = selectedOrderEntry ? todayStr() : '';
+  const initTxnDate = todayStr();
   const extraLinkedRows = prefillTransferLines.slice(1);
 
   return `
@@ -475,48 +474,43 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       <div class="drawer-primary-box">
         <div class="form-grid drawer-group"><h3><span>1. 调拨 / 盘点业务与物料</span>${helpDot('切换凭证类型调整必填项')}</h3>
           <label class="field">
-            <span>凭证类型</span>
-            <select name="Movement_Type" id="tr-type">
+            <span>凭证类型 *</span>
+            <select name="Movement_Type" required id="tr-type">
               <option value="202_INTERNAL_MOVE">202 内部领用 / 仓位调拨</option>
               <option value="401_ADJUST">401 盘点盈亏修正</option>
             </select>
           </label>
           <div class="field tr-date">
             <label for="tr-date">发生日期 <span class="req-star" aria-hidden="true">*</span></label>
-            <input type="date" id="tr-date" name="Txn_Date" ${initTxnDate ? `value="${escapeHtml(initTxnDate)}"` : ''} autocomplete="off" required>
-            <button type="button" class="ghost-btn sm" id="tr-today">采用今天</button>
+            <input type="date" id="tr-date" name="Txn_Date" value="${escapeHtml(initTxnDate)}" required>
           </div>
         </div>
-        <div class="tr-extra-row tr-primary-row">
-          <label class="field tr-col-item">
-            <span>目标物料 *</span>
-            <select data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required title="${escapeHtml(itemsById[initTrItemId]?.Item_Name || '')}">${trItemOptions}</select>
-            <span class="line-stock-pill" data-line-stock hidden></span>
-          </label>
-          <label class="field tr-col-lot">
-            <span>批次</span>
-            <input data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}">
-          </label>
-          <label class="field tr-col-qty">
-            <span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap;">
-              <span><b id="tr-qty-label" style="font-weight:inherit;">变动数量 <span class="req-star" aria-hidden="true">*</span></b><small id="tr-qty-note" class="muted" style="font-weight:400;" hidden>（盘亏填负）</small></span>
-              <small id="tr-qty-cap" class="mono" style="color:var(--cobalt);font-weight:600;" ${firstCapHint ? '' : 'hidden'}>${escapeHtml(firstCapHint)}</small>
-            </span>
-            <input type="number" name="Qty" id="tr-qty" step="1" min="1" ${firstCap ? `max="${firstCap}" data-order-max="${firstCap}" value="${escapeHtml(firstLinked.Qty)}"` : ''} autocomplete="off" placeholder="请填写数量" required>
-          </label>
-          <div class="tr-row-act"><button type="button" class="sm" id="tr-remove-primary" title="隐藏此目标物料栏">移除</button></div>
+        <div class="field drawer-lines-section">
+          <div class="drawer-lines-head">
+            <span>调拨 / 盘点物料 * ${helpDot('同一批共用仓位、领用人、发生日期与借用期限。盘点时盘盈填正数，盘亏填负数。')}</span>
+            <div class="drawer-lines-tools"><button type="button" class="sm" data-pick-many=".tr-item">批量选择</button></div>
+          </div>
+          <div class="tr-extra">
+            <div class="tr-extra-row tr-primary-row" data-material-line data-movable="">
+      ${materialLine({
+        item: `<select aria-label="目标物料" data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required title="${escapeHtml(itemsById[initTrItemId]?.Item_Name || '')}">${trItemOptions}</select>`,
+        lot: `<label class="tr-lot-field"><input aria-label="变体或批次" data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}"></label>`,
+        quantity: `<input aria-label="数量" type="number" name="Qty" id="tr-qty" step="1" min="1" ${firstCap ? `max="${firstCap}" data-order-max="${firstCap}" value="${escapeHtml(firstLinked.Qty)}"` : ''} autocomplete="off" placeholder="数量" required>`,
+        remove: `<button type="button" class="line-remove" id="tr-remove-primary" title="隐藏此目标物料栏">移除</button>`,
+        limits: `<span class="sr-only" id="tr-qty-label">变动数量 <span class="req-star">*</span></span><small id="tr-qty-note" hidden>盘亏填负数</small><small id="tr-qty-cap" class="mono" style="color:var(--cobalt);font-weight:600;" ${firstCapHint ? '' : 'hidden'}>${escapeHtml(firstCapHint)}</small>`
+      })}
+            </div>
+          </div>
+          <section id="tr-more">
+            <button type="button" class="action-add-line" id="tr-add">＋ 添加物料</button>
+            <button type="button" class="ghost-btn sm" id="tr-load-rest" hidden>载入同单其余待调拨明细</button>
+            ${renderKitExpandBar(data)}
+          </section>
         </div>
-      <section id="tr-more">
-        <div class="tr-extra"></div>
-        <div class="tr-tools">
-          <button type="button" class="sm" data-pick-many=".tr-item">批量选择</button>
-          <button type="button" class="sm" id="tr-add">＋ 添加物料</button>
-          <button type="button" class="ghost-btn sm" id="tr-load-rest" hidden>载入同单其余待调拨明细</button>
-          ${helpDot('同一批共用仓位、领用人、发生日期与借用期限')}
-        </div>
-      </section>
       </div>
-      <div class="form-grid drawer-group" id="tr-move-fields"><h3>2. 仓位流向与领用人</h3>
+      <section class="drawer-group transfer-details">
+        <h3>2. 仓位流向与备注 ${helpDot('个人仓调拨需指定实际保管人。盘点只调整所选仓位。')}</h3>
+        <div class="form-grid" id="tr-move-fields">
         <label class="field">
           <span>调出仓位（扣减库存） *</span>
           <select name="From_Location" required>${renderLocOpts(initFromLoc,true)}</select>
@@ -537,15 +531,16 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <span>盘点修正目标仓位 *</span>
         <select name="Location_Holder" disabled>${renderLocOpts('')}</select>
       </label>
-      <div class="drawer-group"><label class="field">
-        <span>调拨用途 / 盘点原因（选填）</span>
+        <label class="field wide">
+        <span>调拨用途 / 盘点原因<small class="optional">（选填）</small></span>
         <textarea name="Notes" placeholder="如：移交实验室做可靠性测试 / 月末实物盘点对齐">${escapeHtml(initNotes)}</textarea>
-      </label></div>
+        </label>
+      </section>
       <div class="dialog-actions">
-        <span class="footer-hint">提交前请核对流向、领用人与库存</span>
+        <span class="footer-hint">提交前请核对流向与库存</span>
+        <button type="button" id="tr-print">打印 / PDF</button>
         <button type="button" data-close="action-drawer">取消</button>
-        <button type="button" id="tr-print">打印调拨单 / PDF</button>
-        <button type="submit" class="primary">提交台账凭证</button>
+        <button type="submit" class="primary">确认调拨 / 盘点</button>
       </div>
     </form>
   `;
@@ -553,7 +548,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
 
 export function renderAssyComponentRow(data, comp = {}, location = '主仓库') {
   const hasItem = Boolean(comp.Item_ID);
-  const resolvedTag = hasItem
+  const resolvedTag = hasItem && location
     ? resolveDeductLotTag(data, comp.Item_ID, location, comp.Lot_Spec_Tag || '')
     : cleanLotTag(comp.Lot_Spec_Tag);
   const tagPh = deductTagPlaceholder(data, comp.Item_ID, location);
@@ -564,12 +559,13 @@ export function renderAssyComponentRow(data, comp = {}, location = '主仓库') 
   const selectedItem=(data.Item_Master||[]).find(i=>i.Item_ID===comp.Item_ID);
   const selectedLabel=selectedItem?[selectedItem.Item_ID,selectedItem.Item_Name,selectedItem.Drawing_Number].filter(Boolean).join(' · '):'';
   return `
-    <div class="bom-edit-row" data-movable="">${grip("移动耗料")}
-      <select data-lookup="item" required class="comp-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}">${opts}</select>
-      <span class="line-stock-pill" data-line-stock hidden></span>
-      <input data-suggest="tag" data-tag-deduct="1" class="comp-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">
-      <div class="qty-stepper"><button type="button" data-qty-step="-1" aria-label="减少数量">−</button><input class="comp-qty" type="number" min="1" step="1" required value="${escapeHtml(comp.Qty || 1)}"><button type="button" data-qty-step="1" aria-label="增加数量">+</button></div>
-      <button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">${icon('close')}</button>
+    <div class="bom-edit-row" data-material-line data-movable="">
+      ${materialLine({
+        item: `<select aria-label="物料" data-lookup="item" required class="comp-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}">${opts}</select>`,
+        lot: `<input aria-label="变体或批次" data-suggest="tag" data-tag-deduct="1" class="comp-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">`,
+        quantity: `<input aria-label="数量" class="comp-qty" type="number" min="1" step="1" required value="${escapeHtml(comp.Qty || 1)}">`,
+        remove: `<button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">${icon('close')}</button>`
+      })}
     </div>
   `;
 }

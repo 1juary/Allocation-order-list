@@ -34,13 +34,18 @@ export function impact(data,rows,options={}){
   }
   if(!rows.length)return '';
   const list=[...changes.values()],negative=list.filter(a=>a.before+a.delta<0),first=negative[0]||list[0];
-  const verb=options.action==='recordInbound'?'入库':options.action==='recordAssembly'?'组装':options.action==='recordOutbound'?'出库':'库存变动';
-  const title=negative.length?`库存预警：${negative.length} 项将产生负库存`:`预计本次${verb} ${list.length} 项`;
+  const verb=({recordInbound:'入库',recordAssembly:'组装',recordOutbound:'出库'})[options.action]||'库存变动';
+  const output=options.action==='recordAssembly'&&rows.find(r=>Number(r.Qty_Delta)>0);
+  const warning=negative.length>0||options.batchWarning;
+  let title=`预计本次${verb} ${totals.size} 项`;
+  if(output)title=`产出 ${output.Qty_Delta} ${items.get(output.Item_ID)?.Unit||'件'} · 扣减 ${rows.filter(r=>r.Qty_Delta<0).length} 项耗料`;
+  if(options.batchWarning)title='批次库存不足，请核对物料行';
+  if(negative.length)title=`库存预警：${negative.length} 项将产生负库存`;
   const summary=negative.length
     ?`${first.name}（${first.place}）${first.before} → ${first.before+first.delta}`
     :`${first.name} · ${first.place} ${first.before} → ${first.before+first.delta}${list.length>1?' 等':''}`;
-  return `<section class="impact ${negative.length?'has-warning':'is-ok'}" data-impact-compact>
-    <div class="impact-summary"><span class="impact-symbol" aria-hidden="true">${negative.length?'!':'✓'}</span><span class="impact-copy"><strong>${title}</strong><small>${h(summary)}</small></span></div>
+  return `<section class="impact ${warning?'has-warning':'is-ok'}" data-impact-compact>
+    <div class="impact-summary"><span class="impact-symbol" aria-hidden="true">${warning?'!':'✓'}</span><span class="impact-copy"><strong>${h(title)}</strong><small>仓位合计 · ${h(summary)}</small></span></div>
     <details class="impact-details"><summary>查看明细</summary><table><thead><tr><th>物料 / 仓位</th><th>当前</th><th>变动</th><th>操作后</th></tr></thead><tbody>
     ${list.map(a=>`<tr><td>${h(a.name)}<br><small>${h(a.place)}</small></td><td>${a.before}</td><td>${a.delta>0?'+':''}${a.delta}</td><td><b style="color:${a.before+a.delta<0?'#b42318':'inherit'}">${a.before+a.delta}</b></td></tr>`).join('')}
     </tbody></table><p class="impact-foot">预计库存变化 · 各仓全部批次。${[...totals.values()].every(n=>n===0)?'各物料全仓总量不变。':''} 提交前请核对仓位与批次。</p></details></section>`;
@@ -56,9 +61,11 @@ export function watchImpact(form,data,plan){
   else submit.before(box);
   let lastImpact;
   function draw(){
+    const batchWarning=Boolean(form.querySelector('[data-material-line].has-risk:not([hidden])'));
+    box.classList.toggle('has-line-warning',batchWarning);
     try{
       const expanded=box.querySelector('.impact-details[open]');
-      const html=impact(data,plan(),{action:form.dataset.action});
+      const html=impact(data,plan(),{action:form.dataset.action,batchWarning});
       if(html===lastImpact && box.firstElementChild)return;
       box.innerHTML=html;
       lastImpact=html;
@@ -93,7 +100,7 @@ export function drawerPayload(form){
   }else if(form.dataset.action==='recordTransferOrAdjust'){
     const primaryHidden=Boolean(form.querySelector('.tr-primary-row')?.hidden);
     if(!primaryHidden&&!Number(p.Qty))throw Error('请填写变动数量');
-    if(primaryHidden&&!form.querySelector('.tr-extra .tr-extra-row'))throw Error('请添加调拨物料');
+    if(primaryHidden&&!form.querySelector('.tr-extra-row:not([hidden])'))throw Error('请添加调拨物料');
   }else{
     p.Items=lines('#parcel-lines-wrap .parcel-item-row','.pi');
     if(!p.Items.length)throw Error('请添加物料');
@@ -109,7 +116,7 @@ export function fillRemaining(form,data,toast){
   button.dataset.fillRemaining='';
   button.innerHTML=icon('zap')+'<span>按订单填入可执行量</span>';
   const rows=()=>move
-    ? [...(form.querySelector('.tr-primary-row')?.hidden?[]:[form]),...form.querySelectorAll('.tr-extra .tr-extra-row')]
+    ? Array.from(form.querySelectorAll('.tr-extra-row:not([hidden])'),row=>row.classList.contains('tr-primary-row')?form:row)
     : [...form.querySelectorAll('.parcel-item-row')];
   const ref=r=>move
     ? (r===form?form.elements.Ref_Order_Line_ID.value:(r.dataset.refLine||r.querySelector('select[data-lookup="line"]')?.value||''))

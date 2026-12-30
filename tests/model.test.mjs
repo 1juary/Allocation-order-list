@@ -949,7 +949,7 @@ test('item inspector exposes all 4 stock movement buttons and secondary drawers/
   const trHtml = renderActionDrawer('transfer', data, { Item_ID: 'ITM-004' });
   assert.match(trHtml, /value="ITM-004" selected/);
   assert.match(trHtml, /调出仓位/);
-  assert.match(trHtml, /class="line-stock-pill" data-line-stock hidden/);
+  assert.match(trHtml, /class="line-stock-pill" data-line-stock>选定仓位后校验库存/);
 
   const ordHtml = renderOrderModalHtml(data, 'RD_SAMPLE', { prefillItemId: 'ITM-004' });
   assert.match(ordHtml, /value="ITM-004" selected/);

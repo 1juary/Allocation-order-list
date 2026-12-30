@@ -33,6 +33,9 @@ export function bindDestination(form,data,enabled){
     const addr=String(c?.Shipping_Address||address.value||'').trim()||'待选择';
     const cross=receiverGroup?.classList.contains('has-cross-receiver')?'<span class="receiver-cross-badge">跨公司代收</span>':'';
     const copy=tel!=='待选择'?`<button type="button" class="receiver-copy-btn" data-receiver-copy aria-label="复制联系电话" title="复制联系电话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>`:'';
+    const empty=!unit&&[person,tel,addr].every(x=>x==='待选择');
+    summary.classList.toggle('is-empty',empty);
+    if(empty){summary.textContent='尚未选择收货人';return}
     summary.innerHTML=`${cross}<div class="receiver-summary-line"><strong>${escapeHtml(unit||'待选择')}</strong><span>·</span><b>${escapeHtml(person)}</b><span>·</span><span class="mono">${escapeHtml(tel)}</span>${copy}</div><div class="receiver-summary-address">${escapeHtml(addr)}</div>`;
     summary.querySelector('[data-receiver-copy]')?.addEventListener('click',async e=>{
       try{await navigator.clipboard.writeText(tel);e.currentTarget.innerHTML='<span aria-hidden="true">✓</span>';setTimeout(()=>renderSummary(c,companyOverride),1200)}catch(_){}
@@ -61,7 +64,7 @@ export function bindDestination(form,data,enabled){
       if(receiverToggle)receiverToggle.textContent=contract?'修改 / 跨公司收货':'完成修改';
     }
     box.hidden=false;
-    q('#partner-label').textContent=contract?'收货伙伴（可跨公司）':'收货伙伴（客户 / 供应商，选填）';
+    q('#partner-label').innerHTML=contract?'收货伙伴（可跨公司）':'收货伙伴<small class="optional">（选填）</small>';
     if(!contract){
       if(wasContract){
         partner.value='';
@@ -146,7 +149,7 @@ export function bindReturn(form,data){
     // A hidden primary row has no batch of its own. The first remaining
     // material supplies the holder list; its own lot selector stays editable.
     const primary=!item.disabled;
-    const id=primary?item.value:form.querySelector('.tr-extra select.tr-item')?.value||'';
+    const id=primary?item.value:form.querySelector('.tr-extra select.tr-item:enabled')?.value||'';
     for(const field of [person,batch]){
       const visible=on&&(field===person||primary);
       field.closest('label').hidden=!visible;

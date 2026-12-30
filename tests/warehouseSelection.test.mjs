@@ -1,3 +1,4 @@
+import {businessDate} from '../src/dispatch.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMockData} from '../src/mock.js';
@@ -32,9 +33,11 @@ test('浏览仓位不代替业务选仓',()=>{
   }
 });
 
-test('调拨数量与发生日期需明确填写',()=>{
+test('调拨数量需明确填写，发生日期默认当天',()=>{
   const html=renderActionDrawer('transfer',data,{Qty:1});
   assert.match(html,/变动数量 <span class="req-star"/);
-  assert.match(html,/id="tr-qty"[^>]*placeholder="请填写数量" required/);
-  assert.doesNotMatch(html,/(?:id="tr-qty"|name="Txn_Date")[^>]*value=/);
+  assert.match(html,/id="tr-qty"[^>]*placeholder="数量" required/);
+  assert.doesNotMatch(html,/id="tr-qty"[^>]*value=/);
+  assert.ok(html.includes(`name="Txn_Date" value="${businessDate()}"`));
+  assert.doesNotMatch(html,/tr-today/);
 });

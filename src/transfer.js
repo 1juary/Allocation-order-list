@@ -1,3 +1,4 @@
+import {materialLine} from './components/materialLine.js?v=drawer62';
 import {loanFields,resolveLoan,loans} from './loans.js';
 import {cleanLotTag,escapeHtml,parseNum} from './model.js';
 import {inStockLots,resolveDeductLotTag,validateBatchDeductions} from './search.js';
@@ -7,26 +8,23 @@ import {printSheet} from './components/deliveryNoteModal.js';
 
 export function transferItems(form,p){
   const rows=[];
-  const primaryRow=form.querySelector('.tr-primary-row');
-  const primaryActive=!primaryRow || !primaryRow.hidden;
-  if(primaryActive){
-    rows.push({
-      Loan_Source_Ledger_ID:p.Loan_Source_Ledger_ID,
-      Item_ID:p.Item_ID,
-      Lot_Spec_Tag:p.Lot_Spec_Tag||'',
-      Qty:Number(p.Qty),
-      Ref_Order_ID:p.Ref_Order_ID||'',
-      Ref_Order_Line_ID:p.Ref_Order_Line_ID||'',
-      _isPrimary:true
-    });
-  }
-  for(const row of form.querySelectorAll('.tr-extra .tr-extra-row')){
+  for(const row of form.querySelectorAll('.tr-extra-row:not([hidden])')){
+    const idx=rows.length;
+    const source=idx===0?(p.Loan_Source_Ledger_ID||p.source_0):p['source_'+idx];
+    if(row.classList.contains('tr-primary-row')){
+      rows.push({
+        Loan_Source_Ledger_ID:source,
+        Item_ID:p.Item_ID, Lot_Spec_Tag:p.Lot_Spec_Tag||'', Qty:Number(p.Qty),
+        Ref_Order_ID:p.Ref_Order_ID||'', Ref_Order_Line_ID:p.Ref_Order_Line_ID||'',
+        _isPrimary:true
+      });
+      continue;
+    }
     const sel=row.querySelector('select[data-lookup]');
     const opt=sel?.selectedOptions?.[0];
     const lotSel=row.querySelector('.tr-lot');
-    const idx=rows.length;
     rows.push({
-      Loan_Source_Ledger_ID:idx===0?(p.Loan_Source_Ledger_ID||p.source_0):p['source_'+idx],
+      Loan_Source_Ledger_ID:source,
       Item_ID:opt?.dataset.itemId||opt?.value||'',
       Qty:Number(row.querySelector('input[type="number"]').value),
       Lot_Spec_Tag:lotSel?.selectedOptions?.[0]?.dataset.tag ?? '',
@@ -107,6 +105,7 @@ export function bindTransfer(form,store,toast,open){
   const print=q('#tr-print'),data=store.state.data;
   const itemsById=new Map((data.Item_Master||[]).map(i=>[i.Item_ID,i]));
 
+  const extras=()=>list.querySelectorAll(".tr-extra-row:not(.tr-primary-row)");
   function setPrimaryVisible(visible){
     if(!primaryRow)return;
     primaryRow.hidden=!visible;
@@ -128,7 +127,7 @@ export function bindTransfer(form,store,toast,open){
   function takenLineIds(){
     const set=new Set();
     if((!primaryRow||!primaryRow.hidden)&&refLineIn?.value)set.add(refLineIn.value);
-    for(const row of list.querySelectorAll('.tr-extra-row')){
+    for(const row of extras()){
       const id=row.dataset.refLine||row.querySelector('[data-lookup="line"]')?.value||'';
       if(id)set.add(id);
     }
@@ -162,7 +161,9 @@ export function bindTransfer(form,store,toast,open){
     const taken=takenLineIds();
     const remainingLines=allLines.filter(x=>!taken.has(x.Ref_Order_Line_ID));
     q('#tr-more').hidden=print.hidden=!isMove;
-    q('#tr-more [data-pick-many]').hidden=linkedOrder;
+    q('[data-pick-many]').hidden=linkedOrder||!isMove;
+    const kit=q('#tr-more .aux-kit-bar');
+    if(kit)kit.hidden=linkedOrder||!isMove;
     if(qtyLabel)qtyLabel.innerHTML=(isMove?'数量':'变动数量')+' <span class="req-star" aria-hidden="true">*</span>';
     if(qtyNote)qtyNote.hidden=isMove;
     if(removePrimaryBtn)removePrimaryBtn.hidden=!isMove;
@@ -217,7 +218,7 @@ export function bindTransfer(form,store,toast,open){
       sel.add(new Option('请选择同单待调拨明细',''));
       for(const c of candidates){
         const it=itemsById.get(c.Item_ID);
-        const opt=new Option(`${it?.Item_Name||c.Item_ID} (${c.Item_ID}) · 待调 ${c.Max_Qty}`,c.Ref_Order_Line_ID);
+        const opt=new Option(`${c.Item_ID} · ${it?.Item_Name||c.Item_ID} · 待调 ${c.Max_Qty}`,c.Ref_Order_Line_ID);
         opt.dataset.orderId=c.Ref_Order_ID;
         opt.dataset.itemId=c.Item_ID;
         opt.dataset.tag=c.Lot_Spec_Tag||'';
@@ -242,22 +243,19 @@ export function bindTransfer(form,store,toast,open){
     const initMax=pref?.Max_Qty||sel.selectedOptions?.[0]?.dataset.max||'';
     const initVal=pref?.Qty??initMax??'';
     const capText=initMax?`上限 ${initMax}`:'';
-    row.innerHTML=`<label class="field tr-col-lot"><span>批次 <span class="req-star">*</span></span><select class="tr-lot" required></select></label>
-      <label class="field tr-col-qty"><span style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap;"><span>数量 <span class="req-star">*</span></span><small class="mono tr-row-cap" style="color:var(--cobalt);font-weight:600;" ${capText?'':'hidden'}>${escapeHtml(capText)}</small></span><input type="number" min="1" step="1" ${initMax?`max="${escapeHtml(String(initMax))}" data-order-max="${escapeHtml(String(initMax))}"`:''} ${initVal!==''?`value="${escapeHtml(String(initVal))}"`:''} required placeholder="请填写数量"></label>
-      <div class="tr-row-act"><button type="button" class="sm" data-remove-tr-row>移除</button></div>`;
-    const label=document.createElement('label');
-    label.className='field tr-col-item';
-    label.innerHTML=`<span>${linkedOrderId?'同单明细':'目标物料'} <span class="req-star">*</span></span>`;
+    row.dataset.materialLine='';
+    row.dataset.movable='';
+    row.innerHTML=materialLine({
+      item:'<span data-item-slot></span>',
+      lot:'<select class="tr-lot" aria-label="批次" required></select>',
+      quantity:`<input aria-label="数量" type="number" min="1" step="1" ${initMax?`max="${escapeHtml(String(initMax))}" data-order-max="${escapeHtml(String(initMax))}"`:''} ${initVal!==''?`value="${escapeHtml(String(initVal))}"`:''} required placeholder="数量">`,
+      remove:'<button type="button" class="line-remove" title="移除此行" data-remove-tr-row>移除</button>',
+      limits:`<small class="mono tr-row-cap" ${capText?'':'hidden'}>${escapeHtml(capText)}</small>`
+    });
+    sel.setAttribute('aria-label',linkedOrderId?'同单明细':'目标物料');
     sel.classList.toggle('is-placeholder',!sel.value);
     sel.title=sel.selectedOptions?.[0]?.textContent||'';
-    label.append(sel);
-    const stockPill=document.createElement('span');
-    stockPill.className='line-stock-pill';
-    stockPill.dataset.lineStock='';
-    stockPill.hidden=true;
-    label.append(stockPill);
-    row.prepend(label);
-
+    row.querySelector('[data-item-slot]').replaceWith(sel);
     const qtyInput=row.querySelector('input[type="number"]');
     const rowCapEl=row.querySelector('.tr-row-cap');
     sel.onchange=()=>{
@@ -313,9 +311,26 @@ export function bindTransfer(form,store,toast,open){
     };
   }
 
+  form._transferKit=(entries)=>{
+    if(type.value!=='202_INTERNAL_MOVE'||orderSel.value||refOrderIn.value)return;
+    if(!entries.length){
+      form._populateTransferOrder('');
+    }else{
+      for(const [id,qty] of entries){
+        if(primaryRow.hidden||!material.value){
+          setPrimaryVisible(true);
+          material.value=id;
+          material.dispatchEvent(new Event('change',{bubbles:true}));
+          firstQty.value=qty;
+        }else appendExtraRow({Item_ID:id,Qty:qty});
+      }
+    }
+    tools();
+    form.dispatchEvent(new Event('change',{bubbles:true}));
+  };
   add.onclick=()=>{
     const linkedOrderId=refOrderIn?.value||orderSel?.value||'';
-    if(primaryRow?.hidden && !list.children.length && !linkedOrderId){
+    if(primaryRow?.hidden && !extras().length && !linkedOrderId){
       setPrimaryVisible(true);
       tools();
       material?.focus();
@@ -349,7 +364,7 @@ export function bindTransfer(form,store,toast,open){
 
   // Expose helper on form so order select change in app.js can populate all open lines cleanly
   form._populateTransferOrder=(orderId)=>{
-    list.replaceChildren();
+    list.replaceChildren(primaryRow);
     setPrimaryVisible(true);
     if(!orderId){
       if(refOrderIn)refOrderIn.value='';
@@ -383,7 +398,7 @@ export function bindTransfer(form,store,toast,open){
   };
 
   type.addEventListener('change',e=>{
-    if(list.children.length){
+    if(extras().length){
       type.value='202_INTERNAL_MOVE';e.stopImmediatePropagation();toast('切换盘点前请先移除追加明细或解除领用单关联','info');
     }
   },true);
@@ -391,7 +406,7 @@ export function bindTransfer(form,store,toast,open){
     if([orderSel,type].includes(e.target))tools();
     if([from,material,q('[data-return-holder] select')].includes(e.target)||
        (primaryRow?.hidden&&(e.target===form||e.target.matches('.tr-extra select.tr-item'))))
-      for(const row of list.children)lots(row,true);
+      for(const row of extras())lots(row,true);
   });
 
   print.onclick=()=>{

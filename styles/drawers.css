@@ -99,36 +99,10 @@ dialog#action-drawer.side-drawer {
 .order-link-head [data-fill-remaining] span {font-size:12px;margin-right:2px}
 #action-drawer-form .order-link-field>select {width:100%;min-height:40px!important;border:1px solid #d9e1eb!important;border-radius:11px!important;background:#fff!important;color:#1f3350!important;font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.03)}
 
-/* Flat, divider-led material rows inside white cards. */
 #action-drawer-form .drawer-lines-head {padding-top:1px}
 #action-drawer-form .drawer-lines-head>span {font-weight:650;color:#2d425b}
 #action-drawer-form .drawer-lines-tools button {border-color:transparent!important;background:transparent!important;color:#536b84!important}
 #action-drawer-form .drawer-lines-tools button:hover {background:#eef4fb!important;color:#155bbb!important}
-#action-drawer-form .parcel-item-row,
-#action-drawer-form .bom-edit-row {
-  display:grid;
-  position:relative;
-  grid-template-columns:24px minmax(0,max-content) minmax(155px,1fr) 92px 28px;
-  grid-template-areas:". item item item remove" ". stock lot stepper .";
-  align-items:center;
-  gap:7px 8px!important;
-  margin:0!important;
-  padding:8px 0!important;
-  border:0!important;
-  border-bottom:1px solid #edf1f5!important;
-  border-radius:0!important;
-  background:transparent!important;
-  box-shadow:none!important;
-}
-#action-drawer-form .parcel-item-row:last-child,
-#action-drawer-form .bom-edit-row:last-child {border-bottom:0!important}
-#action-drawer-form .parcel-item-row>select,
-#action-drawer-form .bom-edit-row>select {grid-area:item;min-width:0!important;width:100%!important;max-width:100%!important;background:#fff!important}
-#action-drawer-form :is(.parcel-item-row,.bom-edit-row)>:is(.pi-tag,.comp-tag) {grid-area:lot;min-width:0!important;width:100%!important;max-width:100%!important;background:#f8fafc!important}
-#action-drawer-form .parcel-item-row>:is(.btn-del-parcel-row,.btn-del-assy-row),
-#action-drawer-form .bom-edit-row>:is(.btn-del-parcel-row,.btn-del-assy-row) {grid-area:remove;justify-self:end;width:28px;height:28px;padding:0!important;border:0!important;background:transparent!important;color:#94a3b8!important}
-#action-drawer-form .parcel-item-row>:is(.btn-del-parcel-row,.btn-del-assy-row):hover,
-#action-drawer-form .bom-edit-row>:is(.btn-del-parcel-row,.btn-del-assy-row):hover {background:#fff1f2!important;color:#d04444!important}
 .qty-stepper {grid-area:stepper;justify-self:end;display:flex;align-items:stretch;width:92px;min-width:92px;max-width:92px;height:34px;border:1px solid #d8e0ea;border-radius:8px;background:#fff;overflow:hidden}
 .qty-stepper button {flex:0 0 27px;width:27px!important;min-width:27px!important;padding:0!important;border:0!important;border-radius:0!important;background:#fff!important;color:#607289!important;box-shadow:none!important;font-size:15px!important}
 .qty-stepper button:hover {background:#eef4fb!important;color:#124c94!important}
@@ -213,20 +187,15 @@ dialog#action-drawer.side-drawer {
 #action-drawer-form[data-action="recordInbound"] .drawer-primary-box>.drawer-group>h3,
 #action-drawer-form[data-action="recordAssembly"] .drawer-primary-box>.drawer-group>h3 {grid-column:1/-1}
 #action-drawer-form[data-action="recordAssembly"] #assy-rows-wrap {display:grid;gap:0}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-extra-row {padding:9px 0;margin:0;border:0;border-bottom:1px solid #edf1f5;border-radius:0;background:transparent}
-#action-drawer-form[data-action="recordTransferOrAdjust"] #tr-more {padding-top:2px}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-tools {padding:2px 0 4px}
-#action-drawer-form textarea {background:#fbfcfe!important}
 
 @media(max-width:620px){
-  #action-drawer-form .parcel-item-row,#action-drawer-form .bom-edit-row {grid-template-columns:24px minmax(0,1fr) auto 28px;grid-template-areas:". item item remove" ". lot lot lot" ". stock stepper stepper";row-gap:7px!important}
   .out-recipient-editor,#action-drawer-form .outbound-main-card>.drawer-group,.out-low-priority .sender-panel .form-grid {grid-template-columns:1fr!important}
   .impact-copy small {white-space:normal}
 }
 
-/* Reference-alignment pass: exact 668px rhythm, icon buttons, risk rows and compact footer. */
-body {--action-width:min(668px,100vw)}
-body dialog#action-drawer.side-drawer {width:min(668px,100vw);min-width:0;max-width:100vw}
+/* Reference-alignment pass: exact 640px rhythm, icon buttons, risk rows and compact footer. */
+body {--action-width:min(640px,100vw)}
+body dialog#action-drawer.side-drawer {width:min(640px,100vw);min-width:0;max-width:100vw}
 #action-drawer > #drawer-body {padding:20px 20px 0}
 .action-info-btn {display:grid;place-items:center;padding:0}
 .action-info-btn svg,.action-close-btn svg {width:17px;height:17px;display:block}
@@ -239,8 +208,6 @@ body dialog#action-drawer.side-drawer {width:min(668px,100vw);min-width:0;max-wi
 .action-add-line {width:100%;min-height:32px!important;margin-top:5px;padding:4px 10px!important;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px dashed #cbd5e1!important;border-radius:8px!important;background:transparent!important;color:#64748b!important;font-size:calc(12px + var(--reading-step,0px))!important;font-weight:600!important;box-shadow:none!important}
 .action-add-line .ui-icon {width:14px;height:14px}
 .action-add-line:hover {border-color:#93b4dc!important;background:#f4f8fd!important;color:#155bbb!important}
-#action-drawer-form .parcel-item-row.has-risk,
-#action-drawer-form .bom-edit-row.has-risk {margin:3px 0!important;padding:8px!important;border:1px solid #fecaca!important;border-radius:9px!important;background:#fff7f7!important}
 .line-stock-pill[data-tone="danger"]::before {content:"!";width:13px;height:13px;margin-right:4px;display:inline-grid;place-items:center;border-radius:50%;background:#dc4c4c;color:#fff;font:800 9px/1 var(--font-mono)}
 .receiver-cross-badge {justify-self:start;width:fit-content;padding:2px 6px;border-radius:5px;background:#e4efff;color:#145fb8;font-size:calc(10.5px + var(--reading-step,0px));font-weight:700}
 .receiver-copy-btn {width:22px;height:22px;display:inline-grid;place-items:center;padding:0;margin-left:2px;border:0;border-radius:5px;background:transparent;color:#94a3b8;box-shadow:none;vertical-align:middle}
@@ -578,91 +545,6 @@ dialog#inspector-drawer > .inspector-drawer-head {
   box-shadow:none!important;
 }
 #action-drawer-form .dialog-actions > button:not([type="submit"]):hover {background:#f5f8fc!important;color:#263d58!important}
-#action-drawer-form .parcel-item-row.has-risk,
-#action-drawer-form .bom-edit-row.has-risk,
-#action-drawer-form .tr-extra-row.has-risk {border:1px solid #fecaca!important;border-radius:9px!important;background:#fff7f7!important}
-
-/* Transfer uses the same white cards and flat rows; signed counts keep a direct input. */
-#action-drawer-form[data-action="recordTransferOrAdjust"] > :is(.drawer-primary-box,.drawer-group),
-#action-drawer-form[data-action="recordTransferOrAdjust"] :is([data-loan-terms],[data-sources]) {
-  padding:16px!important;
-  border:0!important;
-  border-radius:var(--drawer-radius)!important;
-  background:#fff!important;
-  box-shadow:var(--drawer-shadow)!important;
-  gap:14px!important;
-}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .drawer-primary-box > .drawer-group {
-  padding:0!important;
-  border:0!important;
-  border-radius:0!important;
-  background:transparent!important;
-  box-shadow:none!important;
-}
-#action-drawer-form[data-action="recordTransferOrAdjust"] > #tr-adj-field:not([hidden]) {
-  display:grid!important;
-  gap:8px;
-  padding:16px!important;
-  border:0!important;
-  border-radius:var(--drawer-radius)!important;
-  background:#fff!important;
-  box-shadow:var(--drawer-shadow)!important;
-}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-extra-row {
-  padding:11px 0!important;
-  margin:0!important;
-  border:0!important;
-  border-bottom:1px solid var(--drawer-line-soft)!important;
-  border-radius:0!important;
-  background:transparent!important;
-  box-shadow:none!important;
-}
-#action-drawer-form .tr-col-item .line-stock-pill {margin-top:6px;min-height:22px;padding:2px 7px;font-size:calc(10.5px + var(--reading-step,0px))}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-col-item {min-width:0}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-col-item > span:first-child {white-space:nowrap}
-#action-drawer-form .tr-row-act button {
-  width:28px!important;
-  min-width:28px!important;
-  height:28px!important;
-  min-height:28px!important;
-  padding:0!important;
-  border:0!important;
-  border-radius:7px!important;
-  background:transparent!important;
-  color:#94a3b8!important;
-  font-size:0!important;
-  box-shadow:none!important;
-}
-#action-drawer-form .tr-row-act button::before {content:"×";font:400 19px/1 var(--font-sans)}
-#action-drawer-form .tr-row-act button:hover {background:#fff1f2!important;color:#d04444!important}
-#action-drawer-form[data-action="recordTransferOrAdjust"] #tr-more .tr-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-top:4px;border-top:0}
-#action-drawer-form[data-action="recordTransferOrAdjust"] #tr-add {
-  order:5;
-  flex:1 0 100%;
-  min-height:32px!important;
-  padding:4px 10px!important;
-  border:1px dashed #cbd5e1!important;
-  border-radius:8px!important;
-  background:transparent!important;
-  color:#64748b!important;
-  font-size:calc(12px + var(--reading-step,0px))!important;
-  font-weight:600!important;
-  box-shadow:none!important;
-}
-#action-drawer-form[data-action="recordTransferOrAdjust"] #tr-add:hover:not(:disabled) {border-color:#93b4dc!important;background:#f4f8fd!important;color:var(--drawer-accent)!important}
-#action-drawer-form[data-action="recordTransferOrAdjust"] #tr-add:disabled {opacity:.55}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-tools :is([data-pick-many],#tr-load-rest) {
-  min-height:30px!important;
-  padding:0 8px!important;
-  border:0!important;
-  border-radius:7px!important;
-  background:transparent!important;
-  color:var(--drawer-accent)!important;
-  font-weight:600!important;
-  box-shadow:none!important;
-}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-tools :is([data-pick-many],#tr-load-rest):hover {background:#eaf3ff!important}
-#action-drawer-form[data-action="recordTransferOrAdjust"] .tr-tools > small {flex-basis:100%;margin:0;color:#94a3b8;font-size:calc(11.5px + var(--reading-step,0px))}
 
 @media(max-width:620px){
   #inspector-drawer > .inspector-drawer-head {min-height:58px;padding:9px 12px 9px 14px!important}
@@ -686,25 +568,12 @@ dialog#action-drawer.side-drawer {padding:0}
 #action-drawer-form {display:flex;flex-direction:column;min-height:100%}
 #action-drawer-form > * {flex-shrink:0}
 #action-drawer-form .line-stock-pill {white-space:normal;overflow-wrap:anywhere;min-width:0}
-#action-drawer-form .tr-extra-row:not([hidden]) {
-  grid-template-columns:minmax(0,3fr) minmax(0,2fr) 28px!important;
-  grid-template-areas:"material material remove" "lot quantity quantity";
-  align-items:start;
-}
-#action-drawer-form .tr-col-item {grid-area:material}
-#action-drawer-form .tr-col-lot {grid-area:lot;align-self:end}
-#action-drawer-form .tr-col-qty {grid-area:quantity;align-self:end}
-#action-drawer-form .tr-col-qty > span {white-space:normal!important;flex-wrap:wrap}
-#action-drawer-form .tr-row-act {grid-area:remove;margin-top:20px}
-#action-drawer-form .tr-extra-row:has(.tr-col-lot[hidden]) {grid-template-areas:"material material remove" "quantity quantity quantity"}
 @media(max-width:620px){
   #action-drawer-form .drawer-lines-head,#action-drawer-form .order-link-head {flex-wrap:wrap}
   #action-drawer-form .drawer-lines-tools {flex-wrap:wrap;margin-left:auto}
   #action-drawer-form .dialog-actions button {padding-inline:9px!important}
-  #action-drawer-form .tr-extra-row:not([hidden]) {grid-template-columns:minmax(0,1fr) 85px 28px!important}
 }
 #action-drawer-form .dialog-actions {bottom:0!important}
-#action-drawer-form .tr-col-item .line-stock-pill {grid-area:auto}
 @media(max-width:620px){
   #action-drawer > .action-drawer-head {padding-inline:6px!important;gap:4px}
   #action-drawer #drawer-tabs button {flex:1 0 auto;padding-inline:3px!important;min-width:0}
@@ -825,3 +694,155 @@ dialog#action-drawer.side-drawer {padding:0}
 #inspector-body .insp-edit-fold summary:has(.help-dot) {align-items:center}
 #bom-kit [data-guide-help]:empty {display:none}
 @media print { .help-dot,.drawer-tooltip {display:none!important} }
+/* Five shared layers: navigation, source, materials, destination, actions. */
+body dialog#action-drawer.side-drawer {
+  width:min(640px,100vw);--drawer-canvas:#f5f7fa;--gutter:clamp(16px,calc(50vw - 254px),18px);background:var(--drawer-canvas);
+}
+#action-drawer > .drawer-head {margin:0}
+#action-drawer > #drawer-body {background:var(--drawer-canvas);padding:16px var(--gutter) 0}
+#action-drawer #action-drawer-form {
+  gap:14px!important;min-width:0;
+  & [hidden] {display:none!important}
+  & > .order-link-field {padding:0;margin:0;display:grid;gap:6px}
+  & .order-link-head {min-height:24px}
+  & > :is(.drawer-primary-box,.drawer-group) {
+    display:grid;grid-template-columns:minmax(0,1fr);gap:14px!important;min-width:0;
+    background:white!important;border:1px solid #e5e7eb!important;border-radius:12px!important;
+    padding:16px!important;margin:0!important;box-shadow:none!important;
+  }
+  & :is(.form-grid,.out-recipient-editor):not([hidden]) {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;align-items:start;
+  }
+  & .drawer-primary-box>.drawer-group {padding:0!important;margin:0;border:0!important;box-shadow:none!important}
+  & :is(.wide,.assembly-output-fields>.field,h3,[data-out-holder],#tr-adj-field,.loan-sections) {grid-column:1/-1!important}
+  & .field {min-width:0;gap:6px!important;margin:0}
+  & .tr-date {grid-template-columns:minmax(0,1fr)}
+  & :is(.drawer-primary-box h3,.drawer-group>h3) {
+    display:flex;align-items:center;justify-content:flex-start;gap:4px!important;line-height:22px;
+    margin:0!important;padding:0!important;font-size:calc(15px + var(--reading-step,0px))!important;font-weight:700
+  }
+  & .receiver-edit-toggle {margin-left:auto;flex-shrink:0}
+  & :is(.field>span:first-child,.field>label,.order-link-head>span:first-child,.drawer-lines-head>span) {
+    font-size:calc(13px + var(--reading-step,0px))!important;line-height:20px;font-weight:600;color:#334155
+  }
+  & .optional {font-size:12px;color:#748297;font-weight:400}
+  & .help-dot[data-tip] {
+    width:14px!important;min-width:14px!important;height:14px!important;min-height:14px!important;
+    font-size:10px!important;margin:0;vertical-align:middle;position:relative;
+  }
+  & .help-dot::before {content:"";position:absolute;inset:-5px}
+  & .drawer-group>h3>.help-dot {margin-left:1px}
+  & :is(input:not([type=checkbox],[type=hidden],[type=radio]),select,textarea) {
+    min-width:0!important;max-width:100%;width:100%;height:38px!important;min-height:38px!important;
+    font-size:calc(14px + var(--reading-step,0px))!important;font-weight:400!important;
+    border:1px solid #d1d5db!important;border-radius:8px!important;background-color:#fff!important;
+    color:#111827!important;box-shadow:none!important;outline:none;
+  }
+  & textarea[name] {min-height:72px!important;height:72px;resize:vertical;line-height:1.5}
+  & ::placeholder {color:#9ca3af!important;opacity:1}
+  & select.is-placeholder {opacity:1}
+  & select.is-placeholder:not(:focus):not(:disabled):not(.was-invalid:invalid) {color:#9ca3af!important}
+  & select option {color:#111827}
+  & :is(input,select,textarea):focus {border-color:#2563eb!important;box-shadow:0 0 0 3px #dbeafe!important}
+  & :is(input,select,textarea).was-invalid:invalid {border-color:#ef4444!important;background-color:#fef2f2!important;color:#991b1b!important}
+  & :is(input[readonly],input:disabled,select:disabled,textarea:disabled) {
+    background-color:#f3f4f6!important;border-color:#e5e7eb!important;color:#6b7280!important;opacity:1
+  }
+  & .drawer-lines-section {display:grid;grid-template-columns:minmax(0,1fr);gap:8px!important;padding-top:12px;border-top:1px dashed #e5e7eb}
+  & .drawer-lines-head {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+  & .drawer-lines-tools [data-pick-many] {border:1px solid #d1d5db!important;box-shadow:none!important;min-height:30px!important;padding:0 9px!important}
+  & :is(#parcel-lines-wrap,#assy-rows-wrap,.tr-extra) {display:grid;grid-template-columns:minmax(0,1fr);gap:8px!important;min-width:0;margin:0}
+  & [data-material-line]:not([hidden]) {
+    display:grid!important;position:relative;align-items:center;min-width:0;
+    grid-template-columns:18px minmax(0,1fr) 112px 24px!important;
+    grid-template-areas:". item item remove" ". lot stepper ." ". feedback feedback feedback"!important;
+    margin:0!important;gap:8px!important;padding:12px!important;
+    border:1px solid #e5e7eb!important;border-radius:8px!important;background:#fff!important;box-shadow:none!important;
+    &.has-risk {border-color:#fca5a5!important}
+    & > select[data-lookup] {grid-area:item}
+    & > :is(.tr-lot,.tr-lot-field,.pi-tag,.comp-tag) {grid-area:lot;min-width:0;width:100%}
+    & > .tr-lot-field[hidden] + .qty-stepper {grid-column:2/4}
+    & > .line-feedback {grid-area:feedback;display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+    & > .receipt-links {grid-column:1/-1;min-width:0}
+    & > .move-grip {top:31px;left:9px;width:24px}
+    & > :is(.btn-del-parcel-row,.btn-del-assy-row,.line-remove) {grid-area:remove;width:24px!important;min-width:24px!important;height:24px!important;min-height:24px!important;padding:0!important;display:grid;place-items:center;border:0!important;background:transparent!important;box-shadow:none!important;color:#8492a5!important}
+    & .line-remove {font-size:0!important}
+    & .line-remove::before {content:"×";font-size:19px;line-height:1}
+    & .line-remove:hover {color:#b42318!important;background:#fee2e2!important}
+  }
+  & :is(#parcel-lines-wrap,#assy-rows-wrap,.tr-extra):not(:has([data-material-line]:not([hidden]) ~ [data-material-line]:not([hidden]))) .move-grip {display:none}
+  & .qty-stepper {grid-area:auto;width:112px;min-width:112px;max-width:112px;height:38px;display:grid;grid-template-columns:30px minmax(0,1fr) 30px;justify-self:start;border:1px solid #d1d5db}
+  & [data-material-line]>.qty-stepper {grid-area:stepper;justify-self:end}
+  & .qty-stepper:focus-within {border-color:#2563eb;box-shadow:0 0 0 3px #dbeafe}
+  & .qty-stepper button {width:30px!important;height:36px!important;min-height:0!important}
+  & .qty-stepper input[type=number] {width:100%!important;height:36px!important;min-height:0!important;padding:0!important;border:0!important;border-inline:1px solid #e5e7eb!important;border-radius:0!important;box-shadow:none!important}
+  & .qty-stepper:has(.was-invalid:invalid) {border-color:#ef4444}
+  & .line-stock-pill {display:inline-flex;min-height:24px;gap:4px;margin:0;font-size:12px;line-height:18px;font-weight:500}
+  & .line-stock-pill[data-tone=pending] {background:#f3f4f6;color:#64748b}
+  & .line-stock-pill:is([data-tone=stock],[data-tone=in]) {background:#ecfdf5;color:#047857}
+  & .line-stock-pill:not([data-tone=danger])::before {content:"";display:inline-block;flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+  & [data-auto-slot]:empty {display:none}
+  & .check-banner {display:flex;align-items:center;gap:6px;padding:0!important;margin:0!important;border:0!important;background:none!important;font-size:12px}
+  & .check-banner input {margin:0}
+  & .check-banner strong {font-size:12px;font-weight:500}
+  & .receiver-snapshot.is-empty {padding:0;background:none;color:#64748b;font-size:12px}
+  & .sender-panel>summary::after {content:none}
+  & .sender-panel[open]>summary::after {content:none}
+  & .source-alternative {position:relative}
+  & .source-alternative::before {content:"或";position:absolute;top:36px;left:-14px;width:16px;background:white;color:#94a3b8;font-size:11px;text-align:center}
+  & .drawer-group:has(#in-partner-id:not(.is-placeholder)) .source-alternative:not(:focus-within) {opacity:.7}
+  & #tr-more {padding:0;gap:8px}
+  & #tr-add {order:0}
+  & #tr-move-fields,& .out-recipient-editor {margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important}
+  & .drawer-lines-head {min-height:35px}
+  & .drawer-lines-section > [data-auto-slot]:not(:has(label:not([hidden]))) {display:none}
+  & .drawer-lines-section > .aux-kit-bar,& #tr-more .aux-kit-bar {border:0!important;margin:0!important;padding:5px 0!important}
+  & .line-feedback:has(.check-banner) {justify-content:space-between}
+  & .line-feedback small:not(.sr-only) {color:#52657b}
+  & .line-remove::before {font-family:var(--font-sans)}
+  & .line-feedback #tr-qty-note {color:#b45309}
+  & .tr-lot-field {display:block}
+  & .qty-stepper input::placeholder {font-size:12px}
+  & .out-receiver-group>.receiver-snapshot.is-empty {padding:0}
+  & #tr-print {margin-right:6px}
+  & .drawer-group:has(.source-alternative) > .field:has(#in-partner-id) {padding-right:6px}
+  & .source-alternative {padding-left:6px}
+  & .drawer-lines-tools {gap:6px}
+  & .drawer-lines-tools button {height:32px!important;min-height:32px!important}
+  & .order-link-head>span:first-child {display:inline-flex;align-items:center;gap:5px}
+  & .drawer-group>h3 {flex-wrap:wrap}
+  & .drawer-group>h3>span .help-dot {margin-inline-start:2px}
+  & .drawer-group .req-star {color:#ef4444}
+  & .order-link-field select:disabled {color:#6b7280!important}
+  & :is(#tr-add,.action-add-line) {margin:0!important;width:100%;min-height:34px!important;border:1px dashed #cbd5e1!important;color:#52657b!important;background:transparent!important}
+  & .loan-sections:not(:has(section:not([hidden]))) {display:none}
+  & .loan-sections section {padding:0!important;border:0!important;box-shadow:none!important}
+  & .impact-slot.has-line-warning:not(:has(.impact)) {background:#fef2f2;color:#991b1b;padding:8px;border-radius:8px}
+  & .dialog-actions.has-impact {margin:auto calc(-1 * var(--gutter)) 0!important;padding:10px var(--gutter)!important;gap:8px 10px!important}
+  & .footer-hint {margin-right:auto;padding-right:6px;font-size:12px}
+  & #tr-print {border:none!important;color:var(--drawer-accent)!important;padding:0 4px!important}
+}
+@media(max-width:540px){
+  body dialog#action-drawer.side-drawer {--gutter:10px}
+  #action-drawer #action-drawer-form {
+    & > :is(.drawer-primary-box,.drawer-group) {padding:12px!important}
+    & :is(.form-grid,.out-recipient-editor):not([hidden]) {grid-template-columns:minmax(0,1fr)!important}
+    & .drawer-lines-tools {margin-left:auto}
+    & [data-material-line]:not([hidden]) {
+      grid-template-columns:minmax(0,1fr) 82px 24px!important;
+      grid-template-areas:"item item remove" "lot stepper stepper" "feedback feedback feedback"!important;
+      padding:8px!important;gap:6px!important;
+    }
+    & [data-material-line] > .move-grip {left:3px;top:27px}
+    & :is(#parcel-lines-wrap,#assy-rows-wrap,.tr-extra):has([data-material-line]:not([hidden]) ~ [data-material-line]:not([hidden])) [data-material-line] > select[data-lookup] {margin-left:22px;width:calc(100% - 22px)!important}
+    & .source-alternative::before {display:none}
+    & .source-alternative,& .drawer-group:has(.source-alternative) > .field:has(#in-partner-id) {padding:0}
+    & .aux-kit-bar summary {font-size:12px!important}
+    & .drawer-lines-head {min-height:32px}
+    & .drawer-lines-tools button {font-size:12px!important;padding-inline:4px!important}
+    & .tr-lot-field[hidden] + .qty-stepper {grid-column:2/-1}
+    & .dialog-actions.has-impact {gap:6px!important}
+    & .dialog-actions button {padding-inline:8px!important}
+    & .footer-hint {display:none}
+  }
+}

@@ -88,6 +88,10 @@ export function installLookups(getState,{history=true}={}) {
     const isDeductTag=field.dataset.suggest==='tag'&&field.dataset.tagDeduct==='1'&&
       !form?.querySelector('[name="Auto_Zero_In"]')?.checked&&
       !(form?.dataset.action==='recordTransferOrAdjust'&&form?.querySelector('#tr-type')?.value==='401_ADJUST');
+    if(isDeductTag&&form?.id==='action-drawer-form'){
+      const warehouse=form.querySelector('[name="From_Location"]:enabled,[name="Location_Holder"]:enabled');
+      if(!warehouse?.value)return;
+    }
     const deductLoc=isDeductTag
       ? (String(form?.querySelector('[name="From_Location"]:not(:disabled),[name="Location_Holder"]:not(:disabled),[name="location"]:not(:disabled)')?.value||'').trim()||'主仓库')
       : '';
