@@ -23,7 +23,8 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=po40';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=ship43';
+import { initOrderSender, shipmentCorrections } from './senderInfo.js';
 import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
@@ -52,8 +53,8 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=loan38';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=ship42';
-import { exportReport } from './shipmentReport.js';
+import { renderOrdersView } from './views/ordersView.js?v=ship43';
+import { exportReport } from './shipmentReport.js?v=ship43';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 
 const ROUTES = {
@@ -382,6 +383,18 @@ function showDrawer(dlg) {
 }
 
 function decorateInspectorHeader(body, kind, id) {
+  if(kind==='shipment'&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)){
+    const form=body.querySelector('[data-quick-ship-form]');
+    const s=store.state.data.Shipment_Header.find(x=>x.Shipment_ID===id);
+    if(form&&s?.Direction==='OUTBOUND'){
+      const fields={Ship_To_Company:'实际收货公司',Ship_To_Name:'收货人',Ship_To_Phone:'收货电话'};
+      form.insertAdjacentHTML('afterbegin',`<details style="grid-column:1/-1"><summary>补录或更正收发信息（保存前请核实）</summary>
+        ${senderFields(store.state.data,s)}
+        ${Object.entries(fields).map(([k,label])=>`<label class="field">${label}<input name="${k}" maxlength="180" value="${escapeHtml(s[k]||'')}"></label>`).join('')}
+      </details>`);
+      bindSender(form,store.state.data);
+    }
+  }
   const data = store.state.data;
   const copyActions = [];
   if (kind === 'item') {
@@ -781,6 +794,7 @@ function bindActionDrawerForm(tab, container, dlg) {
   if(tab==='outbound'&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)){
     form.querySelector('#out-addr').closest('.drawer-group').insertAdjacentHTML('afterend',senderFields(store.state.data));
     bindSender(form,store.state.data);
+    initOrderSender(form,store.state.data);
   }
   const applyDestination=tab==='outbound'?bindDestination(form,store.state.data,upgraded):null;
   if(tab==='inbound')bindReceiptLinks(form,store.state.data,toast);
@@ -1061,6 +1075,12 @@ function bindActionDrawerForm(tab, container, dlg) {
       if(action==='recordOutbound'){
         const selected=form.querySelector('#out-order-select').value;
         applyDestination(payload);
+        if(selected&&form.querySelector('[data-sender]')&&(!payload.Sender_Company?.trim()||!payload.Sender_Name?.trim())){
+          form.querySelector('[data-sender]').open=true;
+          toast('关联订单发货请先确认实际发货公司和发货人','error');
+          form.elements[payload.Sender_Company?.trim()?'Sender_Name':'Sender_Company'].focus();
+          return false;
+        }
         if(selected&&items.some(i=>i.Ref_Order_ID!==selected||!i.Ref_Order_Line_ID)){
           toast('请重新选择订单并核对发货明细','error');
           return false;
@@ -2030,6 +2050,7 @@ function init() {
     const orderCatBtn = e.target.closest('[data-order-cat]');
     if (orderCatBtn) {
       store.state.filters.orderCategory = orderCatBtn.dataset.orderCat;
+      store.state.filters.shipping={};
       renderShell();
       return;
     }
@@ -2806,8 +2827,10 @@ function init() {
         if (!shp) return;
         const d = Object.fromEntries(new FormData(shipForm).entries());
         try {
+          const patch=shipmentCorrections(shp,d);
+          if(Object.keys(patch).length&&!confirm('确认更新包裹 '+sid+' 的收发信息？不会修改库存或已归档单据。'))return;
           await store.mutate('saveShipment', {
-            ...shp,
+            ...shp,...patch,
             Carrier: d.Carrier,
             Tracking_No: (d.Tracking_No || '').trim(),
             Logistics_Status: d.Logistics_Status,

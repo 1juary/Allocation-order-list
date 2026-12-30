@@ -1,4 +1,5 @@
 import {senderFields,bindSender,senderText} from './employees.js?v=staff35';
+import {suggestedSender} from '../senderInfo.js';
 import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=po40';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
@@ -16,7 +17,7 @@ export function drafts(data, ids, manual=false, byPO=true) {
   return groupDispatch(validated,byPO).map(rows=>{
     const first=rows[0];
     const mixed=groupDispatch(rows).length>1;
-    return {rows,mergeByPO:mixed,noteNo:'草稿-'+createRequestId('DN'),date:businessDate(),title:'发货通知单',
+    return {...suggestedSender(data,rows.map(r=>r.dri)),rows,mergeByPO:mixed,noteNo:'草稿-'+createRequestId('DN'),date:businessDate(),title:'发货通知单',
       company:first.company,recipient:first.recipient,address:first.address,project:unique(rows.map(r=>r.project)),
       po:unique(rows.map(r=>dispatchPO(r.po))),dri:unique(rows.map(r=>r.dri)),checker:'',sign:'',memo:'请按本次数量备货，实际发出以出库记录为准。'};
   });

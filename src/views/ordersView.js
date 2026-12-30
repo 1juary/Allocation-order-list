@@ -1,4 +1,4 @@
-import {shipmentData,orderIds,shippingFilters,reportView} from '../shipmentReport.js';
+import {shipmentData,orderIds,shippingFilters,reportView} from '../shipmentReport.js?v=ship43';
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
 import {dispatchPO} from '../dispatch.js?v=po40';
@@ -141,8 +141,7 @@ export function renderOrdersView(data, state) {
     RECEIVABLE_OPEN: '驾驶舱下钻：正式订单待回款'
   };
 
-  const candidates = scopedOrders.filter(({ o, lines, alert, stamp }) => {
-    if(!allowed.has(o.Order_ID))return false;
+  const categoryEntries = scopedOrders.filter(({ o, lines, alert, stamp }) => {
     // 1) 类型或驾驶舱下钻过滤
     if (catFilter === 'OUTBOUND_OPEN') {
       if (!((o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') && !alert.isClosed)) return false;
@@ -156,6 +155,10 @@ export function renderOrdersView(data, state) {
 
     return !q||matches(`${orderText(o,idx)} ${stamp.primary}`,q);
   });
+  const candidates=categoryEntries.filter(({o})=>allowed.has(o.Order_ID));
+  const categoryIds=new Set(categoryEntries.map(({o})=>o.Order_ID));
+  const filterSource={orders:source.orders.filter(r=>categoryIds.has(r.order)),
+    rows:source.rows.filter(r=>categoryIds.has(r.order))};
   const totals=new Map();
   const count=k=>totals.get(k)||0;
   const visibleEntries=candidates.filter(entry=>{
@@ -315,7 +318,7 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
           ${!board&&!dnMode&&visibleEntries.length?`<button class="sm" data-expand-visible="1">全部展开</button><button class="sm" data-expand-visible="0">全部收起</button>`:''}
           <span class="muted result-count">共 ${visibleEntries.length} 笔单据</span>
         </div>
-        ${shippingFilters(source,f)}
+        ${shippingFilters(filterSource,f)}
       </header>
       ${drillBanner}
 

@@ -36,6 +36,6 @@ test('count each parcel once across materials and exclude unrelated movements',(
 });
 test('missing recipient stays unknown and unshipped lines remain visible',()=>{
   const source=shipmentData({...data,Shipment_Header:[],Inventory_Ledger:data.Inventory_Ledger.slice(0,1)});
-  assert.equal(source.rows[0].receiver,'未记录');
+  assert.equal(source.rows[0].receiver,'未登记');
   assert.equal(summarize(source,{status:'未发货'}).lines[0].order,'D');
 });
