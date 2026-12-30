@@ -1,3 +1,4 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {escapeHtml as h} from '../model.js';
 
 export function activeFilterCount(filters = {}, keys = []) {
@@ -10,7 +11,7 @@ export function filterPopover({id, body, active = 0, label = '更多筛选'}) {
   return `<div class="filter-overlay">
     <button type="button" class="filter-trigger" popovertarget="${safeId}" data-filter-trigger="${safeId}" aria-haspopup="dialog" aria-expanded="false">${h(label)}${active > 0 ? `<span class="filter-count" aria-label="${active} 项已生效">${active}</span>` : ''}</button>
     <div id="${safeId}" class="filter-popover" popover="auto" aria-label="${h(label)}">
-      <div class="filter-popover-head"><div><strong>${h(label)}</strong><small>按需组合，结果即时更新</small></div><button type="button" class="ghost-btn sm" data-filter-close>完成</button></div>
+      <div class="filter-popover-head"><div><strong>${h(label)}</strong>${helpDot('按需组合，结果即时更新')}</div><button type="button" class="ghost-btn sm" data-filter-close>完成</button></div>
       ${body}
     </div>
   </div>`;

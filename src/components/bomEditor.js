@@ -1,3 +1,4 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {confirmReset} from '../sharedSort.js';
 import {showChoices,materialChoice} from '../ui/choices.js';
 import {thumb} from '../photos.js';
@@ -32,7 +33,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
   const dirty=()=>changes(before,rows).length>0;
   open('BOM','配置 BOM',`<form id="bom-kit" class="form-stack">
     <div class="recipe-guide">
-      <ol aria-label="配置进度"><li>选择父件</li><li>配置子料</li><li>确认变更</li></ol>
+      <ol aria-label="配置进度"><li>选择父件</li><li>配置子料</li><li>确认变更</li></ol><span data-guide-help></span>
       ${placePicker(data,'bom','主仓库')}
     </div>
     <div class="recipe-instruction" role="status"></div>
@@ -66,7 +67,7 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
     </div>
     <div class="kit-review" hidden></div>
     <output aria-live="polite"></output>
-    <div class="dialog-actions"><span class="muted spacer">不改变库存及已冻结的委外用料</span>
+    <div class="dialog-actions"><span class="muted spacer">${helpDot('不改变库存及已冻结的委外用料')}</span>
       <button type="button" data-back>取消</button><button type="submit" class="primary">预览变更</button>
     </div>
   </form>`,(body,dlg)=>{
@@ -89,13 +90,17 @@ export function openRecipeEditor(store, open, toast, initial='', focusId='', rem
         if(i+1===step)el.setAttribute('aria-current','step');
         else el.removeAttribute('aria-current');
       });
-      q('.recipe-instruction').textContent=choosing
+      const message=choosing
         ? (parent?'当前父件为「'+label(parent)+'」。点击下方卡片切换父件。':'要为哪个物料配置 BOM？点击下方一张卡片选择父件。')
         :review?'核对「'+label(parent)+'」的变更，确认保存后生效。'
         :picker==='copy'?'选择来源配方，复制后将替换当前草稿。'
         :picker==='add'?'勾选所需子料，再点击「确认添加」。'
         :picker!==null?'从下方选择物料。'
         :'为下方父件添加或调整子料，填写每套用量后预览变更。';
+      const prominent=review||picker==='copy';
+      q('.recipe-instruction').hidden=!prominent&&!choosing;
+      q('.recipe-instruction').textContent=prominent?message:choosing?(parent?'当前父件 · '+label(parent):'请选择父件'):'';
+      q('[data-guide-help]').innerHTML=prominent?'':helpDot(message);
     }
     function filter(keep=false){
       const existing=new Set(rows.map(r=>r.Child_Item_ID));

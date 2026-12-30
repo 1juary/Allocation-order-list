@@ -1,3 +1,4 @@
+import {helpDot} from './components/helpDot.js?v=drawer61';
 import { masterSelection } from './views/masterView.js';
 import { placeName, placePicker, placeQty, places } from './warehouse.js';
 import { escapeHtml as h, ITEM_TYPE_META } from './model.js';
@@ -37,7 +38,7 @@ export function openStockExport(state) {
   dialog.style.cssText='width:min(32rem,94vw);padding:22px;border-radius:16px;border:1px solid #ccd6e2';
   dialog.setAttribute('aria-label','导出库存 Excel');
   dialog.innerHTML = `<form style="display:grid;gap:16px">
-    <h2>导出库存 Excel</h2>
+    <h2>导出库存 Excel ${helpDot('按当前仓位账面余额统计，分仓明细按合计筛选。A4 横向打印，每页重复表头。')}</h2>
     <div class="muted">${h(selection.scope==='ALL'?'全部项目':selection.scope)} · ${h(selection.q||'全部关键词')} · 仅实物物料</div>
     ${placePicker(state.data,'exportPlace',selection.place)}
     <label>库存筛选<select name="filter">${Object.keys(filters).map(k=>`<option>${h(k)}</option>`).join('')}</select></label>
@@ -45,9 +46,8 @@ export function openStockExport(state) {
       <label>排序字段<select name="sort"></select></label>
       <label>顺序<select name="direction"><option value="1">升序</option><option value="-1">降序</option></select></label>
     </div>
-    <div class="muted">按当前仓位账面余额统计，分仓明细按合计筛选。A4 横向打印，每页重复表头。</div>
     <div style="display:flex;align-items:center;gap:10px"><strong style="margin-right:auto" aria-live="polite"></strong>
-      <button type="button">取消</button><button class="primary" type="submit">下载 Excel</button>
+      <button type="button" data-cancel>取消</button><button class="primary" type="submit">下载 Excel</button>
     </div></form>`;
   const form=dialog.querySelector('form'), place=form.querySelector('[data-warehouse]');
   place.add(new Option('分仓明细（含合计）','matrix'));
@@ -63,7 +63,7 @@ export function openStockExport(state) {
     form.querySelector('[type=submit]').disabled=!rows.length;
   }
   form.onchange=update;
-  form.querySelector('[type=button]').onclick=()=>dialog.close();
+  form.querySelector('[data-cancel]').onclick=()=>dialog.close();
   form.onsubmit=e=>{
     e.preventDefault();
     const {columns,rows}=report();

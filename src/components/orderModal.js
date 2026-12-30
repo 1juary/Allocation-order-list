@@ -1,3 +1,4 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {grip} from '../rowMove.js?v=sort36';
 const scenario={
   RD_SAMPLE:'寄送测试样品，发货后扣减发出仓库存。',
@@ -117,10 +118,10 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           data-convert-from="${escapeHtml(convertFrom ? srcOrd.Order_ID : '')}">
       ${convertFrom ? `<p class="callout">正在将研发寄送需求 <strong class="mono">${escapeHtml(srcOrd.Order_ID)}</strong> 转化为正式客户订单：提交后原需求将自动标记为 <code>Cancelled</code> 并建立双向关联留痕。</p>` : ''}
 
-      <div class="order-required-guide"><strong>单据信息</strong><small>蓝色底框为待填必填项</small></div>
+      <div class="order-required-guide"><strong>单据信息</strong>${helpDot('蓝色底框为待填必填项')}</div>
       <div class="form-grid">
         <label class="field">
-          <span>单据类型 *</span>
+          <span>单据类型 * ${helpDot(explain(activeCat,meta))}</span>
           <select name="Order_Category" id="ord-cat-select" required>
             ${Object.values(ORDER_CATEGORY_META).map(m =>
               `<option value="${m.code}" ${m.code === activeCat ? 'selected' : ''}>${m.label} (${m.code})</option>`
@@ -141,7 +142,6 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <label class="field">预计产出（可选）<select name="Output_Item_ID" data-lookup="item"><option value="">完工时指定</option>
         ${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${escapeHtml(i.Item_ID)}" ${srcOrd?.Output_Item_ID===i.Item_ID?'selected':''}>${escapeHtml(i.Item_Name)}</option>`).join('')}</select></label>
       </div>
-      <p id="ord-cat-hint" class="callout">${escapeHtml(explain(activeCat,meta))}</p>
 
       <div class="form-grid" id="ord-partner-row">
         <div class="field" id="ord-partner-field" ${activeCat === 'INTERNAL' ? 'hidden' : ''}>
@@ -213,7 +213,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <summary>默认发货人 · <span data-default-sender-summary>${defaultSender?escapeHtml([defaultSender.Employee_Name,defaultSender.Company].filter(Boolean).join(' · ')):'请选择默认发货人'}</span></summary>
         <div class="form-grid">
           <label class="field">
-            <span>默认发货人 / 物流负责人 <span class="req-star" data-default-sender-star>${meta.dir==='OUTBOUND'?'*':''}</span></span>
+            <span>默认发货人 / 物流负责人 <span class="req-star" data-default-sender-star>${meta.dir==='OUTBOUND'?'*':''}</span> ${helpDot('这里保存的是订单的默认发货人，与订单负责人 Our_DRI 分开。实际出库时按此默认值带入，仍可临时改成本次真实发货人；员工档案以后修改不会改写历史包裹快照。')}</span>
             <select name="Default_Sender_Employee_ID" id="ord-default-sender-select" ${meta.dir==='OUTBOUND'?'required':''}>
               <option value="">请选择员工档案</option>
               ${activeSenderEmployees.map(e=>`<option value="${escapeHtml(e.Employee_ID)}" ${e.Employee_ID===defaultSenderId?'selected':''}>${escapeHtml(e.Employee_Name)}${e.Company?' · '+escapeHtml(e.Company):''}</option>`).join('')}
@@ -223,7 +223,6 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             ${defaultSender?`<strong>${escapeHtml(defaultSender.Employee_Name)}</strong><span>${escapeHtml(defaultSender.Company||'未填写公司')}</span><span>${escapeHtml(defaultSender.Phone||'未填写电话')}</span><span>${escapeHtml(defaultSender.Sender_Address||'未填写寄件地址')}</span>`:'<span>尚无有效员工档案。请先到「客户与伙伴 → 我司员工」建立物流发货人的资料。</span>'}
           </div>
         </div>
-        <p class="sender-note">这里保存的是订单的默认发货人，与订单负责人 Our_DRI 分开。实际出库时按此默认值带入，仍可临时改成本次真实发货人；员工档案以后修改不会改写历史包裹快照。</p>
       </details>
 
       <div class="form-grid">
@@ -319,7 +318,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             <button type="button" class="ghost-btn sm" id="btn-cancel-inline-item">收起 ${icon('close')}</button>
           </div>
           <div class="form-grid">
-            <label class="field"><span>新物料标准名称 *</span><input id="ii-name" placeholder="如 新型测试转接板 V1"></label>
+            <label class="field"><span>新物料标准名称 * ${helpDot('配置或校准差异填在规格栏。PCB 不兼容或采购料号不同，请新建料号。')}</span><input id="ii-name" placeholder="如 新型测试转接板 V1"></label>
             <label class="field"><span>图号（选填）</span><textarea id="ii-partno" rows="2" placeholder="选填，每行一个"></textarea></label>
           </div>
           <div class="form-grid">
@@ -340,7 +339,6 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           </div>
           <small id="ii-err" style="color:var(--terracotta)" hidden></small>
         </div>
-        <small>配置或校准差异填在规格栏。PCB 不兼容或采购料号不同，请新建料号。</small>
         <div id="ord-lines-wrap" style="display:grid;gap:0.45rem;margin-top:0.35rem;">
           ${(srcLines && srcLines.length ? srcLines : [{}]).map(line =>
             renderOrderLineInputRow(data, editOrder ? line : { ...line, Planned_Date:'', Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
@@ -409,7 +407,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const isEdit = Boolean(form.dataset.editOrderId);
   const catSel = form.querySelector('#ord-cat-select');
   const ptnSel = form.querySelector('#ord-partner-select');
-  const hintEl = form.querySelector('#ord-cat-hint');
+  const hintEl = catSel.closest('label').querySelector('.help-dot');
   const ptnLabel = form.querySelector('#ord-partner-label');
   const cntWrap = form.querySelector('#ord-contact-wrap');
   const cntLabel = form.querySelector('#ord-contact-label');
@@ -766,7 +764,8 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
 
   catSel.addEventListener('change', () => {
     const m = ORDER_CATEGORY_META[catSel.value] || ORDER_CATEGORY_META.RD_SAMPLE;
-    hintEl.textContent = explain(catSel.value,m);
+    hintEl.dataset.tip = explain(catSel.value,m);
+    hintEl.setAttribute('aria-label',hintEl.dataset.tip);
     ptnLabel.textContent = m.partnerLabel + ' *';
 
     const hideContact = catSel.value === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(catSel.value);
@@ -1010,7 +1009,7 @@ export function renderNewItemFormHtml(data, options = {}) {
         </label>
         <label class="check-banner" style="margin:0;padding:0.55rem 0.72rem;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;align-items:flex-start;">
           <input type="checkbox" name="Is_Key_Focus" id="item-key-focus-cb" value="1" style="margin-top:0.15rem;" ${isFocus ? 'checked' : ''}>
-          <span style="font-size:12.5px;line-height:1.45;"><strong style="color:var(--ink-primary);">纳入重点物料实时看板</strong><br><small class="muted">在首页驾驶舱监控库存水位与缺料预警</small></span>
+          <span style="font-size:12.5px;line-height:1.45;"><strong style="color:var(--ink-primary);">纳入重点物料实时看板</strong> ${helpDot('在首页驾驶舱监控库存水位与缺料预警')}</span>
         </label>
       </div>
 
@@ -1018,8 +1017,7 @@ export function renderNewItemFormHtml(data, options = {}) {
       <div class="contact-box" id="item-bom-section" style="background:#FAFBFD;border-color:#E2E8F0;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
           <div>
-            <span class="micro-label">BOM RECIPE · 组成该物料的子件配方（支持多物料组装）</span>
-            <div class="muted" style="font-size:11.5px;">当本物料由多个散料/板卡组装而成时，在此一键配置全部子件及单套定额</div>
+            <span class="micro-label">BOM RECIPE · 组成该物料的子件配方（支持多物料组装） ${helpDot('独立采购件可留空。组装成品请点击「添加组成子料」，配置子件及每套用量。')}</span>
           </div>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
             ${(() => {
@@ -1037,7 +1035,7 @@ export function renderNewItemFormHtml(data, options = {}) {
         <div id="item-bom-rows-wrap" style="display:grid;gap:0.42rem;margin-top:0.25rem;">
           ${existingBom.map(b => renderItemBomInputRow(data, b, editItem?.Item_ID || '')).join('')}
         </div>
-        <small id="item-bom-empty-hint" class="muted" ${existingBom.length ? 'hidden' : ''}>当前未配置组装子料（独立采购件保持为空即可；组装成品请点击右上角「＋ 添加组成子料」）。</small>
+        <small id="item-bom-empty-hint" class="muted" ${existingBom.length ? 'hidden' : ''}>当前未配置组装子料。</small>
         <small id="item-bom-warn" style="color:var(--terracotta)" hidden></small>
       </div>
 

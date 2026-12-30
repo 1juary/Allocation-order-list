@@ -1,4 +1,5 @@
-import {senderText} from './employees.js?v=sender52';
+import {helpDot} from './helpDot.js?v=drawer61';
+import {senderText} from './employees.js?v=drawer61';
 import {escapeHtml as h,ITEM_TYPE_META} from '../model.js';
 import {dispatchTotals,dispatchPO} from '../dispatch.js?v=po40';
 import {grip} from '../rowMove.js';
@@ -37,12 +38,10 @@ export function shipmentDraft(doc,data){
 }
 
 export function formalEditor(d,sender=''){
-  return `<div class="formal-fields">${Object.entries(labels).map(([k,label])=>`<label class="field">${label}
+  return `<div class="formal-fields">${Object.entries(labels).map(([k,label])=>`<label class="field"><span>${label} ${k==='deliveryDate'?helpDot('本单修改仅用于打印或打印归档，不改变实际包裹快照。实际收发资料请在“发货出库”时填写，或在包裹详情中按包裹补录。'):''}</span>
     <input type="${k==='deliveryDate'?'date':'text'}" data-field="${k}" maxlength="180" value="${h(d[k])}"></label>`).join('')}</div>
-  <p class="callout" data-print-only-note>本单修改仅用于打印或打印归档，不改变实际包裹快照。实际收发资料请在“发货出库”时填写，或在包裹详情中按包裹补录。</p>
   ${sender}
-  <details class="optional-group" data-lines><summary>送货明细 · 数量、规格与备注 <span data-line-total></span></summary>
-  <small class="muted">仅修改本单。类型、规格留空打印为 /，规格默认取订单规格或实发批次，对外发送前请核对。单据编号和签字栏留空。</small>
+  <details class="optional-group" data-lines><summary>送货明细 · 数量、规格与备注 <span data-line-total></span> ${helpDot('仅修改本单。类型、规格留空打印为 /，规格默认取订单规格或实发批次，对外发送前请核对。单据编号和签字栏留空。')}</summary>
   <div class="dn-qty formal-lines">${d.rows.map((r,i)=>`<div data-movable="">
     ${grip('移动送货物料')}<span>${h(r.name)}<small>${h(r.part)} · PO ${h(r.po||'/')} · ${d.actual?'实发':'待发'} ${r.remaining} ${h(r.unit)}</small></span>
     <label>本次数量<input type="number" min="1" max="${r.remaining}" required ${d.actual?'readonly':''} data-qty="${i}" value="${r.qty}"></label>

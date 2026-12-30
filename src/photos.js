@@ -1,3 +1,4 @@
+import {helpDot} from './components/helpDot.js?v=drawer61';
 import {grip} from './rowMove.js';
 import {callGas} from './api.js';
 import {escapeHtml as h} from './model.js';
@@ -174,7 +175,7 @@ export function managePhotos(kind,id){
     <button class="photo-drop">＋ 选择图片，拖入或按 Ctrl + V 粘贴<br><small>JPG / PNG / WebP · 最多 6 张 · 首张为封面</small></button>
     <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
     <div class="photo-list"></div>
-    <p role="status"></p><footer><small>${demo?'演示模式 · 仅本页有效':'图片独立保存，不改变库存。移除仅归档关联。'}</small><button class="primary" data-save>保存图片</button></footer>`,'管理图片');
+    <p role="status"></p><footer><small>${demo?'演示模式 · 仅本页有效':helpDot('图片独立保存，不改变库存。移除仅归档关联。')}</small><button class="primary" data-save>保存图片</button></footer>`,'管理图片');
   const q=s=>dlg.querySelector(s),box=q('.photo-list'),file=q('[type=file]'),status=q('[role=status]'),save=q('[data-save]');
   let busy=false,dirty=false;
   function lock(value){

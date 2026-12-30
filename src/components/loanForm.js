@@ -1,3 +1,4 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {loans,loanKey,loanToday} from '../loans.js';
 
 export function bindLoanForm(form,data,prefill,readItems){
@@ -11,8 +12,8 @@ export function bindLoanForm(form,data,prefill,readItems){
     <label class="field"><span>预计归还日期 *</span><input type="date" name="Expected_Return_Date" required></label>
     <label class="field"><span>借用用途（选填）</span><input name="Loan_Purpose" maxlength="200" placeholder="如客户现场测试"></label>
     </div><p class="muted" data-loan-preview></p></section>
-    <section class="drawer-group" hidden data-sources><h3>核对原借出流水</h3><div data-source-list></div>
-    <small>同一行只核销一笔借出。跨笔归还请分行办理。</small></section>`;
+    <section class="drawer-group" hidden data-sources><h3>核对原借出流水 ${helpDot('同一行只核销一笔借出。跨笔归还请分行办理。')}</h3><div data-source-list></div>
+    </section>`;
   q('#tr-move-fields').after(box);
   const terms=q('[data-loan-terms]'),sources=q('[data-sources]'),list=q('[data-source-list]');
   const type=f.Loan_Type,due=f.Expected_Return_Date,purpose=f.Loan_Purpose;

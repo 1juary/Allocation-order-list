@@ -1,4 +1,5 @@
-import {senderText} from './employees.js?v=sender52';
+import {helpDot} from './helpDot.js?v=drawer61';
+import {senderText} from './employees.js?v=drawer61';
 import {grip,sortedRows} from '../rowMove.js?v=sort36';
 import {sortBomChildren} from '../bomOrder.js?v=sort36';
 import {canCancelDelivery} from '../cancellation.js';
@@ -268,9 +269,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               </div>
               <div class="insp-stat-cell">
                 ${hasBom ? `
-                  <span>主仓齐套可组装</span>
+                  <span>主仓齐套可组装 ${helpDot('按在库子件测算')}</span>
                   <strong class="mono" style="color:${(inv?.assemblableQty || 0) > 0 ? 'var(--sage)' : 'var(--ink-muted)'}">${inv?.assemblableQty ?? 0} ${escapeHtml(unit)}</strong>
-                  <small>按在库子件测算</small>
                 ` : `
                   <span>批次 / 最近异动</span>
                   <strong class="mono">${lots.length || 0} 个批次</strong>
@@ -374,10 +374,9 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
         <div class="dossier-pane" data-dossier-pane="order-lines">
           <div class="insp-section">
             <div class="insp-section-head">
-              <span class="micro-label muted">单据明细 (${lines.length})</span>
+              <span class="micro-label muted">单据明细 (${lines.length}) ${progress.move ? helpDot('累计调拨记录本单执行量，仓位现存包含其他单据的出入库。') : ''}</span>
               <span class="mono muted" style="font-size:11.5px;">${escapeHtml(progress.summary)}</span>
             </div>
-            ${progress.move ? `<div class="callout" style="margin-bottom:8px;">累计调拨记录本单执行量，仓位现存包含其他单据的出入库。</div>` : ''}
             ${(() => {
               const sample = lines.find(line => line.Line_Status !== 'Cancelled');
               const sampleMetrics = sample ? progress.metrics(sample, invMap.get(sample.Item_ID)) : [];
@@ -544,7 +543,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
           ${shipment.Ship_To_Company?`<div class="drawer-group">实际收货：${escapeHtml([shipment.Ship_To_Company,shipment.Ship_To_Name,shipment.Ship_To_Phone].filter(Boolean).join(' · '))}</div>`:''}
           ${senderText(shipment)?`<div class="drawer-group">${escapeHtml(senderText(shipment))}</div>`:''}
           <details class="insp-edit-fold">
-          <summary><span>修改物流 / 收货信息</span><small>仅在需要补录或更正时展开</small></summary>
+          <summary><span>修改物流 / 收货信息</span>${helpDot('仅在需要补录或更正时展开')}</summary>
           <form class="form-grid" data-quick-ship-form="${escapeHtml(shipment.Shipment_ID)}">
             <label class="field">
               <span>承运方式</span>

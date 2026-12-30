@@ -1,3 +1,4 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import { escapeHtml as h } from '../model.js';
@@ -132,7 +133,7 @@ export function openHandoverNote(store, open, toast, ids, keepOrder = false) {
       <button type="button" data-copy>${icon('copy')} 复制交接清单</button>
       <button type="button" class="primary" data-print>${icon('print')} 打印移交单 / PDF</button>
     </div>
-    <label class="field">内部交接通知文本（微信 / 飞书可直接粘贴，支持临时编辑）<textarea rows="5"></textarea></label>
+    <label class="field"><span>内部交接通知文本 ${helpDot('微信 / 飞书可直接粘贴，支持临时编辑')}</span><textarea rows="5"></textarea></label>
     <details class="optional-group"><summary>调整打印顺序</summary><div class="paper-sort"></div></details><div class="dn-stage"></div>
   </div>`, body => {
     const q = s => body.querySelector(s);

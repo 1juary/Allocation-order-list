@@ -1,14 +1,10 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
 import { inStockLots, resolveDeductLotTag } from '../search.js';
 import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
-
-function helpDot(text){
-  const safe=escapeHtml(text);
-  return `<button type="button" class="help-dot" data-tip="${safe}" aria-label="${safe}">?</button>`;
-}
 
 function todayStr() {
   return businessDate();

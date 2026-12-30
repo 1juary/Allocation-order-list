@@ -1,3 +1,4 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {escapeHtml as h} from '../model.js';
 
 const fields={Employee_Name:'姓名',Department:'部门 / 岗位',Company:'送货单位',Phone:'联系电话',Sender_Address:'寄件地址'};
@@ -22,8 +23,8 @@ export function employeeDirectory(store,open,toast,lock){
     </section>
     <form class="form-stack" hidden><strong data-heading></strong><div class="form-grid">
     ${Object.entries(fields).map(([k,l])=>`<label class="field">${l}${k==='Employee_Name'?' *':''}<input name="${k}" maxlength="180" ${k==='Employee_Name'?'required':''}></label>`).join('')}
-    <label class="field">状态<select name="Status"><option value="Active">在职</option><option value="Deprecated">停用</option></select></label>
-    </div><small class="muted">停用后不再推荐。历史单据和个人仓余额保持不变。</small>
+    <label class="field"><span>状态 ${helpDot('停用后不再推荐。历史单据和个人仓余额保持不变。')}</span><select name="Status"><option value="Active">在职</option><option value="Deprecated">停用</option></select></label>
+    </div>
     <div class="dialog-actions"><button type="button" data-list>返回清单</button><button type="submit" class="primary">保存员工</button></div></form></div>`,(body,dlg)=>{
     const form=body.querySelector('form'),directory=body.querySelector('[data-directory]');
     const search=directory.querySelector('input'),status=directory.querySelector('select'),box=directory.querySelector('.staff-list');
@@ -84,8 +85,7 @@ export function senderFields(data,d={},options={}){
   const matched=staff.find(e=>Object.entries(sender).every(([k])=>String(d[k]||'').trim()&&String(d[k]||'').trim()===String({Sender_Name:e.Employee_Name,Sender_Company:e.Company,Sender_Phone:e.Phone,Sender_Address:e.Sender_Address}[k]||'').trim()));
   const selected=options.selectedEmployeeId||matched?.Employee_ID||'';
   return `<details class="optional-group sender-panel" data-sender ${options.open?'open':''} ${options.required?'data-required-panel':''}><summary>${h(title)}</summary>
-    ${options.note?`<p class="sender-note">${h(options.note)}</p>`:''}
-    <div class="form-grid"><label class="field">从我司员工带入<select data-lookup="employee" data-staff>
+    <div class="form-grid"><label class="field"><span>从我司员工带入 ${options.note?helpDot(options.note):''}</span><select data-lookup="employee" data-staff>
     <option value="">手动填写</option>${staff.map(e=>`<option value="${h(e.Employee_ID)}" ${e.Employee_ID===selected?'selected':''}>${h(describe(e))}</option>`).join('')}</select></label>
     ${Object.entries(sender).map(([k])=>`<label class="field"><span>${h(labels[k])}${options.required?`<span class="req-star" data-sender-req="${k}" hidden> *</span>`:''}</span><input name="${k}" data-field="${k}" maxlength="180" value="${h(d[k]||'')}" ${options.required?`aria-required="true"`:' '}></label>`).join('')}</div></details>`;
 }

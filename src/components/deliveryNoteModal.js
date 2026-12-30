@@ -1,6 +1,6 @@
-import {senderFields,bindSender,senderText} from './employees.js?v=sender52';
+import {senderFields,bindSender,senderText} from './employees.js?v=drawer61';
 import {defaultSenderForOrders} from '../senderInfo.js?v=sender52';
-import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=sender52';
+import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=drawer61';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';

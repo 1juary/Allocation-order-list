@@ -1,9 +1,10 @@
+import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js';
-import {bindLoanForm} from './components/loanForm.js?v=qa43';
+import {bindLoanForm} from './components/loanForm.js?v=drawer61';
 import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa44';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
-import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender52';
-import './components/drawerHelp.js?v=drawer60';
+import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=drawer61';
+import './components/drawerHelp.js?v=drawer61';
 import {bindDestination,bindReturn} from './routing.js?v=drawer60';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
@@ -16,30 +17,30 @@ import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=drawer58';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
-import {openProduction} from './components/productionModal.js?v=ship31';
+import {openProduction} from './components/productionModal.js?v=drawer61';
 import {matches, resolveDeductLotTag, validateBatchDeductions, inStockLots} from './search.js';
 import { icon } from './icons.js';
-import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=batch37';
+import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=drawer61';
 import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
-import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
+import { openRecipeEditor } from './components/bomEditor.js?v=drawer61';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=sender52';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=drawer61';
 import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer56';
 import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer60';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=drawer61';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=drawer59';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=drawer61';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=sender52';
+} from './components/orderModal.js?v=drawer61';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -51,15 +52,15 @@ import { morphInnerHTML } from './morph.js';
 import { createStore, queueMatches } from './store.js?v=sync47';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
-import { renderLedgerView } from './views/ledgerView.js?v=filters47';
+import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=ship48';
-import { exportReport } from './shipmentReport.js?v=ship48';
+import { renderOrdersView } from './views/ordersView.js?v=drawer61';
+import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
 import { createBackgroundSync, BACKGROUND_SYNC_INTERVAL_MS } from './backgroundSync.js?sync46';
-import { popoverPosition } from './components/filterPopover.js?filters46';
+import { popoverPosition } from './components/filterPopover.js?v=drawer61';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -484,8 +485,7 @@ function decorateInspectorHeader(body, kind, id) {
         <div class="photo-strip-main">
           ${thumb(id, 'tile', type)}
           <div class="photo-strip-meta">
-            ${photoButton(type, id, kind === 'item' ? '物料图册' : '辅助图片')}
-            <small>${rows.length ? '点击缩略图查看大图' : '暂无实拍图，点击可上传封面'}</small>
+            <div class="photo-help-line">${photoButton(type, id, kind === 'item' ? '物料图册' : '辅助图片')} ${helpDot(rows.length ? '点击缩略图查看大图' : '暂无实拍图，点击可上传封面')}</div>
           </div>
         </div>
         ${copyActions.length ? `<div class="photo-strip-actions">${copyActions.join('')}</div>` : ''}
@@ -1647,7 +1647,7 @@ function openContactModal(defaultPartnerId = '', editContact = null) {
       <label class="field"><span>详细收件地址 *</span><textarea name="Shipping_Address" required>${escapeHtml(editContact?.Shipping_Address || '')}</textarea></label>
       <label class="check-banner">
         <input type="checkbox" name="Is_Default" value="1" ${isDef ? 'checked' : ''}>
-        <span><strong>设为该公司默认收件人</strong>：新建该公司的订单或寄送需求时自动优先带出此联系人与地址。</span>
+        <span><strong>设为该公司默认收件人</strong> ${helpDot('新建该公司的订单或寄送需求时自动优先带出此联系人与地址。')}</span>
       </label>
       <div class="dialog-actions">
         ${editContact ? `<button type="button" class="ghost-btn sm" id="btn-archive-contact" style="color:var(--terracotta)">归档移除联系人</button><span class="spacer"></span>` : ''}
@@ -2209,7 +2209,7 @@ function init() {
     }
 
     if(e.target.closest('[data-stock-export]')){
-      import('./stockExport.js').then(({openStockExport})=>openStockExport(store.state))
+      import('./stockExport.js?v=drawer61').then(({openStockExport})=>openStockExport(store.state))
         .catch(err=>toast('无法打开库存导出，请刷新后重试 · '+err.message,'error'));
       return;
     }

@@ -4,7 +4,7 @@ import {businessDate} from '../dispatch.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {matchesPlace,placePicker} from '../warehouse.js';
 import {matches} from '../search.js';
-import {filterPopover} from '../components/filterPopover.js?v=filters46';
+import {filterPopover} from '../components/filterPopover.js?v=drawer61';
 import {
   buildIndex,
   cleanLotTag,

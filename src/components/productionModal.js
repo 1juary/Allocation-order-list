@@ -1,3 +1,4 @@
+import {helpDot} from './helpDot.js?v=drawer61';
 import {icon} from '../icons.js';
 import {inStockLots} from '../search.js';
 import {grip} from '../rowMove.js';
@@ -44,7 +45,7 @@ export async function openProduction(store,open,toast,id){
     <tbody>${lines.map(x=>`<tr><td>${thumb(x.line.Item_ID)}${lineName(x)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}</td><td>${x.line.Requested_Qty}</td>
       <td>${x.issued}</td><td>${x.used}</td><td>${x.returned}</td><td>${x.lost}</td><td><b>${x.left}</b></td></tr>`).join('')}</tbody></table></div>
     ${readOnly?'':`<form class="form-stack" id="production-form">
-      <div class="form-grid"><label class="field">业务<select name="op">${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+      <div class="form-grid"><label class="field"><span>业务 <span data-op-help></span></span><select name="op">${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
       <label class="field">业务日期<input type="date" name="date" required value="${businessDate()}"></label></div>
       <div data-output hidden class="form-grid"><label class="field">完工入主仓<select name="output" data-lookup="item"><option value="">选择半成品或成品</option>${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${h(i.Item_ID)}" ${i.Item_ID===order.Output_Item_ID?'selected':''}>${name(i.Item_ID)}</option>`).join('')}</select></label>
       <label class="field">本次完工入主仓数量<input name="qty" required type="number" min="1" step="1" value="1"></label>
@@ -148,6 +149,9 @@ export async function openProduction(store,open,toast,id){
       q('[type=submit]').textContent='确认'+labels[op.value];
       out.textContent='';
       q('[data-help]').textContent=({issue:'已按本单待领量和主仓库存预填，可改小数量或清空跳过。',return:'仅退回本单剩余物料，可逐行填写，不要求整套。',loss:'仅从本单产线余额扣减，请填写损耗原因。',finish:'核对实际耗料，确认后从产线扣减，并将产出记入主仓。',close:left?'仍有产线余料，请先完工、退仓或登记损耗。':'结案后不可继续领料。未领齐请填写结案原因。'})[op.value];
+      const info=q('[data-help]');
+      info.hidden=issue;
+      q('[data-op-help]').innerHTML=issue?helpDot(info.textContent):'';
       product.required=finish;
       if(op.value==='supplement'){
         q('[data-help]').textContent='补料会在本单追加明细并从主仓发料。原计划尚未领齐的物料请先登记领料。请填写补料原因。';
@@ -203,7 +207,8 @@ export async function openProduction(store,open,toast,id){
         recalc();
       }
       if(op.value==='return'){
-        q('[data-help]').textContent='按本单已入账余额填写实际退料数量，填 0 跳过。少退部分留在产线，损坏请另行登记损耗。';
+        q('[data-op-help]').innerHTML=helpDot('按本单已入账余额填写实际退料数量，可逐行填写，填 0 跳过。');
+        info.textContent='少退部分留在产线，损坏请另行登记损耗。';
         for(const el of inputs()){
           el.value='0';
           el.setAttribute('aria-label','本次退仓');

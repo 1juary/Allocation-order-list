@@ -799,23 +799,29 @@ dialog#action-drawer.side-drawer {padding:0}
 }
 
 /* Inline explanations share a single viewport-positioned popover. */
-#action-drawer-form button.help-dot {
+:is(dialog,.filter-popover) .help-dot[data-tip] {
   display:inline-grid!important;place-items:center;vertical-align:middle;flex:none;
   width:17px!important;height:17px!important;min-width:17px!important;min-height:17px!important;
   padding:0!important;margin:0 0 0 3px;border:1px solid #94a3b8!important;border-radius:50%!important;
   background:transparent!important;color:#64748b!important;box-shadow:none!important;
   font:600 12px/1 var(--font-sans)!important;cursor:help;
 }
-#action-drawer-form button.help-dot:is(:hover,:focus-visible,[aria-expanded=true]) {
+:is(dialog,.filter-popover) .help-dot[data-tip]:is(:hover,:focus-visible,[aria-expanded=true]) {
   color:var(--drawer-accent)!important;border-color:currentColor!important;background:#eff6ff!important;
 }
 #action-drawer-form .drawer-primary-box h3:has(>.help-dot) {justify-content:flex-start!important;align-items:center;gap:3px!important}
 #action-drawer-form [data-contract][hidden] {display:none!important}
-#action-drawer .drawer-tooltip {
+.drawer-tooltip[role="tooltip"] {
   position:fixed;inset:auto;margin:0;z-index:1000;width:max-content;max-width:min(290px,calc(100vw - 24px));
-  box-sizing:border-box;padding:9px 12px;border:0;border-radius:8px;background:#172b4d;color:white;
+  box-sizing:border-box;max-height:calc(100dvh - 16px);overflow:auto;padding:9px 12px;border:0;border-radius:8px;background:#172b4d;color:white;
   font:500 13px/1.6 var(--font-sans);text-align:left;overflow-wrap:anywhere;box-shadow:0 5px 20px #172b4d30;
 }
 @media(pointer:coarse){
-  #action-drawer-form button.help-dot {width:24px!important;height:24px!important}
+  :is(dialog,.filter-popover) .help-dot[data-tip] {width:24px!important;height:24px!important}
 }
+:is(dialog,.filter-popover) .help-dot:focus-visible {outline:2px solid var(--drawer-accent);outline-offset:2px}
+#inspector-body .photo-help-line,.filter-popover-head > div,
+#new-order-form .order-required-guide {display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-start}
+#inspector-body .insp-edit-fold summary:has(.help-dot) {align-items:center}
+#bom-kit [data-guide-help]:empty {display:none}
+@media print { .help-dot,.drawer-tooltip {display:none!important} }
