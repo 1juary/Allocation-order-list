@@ -1,12 +1,14 @@
-import {senderText} from './employees.js?v=staff35';
+import {senderText} from './employees.js?v=sender51';
 import {escapeHtml as h,ITEM_TYPE_META} from '../model.js';
 import {dispatchTotals,dispatchPO} from '../dispatch.js?v=po40';
 import {grip} from '../rowMove.js';
+import {senderKeys,suggestedSender} from '../senderInfo.js?v=sender51';
 
 export function formalDraft(d,data){
   const types=new Map(data.Item_Master.map(it=>[it.Item_ID,ITEM_TYPE_META[it.Item_Type]?.label||it.Item_Type||""]));
   const contact=data.Contact_Master.find(c=>c.Contact_ID===d.rows[0].contact);
-  return {...d,templateType:'formal',templateVersion:1,title:'送货单',deliveryDate:d.date,
+  const defaults=senderKeys.some(k=>String(d[k]||'').trim())?{}:suggestedSender(data,[d.dri]);
+  return {...d,...defaults,templateType:'formal',templateVersion:1,title:'送货单',deliveryDate:d.date,
     recipientName:contact?.Contact_Name||'',recipientPhone:contact?.Phone||'',dri:'',memo:'',
     rows:d.rows.map(r=>({...r,printType:types.get(r.item)||'',printSpec:String(r.spec??'').trim(),printRemark:''}))};
 }
@@ -37,6 +39,7 @@ export function shipmentDraft(doc,data){
 export function formalEditor(d,sender=''){
   return `<div class="formal-fields">${Object.entries(labels).map(([k,label])=>`<label class="field">${label}
     <input type="${k==='deliveryDate'?'date':'text'}" data-field="${k}" maxlength="180" value="${h(d[k])}"></label>`).join('')}</div>
+  <p class="callout" data-print-only-note>本单修改仅用于打印或打印归档，不改变实际包裹快照。实际收发资料请在“发货出库”时填写，或在包裹详情中按包裹补录。</p>
   ${sender}
   <details class="optional-group" data-lines><summary>送货明细 · 数量、规格与备注 <span data-line-total></span></summary>
   <small class="muted">仅修改本单。类型、规格留空打印为 /，规格默认取订单规格或实发批次，对外发送前请核对。单据编号和签字栏留空。</small>

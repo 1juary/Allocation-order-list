@@ -267,13 +267,13 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <span id="partner-label">接收伙伴（客户 / 供应商）</span>
             <select data-lookup="partner" name="Partner_ID" id="out-partner-id">${outPartnerOptions}</select>
           </label>
-          <div id="ship-to" hidden style="grid-column:1/-1">
+          <div id="ship-to" style="grid-column:1/-1">
             <strong data-contract></strong>
             <div class="form-grid">
-              <label class="field">实际收货单位<input name="Ship_To_Company" placeholder="选择伙伴带入或手填"></label>
+              <label class="field">实际收货单位<input name="Ship_To_Company" maxlength="180" value="${escapeHtml(prefill.Ship_To_Company||'')}" placeholder="选择伙伴带入或手填"></label>
               <label class="field">通讯录<select data-contacts></select></label>
-              <label class="field">收件人<input name="Ship_To_Name" placeholder="可手填"></label>
-              <label class="field">联系电话<input name="Ship_To_Phone" type="tel"></label>
+              <label class="field">收件人<input name="Ship_To_Name" maxlength="180" value="${escapeHtml(prefill.Ship_To_Name||'')}" placeholder="可手填"></label>
+              <label class="field">联系电话<input name="Ship_To_Phone" type="tel" maxlength="80" value="${escapeHtml(prefill.Ship_To_Phone||'')}"></label>
             </div>
             <div data-different hidden role="status" style="padding:10px;background:#fff5dc;color:#814800;border-radius:8px">
               <span></span> <button type="button" class="sm" data-restore>恢复订单收货信息</button>

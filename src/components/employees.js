@@ -77,12 +77,17 @@ export function employeeDirectory(store,open,toast,lock){
   });
 }
 
-export function senderFields(data,d={}){
+export function senderFields(data,d={},options={}){
   const staff=(data.Employee_Master||[]).filter(e=>e.Status!=='Deprecated');
-  return `<details class="optional-group" data-sender><summary>我方送货信息（选填）</summary>
+  const title=options.title||'我方送货信息（选填）';
+  const labels={...sender,...(options.labels||{})};
+  const matched=staff.find(e=>Object.entries(sender).every(([k])=>String(d[k]||'').trim()&&String(d[k]||'').trim()===String({Sender_Name:e.Employee_Name,Sender_Company:e.Company,Sender_Phone:e.Phone,Sender_Address:e.Sender_Address}[k]||'').trim()));
+  const selected=options.selectedEmployeeId||matched?.Employee_ID||'';
+  return `<details class="optional-group sender-panel" data-sender ${options.open?'open':''} ${options.required?'data-required-panel':''}><summary>${h(title)}</summary>
+    ${options.note?`<p class="sender-note">${h(options.note)}</p>`:''}
     <div class="form-grid"><label class="field">从我司员工带入<select data-lookup="employee" data-staff>
-    <option value="">手动填写</option>${staff.map(e=>`<option value="${h(e.Employee_ID)}">${h(describe(e))}</option>`).join('')}</select></label>
-    ${Object.entries(sender).map(([k,l])=>`<label class="field">${l}<input name="${k}" data-field="${k}" maxlength="180" value="${h(d[k]||'')}"></label>`).join('')}</div></details>`;
+    <option value="">手动填写</option>${staff.map(e=>`<option value="${h(e.Employee_ID)}" ${e.Employee_ID===selected?'selected':''}>${h(describe(e))}</option>`).join('')}</select></label>
+    ${Object.entries(sender).map(([k])=>`<label class="field"><span>${h(labels[k])}${options.required?`<span class="req-star" data-sender-req="${k}" hidden> *</span>`:''}</span><input name="${k}" data-field="${k}" maxlength="180" value="${h(d[k]||'')}" ${options.required?`aria-required="true"`:' '}></label>`).join('')}</div></details>`;
 }
 
 export function bindSender(container,data){

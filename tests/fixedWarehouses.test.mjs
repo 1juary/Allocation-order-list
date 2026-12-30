@@ -56,7 +56,12 @@ test('订单发货仅主仓，合并校验待发数量并禁止自动补录',()=
   assert.throws(()=>gas.recordOutbound_(db,{...item,Auto_Zero_In:true}),/主仓库/);
   assert.throws(()=>gas.recordOutbound_(db,{Items:[item,item]}),/待发/);
   assert.equal(db.requests.length,0);
-  const {shipment}=gas.recordOutbound_(db,{...item,Partner_ID:'A',Sender_Name:'赵工',Sender_Address:'发货地',Ship_To_Partner_ID:'B',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123'});
+  const sender={Sender_Company:'我方公司',Sender_Name:'赵工',Sender_Phone:'13800000000',Sender_Address:'发货地'};
+  for(const missing of ['Sender_Company','Sender_Name','Sender_Phone','Sender_Address']){
+    assert.throws(()=>gas.recordOutbound_(db,{...item,Partner_ID:'A',...sender,[missing]:'',Ship_To_Partner_ID:'B',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123'}),/实际发货/);
+  }
+  assert.equal(db.requests.length,0);
+  const {shipment}=gas.recordOutbound_(db,{...item,Partner_ID:'A',...sender,Ship_To_Partner_ID:'B',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123'});
   assert.equal(shipment.Partner_ID,'A');
   assert.equal(shipment.Sender_Name,'赵工');
   assert.equal(shipment.Sender_Address,'发货地');
@@ -64,6 +69,21 @@ test('订单发货仅主仓，合并校验待发数量并禁止自动补录',()=
   assert.equal(shipment.Ship_To_Phone,'00123');
   assert.equal(db.tables.Order_Line.byId.get('L').data.Fulfilled_Qty,2);
   assert.equal(db.tables.Order_Master.byId.get('O').data.Status,'Done');
+});
+
+test('自提面交只需实际发货公司和发货人，直发仍可登记实际收发快照',()=>{
+  const seed=()=>({Order_Master:[{Order_ID:'O',Partner_ID:'A',Order_Category:'SO_FORMAL',Status:'Open'}],
+    Order_Line:[{Order_ID:'O',Order_Line_ID:'L',Item_ID:'I',Requested_Qty:1,Fulfilled_Qty:0}],
+    Inventory_Ledger:[{...row('',4),Item_ID:'I',Location_Holder:'主仓库'}]});
+  const linked={Item_ID:'I',Qty:1,Lot_Spec_Tag:'X',Location_Holder:'主仓库',Ref_Order_ID:'O',Ref_Order_Line_ID:'L',Partner_ID:'A'};
+  const self=gas.recordOutbound_(database(seed()),{...linked,Carrier:'自提/面交',Sender_Company:'我方公司',Sender_Name:'赵工'}).shipment;
+  assert.equal(self.Carrier,'自提/面交');
+  assert.equal(self.Sender_Phone,'');
+  const direct=gas.recordOutbound_(database(seed()),{Item_ID:'I',Qty:1,Lot_Spec_Tag:'X',Location_Holder:'主仓库',Carrier:'自提/面交',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123',Shipping_Address_Snapshot:'第三方地址'}).shipment;
+  assert.equal(direct.Sender_Name,'');
+  assert.equal(direct.Ship_To_Company,'代收公司');
+  assert.equal(direct.Ship_To_Name,'李工');
+  assert.equal(direct.Shipping_Address_Snapshot,'第三方地址');
 });
 
 test('个人直发按保管人核销多笔领用，冲销恢复原来源',()=>{

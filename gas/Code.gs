@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 4.0 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 4.1 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：库存、订单与借用管理
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '4.0';
+const SCHEMA_VERSION = '4.1';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -1441,16 +1441,25 @@ function recordOutbound_(db, p) {
   if (!items.length) fail_('INVALID_INPUT', '至少需要一项有效的出库物料与数量');
   for(const item of items)item.Location_Holder=String(item.Location_Holder).trim();
   const holder=checkShipment(exportDbSnapshot_(db).data,p,items);
+  const sender=senderSnapshot_(p);
+  const linked=Boolean(String(p.Ref_Order_ID||'').trim())||items.some(it=>String(it.Ref_Order_ID||'').trim());
+  const carrier=String(p.Carrier||'').trim()||'顺丰';
+  if(linked&&(!sender.Sender_Company||!sender.Sender_Name)){
+    fail_('INVALID_INPUT','关联订单发货请填写实际发货公司和实际发货人');
+  }
+  if(linked&&carrier!=='自提/面交'&&(!sender.Sender_Phone||!sender.Sender_Address)){
+    fail_('INVALID_INPUT','寄送发货请补全实际发货电话和实际发货地址');
+  }
   if(Array.isArray(p.Items)&&p.Items.length!==items.length)fail_('INVALID_INPUT','请核对全部发货行');
   const shipment = upsertDbRow_(db, 'Shipment_Header', {
     Shipment_ID: nextSeqIdDb_(db, 'Shipment_Header', 'SHP'),
     Direction: 'OUTBOUND',
-    Carrier: p.Carrier || '顺丰',
+    Carrier: carrier,
     Tracking_No: p.Tracking_No || '',
     Ship_Date: p.Txn_Date || todayStr_(),
     Partner_ID: p.Partner_ID || '',
     Contact_ID: p.Contact_ID || '',
-    ...senderSnapshot_(p),
+    ...sender,
     Ship_To_Partner_ID: String(p.Ship_To_Partner_ID||'').trim(),
     Ship_To_Company: String(p.Ship_To_Company||'').trim(),
     Ship_To_Name: String(p.Ship_To_Name||'').trim(),

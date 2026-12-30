@@ -25,38 +25,60 @@ export function bindDestination(form,data,enabled){
     company.value=companyName(partner.value);
     fill(current);
   }
+  function chooseDirect(){
+    const list=data.Contact_Master.filter(c=>partner.value&&c.Partner_ID===partner.value&&String(c.Is_Archived).toUpperCase()!=='TRUE');
+    const current=list.find(c=>c.Is_Default===true||String(c.Is_Default).toLowerCase()==='true')||list[0];
+    contacts.replaceChildren(new Option('手动填写',''),...list.map(c=>new Option(values(c).filter(Boolean).join(' · '),c.Contact_ID)));
+    contacts.value=current?.Contact_ID||'';
+    if(partner.value){company.value=companyName(partner.value);fill(current)}
+  }
   function reset(){
+    const wasContract=Boolean(contract);
     contract=enabled&&data.Order_Master.find(o=>o.Order_ID===order.value);
-    box.hidden=!contract;
-    for(const el of box.querySelectorAll('input,select'))el.disabled=!contract;
+    box.hidden=false;
+    for(const el of box.querySelectorAll('input,select'))el.disabled=false;
     company.required=!!contract;
     company.pattern='.*\\S.*';
     q('#partner-label').textContent=contract?'选择收货伙伴（可跨公司）':'接收伙伴（客户 / 供应商）';
-    if(!contract)return;
+    if(!contract){
+      if(wasContract){
+        fields.forEach(f=>{f.value=''});
+        partner.value='';
+        contacts.replaceChildren(new Option('手动填写',''));
+      }else if(partner.value&&!company.value){
+        company.value=companyName(partner.value);
+      }
+      warning.hidden=true;
+      q('[data-contract]').textContent='无关联订单：可直接填写本次实际收货资料（选填）';
+      return;
+    }
     const c=data.Contact_Master.find(x=>x.Partner_ID===contract.Partner_ID&&x.Contact_ID===contract.Contact_ID);
     original=[companyName(contract.Partner_ID),...values(c)];
     q('[data-contract]').textContent='下单单位：'+original[0];
+    warning.hidden=false;
     partner.value=contract.Partner_ID;
     choose(contract.Contact_ID||'');
     fields.forEach((f,i)=>f.value=original[i]);
     warn();
   }
   order.addEventListener('change',reset);
-  partner.addEventListener('change',()=>{if(contract)choose()});
+  partner.addEventListener('change',()=>{if(contract)choose();else chooseDirect()});
   contacts.onchange=()=>fill(data.Contact_Master.find(c=>c.Partner_ID===partner.value&&c.Contact_ID===contacts.value));
   for(const field of fields)field.addEventListener('input',()=>{
-    if(!contract)return;
     if(field===company&&company.value!==companyName(partner.value)&&partner.value){
       partner.value='';
       contacts.replaceChildren(new Option('手动填写',''));
       // A manual company correction must not destroy the entered delivery details.
     }else if(field!==company)contacts.value='';
-    warn();
+    if(contract)warn();
   });
   q('[data-restore]').onclick=reset;
   reset();
   return p=>{
-    if(!contract)return;
+    if(!contract){
+      p.Ship_To_Partner_ID=partner.value&&company.value===companyName(partner.value)?partner.value:'';
+      return;
+    }
     p.Ship_To_Partner_ID=company.value===companyName(partner.value)?partner.value:'';
     p.Partner_ID=contract.Partner_ID;
     p.Contact_ID=contract.Contact_ID||'';

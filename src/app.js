@@ -2,8 +2,8 @@ import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=qa43';
 import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=qa43';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
-import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=qa45';
-import {bindDestination,bindReturn} from './routing.js?v=qa45';
+import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=sender51';
+import {bindDestination,bindReturn} from './routing.js?v=sender51';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
 import {holderStock} from './shipping.js';
@@ -23,15 +23,15 @@ import {pending,openReminder} from './components/reminder.js?v=20261228po';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=sort36';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=ship43';
-import { initOrderSender, shipmentCorrections } from './senderInfo.js';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=sender51';
+import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=sender51';
 import { installLookups, bindListKeys } from './components/lookup.js?v=batch37';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=qa45';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=sender51';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=photo42';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=sender51';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -857,7 +857,11 @@ function bindActionDrawerForm(tab, container, dlg) {
 
   const upgraded=store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.4;
   if(tab==='outbound'&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)){
-    form.querySelector('#out-addr').closest('.drawer-group').insertAdjacentHTML('afterend',senderFields(store.state.data));
+    form.querySelector('#out-addr').closest('.drawer-group').insertAdjacentHTML('afterend',senderFields(store.state.data,{},{
+      title:'本次实际发货信息',open:true,required:true,
+      labels:{Sender_Company:'实际发货公司',Sender_Name:'实际发货人',Sender_Phone:'实际发货电话',Sender_Address:'实际发货地址'},
+      note:'关联订单会按负责人匹配员工档案并带入；修改只影响本次包裹，不回写员工档案。'
+    }));
     bindSender(form,store.state.data);
     initOrderSender(form,store.state.data);
   }
@@ -1107,10 +1111,24 @@ function bindActionDrawerForm(tab, container, dlg) {
   }
 
   lockFormOnce(form, async (_e, sessionReqId) => {
-    if(!form.reportValidity())return false;
     const action = form.dataset.action;
     const payload = Object.fromEntries(new FormData(form).entries());
     payload.Auto_Zero_In = Boolean(form.querySelector('[name="Auto_Zero_In"]')?.checked);
+
+    if(action==='recordOutbound'){
+      const selected=form.querySelector('#out-order-select')?.value||'';
+      const order=store.state.data.Order_Master.find(o=>o.Order_ID===selected);
+      const missing=missingSenderFields(payload,order,payload.Carrier||'顺丰');
+      if(missing.length){
+        const box=form.querySelector('[data-sender]');
+        if(box)box.open=true;
+        const labels={Sender_Company:'实际发货公司',Sender_Name:'实际发货人',Sender_Phone:'实际发货电话',Sender_Address:'实际发货地址'};
+        toast('请补全：'+missing.map(k=>labels[k]).join('、'),'error');
+        form.elements[missing[0]]?.focus();
+        return false;
+      }
+    }
+    if(!form.reportValidity())return false;
 
     if (action === 'recordInbound' || action === 'recordOutbound') {
       const isStrictOut = action === 'recordOutbound' && !payload.Auto_Zero_In;
@@ -1140,12 +1158,6 @@ function bindActionDrawerForm(tab, container, dlg) {
       if(action==='recordOutbound'){
         const selected=form.querySelector('#out-order-select').value;
         applyDestination(payload);
-        if(selected&&form.querySelector('[data-sender]')&&(!payload.Sender_Company?.trim()||!payload.Sender_Name?.trim())){
-          form.querySelector('[data-sender]').open=true;
-          toast('关联订单发货请先确认实际发货公司和发货人','error');
-          form.elements[payload.Sender_Company?.trim()?'Sender_Name':'Sender_Company'].focus();
-          return false;
-        }
         if(selected&&items.some(i=>i.Ref_Order_ID!==selected||!i.Ref_Order_Line_ID)){
           toast('请重新选择订单并核对发货明细','error');
           return false;

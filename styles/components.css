@@ -239,6 +239,11 @@ dialog#command-dialog { width:min(100vw - 28px,clamp(1000px,74vw,1600px)); }
 .staff-list small { display:block; font-weight:400; color:#526178; margin-top:3px; }
 .staff-list button>span:last-child { color:#1558c0; }
 
+.sender-panel { border-color:#c7d9ee !important; background:#f4f8ff !important; }
+.sender-panel > summary { color:#173e68 !important; }
+.sender-panel .sender-note { margin:-3px 0 10px; color:#52657b; font-size:calc(12px + var(--reading-step,0px)); line-height:1.55; }
+.sender-panel .req-star { color:#c5221f; font-weight:700; }
+
 /* Secondary filters: one trigger in the toolbar, body opens in the top layer. */
 .filter-overlay { display:inline-flex; align-items:center; }
 .filter-trigger {

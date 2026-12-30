@@ -1,6 +1,6 @@
-import {senderFields,bindSender,senderText} from './employees.js?v=staff35';
+import {senderFields,bindSender,senderText} from './employees.js?v=sender51';
 import {suggestedSender} from '../senderInfo.js';
-import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=po40';
+import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=sender51';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
 import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';
@@ -81,7 +81,10 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
     function show(){
       const d=docs[index], locked=(historyDoc&&!actual)||d.archived;
       const destinations=d.mergeByPO&&!locked?groupDispatch(d.rows).map(g=>g.find(r=>r.id===d.destinationId)||g[0]):[];
-      const sender=!locked&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)?senderFields(data,d):'';
+      const sender=!locked&&(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.5)?senderFields(data,d,{
+        title:actual?'实际包裹已登记的我方送货信息（仅用于本单展示）':'送货单上的我方送货信息（仅用于本单打印）',
+        labels:actual?undefined:{Sender_Company:'送货单位',Sender_Name:'联系人',Sender_Phone:'联系电话',Sender_Address:'联系地址'}
+      }):'';
       container.innerHTML=`
         ${destinations.length?`<div class="callout warn"><strong>同一 PO · ${h(d.po)}，收件资料不同</strong>
         <label class="field">请确认全部 ${d.rows.length} 项的实际收货方
