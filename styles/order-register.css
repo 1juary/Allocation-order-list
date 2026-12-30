@@ -1,0 +1,279 @@
+/* Modern order register shared by flat and ORD views.
+   Keeps legacy behaviors/data attributes while making ordered goods the primary column. */
+.modern-register { --order-line: var(--line, #e5e9f0); --order-soft: #f8fafc; }
+.modern-register > .panel-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--order-line);
+  border-radius: 10px;
+  background: var(--paper, #fff);
+}
+.modern-register .orders-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+.modern-register .orders-tools > div:last-child { margin-left: auto; }
+.modern-register .switch-set { padding: 3px; }
+.modern-register .switch-set button,
+.modern-register .orders-tools button.sm { min-height: 30px; }
+.modern-register .panel-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+}
+.modern-register #orders-q { width: min(25rem, 100%); min-height: 32px; }
+.modern-register #order-status-filter,
+.modern-register .order-category-select { width: auto; min-height: 32px; }
+.modern-register .result-count { margin-left: auto; white-space: nowrap; }
+
+.modern-register > .table-scroll {
+  padding: 0;
+  border: 1px solid var(--order-line);
+  border-radius: 10px;
+  background: var(--paper, #fff);
+}
+.modern-register .orders-table {
+  width: 100%;
+  min-width: 1080px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.modern-register .orders-table thead th {
+  height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--order-line);
+  background: #f9fafb;
+  color: var(--ink-secondary, #64748b);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.modern-register .orders-table .orders-col-who { width: 20%; }
+.modern-register .orders-table .orders-col-content { width: 30%; }
+.modern-register .orders-table .orders-col-ref { width: 12%; }
+.modern-register .orders-table .orders-col-lines { width: 16%; white-space: normal; }
+.modern-register .orders-table .orders-col-due { width: 12%; }
+.modern-register .orders-table .orders-col-actions { width: 10%; text-align: right; }
+.modern-register .orders-table .orders-col-content > span,
+.order-head-sorts { margin-left: 6px; color: var(--ink-muted, #94a3b8); font-size: 11.5px; font-weight: 500; }
+.modern-register .orders-table .th-sort-btn { min-height: 28px; padding: 2px 4px; color: inherit; font-size: 12px; font-weight: 600; }
+.modern-register .orders-table .th-sort-aux { display: none; }
+.modern-register .orders-table .order-head-sorts { display: inline-flex; gap: 2px; margin-left: 8px; }
+.modern-register .orders-table tbody tr.modern-order-row {
+  cursor: pointer;
+  transition: background .12s ease;
+}
+.modern-register .orders-table tbody tr.modern-order-row > td {
+  padding: 12px 10px;
+  border-bottom: 1px solid #edf1f5;
+  background: var(--paper, #fff);
+  color: var(--ink-primary, #111827);
+  font-size: 13px;
+  vertical-align: middle;
+}
+.modern-register .orders-table tbody tr.modern-order-row:hover > td,
+.modern-register .orders-table tbody tr.modern-order-row:focus-within > td { background: #fbfdff; }
+.modern-register .orders-table tbody tr.is-expanded > td { background: #f7faff; }
+.modern-register .orders-table tbody tr.is-closed > td { background: #fcfcfd; color: var(--ink-secondary); }
+
+.order-who-wrap { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
+.modern-register .orders-table .order-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  min-width: 22px;
+  height: 26px;
+  padding: 0;
+  opacity: 0;
+  color: var(--ink-muted);
+  background: transparent;
+}
+.modern-order-row:hover .order-grip,
+.modern-order-row:focus-within .order-grip { opacity: .72; }
+.modern-register .orders-table .order-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1px solid #dce5f0;
+  border-radius: 6px;
+  background: #fff;
+}
+.order-who-copy { min-width: 0; }
+.order-account { min-width: 0; }
+.modern-register .orders-table .order-account > .title-link {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink-primary, #111827);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-who-meta { display: flex; align-items: center; gap: 4px 6px; margin-top: 4px; flex-wrap: wrap; color: var(--ink-secondary); font-size: 12px; }
+.order-project { padding: 1px 6px; border-radius: 5px; background: #f1f5f9; color: #526278; font-weight: 550; }
+.modern-register .orders-table .order-number { padding: 0; border: 0; background: none; font-size: 11.5px; font-weight: 500; }
+.order-delivery-to { padding: 1px 6px; border-radius: 5px; background: #fff7e8; color: #7c5816; }
+
+.order-sku-summary { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.order-sku-lead {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-sku-more { flex: none; color: var(--ink-secondary); font-size: 12px; font-weight: 550; white-space: nowrap; }
+.order-note-line {
+  max-width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-ref-main { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.order-ref-kind { flex: none; padding: 1px 5px; border-radius: 5px; background: var(--cobalt-soft, #e8f0fe); color: var(--cobalt, #0b57d0); font-size: 11px; font-weight: 700; }
+.order-ref-kind.is-tmp { background: #fff7e8; color: #80540c; }
+.order-ref-short { min-width: 0; overflow: hidden; color: var(--ink-primary); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.order-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+}
+.order-copy-btn:hover,
+.order-copy-btn:focus-visible { background: var(--cobalt-soft, #e8f0fe); color: var(--cobalt); }
+.order-copy-btn .ui-icon { width: 14px; height: 14px; }
+.order-ref-sub { margin-top: 3px; overflow: hidden; color: var(--ink-secondary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+
+.order-progress-line { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-top: 0; }
+.order-progress-line strong { color: var(--ink-primary); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.modern-register .orders-col-lines .status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ink-secondary) !important;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.modern-register .orders-col-lines .status-dot { width: 6px; height: 6px; }
+.modern-register .status-inline[data-state="open"] .status-dot,
+.modern-register .status-inline[data-state="partial"] .status-dot { background: var(--cobalt, #0b57d0); }
+.modern-register .status-inline[data-state="done"] .status-dot { background: var(--sage, #15803d); }
+.modern-register .status-inline[data-state="cancelled"] .status-dot { background: var(--ink-muted); }
+.order-modern-meter { width: min(100%, 150px); height: 4px; margin-top: 7px; overflow: hidden; border-radius: 99px; background: #e5e7eb; }
+.order-modern-meter i { display: block; height: 100%; border-radius: inherit; background: var(--cobalt, #0b57d0); }
+.order-modern-meter i.is-done { background: var(--sage, #15803d); }
+.order-cancel-note { margin-top: 5px; color: #80540c; font-size: 11.5px; }
+
+.order-due-tag { display: inline-flex; align-items: center; width: fit-content; padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.order-due-tag.is-overdue { background: var(--terracotta-soft, #fef2f2); color: var(--terracotta, #d93025); }
+.order-due-tag.is-today { background: var(--amber-soft, #fffbeb); color: #a15c09; }
+.order-due-normal { color: var(--ink-secondary); font-size: 12.5px; white-space: nowrap; }
+
+.modern-register .orders-table .orders-col-actions { background: transparent !important; }
+.modern-register .orders-table .orders-actions-wrap { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 3px; flex-wrap: nowrap; }
+.modern-register .orders-table .row-action-btn {
+  min-height: 30px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cobalt, #0b57d0);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.modern-register .orders-table .row-action-btn:hover { background: var(--cobalt-soft, #e8f0fe); }
+.modern-register .orders-table .order-more { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-secondary); font-size: 18px; line-height: 1; }
+.modern-register .orders-table .order-more:hover { background: #f1f5f9; color: var(--ink-primary); }
+.order-menu-meta { padding: 7px 9px 5px; border-bottom: 1px solid #e6ebf1; color: var(--ink-secondary); font-size: 12px; line-height: 1.45; }
+
+.modern-register .sequence-caption { padding: 6px 12px; border-bottom: 1px solid var(--order-line); background: var(--order-soft); color: var(--ink-secondary); font-size: 12px; text-align: left; }
+.modern-register .sequence-caption button { margin-left: 6px; padding: 2px 6px; color: var(--cobalt); }
+
+@media (max-width: 960px) {
+  .modern-register > .table-scroll { overflow: visible; border: 0; background: transparent; }
+  .modern-register .orders-table,
+  .modern-register .orders-table tbody { display: block; width: 100%; min-width: 0; }
+  .modern-register .orders-table thead { display: none; }
+  .modern-register .orders-table tbody tr.modern-order-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(132px, .72fr);
+    gap: 11px 14px;
+    width: auto;
+    margin: 8px;
+    padding: 13px;
+    border: 1px solid var(--order-line);
+    border-radius: 10px;
+    background: var(--paper, #fff);
+  }
+  .modern-register .orders-table tbody tr.modern-order-row > td {
+    display: block;
+    width: auto !important;
+    padding: 0 !important;
+    border: 0;
+    background: transparent !important;
+  }
+  .modern-order-row .orders-col-who,
+  .modern-order-row .orders-col-content { grid-column: 1 / -1; }
+  .modern-order-row .orders-col-ref { grid-column: 1 / 2; align-self: center; }
+  .modern-order-row .orders-col-lines { grid-column: 2 / 3; grid-row: 3; align-self: center; }
+  .modern-order-row .orders-col-due { grid-column: 1 / -1; }
+  .modern-order-row .orders-col-actions { grid-column: 1 / -1; padding-top: 9px !important; border-top: 1px solid var(--order-line) !important; }
+  .modern-register .orders-table .order-grip { opacity: .55; }
+  .order-modern-meter { max-width: 190px; }
+  .modern-register .orders-table .orders-actions-wrap { justify-content: flex-start; }
+  .modern-register .orders-table .orders-actions-wrap > .row-action-btn:first-child { margin-right: auto; }
+  .modern-register .orders-table .order-expand-row { display: block; }
+  .modern-register .orders-table .order-expand-row > td { display: block; padding: 0 8px 10px !important; border: 0; }
+}
+
+@media (max-width: 640px) {
+  .modern-register .orders-tools > div:last-child { width: auto; margin-left: auto; }
+  .modern-register .orders-tools > div:last-child > button.primary { flex: none; }
+  .modern-register #orders-q { flex-basis: 100%; width: 100%; }
+  .modern-register .panel-controls { gap: 7px; }
+  .modern-register .result-count { margin-left: 0; }
+  .modern-register .orders-table tbody tr.modern-order-row { grid-template-columns: minmax(0, 1fr); }
+  .modern-order-row .orders-col-ref,
+  .modern-order-row .orders-col-lines,
+  .modern-order-row .orders-col-due { grid-column: 1 / -1; grid-row: auto; }
+  .modern-register .orders-table .order-grip { opacity: .8; }
+}

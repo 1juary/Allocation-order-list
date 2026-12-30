@@ -55,7 +55,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=cpo53';
+import { renderOrdersView } from './views/ordersView.js?v=register54';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
@@ -209,6 +209,12 @@ document.addEventListener('change',e=>{
   }
   if(e.target.id==='order-status-filter'){
     store.state.filters.orderStatus=e.target.value;
+    renderShell();
+    return;
+  }
+  if(e.target.id==='order-category-filter'){
+    store.state.filters.orderCategory=e.target.value;
+    store.state.filters.shipping={};
     renderShell();
     return;
   }
