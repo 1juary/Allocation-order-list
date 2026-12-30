@@ -102,10 +102,9 @@ export function poAvailableForOrder(data, poId, excludeOrderId = '') {
   return result;
 }
 
-export function validateOrderAgainstPO(data, { poId, companyId, orderId = '', lines = [] }) {
+export function validateOrderAgainstPO(data, { poId, orderId = '', lines = [] }) {
   const po = (data.Customer_PO || []).find(p => p.PO_ID === poId);
   if (!po || po.Status !== 'Active') return { ok: false, code: 'PO_REQUIRED', message: '请选择有效的正式 PO 或临时订单' };
-  if (String(po.Company_ID || '') !== String(companyId || '')) return { ok: false, code: 'PO_COMPANY', message: '下单公司必须与 PO 的归属公司一致' };
   const available = poAvailableForOrder(data, poId, orderId);
   const proposed = new Map();
   for (const line of lines) {
@@ -231,7 +230,7 @@ export function convertCustomerPOLocal(data, payload) {
     const oldPoNo = source.PO_No;
     const previousReference = source.Reference_PO_ID || '';
     Object.assign(source, { PO_Type: 'FORMAL', PO_No: official, Project_ID: projectId, Reference_PO_ID: '', Record_Version: parseNum(source.Record_Version || 0) + 1 });
-    const moved = data.Order_Master.filter(o => o.PO_ID === source.PO_ID); moved.forEach(o => { o.External_Order_No = official; });
+    const moved = data.Order_Master.filter(o => o.PO_ID === source.PO_ID); moved.forEach(o => { o.External_Order_No = official; o.Contract_Company_ID = companyId; });
     appendLog(data, 'PROMOTE', source.PO_ID, source.PO_ID, { oldPoNo, newPoNo: official, previousReference, movedOrders: moved.map(o => o.Order_ID) });
     return { po: source, lines: activePoLines(data, source.PO_ID), movedOrders: moved.map(o => o.Order_ID) };
   }
@@ -257,7 +256,7 @@ export function convertCustomerPOLocal(data, payload) {
     const orders = data.Order_Master.filter(o => o.PO_ID === source.PO_ID);
     for (const o of orders) {
       for (const l of data.Order_Line.filter(l => l.Order_ID === o.Order_ID)) l.PO_Line_ID = mapping.get(`${source.PO_ID}|${l.Item_ID}`);
-      o.PO_ID = target.PO_ID; o.External_Order_No = target.PO_No; moved.push(o.Order_ID);
+      o.PO_ID = target.PO_ID; o.External_Order_No = target.PO_No; o.Contract_Company_ID = companyId; moved.push(o.Order_ID);
     }
     for (const l of data.Customer_PO_Line.filter(l => l.PO_ID === source.PO_ID && String(l.Line_Status || 'Active') === 'Active')) l.Line_Status = 'Transferred';
     source.Status = 'Merged'; source.Resolved_PO_ID = target.PO_ID; source.Record_Version = parseNum(source.Record_Version || 0) + 1;

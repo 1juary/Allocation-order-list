@@ -1,16 +1,16 @@
 import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
-import {checkShipment,personalAllocations} from './shipping.js?v=loan38';
+import {checkShipment,personalAllocations} from './shipping.js?v=po52';
 import {createWriteLane} from './writeLane.js?v=sort36';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
 import { callGas, loadConfig, saveConfig } from './api.js';
-import { createMockData } from './mock.js';
+import { createMockData } from './mock.js?v=po52';
 import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
-import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js';
+import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js?v=po52';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
 // Normalize old server responses and local snapshots once at the boundary.
@@ -471,10 +471,10 @@ export function createStore(onChange, options = {}) {
       }
       const existingIdx = state.data.Order_Master.findIndex(o => o.Order_ID === oid);
       if (ordIn.Order_Category === 'SO_FORMAL' && ordIn.PO_ID) {
-        const checked = validateOrderAgainstPO(state.data, { poId: ordIn.PO_ID, companyId: ordIn.Partner_ID, orderId: existingIdx >= 0 ? oid : '', lines: payload.lines || [] });
+        const checked = validateOrderAgainstPO(state.data, { poId: ordIn.PO_ID, orderId: existingIdx >= 0 ? oid : '', lines: payload.lines || [] });
         if (!checked.ok) throw Error(checked.message);
-        ordIn.Partner_ID = checked.po.Company_ID;
         ordIn.External_Order_No = checked.po.PO_No;
+        ordIn.Contract_Company_ID = checked.po.Company_ID;
       }
       let savedOrder;
       if (existingIdx >= 0) {
@@ -900,7 +900,7 @@ export function createStore(onChange, options = {}) {
       throw Error('请先升级 GAS 3.5 并刷新，再保存员工或送货方资料');
     if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.8)&&(action==='changeLoanTerms'||payload.Loan_Type||payload.Loan_Source_Ledger_ID))throw Error('请先部署 GAS 3.8 并刷新');
     if(action==='saveOrder'&&payload.order&&Object.prototype.hasOwnProperty.call(payload.order,'Default_Sender_Employee_ID')&&state.mode==='live'&&!(Number(state.schemaVersion)>=4.2))throw Error('保存订单默认发货人需要 GAS 4.2，请先完成表头迁移并部署新版本');
-    if((action==='saveCustomerPO'||action==='convertCustomerPO'||(action==='saveOrder'&&payload.order?.PO_ID))&&state.mode==='live'&&!(Number(state.schemaVersion)>=5))throw Error('客户 PO / TMP 履约功能需要 GAS 5.0，请先部署新版本并刷新');
+    if((action==='saveCustomerPO'||action==='convertCustomerPO'||(action==='saveOrder'&&payload.order?.PO_ID))&&state.mode==='live'&&!(Number(state.schemaVersion)>=5.1))throw Error('契约公司与交付对象分离需要 GAS 5.1，请先完成表结构迁移并部署新版本');
     if(action==='recordTransferBatch'&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.7))
       throw Error('多物料调拨需先部署 GAS 3.7 并刷新');
     if(action==='reverseLedgerEntry'){

@@ -20,12 +20,12 @@ export function checkShipment(data,p,items){
       if(order.PO_ID){
         const po=(data.Customer_PO||[]).find(p=>p.PO_ID===order.PO_ID);
         const poLine=(data.Customer_PO_Line||[]).find(l=>l.PO_Line_ID===line.PO_Line_ID);
-        if(!po||po.Status!=='Active'||String(po.Company_ID||'')!==String(order.Partner_ID||'')||
+        if(!po||po.Status!=='Active'||String(order.Contract_Company_ID||'')!==String(po.Company_ID||'')||
           !poLine||poLine.PO_ID!==po.PO_ID||poLine.Item_ID!==line.Item_ID||String(poLine.Line_Status||'Active')!=='Active')
-          throw Error('客户 PO / TMP 或白名单已变化，请刷新核对');
+          throw Error('客户 PO / TMP、契约公司或白名单已变化，请刷新核对');
       }
       const linkedCompany=String(order.Partner_ID||'');
-      if(linkedCompany&&linkedPartner&&linkedPartner!==linkedCompany)throw Error('同一包裹只能合并同一家公司的出货订单');
+      if(linkedCompany&&linkedPartner&&linkedPartner!==linkedCompany)throw Error('同一包裹只能合并交付对象相同的出货订单');
       if(linkedCompany)linkedPartner=linkedCompany;
       if(p.Partner_ID&&order.Partner_ID&&p.Partner_ID!==order.Partner_ID)throw Error('收件单位与订单不一致');
       const n=(requested.get(line)||0)+Number(i.Qty);

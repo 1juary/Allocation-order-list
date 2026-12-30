@@ -6,16 +6,19 @@
 
 ## 当前结论
 
-**源码已升级到 GAS 5.0，新增“客户公司 → 平级正式 PO / TMP → ORD → 实际出库”履约层。** 订单页默认按公司汇总，服务端校验白名单与跨 ORD 配额，支持 TMP 独立转正、多张合并为新正式 PO或并入已有正式 PO，以及同公司多 ORD 共用一个实际包裹。详细规则与迁移见[客户 PO / TMP 履约](CUSTOMER_PO.md)。
+**源码已升级到 GAS 5.1，新增“契约公司 → 平级正式 PO / TMP → ORD 交付对象 → 实际出库”履约层。** 正式 ORD 通过 `Contract_Company_ID` 固定契约归属，`Partner_ID / Contact_ID` 继续记录交付对象，因此签约客户下的单据可以交付给其指定收货方。详细规则与迁移见[客户 PO / TMP 履约](CUSTOMER_PO.md)。
 
 | 层面 | 本次核实 | 当前状态 |
 | :--- | :--- | :--- |
-| 仓库与 GitHub Pages | 客户 PO 版本已推送，入口使用 `app.js?v=po51` / `customer-po.css?v=po50`；旧 GAS 尚无客户 PO 表时自动保留原订单台账。完整本地演示可走通建正式 PO、白名单 ORD、拦截至 TMP、并入正式 PO 和同公司合包核销。 | 已发布并复核 |
-| Apps Script 生产部署 | 最近一次由用户确认的生产 `/exec` 为旧版本；仓库源码现为 GAS 5.0。助手未读取或写入生产 Apps Script / Google Sheets。 | 待维护人备份、迁移并手动部署 5.0 |
-| 生产 Google Sheets | 5.0 需先满足 4.2：`Order_Master` 第 27 列为 `Default_Sender_Employee_ID`。然后运行 `migrateAllocation50`：追加 `Order_Master!AB1=PO_ID`、`Order_Line!M1=PO_Line_ID`，并新建 `Customer_PO`、`Customer_PO_Line`、`PO_Change_Log`。 | 待备份后在副本验收并运行 5.0 迁移 |
-| 自动化与浏览器验证 | `node --test`：196 项通过，其中 13 项客户 PO 专项、3 项 GAS 清理约束；覆盖白名单、跨 ORD 配额、实际核销、同公司合包、转正合并、审计、旧后端回退、现行迁移与过时 migration 删除。 | 本地通过；真实 GAS 5.0 云端写入待维护人部署后验收 |
+| 仓库与 GitHub Pages | GAS 5.1 对应入口使用 `app.js?v=po52` / `customer-po.css?v=po50`；旧 GAS 未提供客户 PO 表时自动保留原订单台账。界面默认交付对象为签约公司，也可选择其他有效伙伴；旧后端会被版本门槛阻止写入。 | 已发布并复核 |
+| Apps Script 生产部署 | 截图显示线上已能运行客户 PO 页面；仓库源码现为 GAS 5.1，需维护人发布同版运行时。助手未读取或写入生产 Apps Script / Google Sheets。 | 待维护人备份、迁移并手动部署 5.1 |
+| 生产 Google Sheets | 已在 5.0 的工作簿运行 `migrateAllocation51`：只追加 `Order_Master!AC1=Contract_Company_ID`，并按已绑定 PO 回填契约公司，不改交付对象。尚在 4.2 时先运行 `migrateAllocation50` 再运行 51。 | 待备份后在副本验收并运行 5.1 迁移 |
+| 自动化与浏览器验证 | `node --test`：200 项通过，覆盖契约公司与交付对象分离、跨交付对象出库、历史 ORD 分配服务、白名单、配额、合包、转正合并、审计与迁移。 | 本地通过；真实 GAS 5.1 云端写入待维护人部署后验收 |
 
-## GAS 5.0 完成内容
+## GAS 5.0–5.1 完成内容
+
+- **契约与交付分离（5.1）。** `Order_Master.Contract_Company_ID` 由绑定的 `Customer_PO.Company_ID` 写入并受服务端校验；ORD 的 `Partner_ID / Contact_ID` 保留为交付对象，不再强制等于签约公司。出库时核对契约、白名单与交付伙伴；发货汇总的“下单公司”取契约公司，实际收货看包裹快照。
+- **历史 ORD 分配服务（5.1）。** 新 action `assignOrdersToCustomerPO` 接收 `{poId, orderIds}`，只处理未绑定有效正式 ORD，保留原交付对象，写入契约公司和白名单行；整批合计超过授权量时不产生部分写入，已绑定同 PO 的 ID 可幂等跳过。
 
 - **公司与平级订单。** `Customer_PO` 同时承载 `FORMAL` 与 `TEMP`，都必填 `Company_ID`；TMP 的 `Reference_PO_ID` 只是同公司正式 PO 的弱线索，清除或变更不影响任何统计。
 - **白名单与配额。** `Customer_PO_Line` 保存每张订单自己的授权量。新建、编辑 ORD 时由服务端复核白名单与所有其他 ORD 的已发、待发占用；已有 ORD 的实发量不接受客户端改写。授权不能降到已占用数量以下。
@@ -75,7 +78,7 @@
 
 ## GAS 4.2 历史迁移说明（已失效）
 
-GAS 4.2 的 `migrateAllocation42` 及其他 3.1–4.2 migration 链已经从当前源码删除，不能再按旧步骤查找或运行。当前工作簿若已完成 4.2（`Order_Master!AA1 = Default_Sender_Employee_ID`），备份后从编辑器运行 `migrateAllocation50` 升级到 5.0；若是空白新工作簿，运行 `setupSheetsManually` 直接建立当前结构。历史版本说明只用于追溯数据来源。
+GAS 4.2 的 `migrateAllocation42` 及其他 3.1–4.2 migration 链已经从当前源码删除，不能再按旧步骤查找或运行。当前工作簿若已完成 4.2（`Order_Master!AA1 = Default_Sender_Employee_ID`），备份后从编辑器依次运行 `migrateAllocation50`、`migrateAllocation51`；若已是 5.0，只运行 51；空白新工作簿运行 `setupSheetsManually` 直接建立当前结构。历史版本说明只用于追溯数据来源。
 
 ## 本地验证记录
 

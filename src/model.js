@@ -30,7 +30,7 @@ export const ORDER_CATEGORY_META = {
     requireExtNo: true,
     requireContact: true,
     showCommercial: true,
-    partnerLabel: '客户公司'
+    partnerLabel: '交付对象（签约公司由客户 PO 确定）'
   },
   RD_SAMPLE: {
     label: '研发寄送需求',

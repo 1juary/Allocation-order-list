@@ -40,7 +40,7 @@ import {
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=po50';
+} from './components/orderModal.js?v=po52';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -49,7 +49,7 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=po50';
+import { createStore, queueMatches } from './store.js?v=po52';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';

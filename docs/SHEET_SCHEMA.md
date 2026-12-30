@@ -1,6 +1,6 @@
 # Google Sheets 建表核对清单
 
-核对日期为 2026-12-30；补充 GAS 5.0 客户 PO / TMP 目标结构。已有工作簿优先运行 `migrateAllocation50` 追加末尾列和新建三张表，不要重排旧列。以下仅列结构和公式，不含业务记录。[客户 PO 业务规则](CUSTOMER_PO.md) · [字段含义](DATABASE_DESIGN.md) · [项目进度](PROJECT_STATUS.md) · [返回首页](../README.md)
+核对日期为 2026-12-30；补充 GAS 5.1 契约公司与客户 PO / TMP 目标结构。已有 4.2 工作簿依次运行 `migrateAllocation50`、`migrateAllocation51` 追加末尾列和新建三张表，已经是 5.0 的工作簿只运行 51，不要重排旧列。以下仅列结构和公式，不含业务记录。[客户 PO 业务规则](CUSTOMER_PO.md) · [字段含义](DATABASE_DESIGN.md) · [项目进度](PROJECT_STATUS.md) · [返回首页](../README.md)
 
 1. 在空白副本中运行 `setupSheetsManually`，逐张比对底表 A1 起的表头。下方代码块以制表符分隔，可整行复制。已有数据的表请先备份并按字段映射迁移，避免直接覆盖表头造成错列。
 2. 维护 `Location_Master`。GAS 2.9 的标准固定仓位为 `主仓库`、`实验室`、`产线仓`、`个人借用仓`；产线仓须启用、类型为 `PRODUCTION` 且名称精确为 `产线仓`。领用人写入 `Inventory_Ledger.Holder_Person`，不新建以姓名为名的仓位。
@@ -65,10 +65,10 @@ Recipe_ID	Parent_Item_ID	Child_Item_ID	Qty_Per_Unit	Is_Optional	Notes	Supply_Mod
 
 ## Order_Master
 
-单据类型和业务状态 · 28 列 · 从 A1 粘贴表头（4.2 追加 AA，5.0 只追加 AB=`PO_ID`）
+单据类型和业务状态 · 29 列 · 从 A1 粘贴表头（4.2 追加 AA，5.0 追加 AB=`PO_ID`，5.1 追加 AC=`Contract_Company_ID`）
 
 ```text
-Order_ID	Order_Category	Project_ID	Partner_ID	Contact_ID	Our_DRI	Stage	External_Order_No	Attachment_URL	Purpose_Background	Status	Invoice_Status	Invoice_No	Expected_Payment_Date	Actual_Payment_Date	Payment_Amount	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived	Production_Location	Output_Item_ID	Production_Status	Closed_Date	Default_Sender_Employee_ID	PO_ID
+Order_ID	Order_Category	Project_ID	Partner_ID	Contact_ID	Our_DRI	Stage	External_Order_No	Attachment_URL	Purpose_Background	Status	Invoice_Status	Invoice_No	Expected_Payment_Date	Actual_Payment_Date	Payment_Amount	Created_At	Created_By	Updated_At	Updated_By	Record_Version	Is_Archived	Production_Location	Output_Item_ID	Production_Status	Closed_Date	Default_Sender_Employee_ID	PO_ID	Contract_Company_ID
 ```
 
 ## Order_Line

@@ -9,7 +9,9 @@ import { renderCustomerPOView } from '../src/views/customerPOView.js';
 import { renderOrdersView } from '../src/views/ordersView.js';
 import { renderCustomerPOFormHtml, renderConversionFormHtml } from '../src/components/customerPOModal.js';
 import { renderActionDrawer } from '../src/components/actionDrawer.js';
+import { renderOrderModalHtml } from '../src/components/orderModal.js';
 import { createStore } from '../src/store.js';
+import { shipmentData } from '../src/shipmentReport.js';
 
 const gas = { Utilities: { formatDate: (_d, _tz, pattern) => pattern === 'yyMM' ? '2612' : pattern === 'yyyyMM' ? '202612' : '2026-12-30' }, console };
 vm.runInNewContext(readFileSync('gas/Code.gs', 'utf8') + ';this.tables=TABLES;', gas);
@@ -44,9 +46,9 @@ function makePo(db, type, company, no, lines) {
   return gas.saveCustomerPO_(db, { po: { PO_Type: type, Company_ID: company, PO_No: no, Project_ID: 'PX' }, lines }).po;
 }
 
-function makeOrder(db, po, lines) {
+function makeOrder(db, po, lines, delivery = po.Company_ID) {
   return gas.saveOrder_(db, {
-    order: { Order_Category: 'SO_FORMAL', Partner_ID: po.Company_ID, PO_ID: po.PO_ID, Project_ID: 'PX', Our_DRI: 'gu', Default_Sender_Employee_ID: 'E1', Status: 'Open' }, lines
+    order: { Order_Category: 'SO_FORMAL', Partner_ID: delivery, PO_ID: po.PO_ID, Project_ID: 'PX', Our_DRI: 'gu', Default_Sender_Employee_ID: 'E1', Status: 'Open' }, lines
   });
 }
 
@@ -95,6 +97,44 @@ test('GAS：外料与超量阻断，多个 ORD 共享授权量，实发与待发
   assert.throws(() => makeOrder(db, { ...po, PO_ID: '' }, [{ Item_ID: 'A', Requested_Qty: 1 }]), err => err.code === 'PO_REQUIRED');
 });
 
+test('GAS 5.1：契约公司由 PO 固定，ORD 可保留不同交付对象并正常出库', () => {
+  const db = database(baseSeed());
+  const po = makePo(db, 'FORMAL', 'C1', 'PO-CONTRACT', [{ Item_ID: 'A', Ordered_Qty: 3 }]);
+  const order = makeOrder(db, po, [{ Item_ID: 'A', Requested_Qty: 3 }], 'C2');
+  const saved = db.tables.Order_Master.byId.get(order.order.Order_ID).data;
+  assert.equal(saved.PO_ID, po.PO_ID);
+  assert.equal(saved.Contract_Company_ID, 'C1');
+  assert.equal(saved.Partner_ID, 'C2');
+  const out = gas.recordOutbound_(db, {
+    Items: [{ Item_ID: 'A', Qty: 1, Lot_Spec_Tag: 'X', Ref_Order_ID: order.order.Order_ID, Ref_Order_Line_ID: order.lines[0].Order_Line_ID }],
+    Partner_ID: 'C2', Location_Holder: '主仓库', Carrier: '自提/面交', Sender_Company: '我方', Sender_Name: '发货员'
+  });
+  assert.equal(out.shipment.Partner_ID, 'C2');
+  assert.equal(db.tables.Order_Line.byId.get(order.lines[0].Order_Line_ID).data.Fulfilled_Qty, 1);
+  assert.equal(db.tables.Order_Master.byId.get(order.order.Order_ID).data.Partner_ID, 'C2');
+});
+
+test('GAS 5.1：把历史未归属 ORD 分配到 PO 时保留交付对象，写契约公司并整体校验配额', () => {
+  const db = database(baseSeed());
+  const legacyBase = { Order_Category: 'SO_FORMAL', Partner_ID: 'C2', Project_ID: 'PX', Our_DRI: 'gu', Default_Sender_Employee_ID: 'E1', Status: 'Open' };
+  const l1 = gas.saveOrder_(db, { order: legacyBase, lines: [{ Item_ID: 'A', Requested_Qty: 2, Planned_Date: '2027-01-01' }] });
+  const l2 = gas.saveOrder_(db, { order: legacyBase, lines: [{ Item_ID: 'A', Requested_Qty: 2, Planned_Date: '2027-01-02' }] });
+  const po = makePo(db, 'FORMAL', 'C1', 'PO-ASSIGN', [{ Item_ID: 'A', Ordered_Qty: 3 }]);
+  assert.throws(() => gas.assignOrdersToCustomerPO_(db, { poId: po.PO_ID, orderIds: [l1.order.Order_ID, l2.order.Order_ID] }), err => err.code === 'PO_QUOTA_EXCEEDED');
+  assert.equal(db.tables.Order_Master.byId.get(l1.order.Order_ID).data.PO_ID || '', '');
+  const result = gas.assignOrdersToCustomerPO_(db, { poId: po.PO_ID, orderIds: [l1.order.Order_ID] });
+  assert.deepEqual([...result.assigned], [l1.order.Order_ID]);
+  const saved = db.tables.Order_Master.byId.get(l1.order.Order_ID).data;
+  assert.equal(saved.PO_ID, po.PO_ID);
+  assert.equal(saved.Contract_Company_ID, 'C1');
+  assert.equal(saved.Partner_ID, 'C2');
+  assert.equal(saved.External_Order_No, 'PO-ASSIGN');
+  assert.equal(db.tables.Order_Line.byId.get(l1.lines[0].Order_Line_ID).data.PO_Line_ID, db.tables.Customer_PO_Line.rows.find(r => r.data.PO_ID === po.PO_ID).data.PO_Line_ID);
+  assert.equal(gas.assignOrdersToCustomerPO_(db, { poId: po.PO_ID, orderIds: [l1.order.Order_ID] }).skipped[0], l1.order.Order_ID);
+  assert.throws(() => gas.assignOrdersToCustomerPO_(db, { poId: po.PO_ID, orderIds: [l2.order.Order_ID] }), err => err.code === 'PO_QUOTA_EXCEEDED');
+  assert.ok(db.tables.PO_Change_Log.rows.some(r => r.data.Event_Type === 'ASSIGN_ORDERS'));
+});
+
 test('GAS：同公司多 ORD 共用一个 Shipment，按各行独立核销；跨公司合包被拒绝', () => {
   const db = database(baseSeed());
   const p1 = makePo(db, 'FORMAL', 'C1', 'PO-A', [{ Item_ID: 'A', Ordered_Qty: 3 }]);
@@ -104,7 +144,7 @@ test('GAS：同公司多 ORD 共用一个 Shipment，按各行独立核销；跨
   const o2 = makeOrder(db, p2, [{ Item_ID: 'B', Requested_Qty: 2 }]);
   const o3 = makeOrder(db, p3, [{ Item_ID: 'B', Requested_Qty: 1 }]);
   const row = (order, item, qty) => ({ Item_ID: item, Qty: qty, Lot_Spec_Tag: 'X', Ref_Order_ID: order.order.Order_ID, Ref_Order_Line_ID: order.lines[0].Order_Line_ID });
-  assert.throws(() => gas.recordOutbound_(db, { Items: [row(o1, 'A', 1), row(o3, 'B', 1)], Partner_ID: 'C1', Location_Holder: '主仓库', Carrier: '自提/面交', Sender_Company: '我方', Sender_Name: '发货员' }), /同一家公司/);
+  assert.throws(() => gas.recordOutbound_(db, { Items: [row(o1, 'A', 1), row(o3, 'B', 1)], Partner_ID: 'C1', Location_Holder: '主仓库', Carrier: '自提/面交', Sender_Company: '我方', Sender_Name: '发货员' }), /交付对象相同/);
   const out = gas.recordOutbound_(db, { Items: [row(o1, 'A', 1), row(o2, 'B', 2)], Partner_ID: 'C1', Location_Holder: '主仓库', Carrier: '自提/面交', Sender_Company: '我方', Sender_Name: '发货员' });
   assert.equal(out.ledger.length, 2);
   assert.ok(out.ledger.every(l => l.Shipment_ID === out.shipment.Shipment_ID));
@@ -171,6 +211,22 @@ test('本地演示：公司归属保存 TMP、弱参考不参与归属，合并�
   assert.ok(data.PO_Change_Log.some(l => l.Event_Type === 'MERGE'));
 });
 
+test('本地订单保留交付对象，契约公司从 PO 写入；发货汇总按下单契约公司而非收件方统计', async () => {
+  const data = createMockData();
+  data.Partner_Master.push({ Partner_ID: 'PRT-DELIVERY', Partner_Name: '交付对象公司', Partner_Type: 'Customer', Is_Archived: false });
+  const store = createStore(() => {}, { initialConfig: null, localStorage: undefined, sessionStorage: undefined });
+  const result = await store.mutate('saveOrder', {
+    order: { Order_Category: 'SO_FORMAL', Project_ID: 'Project-Alpha', Partner_ID: 'PRT-DELIVERY', PO_ID: 'CPO-002', Contact_ID: '', Our_DRI: '测试员', Default_Sender_Employee_ID: 'EMP-001', Purpose_Background: '契约与交付分离测试', Status: 'Open' },
+    lines: [{ Item_ID: 'ITM-001', Requested_Qty: 11, Fulfilled_Qty: 0, Planned_Date: '2027-03-01' }]
+  });
+  assert.equal(result.result.order.PO_ID, 'CPO-002');
+  assert.equal(result.result.order.Contract_Company_ID, 'PRT-001');
+  assert.equal(result.result.order.Partner_ID, 'PRT-DELIVERY');
+  const shipped = shipmentData(data, 'ALL').rows.find(r => r.order === 'ORD-202612-001');
+  assert.equal(shipped.buyerId, 'PRT-001');
+  assert.equal(shipped.buyer, '客户 X（装备制造）');
+});
+
 test('公司视图平级展示正式与临时区域，默认藏已完成但保留风险摘要和三个入口', () => {
   const data = createMockData();
   const html = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
@@ -192,13 +248,15 @@ test('表单显示公司、正式编号或 TMP 弱引用、白名单列；转正
   const convert = renderConversionFormHtml(data, 'CPO-003');
   for (const value of ['promote', 'combine-new', 'combine-existing']) assert.ok(convert.includes(`value="${value}"`));
   assert.ok(convert.includes('合并差异预览'));
+  const orderForm = renderOrderModalHtml(data, 'SO_FORMAL', { poId: 'CPO-002' });
+  assert.ok(orderForm.includes('交付对象（签约公司由客户 PO 确定）'));
 });
 
 test('旧 GAS 不会静默丢掉客户 PO 写入或绑定字段', async () => {
   let called = false;
   const store = createStore(() => {}, { initialConfig: { gasUrl: 'https://example.test/exec', token: 'secret' }, callGas: async () => { called = true; return { schemaVersion: '4.2', data: createMockData() }; } });
-  await assert.rejects(() => store.mutate('saveCustomerPO', { po: {}, lines: [] }), /GAS 5\.0/);
-  await assert.rejects(() => store.mutate('saveOrder', { order: { Order_Category: 'SO_FORMAL', PO_ID: 'CPO-002' }, lines: [] }), /GAS 5\.0/);
+  await assert.rejects(() => store.mutate('saveCustomerPO', { po: {}, lines: [] }), /GAS 5\.1/);
+  await assert.rejects(() => store.mutate('saveOrder', { order: { Order_Category: 'SO_FORMAL', PO_ID: 'CPO-002' }, lines: [] }), /GAS 5\.1/);
   assert.equal(called, false);
 });
 
@@ -243,5 +301,38 @@ test('GAS 5.0 迁移只追加两个关联列并创建三张新表，可重复运
   for (const name of ['Customer_PO', 'Customer_PO_Line', 'PO_Change_Log']) assert.deepEqual([...sheets[name].headers], [...gas.tables[name]]);
   const after = writes;
   gas.migrateAllocation50();
+  assert.equal(writes, after);
+});
+
+test('GAS 5.1 迁移追加契约公司列，并从已绑定 PO 回填；不覆盖历史交付对象', () => {
+  const headers = gas.tables.Order_Master.slice(0, 28);
+  const rows = [
+    headers,
+    Object.assign(Array(28).fill(''), { 0: 'ORD-BOUND', 1: 'SO_FORMAL', 3: 'C2', 27: 'CPO-1' }),
+    Object.assign(Array(28).fill(''), { 0: 'ORD-LEGACY', 1: 'SO_FORMAL', 3: 'C2' })
+  ];
+  let writes = 0;
+  const sheet = { headers, rows, maxColumns: 28, getLastColumn() { return this.headers.length; }, getLastRow() { return this.rows.length; }, getMaxColumns() { return this.maxColumns; },
+    insertColumnsAfter(_after, n) { this.maxColumns += n; },
+    getRange(row, col, nr = 1, nc = 1) { return {
+      getValues: () => Array.from({ length: nr }, (_v, ri) => Array.from({ length: nc }, (_x, ci) => this.rows[row - 1 + ri]?.[col - 1 + ci] ?? '')),
+      setValue: value => { while (this.headers.length < col) this.headers.push(''); if (row === 1) { while (this.headers.length < col) this.headers.push(''); this.headers[col - 1] = value; } else { while (this.rows[row - 1].length < col) this.rows[row - 1].push(''); this.rows[row - 1][col - 1] = value; } writes++; }
+    }; }
+  };
+  const poHeaders = gas.tables.Customer_PO;
+  const poRow = poHeaders.map(h => ({ PO_ID: 'CPO-1', Company_ID: 'C1' }[h] || ''));
+  const poSheet = { getLastRow: () => 2, getRange: (_r, _c, _nr, nc) => ({ getValues: () => [Array.from({ length: nc }, (_v, i) => poRow[i] ?? '')] }) };
+  gas.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  gas.PropertiesService = { getScriptProperties: () => ({ getProperty: () => 'test' }) };
+  gas.SpreadsheetApp = { flush() {}, openById: () => ({ getSheetByName: n => n === 'Order_Master' ? sheet : n === 'Customer_PO' ? poSheet : null }) };
+  const result = gas.migrateAllocation51();
+  assert.equal(result.schemaVersion, '5.1');
+  assert.equal(sheet.headers[28], 'Contract_Company_ID');
+  assert.equal(sheet.rows[1][28], 'C1');
+  assert.equal(sheet.rows[1][3], 'C2');
+  assert.equal(sheet.rows[2][28] || '', '');
+  assert.equal(result.backfilled, 1);
+  const after = writes;
+  gas.migrateAllocation51();
   assert.equal(writes, after);
 });

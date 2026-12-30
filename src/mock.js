@@ -81,7 +81,7 @@ export function createMockData() {
         Order_ID: 'ORD-202612-001', Order_Category: 'SO_FORMAL', Project_ID: 'Project-Alpha',
         Partner_ID: 'PRT-001', Contact_ID: 'CNT-001', Our_DRI: '张经理', Default_Sender_Employee_ID: 'EMP-001', Stage: 'DVT',
         External_Order_No: 'SO-X-20261201', Attachment_URL: '',
-        Purpose_Background: '客户 X DVT 阶段正式采购 8 套终端整机', Status: 'Done', PO_ID: 'CPO-001',
+        Purpose_Background: '客户 X DVT 阶段正式采购 8 套终端整机', Status: 'Done', PO_ID: 'CPO-001', Contract_Company_ID: 'PRT-001',
         Invoice_Status: 'Invoiced', Invoice_No: 'INV-2026-101', Expected_Payment_Date: '2026-12-28',
         Actual_Payment_Date: '', Payment_Amount: 32000, Record_Version: 1
       },

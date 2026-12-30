@@ -15,11 +15,12 @@ const key=r=>JSON.stringify([r.order,r.line]);
 
 export function shipmentData(data,scope){
   const idx=buildIndex(data);
-  const orders=filterOrdersByScope(data,scope||'ALL').map(o=>({
-    order:o.Order_ID,po:dispatchPO(o.External_Order_No)||'无 PO',owner:clean(o.Our_DRI),
-    buyer:idx.partnersById[o.Partner_ID]?.Partner_Name||clean(o.Partner_ID),buyerId:o.Partner_ID,
-    outbound:['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category),cancelled:o.Status==='Cancelled'
-  }));
+  const orders=filterOrdersByScope(data,scope||'ALL').map(o=>{
+    const contractId=o.Contract_Company_ID||((data.Customer_PO||[]).find(p=>p.PO_ID===o.PO_ID)?.Company_ID)||o.Partner_ID;
+    return {order:o.Order_ID,po:dispatchPO(o.External_Order_No)||'无 PO',owner:clean(o.Our_DRI),
+      buyer:idx.partnersById[contractId]?.Partner_Name||clean(contractId),buyerId:contractId,
+      deliveryPartnerId:o.Partner_ID,outbound:['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category),cancelled:o.Status==='Cancelled'};
+  });
   const lines=new Map(), rows=[];
   // A parcel can be replaced without changing the inventory or order cache stamp.
   const parcels=new Map((data.Shipment_Header||[]).map(s=>[s.Shipment_ID,s]));

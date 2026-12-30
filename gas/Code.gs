@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '5.0';
+const SCHEMA_VERSION = '5.1';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -54,7 +54,7 @@ const TABLES = {
     'Stage', 'External_Order_No', 'Attachment_URL', 'Purpose_Background', 'Status',
     'Invoice_Status', 'Invoice_No', 'Expected_Payment_Date', 'Actual_Payment_Date', 'Payment_Amount',
     'Created_At', 'Created_By', 'Updated_At', 'Updated_By', 'Record_Version', 'Is_Archived',
-    'Production_Location','Output_Item_ID','Production_Status','Closed_Date','Default_Sender_Employee_ID','PO_ID'
+    'Production_Location','Output_Item_ID','Production_Status','Closed_Date','Default_Sender_Employee_ID','PO_ID','Contract_Company_ID'
   ],
   Order_Line: [
     'Order_Line_ID', 'Order_ID', 'Item_ID', 'Spec_Variant', 'Requested_Qty',
@@ -165,6 +165,7 @@ function dispatch_(req) {
   const writeActions = {
     saveCustomerPO: saveCustomerPO_,
     convertCustomerPO: convertCustomerPO_,
+    assignOrdersToCustomerPO: assignOrdersToCustomerPO_,
     savePhotos: savePhotos_,
     saveItem: saveItem_,
     savePartner: savePartner_,
@@ -277,7 +278,7 @@ function migrateAllocation50(){
       if(width<min||expected.slice(0,min).some((h,i)=>actual[i]!==h))
         throw Error(name+' 原表头或列顺序不符，已停止迁移');
       const idx=expected.indexOf(field);
-      if(actual.slice(idx+1).some(value=>String(value||'').trim()))
+      if(actual.slice(idx+1).some((value,j)=>String(value||'').trim()&&value!==expected[idx+1+j]))
         throw Error(name+' 在 '+field+' 后存在未知列，已停止迁移');
       if(!String(actual[idx]||'').trim()){
         if(sheet.getMaxColumns()<idx+1)sheet.insertColumnsAfter(sheet.getMaxColumns(),idx+1-sheet.getMaxColumns());
@@ -288,7 +289,51 @@ function migrateAllocation50(){
     appendOne('Order_Master',27,'PO_ID');
     appendOne('Order_Line',12,'PO_Line_ID');
     SpreadsheetApp.flush();
-    return {migrated:true,schemaVersion:SCHEMA_VERSION,changes};
+    return {migrated:true,schemaVersion:'5.0',changes};
+  }finally{lock.releaseLock()}
+}
+
+// GAS 5.1: keep contract ownership explicit while Partner_ID on a sales ORD remains the delivery party.
+function migrateAllocation51(){
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try{
+    const book=SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID'));
+    const sheet=book.getSheetByName('Order_Master');
+    if(!sheet)throw Error('缺少 Order_Master');
+    const expected=TABLES.Order_Master;
+    let width=sheet.getLastColumn();
+    let actual=width?sheet.getRange(1,1,1,width).getValues()[0]:[];
+    if(width<28||expected.slice(0,28).some((h,i)=>actual[i]!==h))
+      throw Error('Order_Master 原表头或列顺序不符，请先完成 GAS 5.0 迁移');
+    if(width>=29&&String(actual[28]||'').trim()&&actual[28]!==expected[28])
+      throw Error('Order_Master 第 29 列不是 Contract_Company_ID，已停止迁移');
+    const poSheet=book.getSheetByName('Customer_PO');
+    if(!poSheet)throw Error('缺少 Customer_PO，请先完成 GAS 5.0 迁移');
+    const poValues=poSheet.getLastRow()>1?poSheet.getRange(2,1,poSheet.getLastRow()-1,TABLES.Customer_PO.length).getValues():[];
+    const companyByPo=new Map(poValues.filter(r=>String(r[0]||'').trim()).map(r=>[String(r[0]).trim(),String(r[1]||'').trim()]));
+    const rows=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,width).getValues():[];
+    const backups=[];
+    for(let i=0;i<rows.length;i++){
+      const row=rows[i],oid=String(row[0]||'').trim(),poId=String(row[27]||'').trim(),current=String(row[28]||'').trim();
+      if(!oid)continue;
+      if(!poId){
+        if(current)backups.push({row:i+2,value:''});
+        continue;
+      }
+      if(row[1]!=='SO_FORMAL')throw Error(oid+' 不是正式客户订单，却存在 PO_ID');
+      const company=companyByPo.get(poId);
+      if(!company)throw Error(oid+' 引用的客户 PO 不存在: '+poId);
+      if(current&&current!==company)throw Error(oid+' 已填写不同的 Contract_Company_ID，已停止迁移');
+      if(current!==company)backups.push({row:i+2,value:company});
+    }
+    if(!String(actual[28]||'').trim()){
+      if(sheet.getMaxColumns()<29)sheet.insertColumnsAfter(sheet.getMaxColumns(),29-sheet.getMaxColumns());
+      sheet.getRange(1,29).setValue('Contract_Company_ID');
+    }
+    backups.forEach(item=>sheet.getRange(item.row,29).setValue(item.value));
+    SpreadsheetApp.flush();
+    return {migrated:true,schemaVersion:'5.1',sheet:'Order_Master',column:29,header:'Contract_Company_ID',backfilled:backups.filter(x=>x.value).length};
   }finally{lock.releaseLock()}
 }
 
@@ -1165,6 +1210,7 @@ function poLinesFor_(db, poId, activeOnly = true) {
 }
 
 function poCommittedByLine_(db, poId, excludeOrderId = '') {
+  const excluded = excludeOrderId instanceof Set ? excludeOrderId : new Set(excludeOrderId ? [String(excludeOrderId)] : []);
   const totals = new Map();
   const linesByOrder = new Map();
   for (const entry of db.tables.Order_Line.rows) {
@@ -1175,7 +1221,7 @@ function poCommittedByLine_(db, poId, excludeOrderId = '') {
   }
   for (const master of db.tables.Order_Master.rows) {
     const o = master.data;
-    if (String(o.Order_ID || '') === String(excludeOrderId || '')) continue;
+    if (excluded.has(String(o.Order_ID || ''))) continue;
     if (String(o.PO_ID || '') !== String(poId || '')) continue;
     if (o.Order_Category !== 'SO_FORMAL') continue;
     for (const l of (linesByOrder.get(String(o.Order_ID)) || [])) {
@@ -1354,7 +1400,7 @@ function convertCustomerPO_(db, p) {
     let movedOrders = 0;
     for (const entry of db.tables.Order_Master.rows) {
       if (String(entry.data.PO_ID || '') !== source.PO_ID) continue;
-      upsertDbRow_(db, 'Order_Master', { ...entry.data, External_Order_No: official }, false);
+      upsertDbRow_(db, 'Order_Master', { ...entry.data, External_Order_No: official, Contract_Company_ID: companyId }, false);
       movedOrders += 1;
     }
     appendPoChange_(db, 'PROMOTE', source.PO_ID, saved.PO_ID, {
@@ -1422,7 +1468,7 @@ function convertCustomerPO_(db, p) {
         upsertDbRow_(db, 'Order_Line', { ...lineEntry.data, PO_Line_ID: dstLine }, false);
         mappedLines += 1;
       }
-      upsertDbRow_(db, 'Order_Master', { ...entry.data, PO_ID: targetId, External_Order_No: target.PO_No }, false);
+      upsertDbRow_(db, 'Order_Master', { ...entry.data, PO_ID: targetId, External_Order_No: target.PO_No, Contract_Company_ID: companyId }, false);
       movedOrders.push(oid);
       moved.push(oid);
     }
@@ -1437,6 +1483,83 @@ function convertCustomerPO_(db, p) {
     });
   }
   return { po: db.tables.Customer_PO.byId.get(targetId).data, lines: poLinesFor_(db, targetId, true), mode, movedOrders: moved };
+}
+
+/**
+ * Assign existing unbound formal sales orders to one company-owned PO/TMP.
+ * Accounting ownership comes from Customer_PO.Company_ID; Order_Master.Partner_ID
+ * stays the planned delivery party and is never rewritten to the contract company.
+ */
+function assignOrdersToCustomerPO_(db, p) {
+  const poId=String(p.poId||'').trim();
+  const orderIds=Array.from(new Set((p.orderIds||[]).map(v=>String(v||'').trim()).filter(Boolean)));
+  if(!poId||!orderIds.length)fail_('INVALID_INPUT','请选择客户 PO 和待分配的历史订单');
+  const po=db.tables.Customer_PO.byId.get(poId)?.data;
+  if(!po||!['FORMAL','TEMP'].includes(po.PO_Type)||po.Status!=='Active'||isArchivedValue_(po.Is_Archived))
+    fail_('INVALID_INPUT','请选择有效的客户 PO 或临时订单');
+  validateCompany_(db,po.Company_ID);
+  const whitelist=new Map(poLinesFor_(db,poId,true).map(l=>[l.Item_ID,l]));
+  const linesByOrder=new Map();
+  for(const entry of db.tables.Order_Line.rows){
+    const oid=String(entry.data.Order_ID||'');
+    if(!linesByOrder.has(oid))linesByOrder.set(oid,[]);
+    linesByOrder.get(oid).push(entry.data);
+  }
+  const targets=[],skipped=[];
+  for(const oid of orderIds){
+    const order=db.tables.Order_Master.byId.get(oid)?.data;
+    if(!order)fail_('INVALID_INPUT','找不到历史订单 '+oid);
+    if(order.Order_Category!=='SO_FORMAL'||order.Status==='Cancelled')
+      fail_('INVALID_INPUT',oid+' 不是有效的正式客户订单，不能分配客户 PO');
+    if(order.PO_ID){
+      if(order.PO_ID===poId){skipped.push(oid);continue;}
+      fail_('INVALID_INPUT',oid+' 已绑定其他客户 PO，不能直接改绑');
+    }
+    if(order.Contract_Company_ID&&order.Contract_Company_ID!==po.Company_ID)
+      fail_('INVALID_INPUT',oid+' 的契约公司与目标 PO 不一致');
+    const delivery=db.tables.Partner_Master.byId.get(String(order.Partner_ID||''))?.data;
+    if(!delivery||isArchivedValue_(delivery.Is_Archived)||delivery.Partner_Type==='Internal_Loc')
+      fail_('INVALID_INPUT',oid+' 缺少有效的交付对象');
+    const active=(linesByOrder.get(oid)||[]).filter(l=>String(l.Line_Status||'')!=='Cancelled');
+    if(!active.length)fail_('INVALID_INPUT',oid+' 没有可作为履约依据的有效明细');
+    for(const line of active){
+      if(!whitelist.has(line.Item_ID))
+        fail_('PO_ITEM_NOT_ALLOWED',oid+' 的 '+line.Item_ID+' 不在 '+po.PO_No+' 白名单中');
+    }
+    targets.push(order);
+  }
+  if(!targets.length)return {po,assigned:[],skipped,orders:skipped.map(id=>db.tables.Order_Master.byId.get(id).data)};
+  const newIds=new Set(targets.map(o=>o.Order_ID));
+  const other=poCommittedByLine_(db,poId,newIds);
+  const proposed=new Map();
+  for(const order of targets){
+    for(const line of (linesByOrder.get(order.Order_ID)||[]).filter(l=>String(l.Line_Status||'')!=='Cancelled')){
+      const wl=whitelist.get(line.Item_ID);
+      proposed.set(wl.PO_Line_ID,(proposed.get(wl.PO_Line_ID)||0)+Math.max(Number(line.Requested_Qty||0),Number(line.Fulfilled_Qty||0)));
+    }
+  }
+  for(const [itemId,wl] of whitelist){
+    const total=Number(other.get(wl.PO_Line_ID)||0)+Number(proposed.get(wl.PO_Line_ID)||0);
+    if(total>Number(wl.Ordered_Qty||0))
+      fail_('PO_QUOTA_EXCEEDED',itemId+' 分配后合计 '+total+'，超过 '+po.PO_No+' 授权量 '+wl.Ordered_Qty);
+  }
+  const assigned=[];
+  for(const order of targets){
+    upsertDbRow_(db,'Order_Master',{
+      ...order,PO_ID:poId,Contract_Company_ID:po.Company_ID,External_Order_No:po.PO_No
+    },false);
+    for(const line of linesByOrder.get(order.Order_ID)||[]){
+      const wl=whitelist.get(line.Item_ID);
+      if(wl)upsertDbRow_(db,'Order_Line',{...line,PO_Line_ID:wl.PO_Line_ID},false);
+    }
+    assigned.push(order.Order_ID);
+  }
+  appendPoChange_(db,'ASSIGN_ORDERS',poId,poId,{
+    contractCompany:po.Company_ID,assigned,skipped,
+    deliveryParties:Object.fromEntries(targets.map(o=>[o.Order_ID,o.Partner_ID||''])),
+    lines:Array.from(proposed,([poLineId,qty])=>({poLineId,committed:qty}))
+  });
+  return {po,assigned,skipped,orders:assigned.concat(skipped).map(id=>db.tables.Order_Master.byId.get(id).data)};
 }
 
 /**
@@ -1535,17 +1658,21 @@ function saveOrder_(db, p) {
       if (!customerPo || customerPo.PO_Type !== 'FORMAL' && customerPo.PO_Type !== 'TEMP' ||
           customerPo.Status !== 'Active' || isArchivedValue_(customerPo.Is_Archived))
         fail_('INVALID_INPUT', '请选择有效的正式 PO 或临时订单');
-      if (String(customerPo.Company_ID || '') !== String(orderRec.Partner_ID || ''))
-        fail_('INVALID_INPUT', '出货单的下单公司必须与客户 PO 的归属公司一致');
+      const deliveryPartner=db.tables.Partner_Master.byId.get(String(orderRec.Partner_ID||''))?.data;
+      if(!deliveryPartner||isArchivedValue_(deliveryPartner.Is_Archived)||deliveryPartner.Partner_Type==='Internal_Loc')
+        fail_('INVALID_INPUT','请选择有效的交付对象；签约公司由客户 PO 确定');
       orderRec.PO_ID = customerPo.PO_ID;
       orderRec.External_Order_No = customerPo.PO_No;
+      orderRec.Contract_Company_ID = customerPo.Company_ID;
     } else {
       legacyUnbound = Boolean(old && old.Order_Category === 'SO_FORMAL' && !old.PO_ID) || !poEnforced;
       if (!legacyUnbound) fail_('PO_REQUIRED', '正式客户出货单必须绑定一张已有的正式 PO 或临时订单');
       orderRec.PO_ID = old?.PO_ID || '';
+      orderRec.Contract_Company_ID = old?.Contract_Company_ID || '';
     }
   } else if (orderRec.Order_Category !== 'SO_FORMAL') {
     orderRec.PO_ID = old?.PO_ID || orderRec.PO_ID || '';
+    orderRec.Contract_Company_ID = old?.Contract_Company_ID || '';
   }
   const savedOrder = upsertDbRow_(db, 'Order_Master', orderRec, Boolean(existingId));
 
@@ -1792,12 +1919,12 @@ function checkShipment(data,p,items){
       if(order.PO_ID){
         const po=(data.Customer_PO||[]).find(p=>p.PO_ID===order.PO_ID);
         const poLine=(data.Customer_PO_Line||[]).find(l=>l.PO_Line_ID===line.PO_Line_ID);
-        if(!po||po.Status!=='Active'||String(po.Company_ID||'')!==String(order.Partner_ID||'')||
+        if(!po||po.Status!=='Active'||String(order.Contract_Company_ID||'')!==String(po.Company_ID||'')||
           !poLine||poLine.PO_ID!==po.PO_ID||poLine.Item_ID!==line.Item_ID||String(poLine.Line_Status||'Active')!=='Active')
-          throw Error('客户 PO / TMP 或白名单已变化，请刷新核对');
+          throw Error('客户 PO / TMP、契约公司或白名单已变化，请刷新核对');
       }
       const linkedCompany=String(order.Partner_ID||'');
-      if(linkedCompany&&linkedPartner&&linkedPartner!==linkedCompany)throw Error('同一包裹只能合并同一家公司的出货订单');
+      if(linkedCompany&&linkedPartner&&linkedPartner!==linkedCompany)throw Error('同一包裹只能合并交付对象相同的出货订单');
       if(linkedCompany)linkedPartner=linkedCompany;
       if(p.Partner_ID&&order.Partner_ID&&p.Partner_ID!==order.Partner_ID)throw Error('收件单位与订单不一致');
       const n=(requested.get(line)||0)+Number(i.Qty);

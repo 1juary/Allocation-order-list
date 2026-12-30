@@ -24,7 +24,7 @@ import {
 } from '../model.js';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
-import { activePoLines, poAvailableForOrder, validateOrderAgainstPO } from '../customerPO.js';
+import { activePoLines, poAvailableForOrder, validateOrderAgainstPO } from '../customerPO.js?v=po52';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -808,7 +808,6 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const formal=catSel.value==='SO_FORMAL';
     const po=(data.Customer_PO||[]).find(p=>p.PO_ID===poSel.value&&p.Status==='Active');
     if(!formal||!po){if(poHint)poHint.textContent='选定后只可发白名单物料，并自动按已发和其他出货单占用计算可用量。';return;}
-    if(ptnSel.querySelector(`option[value="${CSS.escape(po.Company_ID)}"]`))ptnSel.value=po.Company_ID;
     const avail=poAvailableForOrder(data,po.PO_ID,form.dataset.editOrderId||'');
     if(poHint)poHint.textContent=`${po.PO_Type==='TEMP'?'TMP 独立配额':'正式 PO 白名单'} · ${[...avail.values()].map(x=>`${x.Item_ID} 还可排 ${Math.max(0,x.available)}`).join(' · ')}`;
     for(const row of linesWrap.querySelectorAll('.order-line-row')){
@@ -849,7 +848,13 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       syncPoWhitelist();
     }
   });
-  poSel?.addEventListener('change',syncPoWhitelist);
+  poSel?.addEventListener('change',()=>{
+    if(!isEdit){
+      const po=(data.Customer_PO||[]).find(p=>p.PO_ID===poSel.value);
+      if(po&&ptnSel.querySelector(`option[value="${CSS.escape(po.Company_ID)}"]`))ptnSel.value=po.Company_ID;
+    }
+    syncPoWhitelist();
+  });
 
   lockFormOnce(form, async (_e, sessionReqId) => {
     if(!form.reportValidity())return false;
@@ -924,7 +929,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         Record_Version: parseNum(form.dataset.recordVersion || 1)
       } : {}),
       Order_Category: d.Order_Category,
-      ...(catSel.value === 'SO_FORMAL' ? { PO_ID: chosenPo.PO_ID, Partner_ID: chosenPo.Company_ID } : {}),
+      ...(catSel.value === 'SO_FORMAL' ? { PO_ID: chosenPo.PO_ID } : {}),
       ...(d.Order_Category==='PRODUCTION'?{Production_Location:d.Production_Location,Output_Item_ID:d.Output_Item_ID,Production_Status:'待领料'}:{}),
       Project_ID: projId,
       Partner_ID: d.Order_Category === 'INTERNAL' ? d.Internal_Location : (d.Partner_ID || ''),
