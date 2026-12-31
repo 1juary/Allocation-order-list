@@ -22,7 +22,7 @@ export const MOVEMENT_META = {
 
 export const ORDER_CATEGORY_META = {
   SO_FORMAL: {
-    label: '正式客户订单',
+    label: '正式客户订单（我司 → 客户）',
     code: 'SO_FORMAL',
     tone: 'cobalt',
     dir: 'OUTBOUND',
@@ -33,7 +33,7 @@ export const ORDER_CATEGORY_META = {
     partnerLabel: '交付对象（签约公司由客户 PO 确定）'
   },
   RD_SAMPLE: {
-    label: '研发寄送需求',
+    label: '研发寄送（我司 → 客户/供应商）',
     code: 'RD_SAMPLE',
     tone: 'signal',
     dir: 'OUTBOUND',
@@ -44,12 +44,12 @@ export const ORDER_CATEGORY_META = {
     partnerLabel: '接收方（客户或供应商）'
   },
   SUBCONTRACT: {
-    label:'委外加工', code:'SUBCONTRACT', tone:'amber', dir:'INBOUND',
+    label:'委外加工（我司原料 → 加工商 → 我司成品）', code:'SUBCONTRACT', tone:'amber', dir:'INBOUND',
     hint:'填写加工成品及订购数量。保存后在委外管理中发料、收货或退料。',
     requireExtNo:false, requireContact:false, showCommercial:true, partnerLabel:'加工商'
   },
   PO_SUPPLIER: {
-    label: '供应商采购单',
+    label: '供应商采购（供应商 → 我司）',
     code: 'PO_SUPPLIER',
     tone: 'amber',
     dir: 'INBOUND',
@@ -71,12 +71,12 @@ export const ORDER_CATEGORY_META = {
     partnerLabel: '采购渠道 / 店铺'
   },
   PRODUCTION: {
-    code:'PRODUCTION',label:'产线领料单',dir:'INTERNAL',tone:'amber',partnerLabel:'生产部门',
+    code:'PRODUCTION',label:'产线领料（主仓 → 产线仓）',dir:'INTERNAL',tone:'amber',partnerLabel:'生产部门',
     hint:'计划领料不扣库存。登记领料后转到产线，生产完工时从产线扣料，余料可单独退仓。',
     requireExtNo:false,requireContact:false,showCommercial:false
   },
   INTERNAL: {
-    label: '内部领用单',
+    label: '内部领用（主仓 → 实验室/个人借用仓）',
     code: 'INTERNAL',
     tone: 'carbon',
     dir: 'INTERNAL',

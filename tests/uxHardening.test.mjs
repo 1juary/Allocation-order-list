@@ -4,13 +4,27 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
 import { createMockData } from '../src/mock.js';
-import { computeInventoryModel } from '../src/model.js';
+import { computeInventoryModel, ORDER_CATEGORY_META } from '../src/model.js';
 import { cancelOrderRemaining } from '../src/cancellation.js';
 import { rememberOutboundRows, composeOutboundRows } from '../src/outboundDraft.js';
 import { createStore } from '../src/store.js';
 import { planQuotaTransfer } from '../src/customerPO.js';
 import { saveDraft, listDrafts, removeDraft, clearAllDrafts, sanitizeSnapshot, draftStorageKey, containsLikelySensitiveText, DRAFT_TTL_MS } from '../src/formDrafts.js';
 import { validateOutboundDraft } from '../src/draftRevalidation.js';
+
+test('六类核心单据名称直接标明来向与去向，避免采购、发货和内部流转混淆', () => {
+  const expected = {
+    SO_FORMAL: '正式客户订单（我司 → 客户）',
+    RD_SAMPLE: '研发寄送（我司 → 客户/供应商）',
+    SUBCONTRACT: '委外加工（我司原料 → 加工商 → 我司成品）',
+    PO_SUPPLIER: '供应商采购（供应商 → 我司）',
+    PRODUCTION: '产线领料（主仓 → 产线仓）',
+    INTERNAL: '内部领用（主仓 → 实验室/个人借用仓）'
+  };
+  for (const [code, label] of Object.entries(expected)) assert.equal(ORDER_CATEGORY_META[code].label, label, code);
+  const app = readFileSync('src/views/ordersView.js', 'utf8');
+  assert.ok(app.includes("ORDER_CATEGORY_META[code]?.label||code"), '筛选名称必须复用统一方向标签');
+});
 
 test('取消中间订单行会立即释放详情与驾驶舱共用的库存占用，缓存不返回旧值', () => {
   const data = createMockData();

@@ -2,7 +2,7 @@ import {helpDot} from './helpDot.js?v=drawer61';
 import {materialLine,stepper} from './materialLine.js?v=drawer62';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
-import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js';
+import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=direction1';
 import { inStockLots, resolveDeductLotTag } from '../search.js';
 import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
 
@@ -210,7 +210,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         data-contact="${escapeHtml(o.Contact_ID || '')}"
         data-addr="${escapeHtml(cnt?.Shipping_Address || '')}"
         ${prefill.Ref_Order_ID === o.Order_ID ? 'selected' : ''}>
-        [${escapeHtml(o.Order_Category === 'SO_FORMAL' ? '正式单' : '研发寄送')}] ${escapeHtml(ptn?.Partner_Name || o.Order_ID)} · ${escapeHtml(summary)}
+        [${escapeHtml(o.Order_Category === 'SO_FORMAL' ? '我司 → 客户 · 正式单' : '我司 → 客户/供应商 · 研发寄送')}] ${escapeHtml(ptn?.Partner_Name || o.Order_ID)} · ${escapeHtml(summary)}
       </option>`;
     }).join('');
 

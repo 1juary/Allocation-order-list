@@ -34,23 +34,23 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=drawer62'
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=uxfix1';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=direction1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=uxfix1';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=direction1';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=uxfix1';
+} from './components/orderModal.js?v=direction1';
 import {
   cleanLotTag,
   computeDashboardMetrics,
   escapeHtml,
   extractProjectScopes,
   parseNum
-} from './model.js';
+} from './model.js?v=direction1';
 import { morphInnerHTML } from './morph.js';
 import { createStore, queueMatches } from './store.js?v=multi1';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
@@ -58,7 +58,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=align1';
+import { renderOrdersView } from './views/ordersView.js?v=direction1';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';

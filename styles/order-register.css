@@ -31,7 +31,7 @@
 }
 .modern-register #orders-q { width: min(25rem, 100%); min-height: 32px; }
 .modern-register #order-status-filter,
-.modern-register .order-category-select { width: auto; min-height: 32px; }
+.modern-register .order-category-select { width: auto; max-width: 100%; min-height: 32px; }
 .modern-register .result-count { margin-left: auto; white-space: nowrap; }
 
 .modern-register > .table-scroll {

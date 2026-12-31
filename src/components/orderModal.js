@@ -21,7 +21,7 @@ import {
   findDuplicateActiveItemName,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js';
+} from '../model.js?v=direction1';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
 import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';
@@ -120,7 +120,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           data-edit-order-id="${escapeHtml(editOrder ? srcOrd.Order_ID : '')}"
           data-record-version="${escapeHtml(editOrder ? (srcOrd.Record_Version || 1) : '')}"
           data-convert-from="${escapeHtml(convertFrom ? srcOrd.Order_ID : '')}">
-      ${convertFrom ? `<p class="callout">正在将研发寄送需求 <strong class="mono">${escapeHtml(srcOrd.Order_ID)}</strong> 转化为正式客户订单：提交后原需求将自动标记为 <code>Cancelled</code> 并建立双向关联留痕。</p>` : ''}
+      ${convertFrom ? `<p class="callout">正在将研发寄送（我司 → 客户/供应商）<strong class="mono">${escapeHtml(srcOrd.Order_ID)}</strong> 转化为正式客户订单（我司 → 客户）：提交后原需求将自动标记为 <code>Cancelled</code> 并建立双向关联留痕。</p>` : ''}
 
       <div class="order-required-guide"><strong>单据信息</strong>${helpDot('蓝色底框为待填必填项')}</div>
       <div class="form-grid">
@@ -128,7 +128,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           <span>单据类型 * ${helpDot(explain(activeCat,meta))}</span>
           <select name="Order_Category" id="ord-cat-select" required>
             ${Object.values(ORDER_CATEGORY_META).map(m =>
-              `<option value="${m.code}" ${m.code === activeCat ? 'selected' : ''}>${m.label} (${m.code})</option>`
+              `<option value="${m.code}" ${m.code === activeCat ? 'selected' : ''}>${m.label}</option>`
             ).join('')}
           </select>
         </label>

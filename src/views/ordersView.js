@@ -24,7 +24,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js';
+} from '../model.js?v=direction1';
 
 const STATUS_CN = {
   Open: '待执行',
@@ -246,13 +246,7 @@ export function renderOrdersView(data, state) {
   }
   const catEntries = [
     ['ALL', `全部 (${counts.ALL})`],
-    ['RD_SAMPLE', `研发寄送 (${counts.RD_SAMPLE || 0})`],
-    ['SO_FORMAL', `正式订单 (${counts.SO_FORMAL || 0})`],
-    ['SUBCONTRACT', `委外加工 (${counts.SUBCONTRACT || 0})`],
-    ['PO_SUPPLIER', `供应商采购 (${counts.PO_SUPPLIER || 0})`],
-    ['PO_ADHOC', `自由零采 (${counts.PO_ADHOC || 0})`],
-    ['PRODUCTION', `产线领料 (${counts.PRODUCTION||0})`],
-    ['INTERNAL', `内部领用 (${counts.INTERNAL || 0})`]
+    ...['RD_SAMPLE','SO_FORMAL','SUBCONTRACT','PO_SUPPLIER','PO_ADHOC','PRODUCTION','INTERNAL'].map(code=>[code,`${ORDER_CATEGORY_META[code]?.label||code} (${counts[code]||0})`])
   ];
   const catPills = catEntries.map(([k, label]) =>
     `<button type="button" data-order-cat="${k}" aria-pressed="${catFilter === k}">${label}</button>`
