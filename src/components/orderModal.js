@@ -21,13 +21,22 @@ import {
   findDuplicateActiveItemName,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=r5fix1';
+} from '../model.js?v=r5blank1';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
 import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';
-import { orderPolicy } from '../orderPolicies.js?v=r5fix1';
-import { subcontractEligibility,describeFrozenRecipe } from '../subcontractEligibility.js?v=r5fix1';
-import { productionPlanRequirements,compareProductionPlan } from '../productionPlan.js?v=r5fix1';
+import { orderPolicy } from '../orderPolicies.js?v=r5blank1';
+import { subcontractEligibility,describeFrozenRecipe } from '../subcontractEligibility.js?v=r5blank1';
+import { productionPlanRequirements,compareProductionPlan } from '../productionPlan.js?v=r5blank1';
+
+// A field group is one UI module: hide it when every field inside is irrelevant.
+// Editing still needs Status for inbound/internal categories, but production status
+// is driven by production actions rather than this generic selector.
+export function stageStatusVisibility(category, { hasStatus = false, production = false } = {}) {
+  const showStage = Boolean(orderPolicy(category).showStage);
+  const showStatus = Boolean(hasStatus) && !production;
+  return { showStage, showStatus, visible: showStage || showStatus };
+}
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -75,6 +84,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     : (convertFrom ? 'SO_FORMAL' : initialCat);
   const meta = ORDER_CATEGORY_META[activeCat] || ORDER_CATEGORY_META.RD_SAMPLE;
   const policy = orderPolicy(activeCat);
+  const stageStatus = stageStatusVisibility(activeCat, { hasStatus: Boolean(editOrder), production: activeCat === 'PRODUCTION' });
   const newCategoryChoices=options.preregister?['PO_ADHOC']:Object.values(ORDER_CATEGORY_META).filter(m=>orderPolicy(m.code).portal||m.code===activeCat).map(m=>m.code);
   const selectedPoId = String(options.poId || srcOrd?.PO_ID || '').trim();
   const poChoices = (data.Customer_PO || []).filter(p => p.Status === 'Active' && String(p.Is_Archived).toLowerCase() !== 'true');
@@ -236,25 +246,25 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </div>
       </details>
 
-      <div class="form-grid">
-        <label class="field" id="ord-stage-field" ${policy.showStage?'':'hidden'}>
+      <div class="form-grid" id="ord-stage-status-row" ${stageStatus.visible?'':'hidden'}>
+        <label class="field" id="ord-stage-field" ${stageStatus.showStage?'':'hidden'}>
           <span id="ord-stage-label">${escapeHtml(policy.stageLabel||'研发阶段')}</span>
-          <select name="Stage" ${policy.showStage?'':'disabled'}>
+          <select name="Stage" ${stageStatus.showStage?'':'disabled'}>
             ${['R&D', 'EVT', 'DVT', 'PVT', 'MP'].map(st =>
               `<option value="${st}" ${(srcOrd?.Stage || 'EVT') === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
             ).join('')}
           </select>
         </label>
         ${editOrder ? `
-          <label class="field">
+          <label class="field" ${stageStatus.showStatus ? '' : 'hidden'}>
             <span>单据状态 (Status)</span>
-            <select name="Status">
+            <select name="Status" ${stageStatus.showStatus ? '' : 'disabled'}>
               ${['Open', 'Partial', 'Done'].map(st =>
                 `<option value="${st}" ${(srcOrd?.Status || 'Open') === st ? 'selected' : ''}>${st}</option>`
               ).join('')}
             </select>
           </label>
-        ` : '<div></div>'}
+        ` : ''}
       </div>
 
       <div class="form-grid" id="ord-po-wrap" ${activeCat !== 'SO_FORMAL' ? 'hidden' : ''}>
@@ -608,8 +618,11 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const internal=catSel.value==='INTERNAL';
     form.elements.Purpose_Background.placeholder=policy.purposePlaceholder;
     const purposeLabel=form.querySelector('#ord-purpose-label'); if(purposeLabel)purposeLabel.textContent=policy.purposeLabel+' *';
-    const stageWrap=form.querySelector('#ord-stage-field'),stageSel=form.elements.Stage,stageLabel=form.querySelector('#ord-stage-label');
-    if(stageWrap)stageWrap.hidden=!policy.showStage; if(stageSel)stageSel.disabled=!policy.showStage; if(stageLabel&&policy.stageLabel)stageLabel.textContent=policy.stageLabel;
+    const status=form.querySelector('[name=Status]');
+    const stageStatus=stageStatusVisibility(catSel.value,{hasStatus:Boolean(status),production:prod});
+    const stageStatusRow=form.querySelector('#ord-stage-status-row'),stageWrap=form.querySelector('#ord-stage-field'),stageSel=form.elements.Stage,stageLabel=form.querySelector('#ord-stage-label');
+    if(stageStatusRow)stageStatusRow.hidden=!stageStatus.visible; if(stageWrap)stageWrap.hidden=!stageStatus.showStage; if(stageSel)stageSel.disabled=!stageStatus.showStage; if(stageLabel&&policy.stageLabel)stageLabel.textContent=policy.stageLabel;
+    if(status){status.closest('label').hidden=!stageStatus.showStatus;status.disabled=!stageStatus.showStatus;}
     const chips=form.querySelector('#spec-quick-chips'); if(chips)chips.hidden=!policy.showVariantChips;
     form.querySelector('#prod-fields').hidden=!prod;
     const productionLoc=form.elements.Production_Location;
@@ -635,8 +648,6 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       inlineBox.hidden=true;
       icName.required=icAddr.required=false;
     }
-    const status=form.querySelector('[name=Status]');
-    if(status)status.closest('label').hidden=prod;
     syncPartnerRequired();
   }
   const syncPartnerRequired = () => {

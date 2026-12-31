@@ -10,7 +10,7 @@ import { ORDER_POLICIES, PORTAL_GROUPS, orderPolicy, partnerRoleAllowed } from '
 import { eligibleSubcontractItems, subcontractEligibility, isUsableFrozenRecipe } from '../src/subcontractEligibility.js';
 import { productionPlanRequirements, compareProductionPlan } from '../src/productionPlan.js';
 import { renderOrderPortalHtml } from '../src/components/orderPortal.js';
-import { renderOrderModalHtml } from '../src/components/orderModal.js';
+import { renderOrderModalHtml, stageStatusVisibility } from '../src/components/orderModal.js';
 
 test('R5-06 门户只列六类有独立后果的业务，按方向分组且不再默认研发寄送', () => {
   const html=renderOrderPortalHtml();
@@ -45,6 +45,38 @@ test('R5-02/03 类型策略裁剪无关字段、伙伴角色与往来名称', ()
   assert.ok(production.includes('本次计划产出数量'));
   assert.ok(production.includes('生产批次 / 领料目的'));
   assert.equal(ORDER_CATEGORY_META.PO_ADHOC.label,'零采待到货预登记（外部 → 我司）');
+});
+
+test('界面组显隐：阶段与状态整组隐藏，编辑时仅保留有业务含义的字段', () => {
+  const data=createMockData();
+  const allCats=['SO_FORMAL','RD_SAMPLE','SUBCONTRACT','PO_SUPPLIER','PO_ADHOC','PRODUCTION','INTERNAL'];
+  for(const cat of allCats){
+    const state=stageStatusVisibility(cat,{hasStatus:false});
+    assert.equal(state.visible,state.showStage,`${cat} 新建只显示阶段策略允许的字段`);
+    const html=renderOrderModalHtml(data,cat,cat==='PO_ADHOC'?{preregister:true}:{});
+    const row=html.match(/<div class="form-grid" id="ord-stage-status-row"[^>]*>/)?.[0];
+    assert.ok(row,`${cat} 保留可整体隐藏的字段组外壳`);
+    assert.equal(/\shidden(?:\s|>)/.test(row),!state.visible,`${cat} 字段组是否渲染与策略一致`);
+    assert.equal(html.includes('<div></div>'),false,`${cat} 不留下空占位单元格`);
+    assert.equal((html.match(/name="Status"/g)||[]).length,0,`${cat} 新建不显示通用状态`);
+  }
+  const prodEdit=stageStatusVisibility('PRODUCTION',{hasStatus:true,production:true});
+  assert.deepEqual(prodEdit,{showStage:false,showStatus:false,visible:false});
+  const supplierEdit=stageStatusVisibility('PO_SUPPLIER',{hasStatus:true});
+  assert.deepEqual(supplierEdit,{showStage:false,showStatus:true,visible:true});
+  assert.deepEqual(stageStatusVisibility('RD_SAMPLE',{hasStatus:true}),{showStage:true,showStatus:true,visible:true});
+  const editOptions=cat=>({editOrder:{order:{Order_Category:cat,Status:'Partial'},lines:[]}});
+  const supplier=renderOrderModalHtml(data,'PO_SUPPLIER',editOptions('PO_SUPPLIER'));
+  assert.match(supplier,/id="ord-stage-status-row"\s*>/,'供货商编辑仍有状态可选，整组保留');
+  assert.match(supplier,/id="ord-stage-field" hidden/);
+  assert.equal((supplier.match(/name="Status"/g)||[]).length,1);
+  const production=renderOrderModalHtml(data,'PRODUCTION',editOptions('PRODUCTION'));
+  assert.match(production,/id="ord-stage-status-row" hidden/,'产线单编辑没有可用字段时整组隐藏');
+  assert.match(production,/<label class="field" hidden>\s*<span>单据状态 \(Status\)<\/span>\s*<select name="Status" disabled>/,'产线状态由生产动作推进，控件停用并随整组隐藏');
+  assert.equal((production.match(/name="Status"/g)||[]).length,1,'切换回其他类型时仍可恢复状态字段');
+  const research=renderOrderModalHtml(data,'RD_SAMPLE',editOptions('RD_SAMPLE'));
+  assert.match(research,/id="ord-stage-status-row"\s*>/);
+  assert.equal((research.match(/name="(Stage|Status)"/g)||[]).length,2);
 });
 
 test('R5-01 委外只接受有 BOM 且至少一个我司必选件的实物成品', () => {

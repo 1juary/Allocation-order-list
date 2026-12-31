@@ -11,8 +11,8 @@ import { createMockData } from './mock.js?v=po52';
 import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
 import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js?v=po52';
-import { orderPolicy, partnerRoleAllowed } from './orderPolicies.js?v=r5fix1';
-import { subcontractEligibility } from './subcontractEligibility.js?v=r5fix1';
+import { orderPolicy, partnerRoleAllowed } from './orderPolicies.js?v=r5blank1';
+import { subcontractEligibility } from './subcontractEligibility.js?v=r5blank1';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
 // Normalize old server responses and local snapshots once at the boundary.

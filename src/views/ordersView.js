@@ -14,8 +14,8 @@ import { orderReadiness } from '../orderReadiness.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
-import { orderPolicy } from '../orderPolicies.js?v=r5fix1';
-import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r5fix1';
+import { orderPolicy } from '../orderPolicies.js?v=r5blank1';
+import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r5blank1';
 import {
   buildIndex,
   classifyOrderAlert,
@@ -26,7 +26,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js?v=r5fix1';
+} from '../model.js?v=r5blank1';
 
 const STATUS_CN = {
   Open: '待执行',
