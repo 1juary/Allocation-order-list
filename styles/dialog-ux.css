@@ -258,6 +258,20 @@ dialog .purpose-chip:hover {
   }
 }
 
+/* Unsubmitted form drafts: status stays quiet until explicitly saved. */
+.draft-state { align-self:center; margin-right:auto; color:#64748b; font-size:12px; }
+.draft-picker { display:grid; gap:8px; margin-bottom:12px; padding:12px; border:1px solid #bfd7f2; border-radius:10px; background:#f4f8ff; }
+.draft-picker strong { color:#193b66; font-size:13px; }
+.draft-pick-item { padding:8px 10px; text-align:left; border:1px solid #cbdcf0; border-radius:8px; background:#fff; color:#234e82; cursor:pointer; }
+.draft-pick-item:hover { border-color:#5d8bc4; background:#edf5ff; }
+.draft-leave-dialog { width:min(430px,calc(100vw - 24px)); max-width:calc(100vw - 24px); padding:0; border:1px solid #d5deea; border-radius:14px; color:#20324a; background:#fff; box-shadow:0 24px 64px #0f172a40; }
+.draft-leave-dialog::backdrop { background:#0f172a66; }
+.draft-leave-dialog form { display:grid; gap:12px; padding:20px; }
+.draft-leave-dialog h3 { margin:0; font-size:17px; }
+.draft-leave-dialog p { margin:0; color:#526178; font-size:13px; line-height:1.7; }
+.draft-leave-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:4px; }
+@media (max-width:520px) { .draft-leave-actions button { flex:1 1 120px; } }
+
 /* Settings dialog has a form as its direct body (rather than a .modal-scroll wrapper).
    Give it an explicit content width so flex intrinsic sizing cannot collapse it. */
 #settings-dialog {

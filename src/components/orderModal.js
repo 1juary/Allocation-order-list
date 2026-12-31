@@ -24,7 +24,7 @@ import {
 } from '../model.js';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
-import { activePoLines, poAvailableForOrder, validateOrderAgainstPO } from '../customerPO.js?v=po52';
+import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -62,7 +62,7 @@ export function buildPartnerContactOptions(contacts = [], partnerId = '', select
 export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {}) {
   const editOrder = options.editOrder || null;
   const convertFrom = options.convertFrom || null;
-  const srcOrd = editOrder?.order || convertFrom?.order || options.copy?.order || null;
+  const srcOrd = editOrder?.order || convertFrom?.order || options.copy?.order || options.prefillOrder || null;
   const srcLines = (editOrder?.lines || convertFrom?.lines || options.copy?.lines || options.prefillLines || (options.prefillItemId ? [{ Item_ID: options.prefillItemId, Requested_Qty: 1 }] : [])).filter(l =>
     srcOrd?.Status === 'Cancelled' || l.Line_Status !== 'Cancelled'
   );
@@ -104,7 +104,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     srcOrd?.Contact_ID || ''
   );
 
-  const defaultPlanned = editOrder ? (srcLines[0]?.Planned_Date || '') : '';
+  const defaultPlanned = editOrder ? (srcLines[0]?.Planned_Date || '') : (options.prefillOrder ? (srcLines[0]?.Planned_Date || '') : '');
   const defaultPurpose = convertFrom
     ? `${srcOrd?.Purpose_Background || ''}（由研发需求 ${srcOrd?.Order_ID} 转化）`.trim()
     : (srcOrd?.Purpose_Background || '');
@@ -849,9 +849,15 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     }
   });
   poSel?.addEventListener('change',()=>{
-    if(!isEdit){
+    if(!isEdit&&inlinePartnerBox.hidden&&!ptnSel.value){
       const po=(data.Customer_PO||[]).find(p=>p.PO_ID===poSel.value);
-      if(po&&ptnSel.querySelector(`option[value="${CSS.escape(po.Company_ID)}"]`))ptnSel.value=po.Company_ID;
+      // Choosing a PO fixes the contracting company only. Keep a delivery
+      // recipient the user already chose (it may intentionally differ), and
+      // rebuild contacts when the default delivery company is filled in.
+      if(po&&ptnSel.querySelector(`option[value="${CSS.escape(po.Company_ID)}"]`)){
+        ptnSel.value=po.Company_ID;
+        cntSel.innerHTML=buildPartnerContactOptions(data.Contact_Master||[],ptnSel.value,'');
+      }
     }
     syncPoWhitelist();
   });
@@ -888,12 +894,21 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       const checked = validateOrderAgainstPO(data, { poId: chosenPo.PO_ID, companyId: chosenPo.Company_ID, orderId: form.dataset.editOrderId || '', lines });
       if (!checked.ok) {
         const sourceLine = lines.find(l => l.Item_ID === checked.itemId) || lines[0];
+        const plan=checked.code==='PO_QUOTA_EXCEEDED'?planQuotaTransfer(data,{poId:chosenPo.PO_ID,orderId:form.dataset.editOrderId||'',lines}):null;
+        const overflowLines=plan&&plan.overflow.length?plan.overflow:[{...sourceLine,Requested_Qty:Math.max(1,parseNum(sourceLine.Requested_Qty))}];
+        const orderDraft={
+          Order_Category:d.Order_Category,Status:'Open',Project_ID:(d.Project_ID||'').trim()||chosenPo.Project_ID||'',
+          Partner_ID:d.Partner_ID||'',Contact_ID:d.Contact_ID||'',Our_DRI:(d.Our_DRI||'').trim(),Stage:d.Stage||'EVT',
+          Default_Sender_Employee_ID:d.Default_Sender_Employee_ID||'',Purpose_Background:(d.Purpose_Background||'').trim(),
+          Attachment_URL:(d.Attachment_URL||'').trim()
+        };
         const proposal = {
           companyId: chosenPo.Company_ID, projectId: (d.Project_ID || '').trim() || chosenPo.Project_ID || '',
-          referencePoId: chosenPo.PO_ID, sourcePoId: chosenPo.PO_ID, issue: checked,
+          referencePoId: chosenPo.PO_ID, sourcePoId: chosenPo.PO_ID, poNo:chosenPo.PO_No, issue: checked,
           itemId: checked.itemId || sourceLine.Item_ID,
           qty: checked.code === 'PO_QUOTA_EXCEEDED' ? Math.max(1, checked.requested - Math.max(0, checked.available)) : Math.max(1, parseNum(sourceLine.Requested_Qty)),
-          plannedDate: sourceLine.Planned_Date || '', purpose: `由 ${chosenPo.PO_No} 出货受阻转入：${checked.message}`
+          plannedDate: overflowLines[0].Planned_Date || '', purpose: orderDraft.Purpose_Background || `由 ${chosenPo.PO_No} 出货受阻转入`,
+          originalLines:lines,withinLines:plan?.within||[],overflowLines,orderDraft,blockMessage:checked.message
         };
         if (typeof extraHandlers.onFulfillmentBlock === 'function' && await extraHandlers.onFulfillmentBlock(proposal)) return false;
         alert(checked.message); return false;

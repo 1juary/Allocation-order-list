@@ -362,6 +362,38 @@ export function bindTransfer(form,store,toast,open){
   syncFirstRowCap();
   tools();
 
+  // Used only when restoring an unsubmitted browser draft. Rebuild extra
+  // rows through the same factory so lookup, stock, caps and handlers remain
+  // identical to a manually entered transfer.
+  form._restoreTransferExtras=(records=[])=>{
+    for(const row of [...extras()])row.remove();
+    let restored=0;
+    for(const rec of records){
+      let row=null;
+      if(rec.Ref_Order_Line_ID){
+        const linkedOrderId=refOrderIn?.value||orderSel?.value||'';
+        if(!linkedOrderId||!activeOrderLines().some(x=>x.Ref_Order_Line_ID===rec.Ref_Order_Line_ID))continue;
+        row=appendExtraRow({Ref_Order_Line_ID:rec.Ref_Order_Line_ID,Item_ID:rec.Item_ID,Lot_Spec_Tag:rec.Lot_Spec_Tag,Qty:rec.Qty});
+      }else row=appendExtraRow({Item_ID:rec.Item_ID,Lot_Spec_Tag:rec.Lot_Spec_Tag,Qty:rec.Qty});
+      if(!row)continue;
+      const itemSel=row.querySelector('.tr-item');
+      if(itemSel&&!rec.Ref_Order_Line_ID&&rec.Item_ID){
+        itemSel.value=rec.Item_ID;
+        itemSel.classList.remove('is-placeholder');
+        itemSel.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      const qty=row.querySelector('input[type="number"]');
+      if(qty)qty.value=rec.Qty??'';
+      const lot=row.querySelector('.tr-lot');
+      const match=[...lot.options].find(option=>option.dataset.tag===String(rec.Lot_Spec_Tag||''));
+      if(match)lot.value=match.value;
+      restored++;
+    }
+    tools();
+    form._syncStockPills?.();
+    return restored;
+  };
+
   // Expose helper on form so order select change in app.js can populate all open lines cleanly
   form._populateTransferOrder=(orderId)=>{
     list.replaceChildren(primaryRow);

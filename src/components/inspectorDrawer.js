@@ -357,7 +357,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
             </div>
           </div>
           <dl class="kv-grid" style="margin-top:0.45rem;">
-            <dt>业务时间</dt><dd class="mono">${escapeHtml(oStamp.primary)}${oStamp.latest ? ` <span class="muted" style="font-size:11.5px;">· 最近变动 ${escapeHtml(oStamp.latest)}</span>` : ''}</dd>
+            <dt>${escapeHtml(oStamp.label)}</dt><dd class="mono">${escapeHtml(oStamp.primary)}${oStamp.latest ? ` <span class="muted" style="font-size:11.5px;">· 最近变动 ${escapeHtml(oStamp.latest)}</span>` : ''}</dd>
             <dt>往来对象</dt><dd>${escapeHtml(order.Production_Location || ptn?.Partner_Name || '—')} ${cnt ? `(${escapeHtml(cnt.Contact_Name)} ${escapeHtml(cnt.Phone || '')})` : ''}</dd>
             <dt>我司 DRI</dt><dd>${escapeHtml(order.Our_DRI || '—')} ${order.Stage ? `· 阶段 ${escapeHtml(order.Stage)}` : ''}</dd>
             <dt>外部单号</dt><dd class="mono">${escapeHtml(order.External_Order_No || '—')}</dd>
@@ -481,7 +481,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               <div class="insp-section-head">
                 <span class="micro-label muted">开票与结算</span>
                 ${!order.Actual_Payment_Date && order.Status !== 'Cancelled'
-                  ? `<button type="button" class="sm primary" data-settle-today="${escapeHtml(order.Order_ID)}">${icon('check')} 记今日回款结清</button>`
+                  ? `<button type="button" class="sm" data-settle-today="${escapeHtml(order.Order_ID)}" title="只填入结清状态和今日日期，确认金额、发票号后点击底部保存">${icon('check')} 填入今日结清</button>`
                   : `<span class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(order.Actual_Payment_Date || '')}</span>`}
               </div>
               <form class="form-grid" data-quick-comm-form="${escapeHtml(order.Order_ID)}" style="margin-top:0.25rem;">

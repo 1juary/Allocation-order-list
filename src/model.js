@@ -171,17 +171,15 @@ function dataCacheStamp(data,includeBalances=false) {
   const pm = data.Partner_Master || [];
   const cm = data.Contact_Master || [];
   const sh = data.Shipment_Header || [];
-  const lastLg = lg[lg.length - 1];
-  const lastOl = ol[ol.length - 1];
-  return [
-    im.length, om.length, ol.length, lg.length, bm.length, pm.length, cm.length, sh.length,
-    JSON.stringify(bm),
-    // Editing an earlier lot in place changes balances without appending a row.
-    includeBalances ? JSON.stringify(lg.map(r=>[r.Item_ID,r.Lot_Spec_Tag,r.Location_Holder,r.Qty_Delta,r.Custodian_Partner_ID,r.Txn_Date])) : '',
-    lastLg?.Ledger_ID || '', lastLg?.Qty_Delta ?? '', lastLg?.Notes || '',
-    lastOl?.Order_Line_ID || '', lastOl?.Fulfilled_Qty ?? '', lastOl?.Line_Status || '',
-    om[0]?.Order_ID || '', om[0]?.Status || '', om[0]?.Record_Version ?? ''
-  ].join('|');
+  // Cache entries are keyed by the data object, but callers also edit rows in
+  // place (cancel a middle line, change a lot quantity, rename a company).
+  // Sampling only the first/last row lets those edits keep serving stale
+  // inventory, reservations and names. Include every participating row; the
+  // ledger can be large, so its full contents are only needed by balance models.
+  return JSON.stringify({
+    im, om, ol, bm, pm, cm, sh,
+    lg: includeBalances ? lg : lg.length
+  });
 }
 
 export function buildIndex(data) {
@@ -683,6 +681,7 @@ export function orderStampInfo(order, orderLedgers = [], lines = []) {
     }
   }
   let primary = created.text || updated.text || latestLedgerText || '';
+  let basis = created.text ? 'created' : (updated.text ? 'updated' : (latestLedgerText ? 'ledger' : ''));
   let sortMs = Number.isFinite(created.ms) ? created.ms
     : (Number.isFinite(updated.ms) ? updated.ms : latestLedgerMs);
 
@@ -691,6 +690,7 @@ export function orderStampInfo(order, orderLedgers = [], lines = []) {
     if (closed.text) {
       primary = closed.text;
       sortMs = closed.ms;
+      basis = 'closed';
     }
   }
   if (!primary && Array.isArray(lines) && lines.length) {
@@ -698,17 +698,20 @@ export function orderStampInfo(order, orderLedgers = [], lines = []) {
     if (dates[0]) {
       primary = dates[0];
       sortMs = parseTxnDateKey(dates[0]);
+      basis = 'planned';
     }
   }
   if (!primary) {
     const idMatch = String(order?.Order_ID || '').match(/ORD-(\d{4})(\d{2})-/);
-    if (idMatch) primary = `${idMatch[1]}-${idMatch[2]}`;
+    if (idMatch) { primary = `${idMatch[1]}-${idMatch[2]}`; basis = 'id'; }
   }
   const latest = (Number.isFinite(latestLedgerMs) && (!Number.isFinite(updated.ms) || latestLedgerMs >= updated.ms))
     ? (latestLedgerText || updated.text)
     : (updated.text || latestLedgerText);
   return {
     primary: primary || '—',
+    basis: basis || 'none',
+    label: ({created:'业务时间',updated:'最近更新',ledger:'最近流水',closed:'结案日期',planned:'计划交期',id:'单据月份',none:'业务时间'})[basis || 'none'],
     day: primary ? primary.slice(0, 10) : '',
     latest: latest && latest !== primary ? latest : '',
     sortMs: Number.isFinite(sortMs) ? sortMs : -Infinity

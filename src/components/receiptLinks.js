@@ -94,6 +94,13 @@ export function bindReceiptLinks(form,data,toast){
     draw();
   });
   form.addEventListener('change',e=>{
+    if(e.target===type&&type.value==='103_RETURN_IN'){
+      const linked=rows().filter(row=>row.dataset.refLine||row.dataset.refOrder);
+      if(linked.length){
+        linked.forEach(clear);
+        toast('已解除采购核销关联并切换为退回入库；本次只增加退回库存，不占用采购待收数量','info');
+      }
+    }
     if(e.target===header){
       if(!header.value)rows().forEach(clear);
       else type.value=byLine.get(rows()[0]?.dataset.refLine)?.order.Order_Category==='PO_ADHOC'?'102_FREE_IN':'101_PO_IN';

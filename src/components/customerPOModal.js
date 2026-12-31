@@ -1,4 +1,4 @@
-import { activePoLines, poMetrics } from '../customerPO.js';
+import { activePoLines, poMetrics } from '../customerPO.js?v=po53';
 import { escapeHtml, parseNum } from '../model.js';
 import { lockFormOnce } from '../submitLock.js';
 import { icon } from '../icons.js';
@@ -20,7 +20,9 @@ export function renderCustomerPOFormHtml(data, options = {}) {
   const type = edit?.PO_Type || options.type || 'FORMAL';
   const companyId = edit?.Company_ID || options.companyId || '';
   const companies = (data.Partner_Master || []).filter(p => ['Customer', 'Both'].includes(p.Partner_Type) && String(p.Is_Archived).toLowerCase() !== 'true');
-  const lines = edit ? activePoLines(data, edit.PO_ID) : (options.lines?.length ? options.lines : [{ Item_ID: options.prefillItemId || '', Ordered_Qty: options.prefillQty || 1, Planned_Date: options.prefillDate || '' }]);
+  const lines = edit ? activePoLines(data, edit.PO_ID)
+    : (options.lines?.length ? options.lines
+      : (options.prefillLines?.length ? options.prefillLines : [{ Item_ID: options.prefillItemId || '', Ordered_Qty: options.prefillQty || 1, Planned_Date: options.prefillDate || '' }]));
   const formalTargets = (data.Customer_PO || []).filter(p => p.PO_Type === 'FORMAL' && p.Status === 'Active');
   const defaultRef = edit?.Reference_PO_ID || options.referencePoId || '';
   return `<form id="customer-po-form" class="form-stack cpo-form" data-edit-po-id="${escapeHtml(edit?.PO_ID || '')}" data-record-version="${escapeHtml(edit?.Record_Version || '')}" data-po-type="${escapeHtml(type)}">

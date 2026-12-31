@@ -474,6 +474,12 @@ export function createStore(onChange, options = {}) {
         state.data.Order_Master = state.data.Order_Master.filter(o => o.Order_ID !== oid);
         return { order: { ...ordIn, Order_ID: oid, Is_Archived: true } };
       }
+      const contactId=String(ordIn.Contact_ID||'').trim();
+      if(contactId&&!['INTERNAL','PRODUCTION'].includes(ordIn.Order_Category)){
+        const contact=(state.data.Contact_Master||[]).find(c=>c.Contact_ID===contactId);
+        if(!contact||contact.Partner_ID!==String(ordIn.Partner_ID||''))
+          throw Error('所选联系人不属于当前交付对象，请重新选择联系人');
+      }
       const existingIdx = state.data.Order_Master.findIndex(o => o.Order_ID === oid);
       if (ordIn.Order_Category === 'SO_FORMAL' && ordIn.PO_ID) {
         const checked = validateOrderAgainstPO(state.data, { poId: ordIn.PO_ID, orderId: existingIdx >= 0 ? oid : '', lines: payload.lines || [] });
@@ -735,6 +741,7 @@ export function createStore(onChange, options = {}) {
       if (String(target.Notes || '').includes('[已冲销]') || String(target.Source_Channel || '').includes('红字冲销')) {
         throw new Error('该流水已被冲销或本身即为冲销凭证，请勿重复操作');
       }
+      if(!String(payload.Reason||'').trim())throw new Error('请填写具体冲销原因');
       let group = [target];
       if (target.Assembly_Batch_ID) {
         group = all.filter(r => r.Assembly_Batch_ID === target.Assembly_Batch_ID);
@@ -1184,7 +1191,10 @@ export function createStore(onChange, options = {}) {
   function previewLedger(action,payload){
     const data=structuredClone(state.data);
     const start=data.Inventory_Ledger.length;
-    applyLocalMutation(action,payload,{data});
+    // Preview only simulates the stock effect; an actual reversal still
+    // requires the operator's reason in applyLocalMutation/mutate.
+    const previewPayload=action==='reverseLedgerEntry'&&!String(payload.Reason||'').trim()?{...payload,Reason:'预览'}:payload;
+    applyLocalMutation(action,previewPayload,{data});
     return data.Inventory_Ledger.slice(start);
   }
   return { state, previewLedger, refresh, ensureProductionVersion, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };

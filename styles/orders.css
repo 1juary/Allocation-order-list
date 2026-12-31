@@ -17,6 +17,12 @@
   .order-register .panel-controls #orders-q { width:clamp(145px,18cqw,235px); flex:1 1 145px; }
   .order-register .panel-controls .result-count { white-space:nowrap; }
 }
+/* The register and report each contain two switch groups. Never place both in
+   the same grid cell; wrapping keeps every control clickable at mid widths. */
+.order-register .orders-tools:not(:has(.dn-select-bar)):has(.po-scope-switch) { display:flex; flex-wrap:wrap; grid-column:1/-1; }
+.order-register .orders-tools:not(:has(.dn-select-bar)):has(.po-scope-switch) + .panel-controls { grid-column:1/-1; }
+.ship-report .ship-actions { align-items:center; }
+.ship-report .ship-actions .switch-set { flex:0 1 auto; margin-right:0; }
 .order-register .panel-controls { flex-wrap:wrap; justify-content:flex-start; }
 .order-register #orders-q { margin-right:0; width:min(25rem,100%); }
 .order-register #order-status-filter { width:auto; max-width:100%; }

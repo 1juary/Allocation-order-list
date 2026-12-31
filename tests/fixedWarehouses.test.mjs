@@ -87,7 +87,9 @@ test('自提面交只需实际发货公司和发货人，直发仍可登记实�
 });
 
 test('新建出货类订单必须保存独立于 Our_DRI 的有效默认发货人',()=>{
-  const db=database({Employee_Master:[{Employee_ID:'EMP-001',Employee_Name:'物流员',Status:'Active',Is_Archived:false}]});
+  const db=database({Employee_Master:[{Employee_ID:'EMP-001',Employee_Name:'物流员',Status:'Active',Is_Archived:false}],
+    Partner_Master:[{Partner_ID:'A',Partner_Name:'客户 A',Partner_Type:'Customer'}],
+    Contact_Master:[{Contact_ID:'C',Partner_ID:'A',Contact_Name:'收件员'}]});
   const base={Order_Category:'SO_FORMAL',Project_ID:'P',Partner_ID:'A',Contact_ID:'C',Our_DRI:'销售甲',Purpose_Background:'交付',Status:'Open'};
   assert.throws(()=>gas.saveOrder_(db,{order:base,lines:[]}),/默认发货人/);
   const {order}=gas.saveOrder_(db,{order:{...base,Default_Sender_Employee_ID:'EMP-001'},lines:[]});

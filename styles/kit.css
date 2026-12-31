@@ -194,6 +194,12 @@ body.density-compact .stock-tile {padding: 10px 12px; gap: 6px}
     pointer-events: auto;
   }
 }
+/* Correction is a deliberate audit action, not a hover-only convenience.
+   Keep it discoverable with touch, keyboard and mouse. */
+.main-canvas tbody td:last-child .row-action-btn[data-reverse-ledger] {
+  opacity: 1;
+  pointer-events: auto;
+}
 .main-canvas tr[data-selected=true]>td:first-child {box-shadow:inset 3px 0 var(--blue)}
 .orders-col-actions {background:var(--paper)}
 .order-board {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:12px}

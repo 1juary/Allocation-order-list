@@ -916,6 +916,14 @@ test('parseRecordStamp and orderStampInfo format UTC ISO, Sheets serial dates, a
   const ordSerial = orderStampInfo({ Order_ID: 'ORD-202612-001', Created_At: 46369, Updated_At: '2026-12-25T02:00:00Z' });
   assert.equal(ordSerial.primary, '2026-12-13');
   assert.equal(ordSerial.latest, '2026-12-25 10:00:00');
+  assert.equal(ordSerial.label, '业务时间');
+
+  const ordUpdated = orderStampInfo({ Order_ID: 'ORD-202612-009', Created_At: '', Updated_At: '2026-12-25T02:00:00Z' });
+  assert.equal(ordUpdated.primary, '2026-12-25 10:00:00');
+  assert.equal(ordUpdated.label, '最近更新');
+
+  const ordLedger = orderStampInfo({ Order_ID: 'ORD-202612-010', Created_At: '' }, [{ Ledger_ID: 'L', Txn_Date: '2026-12-12' }]);
+  assert.equal(ordLedger.label, '最近流水');
 
   const ordFallback = orderStampInfo(
     { Order_ID: 'ORD-202612-002', Created_At: '' },
@@ -923,6 +931,7 @@ test('parseRecordStamp and orderStampInfo format UTC ISO, Sheets serial dates, a
     [{ Order_Line_ID: 'OL-1', Planned_Date: '2026-12-27' }]
   );
   assert.equal(ordFallback.primary, '2026-12-27');
+  assert.equal(ordFallback.label, '计划交期');
 });
 
 test('item inspector exposes all 4 stock movement buttons and secondary drawers/modals pre-select the chosen item', () => {

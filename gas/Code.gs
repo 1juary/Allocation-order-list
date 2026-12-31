@@ -1889,6 +1889,12 @@ function saveOrder_(db, p) {
     orderRec.Is_Archived = true;
     return { order: upsertDbRow_(db, 'Order_Master', orderRec, false), lines: [] };
   }
+  const contactId=String(orderRec.Contact_ID||'').trim();
+  if(contactId&&!['INTERNAL','PRODUCTION'].includes(orderRec.Order_Category)){
+    const contact=db.tables.Contact_Master.byId.get(contactId)?.data;
+    if(!contact||isArchivedValue_(contact.Is_Archived)||String(contact.Partner_ID||'')!==String(orderRec.Partner_ID||''))
+      fail_('INVALID_INPUT','所选联系人不属于当前交付对象，请重新选择联系人');
+  }
   if (!orderRec.Order_Category) fail_('INVALID_INPUT', '单据类型不能为空');
   if (!orderRec.Status) orderRec.Status = 'Open';
   const poEnforced = db.tables.Customer_PO.rows.length > 0;
@@ -2597,6 +2603,7 @@ function updateLedgerMeta_(db, p) {
 
 function reverseLedgerEntry_(db, p) {
   if (!p.Ledger_ID) fail_('INVALID_INPUT', '缺少待冲销的 Ledger_ID');
+  if (!String(p.Reason || '').trim()) fail_('INVALID_INPUT', '请填写具体冲销原因');
   const allEntries = db.tables.Inventory_Ledger.rows;
   const tIdx = allEntries.findIndex(e => String(e.data.Ledger_ID) === String(p.Ledger_ID));
   if (tIdx < 0) fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);

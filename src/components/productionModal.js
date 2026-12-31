@@ -133,7 +133,7 @@ export async function openProduction(store,open,toast,id){
       };
       area.append(row);
     }
-    let editedQty=false;
+    let editedQty=false,finishEdited=false;
     function draw(){
       summary.hidden=true;
       const issue=op.value==='issue',finish=op.value==='finish',closing=op.value==='close';
@@ -240,6 +240,7 @@ export async function openProduction(store,open,toast,id){
       }
     }
     q('[data-fill]').onclick=()=>{
+      if(op.value==='finish')finishEdited=true;
       if(op.value==='issue')fillAvailable();
       if(op.value==='return'){for(const el of inputs())el.value=el.max;showReturn()}
     };
@@ -299,23 +300,25 @@ export async function openProduction(store,open,toast,id){
       for(const el of area.querySelectorAll('[data-back-qty]'))el.value=all?el.max:'0';
       preview();
     }
-    q('[data-keep]').onclick=()=>setReturns(false);
-    q('[data-all-back]').onclick=()=>setReturns(true);
+    q('[data-keep]').onclick=()=>{if(op.value==='finish')finishEdited=true;setReturns(false)};
+    q('[data-all-back]').onclick=()=>{if(op.value==='finish')finishEdited=true;setReturns(true)};
     manual.onchange=()=>{
+      if(op.value==='finish')finishEdited=true;
       if(!manual.checked)return recalc();
       for(const el of inputs()){el.readOnly=false;el.style.background='';el.style.borderColor=''}
       preview(true);
     };
-    q('[data-bom]').onclick=()=>{manual.checked=false;recalc()};
-    qty.oninput=()=>{editedQty=true;if(recipe().parts.size)recalc();else preview(true)};
+    q('[data-bom]').onclick=()=>{finishEdited=true;manual.checked=false;recalc()};
+    qty.oninput=()=>{editedQty=true;if(op.value==='finish')finishEdited=true;if(recipe().parts.size)recalc();else preview(true)};
     product.onchange=()=>{
+      if(op.value==='finish')finishEdited=true;
       manual.checked=false;
       const {max}=recipe();
       if(!editedQty&&max)qty.value=max;
       recalc();
     };
     q('[data-lines]').oninput=()=>{
-      if(op.value==='finish')preview();
+      if(op.value==='finish'){finishEdited=true;preview()}
       if(op.value==='return')showReturn();
     };
     q('[data-print]').onclick=()=>{
@@ -324,10 +327,11 @@ export async function openProduction(store,open,toast,id){
     };
     let previous=op.value;
     op.onchange=()=>{
-      if(previous==='finish'&&op.value==='return'&&product.value&&!window.confirm('当前完工尚未入账。直接退料会按完工前的库存计算，确定放弃本次完工填写吗？')){
+      if(previous==='finish'&&finishEdited&&op.value!=='finish'&&!window.confirm('本次完工填写尚未提交。切换后将放弃本次填写，确定继续吗？')){
         op.value=previous;return;
       }
       previous=op.value;
+      finishEdited=false;
       draw();
     };
     for(const btn of body.querySelectorAll('[data-undo]'))btn.onclick=()=>{

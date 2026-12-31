@@ -125,6 +125,27 @@ export function validateOrderAgainstPO(data, { poId, orderId = '', lines = [] })
   return { ok: true, po, available };
 }
 
+// Split a new order's requested lines into what its chosen contract can still
+// accept and what must be handled elsewhere. No source line is mutated; the
+// caller uses this preview to keep both to-dos and verify the quantity balance.
+export function planQuotaTransfer(data, { poId, orderId = '', lines = [] }) {
+  const available = poAvailableForOrder(data, poId, orderId);
+  const remaining = new Map([...available].map(([item, cap]) => [item, Math.max(0, parseNum(cap.available))]));
+  const within = [], overflow = [];
+  for (const line of lines) {
+    const item = String(line.Item_ID || '').trim();
+    const requested = Math.max(0, parseNum(line.Requested_Qty));
+    if (!item || requested <= 0) continue;
+    const allowed = remaining.has(item) ? remaining.get(item) : 0;
+    const keep = Math.min(requested, allowed);
+    const move = requested - keep;
+    if (keep > 0) within.push({ ...line, Requested_Qty: keep });
+    if (move > 0) overflow.push({ ...line, Requested_Qty: move });
+    remaining.set(item, allowed - keep);
+  }
+  return { within, overflow, available };
+}
+
 function nextId(list, field, prefix, width = 3) {
   let max = 0;
   const re = new RegExp('^' + prefix + '-(\\d+)$');

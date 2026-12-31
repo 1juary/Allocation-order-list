@@ -51,7 +51,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
       ${materialLine({
         item: `<select aria-label="物料" data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}" required>${itemOpts}</select>`,
         lot: `<input aria-label="变体或批次" data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">`,
-        quantity: `<input aria-label="数量" class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty || 1)}" required title="数量">`,
+        quantity: `<input aria-label="数量" class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty ?? 1)}" required title="数量">`,
         remove: `<button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>`
       })}
     </div>
@@ -166,7 +166,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <div class="form-grid drawer-group"><h3>2. 入库去向与来料来源 ${helpDot('优先选择已建档来料方。未建档时可填写零采渠道。')}</h3>
           <label class="field wide">
             <span>物料入库目标仓位 *</span>
-            <select name="Location_Holder" required>${renderLocOpts('')}</select>
+            <select name="Location_Holder" required>${renderLocOpts(prefill.Ref_Order_ID?'主仓库':'')}</select>
           </label>
           <label class="field">
             <span>已建档来料方<small class="optional">（选填）</small></span>

@@ -118,7 +118,8 @@ test('父行移除重复的左侧日期并把交付对象降为纯文字，业�
   const metas = [...html.matchAll(/<div class="order-who-meta">([\s\S]*?)<\/div>/g)].map(match => match[1]);
   assert.ok(metas.length >= 5);
   assert.ok(metas.every(meta => !meta.includes('class="mono muted"')));
-  assert.ok(html.includes('业务时间 2026-12-12'));
+  assert.ok(html.includes('最近流水 2026-12-12'));
+  assert.equal(html.includes('业务时间 2026-12-12'), false);
   assert.ok(html.includes('class="order-delivery-to"'));
   assert.ok(html.includes('交付 伙伴 Z（方案联调方）'));
 
