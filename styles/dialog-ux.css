@@ -260,6 +260,14 @@ dialog .purpose-chip:hover {
 
 /* Unsubmitted form drafts: status stays quiet until explicitly saved. */
 .draft-state { align-self:center; margin-right:auto; color:#64748b; font-size:12px; }
+.draft-state[data-state="warn"] { color:#9a5b08; font-weight:600; }
+.draft-state[data-state="error"] { color:#b42318; font-weight:700; }
+.draft-conflict-banner { display:grid; gap:6px; margin:0 0 12px; padding:12px 14px; border:1px solid #f2b8b5; border-radius:10px; background:#fff4f3; color:#7a271a; }
+.draft-conflict-banner strong { font-size:13px; }
+.draft-conflict-banner p { margin:0; font-size:12.5px; line-height:1.55; }
+.draft-conflict-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:2px; }
+.parcel-item-row.has-draft-conflict { background:#fff7f6; box-shadow:inset 3px 0 #d92d20; }
+#action-drawer-form[data-draft-conflicts="1"] .impact-slot { display:none; }
 .draft-picker { display:grid; gap:8px; margin-bottom:12px; padding:12px; border:1px solid #bfd7f2; border-radius:10px; background:#f4f8ff; }
 .draft-picker strong { color:#193b66; font-size:13px; }
 .draft-pick-item { padding:8px 10px; text-align:left; border:1px solid #cbdcf0; border-radius:8px; background:#fff; color:#234e82; cursor:pointer; }

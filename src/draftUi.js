@@ -1,6 +1,7 @@
-import { listDrafts, saveDraft, removeDraft, newDraftId } from './formDrafts.js';
+import { listDrafts, saveDraft, removeDraft, clearAllDrafts, newDraftId, isSensitiveField, sanitizeSnapshot, containsLikelySensitiveText } from './formDrafts.js?v=r3fix1';
+import { validateOutboundDraft } from './draftRevalidation.js?v=r3fix1';
 
-const DYNAMIC_ROW = '.parcel-item-row,.bom-edit-row,.order-line-row,.tr-extra-row';
+const DYNAMIC_ROW = '.parcel-item-row,.bom-edit-row,.order-line-row,.tr-extra-row,.cpo-line-row,.item-bom-row';
 const SKIP_TYPE = new Set(['button', 'submit', 'reset', 'file', 'password', 'image']);
 
 function controlKey(control) {
@@ -56,10 +57,12 @@ function readTransferExtras(form) {
 }
 
 export function captureDraftSnapshot(form, kind) {
+  const scalars = topControls(form).map(({ el, key }) => ({
+    key, type: String(el.type || el.tagName).toLowerCase(), value: el.value ?? '', checked: Boolean(el.checked)
+  }));
   const snapshot = {
-    scalars: topControls(form).map(({ el, key }) => ({
-      key, type: String(el.type || el.tagName).toLowerCase(), value: el.value ?? '', checked: Boolean(el.checked)
-    }))
+    scalars,
+    omittedSensitive: scalars.some(record => isSensitiveField(record.key.split(':').pop().replace(/^.*#/, '')))
   };
   if (kind === 'order') {
     snapshot.orderLines = Array.from(form.querySelectorAll('#ord-lines-wrap .order-line-row')).map(row => ({
@@ -68,8 +71,32 @@ export function captureDraftSnapshot(form, kind) {
       Requested_Qty: row.querySelector('.ol-qty')?.value ?? '',
       Planned_Date: row.querySelector('.ol-date')?.value || ''
     }));
+    snapshot.ui = {
+      inlinePartnerOpen: !form.querySelector('#inline-partner-box')?.hidden,
+      inlineContactOpen: !form.querySelector('#inline-contact-box')?.hidden
+    };
     return snapshot;
   }
+  if (kind === 'cpo') {
+    snapshot.rows = Array.from(form.querySelectorAll('#cpo-lines .cpo-line-row')).map(row => ({
+      Item_ID: row.querySelector('.cpo-item')?.value || '',
+      Ordered_Qty: row.querySelector('.cpo-qty')?.value ?? '',
+      Planned_Date: row.querySelector('.cpo-date')?.value || '',
+      Notes: row.querySelector('.cpo-notes')?.value ?? ''
+    }));
+    return snapshot;
+  }
+  if (kind === 'item') {
+    snapshot.rows = Array.from(form.querySelectorAll('#item-bom-rows-wrap .item-bom-row')).map(row => ({
+      Child_Item_ID: row.querySelector('.ib-child')?.value || '',
+      Qty_Per_Unit: row.querySelector('.ib-qty')?.value ?? '',
+      Is_Optional: row.querySelector('.ib-opt')?.value || 'false',
+      Supply_Mode: row.querySelector('.ib-supply')?.value || 'COMPANY',
+      Notes: row.querySelector('.ib-notes')?.value ?? ''
+    }));
+    return snapshot;
+  }
+  if (kind !== 'action') return snapshot;
   const action = form.dataset.action || '';
   if (action === 'recordInbound' || action === 'recordOutbound') {
     snapshot.rows = readParcelRows(form);
@@ -148,6 +175,32 @@ function restoreOrderLines(form, records) {
   });
 }
 
+function restoreCustomerPOLines(form, records) {
+  const rows = ensureRows(form, '#cpo-lines', '.cpo-line-row', '#btn-add-cpo-line', Math.max(1, records.length));
+  rows.forEach((row, i) => {
+    const rec = records[i] || { Item_ID: '', Ordered_Qty: 1, Planned_Date: '', Notes: '' };
+    const item = row.querySelector('.cpo-item'); if (item) item.value = rec.Item_ID || '';
+    const qty = row.querySelector('.cpo-qty'); if (qty) qty.value = rec.Ordered_Qty ?? 1;
+    const date = row.querySelector('.cpo-date'); if (date) date.value = rec.Planned_Date || '';
+    const notes = row.querySelector('.cpo-notes'); if (notes) notes.value = rec.Notes ?? '';
+  });
+}
+
+function restoreItemBomRows(form, records) {
+  const rows = ensureRows(form, '#item-bom-rows-wrap', '.item-bom-row', '#btn-add-item-bom-row', records.length);
+  let missing = 0;
+  rows.forEach((row, i) => {
+    const rec = records[i]; if (!rec) return;
+    const child = row.querySelector('.ib-child');
+    if (child) { child.value = rec.Child_Item_ID || ''; if (rec.Child_Item_ID && !child.value) missing += 1; }
+    const qty = row.querySelector('.ib-qty'); if (qty) qty.value = rec.Qty_Per_Unit ?? 1;
+    const opt = row.querySelector('.ib-opt'); if (opt) opt.value = rec.Is_Optional === true || String(rec.Is_Optional).toLowerCase() === 'true' ? 'true' : 'false';
+    const supply = row.querySelector('.ib-supply'); if (supply) supply.value = rec.Supply_Mode === 'SUPPLIER' ? 'SUPPLIER' : 'COMPANY';
+    const notes = row.querySelector('.ib-notes'); if (notes) notes.value = rec.Notes ?? '';
+  });
+  return missing ? `有 ${missing} 个子料已不在可选范围，请重新选择` : '';
+}
+
 function restoreScalars(form, records) {
   const saved = new Map(records.map(record => [record.key, record]));
   const controls = new Map(topControls(form).map(({ el, key }) => [key, el]));
@@ -165,12 +218,31 @@ export function restoreDraftSnapshot(form, kind, snapshot) {
   if (kind === 'order') {
     const cat = s.set('i:ord-cat-select'); if (cat) fire(cat);
     s.apply();
-    const partner = s.set('i:ord-partner-select'); if (partner) fire(partner);
+    const ui=snapshot.ui||{};
+    const savedValue=key=>snapshot.scalars?.find(record=>record.key===key)?.value||'';
+    const inlinePartnerOpen=ui.inlinePartnerOpen??Boolean(savedValue('i:ip-name')||savedValue('i:ic-name'));
+    const inlineContactOpen=ui.inlineContactOpen??Boolean(savedValue('i:ic-name'));
+    const partnerBox=form.querySelector('#inline-partner-box'), contactBox=form.querySelector('#inline-contact-box');
+    if(inlinePartnerOpen&&partnerBox?.hidden)form.querySelector('#btn-toggle-inline-partner')?.click();
+    if(inlineContactOpen&&contactBox?.hidden)form.querySelector('#btn-toggle-inline-contact')?.click();
+    if(!inlineContactOpen&&contactBox&&!contactBox.hidden)form.querySelector('#btn-cancel-inline-contact')?.click();
+    s.apply();
+    if(!inlinePartnerOpen){const partner = s.set('i:ord-partner-select'); if (partner) fire(partner);}
     s.set('i:ord-contact-select');
     const po = s.set('i:ord-po-select'); if (po && po.value) fire(po);
-    s.set('i:ord-partner-select'); s.set('i:ord-contact-select');
+    if(!inlinePartnerOpen){s.set('i:ord-partner-select');s.set('i:ord-contact-select');}
+    s.set('i:ip-name'); s.set('i:ic-name');
     const sender = s.set('i:ord-default-sender-select'); if (sender) fire(sender);
     restoreOrderLines(form, snapshot.orderLines || []);
+    if(inlineContactOpen)warning='新收件人的电话、地址不会写入草稿，请补录后再提交';
+  } else if (kind === 'cpo') {
+    s.apply(); const company=s.get('i:cpo-company'); if(company)fire(company);
+    restoreCustomerPOLines(form, snapshot.rows || []);
+  } else if (kind === 'item') {
+    s.apply(); warning=restoreItemBomRows(form, snapshot.rows || []);
+  } else if (kind === 'partner' || kind === 'contact' || kind === 'inspector-comm') {
+    s.apply();
+    if(kind==='contact'&&snapshot.omittedSensitive)warning='电话、地址等敏感字段未保存，请按当前工作补录';
   } else {
     const action = form.dataset.action || '';
     if (action === 'recordInbound' || action === 'recordOutbound') {
@@ -220,7 +292,7 @@ function leavePrompt(dialog) {
     box.className = 'draft-leave-dialog';
     box.setAttribute('aria-labelledby', 'draft-leave-title');
     box.innerHTML = `<form method="dialog"><h3 id="draft-leave-title">这份填写尚未提交</h3>
-      <p>可保存到这台设备的当前工作簿草稿，稍后继续。电话、地址等敏感字段不会写入草稿，恢复后会从最新主档重新带入。</p>
+      <p>可保存到当前浏览器的工作簿草稿，24 小时后自动清除。专用电话、地址输入框不会保存；备注会按填写内容保存，请勿在备注中写敏感电话或地址。</p>
       <div class="draft-leave-actions"><button type="button" value="continue" data-draft-choice="continue">继续编辑</button>
       <button type="button" value="discard" data-draft-choice="discard">放弃草稿</button>
       <button type="button" value="save" data-draft-choice="save" class="primary">保存草稿并离开</button></div></form>`;
@@ -246,21 +318,37 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
   const status = document.createElement('span');
   status.className = 'draft-state';
   status.dataset.draftUi = '';
+  status.dataset.state = 'idle';
   status.setAttribute('aria-live', 'polite');
   const saveButton = document.createElement('button');
   saveButton.type = 'button'; saveButton.dataset.saveDraft = ''; saveButton.dataset.draftUi = ''; saveButton.textContent = '保存草稿';
+  const clearAllButton = document.createElement('button');
+  clearAllButton.type = 'button'; clearAllButton.dataset.clearDrafts = ''; clearAllButton.dataset.draftUi = ''; clearAllButton.className = 'ghost-btn sm'; clearAllButton.textContent = '清空全部草稿';
   const footer = form.querySelector('.dialog-actions');
-  if (footer) { footer.insertBefore(status, footer.querySelector('button')); footer.insertBefore(saveButton, footer.querySelector('button')); }
+  if (footer) {
+    const anchor = Array.from(footer.children).find(el => el.tagName === 'BUTTON') || Array.from(footer.children).find(el => el.matches('.cpo-action-buttons')) || footer.firstElementChild;
+    footer.insertBefore(status, anchor); footer.insertBefore(saveButton, anchor); footer.insertBefore(clearAllButton, anchor);
+  }
   const dirty = () => forceDirty || JSON.stringify(captureDraftSnapshot(form, kind)) !== JSON.stringify(baseline);
   const draftTitle = () => {
-    if (kind !== 'order') return title;
-    const category = form.querySelector('#ord-cat-select')?.selectedOptions?.[0]?.textContent?.trim() || '单据';
-    const line = form.querySelector('#ord-lines-wrap .order-line-row');
-    const item = line?.querySelector('.ol-item')?.selectedOptions?.[0]?.dataset?.itemId || line?.querySelector('.ol-item')?.value || '';
-    const qty = line?.querySelector('.ol-qty')?.value || '';
-    return category + (item ? ` · ${item}${qty ? ' ×' + qty : ''}` : '') + (form.querySelectorAll('#ord-lines-wrap .order-line-row').length > 1 ? ' 等' : '');
+    if (kind === 'order') {
+      const category = form.querySelector('#ord-cat-select')?.selectedOptions?.[0]?.textContent?.trim() || '单据';
+      const line = form.querySelector('#ord-lines-wrap .order-line-row');
+      const item = line?.querySelector('.ol-item')?.value || '';
+      const qty = line?.querySelector('.ol-qty')?.value || '';
+      return category + (item ? ` · ${item}${qty ? ' ×' + qty : ''}` : '') + (form.querySelectorAll('#ord-lines-wrap .order-line-row').length > 1 ? ' 等' : '');
+    }
+    if (kind === 'cpo') {
+      const contractNo = form.querySelector('#cpo-no')?.value.trim() || '';
+      return form.dataset.poType === 'TEMP' ? '客户 PO · 临时订单' : '客户 PO · ' + (contractNo || '正式承诺');
+    }
+    if (kind === 'item') return '新增物料 · ' + (form.querySelector('#new-item-name')?.value.trim() || '未命名');
+    if (kind === 'partner') return '新建伙伴 · ' + (form.querySelector('[name="Partner_Name"]')?.value.trim() || '未命名');
+    if (kind === 'contact') return '新增联系人 · ' + (form.querySelector('[name="Contact_Name"]')?.value.trim() || '未命名');
+    if (kind === 'inspector-comm') return '商务开票与结算 · ' + sourceKey;
+    return title;
   };
-  const setStatus = text => { uiMutation = true; status.textContent = text; setTimeout(() => { uiMutation = false; }, 0); };
+  const setStatus = (text, tone = 'ok') => { uiMutation = true; status.textContent = text; status.dataset.state = tone; setTimeout(() => { uiMutation = false; }, 0); };
   const currentSource = () => {
     if (kind === 'order') return form.querySelector('#ord-po-select')?.value || '';
     if (action === 'recordInbound') return form.querySelector('#in-order-select')?.value || '';
@@ -268,14 +356,33 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     if (action === 'recordTransferOrAdjust') return form.querySelector('#tr-order-select')?.value || form.querySelector('#tr-ref-order')?.value || '';
     return sourceKey || '';
   };
+  const syncManageButtons = () => {
+    const count = listDrafts(storage, state, '', '').length;
+    clearAllButton.hidden = count === 0;
+    clearAllButton.textContent = count ? `清空全部草稿 (${count})` : '清空全部草稿';
+  };
   const save = (explicit = false) => {
     clearTimeout(timer);
-    if (committed || !dirty()) return null;
+    if (committed) return null;
+    if (!dirty()) { if (explicit) toast('当前还没有需要保存的填写', 'info'); return null; }
     id ||= newDraftId();
-    const record = saveDraft(storage, state, { id, action, sourceKey: currentSource(), title: draftTitle(), snapshot: captureDraftSnapshot(form, kind) });
+    const snapshot = captureDraftSnapshot(form, kind);
+    const record = saveDraft(storage, state, { id, action, sourceKey: currentSource(), title: draftTitle(), snapshot });
+    if (!record.persisted) {
+      savedAt = '';
+      setStatus('草稿未保存 · 当前浏览器无法写入', 'error');
+      if (explicit) toast('草稿未能保存到浏览器，请不要关闭页面；可先重试或释放浏览器存储空间', 'error');
+      return record;
+    }
     savedAt = record.updatedAt;
-    setStatus('草稿已保存 ' + clock(savedAt));
-    if (explicit) toast('草稿已保存，可从本动作入口继续', 'success');
+    if (containsLikelySensitiveText(sanitizeSnapshot(snapshot))) {
+      setStatus('草稿已保存 ' + clock(savedAt) + ' · 备注含疑似电话或地址，请离岗前清空', 'warn');
+      if (explicit) toast('草稿已保存；备注含疑似电话或地址，请勿在共享设备保留', 'info');
+    } else {
+      setStatus('草稿已保存 ' + clock(savedAt));
+      if (explicit) toast('草稿已保存，可从对应入口继续', 'success');
+    }
+    syncManageButtons();
     return record;
   };
   const schedule = () => {
@@ -284,12 +391,64 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     timer = setTimeout(() => save(false), 280);
   };
   const removePicker = () => { if (!picker) return; uiMutation = true; picker.remove(); picker = null; setTimeout(() => { uiMutation = false; }, 0); };
+  const clearConflictUi = () => {
+    form.querySelector('.draft-conflict-banner')?.remove();
+    form.removeAttribute('data-draft-conflicts');
+    for (const row of form.querySelectorAll('.parcel-item-row')) { row.classList.remove('has-draft-conflict'); delete row.dataset.draftConflict; }
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit?.dataset.draftBlocked === 'true') { submit.disabled = false; delete submit.dataset.draftBlocked; }
+  };
+  const revalidateOutbound = () => {
+    if (kind !== 'action' || form.dataset.action !== 'recordOutbound') return null;
+    clearConflictUi();
+    const conflicts = validateOutboundDraft(state.data, captureDraftSnapshot(form, kind));
+    if (!conflicts.length) return null;
+    form.dataset.draftConflicts = '1';
+    const rows = Array.from(form.querySelectorAll('#parcel-lines-wrap .parcel-item-row'));
+    for (const conflict of conflicts) {
+      const row = rows[conflict.rowIndex];
+      if (row) { row.dataset.draftConflict = conflict.code; row.classList.add('has-draft-conflict'); }
+    }
+    const banner = document.createElement('section'); banner.className = 'draft-conflict-banner'; banner.setAttribute('role', 'alert');
+    const heading = document.createElement('strong'); heading.textContent = `草稿与当前台账有 ${conflicts.length} 项冲突，提交已暂停`; banner.append(heading);
+    for (const conflict of conflicts) { const line = document.createElement('p'); line.textContent = conflict.message; banner.append(line); }
+    const actions = document.createElement('div'); actions.className = 'draft-conflict-actions';
+    if (conflicts.some(conflict => conflict.currentRemaining > 0)) {
+      const fit = document.createElement('button'); fit.type = 'button'; fit.className = 'sm'; fit.textContent = '按当前余量填写';
+      fit.onclick = () => {
+        for (const conflict of conflicts.filter(item => item.currentRemaining > 0)) {
+          const qty = rows[conflict.rowIndex]?.querySelector('.pi-qty');
+          if (qty) { qty.value = String(conflict.currentRemaining); qty.dispatchEvent(new Event('input', { bubbles: true })); }
+        }
+      };
+      actions.append(fit);
+    }
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'sm'; remove.textContent = '移除冲突明细';
+    remove.onclick = () => {
+      for (const row of rows.filter(row => row.dataset.draftConflict)) row.remove();
+      if (!form.querySelector('#parcel-lines-wrap .parcel-item-row')) form.querySelector('#btn-add-parcel-row')?.click();
+      form.dispatchEvent(new Event('input', { bubbles: true }));
+      form.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    actions.append(remove); banner.append(actions);
+    form.querySelector('.field.order-link-field')?.after(banner);
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit) { submit.disabled = true; submit.dataset.draftBlocked = 'true'; }
+    return conflicts;
+  };
   const apply = (record, announce = true) => {
     removePicker(); id = record.id; muted = true;
     const warning = restoreDraftSnapshot(form, kind, record.snapshot);
+    const conflicts = revalidateOutbound();
     muted = false; savedAt = record.updatedAt;
-    setStatus('已恢复 ' + clock(savedAt) + ' 的草稿' + (warning ? ' · ' + warning : ''));
-    if (announce) toast('已恢复上次未提交的草稿' + (warning ? '；' + warning : ''), warning ? 'info' : 'success');
+    if (conflicts?.length) {
+      const summary = `${conflicts.length} 项冲突，提交已暂停`;
+      setStatus('已恢复 ' + clock(savedAt) + ' 的草稿 · ' + summary, 'error');
+      if (announce) toast('已恢复草稿，但当前订单状态或余量已变化；请先处理冲突', 'info');
+    } else {
+      setStatus('已恢复 ' + clock(savedAt) + ' 的草稿' + (warning ? ' · ' + warning : ''), warning ? 'warn' : 'ok');
+      if (announce) toast('已恢复上次未提交的草稿' + (warning ? '；' + warning : ''), warning ? 'info' : 'success');
+    }
   };
   const showPicker = drafts => {
     picker = document.createElement('div'); picker.className = 'draft-picker'; picker.setAttribute('role', 'status');
@@ -305,13 +464,29 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
   const drafts = listDrafts(storage, state, action, currentSource());
   if (drafts.length === 1) apply(drafts[0], false);
   else if (drafts.length > 1) showPicker(drafts);
+  syncManageButtons();
 
   const mark = () => { if (!muted && !uiMutation) schedule(); };
+  const liveRevalidate = () => {
+    if (muted || kind !== 'action' || form.dataset.action !== 'recordOutbound') return;
+    const had = Boolean(form.querySelector('.draft-conflict-banner'));
+    const conflicts = revalidateOutbound();
+    if (conflicts?.length) setStatus(`当前草稿有 ${conflicts.length} 项冲突，提交已暂停`, 'error');
+    else if (had) setStatus('冲突已处理，请核对后提交', 'warn');
+  };
   form.addEventListener('input', mark); form.addEventListener('change', mark); form.addEventListener('click', mark);
+  form.addEventListener('input', liveRevalidate); form.addEventListener('change', liveRevalidate);
   const observer = typeof MutationObserver === 'function' ? new MutationObserver(() => mark()) : null;
   observer?.observe(form, { childList: true, subtree: true });
-  const saveButtonHandler = () => { const rec = save(true); if (!rec) toast('当前还没有需要保存的填写','info'); };
+  const saveButtonHandler = () => save(true);
   saveButton.addEventListener('click', saveButtonHandler);
+  const clearAllHandler = () => {
+    const drafts = listDrafts(storage, state, '', '');
+    if (!drafts.length || !window.confirm(`清空当前工作簿在此浏览器的全部 ${drafts.length} 份草稿？当前页面尚未提交的填写仍保留。`)) return;
+    if (!clearAllDrafts(storage, state)) { setStatus('未能清空草稿 · 请检查浏览器存储权限', 'error'); toast('未能清空草稿，请检查浏览器存储权限', 'error'); return; }
+    id = ''; savedAt = ''; syncManageButtons(); setStatus('已清空全部已保存草稿；当前页面填写仍在', 'info'); toast('已清空全部已保存草稿', 'info');
+  };
+  clearAllButton.addEventListener('click', clearAllHandler);
   const beforeLeave = () => { if (!muted && !committed && dirty()) save(false); };
   globalThis.addEventListener?.('pagehide', beforeLeave); globalThis.addEventListener?.('beforeunload', beforeLeave);
   const controller = {
@@ -319,9 +494,10 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     saveSilently: () => save(false),
     dispose() {
       clearTimeout(timer); form.removeEventListener('input', mark); form.removeEventListener('change', mark); form.removeEventListener('click', mark);
-      observer?.disconnect(); saveButton.removeEventListener('click', saveButtonHandler);
+      form.removeEventListener('input', liveRevalidate); form.removeEventListener('change', liveRevalidate); clearConflictUi();
+      observer?.disconnect(); saveButton.removeEventListener('click', saveButtonHandler); clearAllButton.removeEventListener('click', clearAllHandler);
       globalThis.removeEventListener?.('pagehide', beforeLeave); globalThis.removeEventListener?.('beforeunload', beforeLeave);
-      uiMutation = true; picker?.remove(); picker = null; status.remove(); saveButton.remove(); if (dialog._draft === controller) delete dialog._draft;
+      uiMutation = true; picker?.remove(); picker = null; status.remove(); saveButton.remove(); clearAllButton.remove(); if (dialog._draft === controller) delete dialog._draft;
     },
     commit() { committed = true; removeDraft(storage, state, id); controller.dispose(); },
     discard() { removeDraft(storage, state, id); committed = true; controller.dispose(); },
@@ -329,7 +505,11 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
       if (committed) { dialog.close(); return; }
       if (!dirty()) { controller.discard(); dialog.close(); return; }
       const choice = await leavePrompt(dialog);
-      if (choice === 'save') { id ||= newDraftId(); committed = true; saveDraft(storage, state, { id, action, sourceKey: currentSource(), title: draftTitle(), snapshot: captureDraftSnapshot(form, kind) }); controller.dispose(); dialog.close(); }
+      if (choice === 'save') {
+        const record = save(false);
+        if (!record?.persisted) { toast('草稿未能保存，已留在当前页面。请重试或不要关闭页面', 'error'); return; }
+        committed = true; controller.dispose(); dialog.close();
+      }
       else if (choice === 'discard') { controller.discard(); dialog.close(); }
     }
   };

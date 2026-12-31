@@ -9,7 +9,8 @@ import { cancelOrderRemaining } from '../src/cancellation.js';
 import { rememberOutboundRows, composeOutboundRows } from '../src/outboundDraft.js';
 import { createStore } from '../src/store.js';
 import { planQuotaTransfer } from '../src/customerPO.js';
-import { saveDraft, listDrafts, removeDraft, sanitizeSnapshot, draftStorageKey } from '../src/formDrafts.js';
+import { saveDraft, listDrafts, removeDraft, clearAllDrafts, sanitizeSnapshot, draftStorageKey, containsLikelySensitiveText, DRAFT_TTL_MS } from '../src/formDrafts.js';
+import { validateOutboundDraft } from '../src/draftRevalidation.js';
 
 test('取消中间订单行会立即释放详情与驾驶舱共用的库存占用，缓存不返回旧值', () => {
   const data = createMockData();
@@ -115,7 +116,7 @@ test('表单草稿按工作簿/账号、动作、来源隔离；电话地址等�
     { key: 'd:out-contact-id', value: 'CNT-001' }, { key: 'n:Sender_Address', value: '敏感寄件地址' }
   ] };
   assert.deepEqual(sanitizeSnapshot(snapshot), { scalars: [{ key: 'n:Notes', value: '保留' }, { key: 'd:out-contact-id', value: 'CNT-001' }] });
-  saveDraft(mem, live, { id: 'D1', action: 'recordInbound', sourceKey: 'ORD-A', title: '收料 A', snapshot });
+  assert.equal(saveDraft(mem, live, { id: 'D1', action: 'recordInbound', sourceKey: 'ORD-A', title: '收料 A', snapshot }).persisted, true);
   saveDraft(mem, live, { id: 'D2', action: 'recordInbound', sourceKey: 'ORD-B', title: '收料 B', snapshot });
   saveDraft(mem, otherUser, { id: 'D3', action: 'recordInbound', sourceKey: 'ORD-A', title: '另一账号', snapshot });
   assert.deepEqual(listDrafts(mem, live, 'recordInbound', 'ORD-A').map(d => d.id), ['D1']);
@@ -126,6 +127,47 @@ test('表单草稿按工作簿/账号、动作、来源隔离；电话地址等�
   assert.deepEqual(listDrafts(mem, otherUser, 'recordInbound', 'ORD-A').map(d => d.id), ['D3']);
   removeDraft(mem, live, 'D1');
   assert.deepEqual(listDrafts(mem, live, 'recordInbound', 'ORD-A'), []);
+  assert.equal(listDrafts(mem, live, '', '').some(d => d.id === 'D2'), true, '不指定动作可列出当前工作簿全部草稿');
+  assert.equal(clearAllDrafts(mem, live), true);
+  assert.deepEqual(listDrafts(mem, live, '', ''), []);
+  assert.equal(listDrafts(mem, otherUser, '', '').length, 1, '清空只影响当前工作簿与账号');
+});
+
+test('草稿 24 小时过期、疑似电话地址自由文本可识别，写入失败明确返回 persisted=false', () => {
+  const mem = (() => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; })();
+  const state = { config: null };
+  const saved = saveDraft(mem, state, { id: 'TTL-1', action: 'recordInbound', title: '过期测试', snapshot: { scalars: [] } });
+  const raw = JSON.parse(mem.getItem(draftStorageKey(state)));
+  raw[0].updatedAt = new Date(Date.now() - DRAFT_TTL_MS - 1000).toISOString();
+  mem.setItem(draftStorageKey(state), JSON.stringify(raw));
+  assert.deepEqual(listDrafts(mem, state, 'recordInbound', ''), []);
+  assert.equal(mem.getItem(draftStorageKey(state)), null);
+  assert.equal(saved.persisted, true);
+  assert.equal(containsLikelySensitiveText({ scalars: [{ key: 'n:Notes', value: '联系 13800008888，送到示例市测试路 88 号' }] }), true);
+  assert.equal(containsLikelySensitiveText({ scalars: [{ key: 'n:Notes', value: '普通备料备注，周五前到货' }] }), false);
+  const broken = { getItem: () => null, setItem: () => { throw new Error('quota'); }, removeItem: () => {} };
+  const failed = saveDraft(broken, state, { id: 'NO-WRITE', action: 'recordInbound', title: '失败', snapshot: { scalars: [] } });
+  assert.equal(failed.persisted, false);
+  assert.deepEqual(listDrafts(broken, state, '', ''), []);
+});
+
+test('过期发货草稿按当前订单状态与剩余量标记冲突，合法草稿不受影响', () => {
+  const data = createMockData();
+  const valid = { rows: [{ Item_ID: 'ITM-004', Lot_Spec_Tag: '已校准', Qty: '3', Ref_Order_ID: 'ORD-202612-002', Ref_Order_Line_ID: 'OL-002' }] };
+  assert.deepEqual(validateOutboundDraft(data, valid), []);
+  const over = validateOutboundDraft(data, { rows: [{ ...valid.rows[0], Qty: '4' }] });
+  assert.equal(over[0].code, 'EXCEEDS_REMAINING');
+  assert.equal(over[0].originalQty, 4);
+  assert.equal(over[0].currentRemaining, 3);
+  assert.match(over[0].message, /原草稿 4 超过当前待发 3/);
+  data.Order_Master.find(order => order.Order_ID === 'ORD-202612-002').Status = 'Done';
+  const closed = validateOutboundDraft(data, valid);
+  assert.equal(closed[0].code, 'ORDER_CLOSED');
+  assert.equal(closed[0].currentRemaining, 0);
+  assert.match(closed[0].message, /当前已发齐.*草稿原值.*当前可发 0/);
+  const changed = createMockData();
+  changed.Order_Line.find(line => line.Order_Line_ID === 'OL-002').Item_ID = 'ITM-003';
+  assert.equal(validateOutboundDraft(changed, valid)[0].code, 'ITEM_CHANGED');
 });
 
 test('冲销原因只有空白时，本地与 GAS 写入都被阻断', async () => {
