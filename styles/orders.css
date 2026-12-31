@@ -202,6 +202,21 @@
   .orders-table .order-expand-btn span { transition:transform 150ms ease; }
   .orders-table :is(.fulfill-item,.line-exec) { transition:background-color 120ms ease; }
 }
+/* Board cards use the same disclosure contract as table rows. */
+.order-card-disclosure { display:flex; align-items:center; gap:8px; width:100%; margin-top:4px; padding:6px 10px 6px 29px; border:1px solid #d6e2f0; border-radius:6px; background:#f6faff; color:#23558d; font-size:12px; font-weight:600; text-align:left; cursor:pointer; }
+.order-card-disclosure:hover { border-color:#8fb2dc; background:#eaf4ff; }
+.order-card-disclosure span { flex:1; }
+.order-card-disclosure span b { font-variant-numeric:tabular-nums; }
+.order-card-disclosure small { color:#55789f; font-size:11.5px; }
+.order-card-disclosure i { flex:none; width:7px !important; height:7px !important; margin-right:2px; border:solid #315e94; border-width:0 2px 2px 0; border-radius:0 !important; background:transparent !important; transform:rotate(45deg); transition:transform 140ms ease; }
+.order-card-disclosure[aria-expanded="true"] i { transform:rotate(225deg); }
+.order-card-details { margin-top:4px; padding:2px 10px; border:1px solid #d6e2f0; border-radius:6px; background:#fff; box-shadow:0 2px 7px #315e9412; }
+.order-card-line { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; border-top:1px solid #edf1f6; font-size:12px; }
+.order-card-line:first-child { border-top:0; }
+.order-card-line>span:first-child { display:grid; min-width:0; gap:2px; }
+.order-card-line strong { color:#23364d; font-size:12.5px; font-weight:600; overflow-wrap:anywhere; }
+.order-card-line small { color:#718096; font-size:11px; }
+.order-card-line>.mono { flex:none; color:#315e94; white-space:nowrap; }
 .ship-report { padding:18px; min-width:0; font-variant-numeric:tabular-nums; }
 .ship-actions,.ship-filters { display:flex; flex-wrap:wrap; align-items:end; gap:10px; grid-column:1/-1; }
 .ship-actions .switch-set { margin-right:auto; align-self:center; }

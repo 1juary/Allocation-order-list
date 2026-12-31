@@ -13,7 +13,7 @@ test('订单视图维度、业务类型、状态、搜索和筛选在离开或�
   const first = createStore(null, { initialConfig: null, localStorage: local, sessionStorage: session });
   Object.assign(first.state.filters, {
     orderDimension: 'flat', orderCategory: 'SO_FORMAL', orderStatus: 'ALL', orderQuery: '物料 D',
-    orderView: 'table', orderPlace: '实验室', expandedOrders: ['ORD-202612-002'], expandedCompanies: ['PRT-001'],
+    orderView: 'table', orderPlace: '实验室', expandedOrders: ['ORD-202612-002'], expandedCompanies: ['PRT-001'], expandedPoRows: ['CPO-002'],
     shipping: { buyer: '客户 X', receiver: '周工' }
   });
   first.state.scope = 'Project-Beta';
@@ -24,6 +24,7 @@ test('订单视图维度、业务类型、状态、搜索和筛选在离开或�
   for (const [key, value] of Object.entries({ orderDimension: 'flat', orderCategory: 'SO_FORMAL', orderStatus: 'ALL', orderQuery: '物料 D', orderView: 'table', orderPlace: '实验室' })) assert.equal(reopened.state.filters[key], value, key);
   assert.equal(reopened.state.filters.expandedOrders, undefined);
   assert.deepEqual(Array.from(reopened.state.filters.expandedCompanies), []);
+  assert.deepEqual(Array.from(reopened.state.filters.expandedPoRows), []);
   assert.deepEqual(reopened.state.filters.shipping, { buyer: '客户 X', receiver: '周工' });
 });
 

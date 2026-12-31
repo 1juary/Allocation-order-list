@@ -56,7 +56,7 @@ test('父行库存齐套按业务方向汇总，只有真实缺口使用警示�
   assert.equal(orderReadiness({ Order_Category: 'SO_FORMAL', Status: 'Done' }, [lineA], () => 0, items).label, '—');
 });
 
-test('行内展开权限：单项无箭头，2～3 项可展开，4 项以上交给详情抽屉', () => {
+test('行内展开权限：单项无箭头，所有 2 项及以上订单都可手动展开（含 8 项明细）', () => {
   const base = createMockData();
   const state = { scope: 'ALL', filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table', expandedOrders: ['ORD-202612-001', 'ORD-202612-003'] } };
   const html = renderOrdersView(base, state);
@@ -64,9 +64,28 @@ test('行内展开权限：单项无箭头，2～3 项可展开，4 项以上交
   assert.ok(html.includes('data-toggle-order-expand="ORD-202612-003"'));
   const many = structuredClone(base);
   const source = many.Order_Line.find(line => line.Order_ID === 'ORD-202612-001');
-  for (let i = 0; i < 3; i += 1) many.Order_Line.push({ ...source, Order_Line_ID: 'OL-EXTRA-' + i });
+  for (let i = 0; i < 7; i += 1) many.Order_Line.push({ ...source, Order_Line_ID: 'OL-EXTRA-' + i });
   const large = renderOrdersView(many, state);
-  assert.equal(large.includes('data-toggle-order-expand="ORD-202612-001"'), false);
+  assert.match(large, /data-toggle-order-expand="ORD-202612-001" aria-expanded="true"/);
+  assert.equal((large.match(/data-movable="lines:ORD-202612-001"/g) || []).length, 8);
+
+  const collapsedLarge = renderOrdersView(many, { ...state, filters: { ...state.filters, expandedOrders: ['ORD-202612-003'] } });
+  assert.match(collapsedLarge, /data-toggle-order-expand="ORD-202612-001" aria-expanded="false"/);
+  assert.equal(collapsedLarge.includes('data-movable="lines:ORD-202612-001"'), false);
+});
+
+test('看板卡片对多物料订单提供独立展开箭头，单项卡片不显示；展开后列出全部明细', () => {
+  const data = createMockData();
+  const filters = { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'board', expandedOrders: [] };
+  const collapsed = renderOrdersView(data, { scope: 'ALL', filters });
+  assert.match(collapsed, /class="order-card-disclosure" data-toggle-order-expand="ORD-202612-003" aria-expanded="false"/);
+  assert.equal(collapsed.includes('data-toggle-order-expand="ORD-202612-002"'), false);
+  assert.equal(collapsed.includes('class="order-card-details"'), false);
+  const expanded = renderOrdersView(data, { scope: 'ALL', filters: { ...filters, expandedOrders: ['ORD-202612-003'] } });
+  assert.match(expanded, /class="order-card-disclosure" data-toggle-order-expand="ORD-202612-003" aria-expanded="true"/);
+  assert.equal((expanded.match(/class="order-card-line"/g) || []).length, 2);
+  assert.ok(expanded.includes('物料 B · 核心传感模组'));
+  assert.ok(expanded.includes('物料 C · 接口主控板 V2'));
 });
 
 test('展开子表收为四列：物料、库存、进度、操作，库存与进度分别对齐父列', () => {

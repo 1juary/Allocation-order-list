@@ -132,6 +132,7 @@ export function createStore(onChange, options = {}) {
   // an explicit array (including []) is the user's manual expansion state.
   initialFilters.expandedOrders = undefined;
   initialFilters.expandedCompanies = [];
+  initialFilters.expandedPoRows = [];
 
   const state = {
     route: savedUi.route || 'dashboard',
@@ -151,7 +152,7 @@ export function createStore(onChange, options = {}) {
   let lastDataSig = JSON.stringify(state.data);
 
   function persistUiState() {
-    const { dnSelectMode: _m, dnSelectedLines: _l, expandedOrders: _eo, expandedCompanies: _ec, ...persistedFilters } = state.filters;
+    const { dnSelectMode: _m, dnSelectedLines: _l, expandedOrders: _eo, expandedCompanies: _ec, expandedPoRows: _ep, ...persistedFilters } = state.filters;
     const payload = {
       route: state.route,
       scope: state.scope,

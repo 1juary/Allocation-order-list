@@ -237,6 +237,22 @@ test('公司视图平级展示正式与临时区域，默认藏已完成但保�
   assert.ok(history.includes('PO-X-20261201'));
 });
 
+test('客户 PO 多物料白名单提供内联展开箭头，单项不显示，展开后列出全部物料与授权量', () => {
+  const data = createMockData();
+  const base = { expandedCompanies: ['PRT-001'], expandedPoRows: [] };
+  const collapsed = renderCustomerPOView(data, { scope: 'ALL', filters: base });
+  assert.match(collapsed, /class="po-items-toggle" data-toggle-po-items="CPO-002" aria-expanded="false"/);
+  assert.equal(collapsed.includes('data-toggle-po-items="CPO-003"'), false);
+  assert.equal(collapsed.includes('data-po-lines="CPO-002"'), false);
+  const expanded = renderCustomerPOView(data, { scope: 'ALL', filters: { ...base, expandedPoRows: ['CPO-002'] } });
+  assert.match(expanded, /class="po-items-toggle" data-toggle-po-items="CPO-002" aria-expanded="true"/);
+  const panel = expanded.match(/<div class="po-expand-panel" id="po-lines-CPO-002"[\s\S]*?<\/div><\/div>/)?.[0] || '';
+  assert.equal((panel.match(/class="po-expand-line"/g) || []).length, 2);
+  assert.ok(panel.includes('物料 A · 智能终端整机（组装成品）'));
+  assert.ok(panel.includes('物料 C · 接口主控板 V2'));
+  assert.ok(panel.includes('12 套') && panel.includes('6 pcs'));
+});
+
 test('客户 PO 新界面遵循公共控件、卡片、状态色和吸底操作栏规范', () => {
   const data = createMockData();
   const view = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });

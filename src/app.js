@@ -52,13 +52,13 @@ import {
   parseNum
 } from './model.js';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=uxfix1';
+import { createStore, queueMatches } from './store.js?v=multi1';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=density60';
+import { renderOrdersView } from './views/ordersView.js?v=multi1';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
@@ -2184,7 +2184,7 @@ function init() {
     const h = location.hash.replace('#', '') || 'dashboard';
     if (ROUTES[h]) {
       if (inspector.open && h !== store.state.route) { suspendFormDraft(inspector,{save:true}); inspector.close(); }
-      if(h!==store.state.route){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];}
+      if(h!==store.state.route){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];store.state.filters.expandedPoRows=[];}
       store.state.route = h;
       document.getElementById('sidebar').dataset.open = 'false';
       document.getElementById('toggle-nav').setAttribute('aria-expanded','false');
@@ -2480,8 +2480,10 @@ function init() {
     if(convertCpo){openCustomerPOConvert(convertCpo.dataset.convertCpo);return;}
     const toggleCompany=e.target.closest('[data-toggle-company]');
     if(toggleCompany){const ids=new Set(store.state.filters.expandedCompanies||[]);const id=toggleCompany.dataset.toggleCompany;if(ids.has(id))ids.delete(id);else ids.add(id);store.state.filters.expandedCompanies=[...ids];renderShell();return;}
+    const togglePoItems=e.target.closest('[data-toggle-po-items]');
+    if(togglePoItems){const ids=new Set(store.state.filters.expandedPoRows||[]);const id=togglePoItems.dataset.togglePoItems;if(ids.has(id))ids.delete(id);else ids.add(id);store.state.filters.expandedPoRows=[...ids];renderShell();return;}
     const dimensionBtn=e.target.closest('[data-order-dimension]');
-    if(dimensionBtn){const next=dimensionBtn.dataset.orderDimension;if(store.state.filters.orderDimension!==next){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];}store.state.filters.orderDimension=next;renderShell();return;}
+    if(dimensionBtn){const next=dimensionBtn.dataset.orderDimension;if(store.state.filters.orderDimension!==next){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];store.state.filters.expandedPoRows=[];}store.state.filters.orderDimension=next;renderShell();return;}
     if(e.target.closest('[data-toggle-po-history]')){store.state.filters.showCompletedPOs=!store.state.filters.showCompletedPOs;renderShell();return;}
     if (e.target.closest('[data-create-order]')) { openNewOrderModal(store.state.filters.orderCategory==='PRODUCTION'?'PRODUCTION':'RD_SAMPLE'); return; }
     if(e.target.closest('[data-shipping-clear]')){
@@ -2588,7 +2590,7 @@ function init() {
     const reset=e.target.closest('[data-reset-page]');
     if(reset){
       const defaults={
-        orders:{shipping:{},orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ACTIVE',orderSortField:'smart',orderSortDir:'asc',orderQuery:'',expandedOrders:undefined,expandedCompanies:[],showCompletedPOs:false},
+        orders:{shipping:{},orderPlace:'主仓库',orderCategory:'ALL',orderStatus:'ACTIVE',orderSortField:'smart',orderSortDir:'asc',orderQuery:'',expandedOrders:undefined,expandedCompanies:[],expandedPoRows:[],showCompletedPOs:false},
         dashboard:{stockQuery:'',stockScope:'focus',location:'主仓库'},
         ledger:{ledgerPlace:'主仓库',ledgerQuery:'',ledgerGroup:'all'},
         partners:{partnerQuery:'',partnerType:'ALL'},

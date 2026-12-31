@@ -9,7 +9,7 @@ import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
-import { renderCustomerPOView } from './customerPOView.js?v=cpo53';
+import { renderCustomerPOView } from './customerPOView.js?v=multi1';
 import { orderReadiness } from '../orderReadiness.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js';
@@ -286,10 +286,15 @@ export function renderOrdersView(data, state) {
     return `<details class="order-lane" ${['Done','Cancelled'].includes(status)?'':'open'}><summary><i data-lane="${status}"></i>${label}<small>${group.length}</small></summary>
       ${group.map(({o,lines,alert,stamp,progress})=>{
         const active = lines.filter(l => l.Line_Status !== 'Cancelled');
-
+        const cardExpandable=active.length>=2;
+        const cardExpanded=cardExpandable&&expandedOrders.has(o.Order_ID);
         const cardReq = active.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
         const cardFul = active.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
         const cardPct = cardReq > 0 ? Math.min(100, Math.round((cardFul / cardReq) * 100)) : 0;
+        const cardLines=active.map(l=>{
+          const item=itemsById[l.Item_ID];
+          return `<div class="order-card-line"><span><strong>${escapeHtml(item?.Item_Name||l.Item_ID)}</strong>${cleanLotTag(l.Spec_Variant)?`<small>${escapeHtml(cleanLotTag(l.Spec_Variant))}</small>`:''}</span><span class="mono">${parseNum(l.Fulfilled_Qty)} / ${parseNum(l.Requested_Qty)} ${escapeHtml(item?.Unit||'件')}</span></div>`;
+        }).join('');
         return `<div class="order-card-wrap" data-inspect-id="${escapeHtml(o.Order_ID)}"><button type="button" draggable="true" data-order-grip="${escapeHtml(o.Order_ID)}" class="order-grip" title="同一状态内移动订单" aria-label="调整卡片顺序">${icon('grip')}</button><button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
           <small class="mono" style="display:flex;justify-content:space-between;gap:0.4rem;width:100%;"><span>${escapeHtml(o.Order_ID)}</span><span class="muted">${escapeHtml(stamp.day || stamp.primary)}</span></small>
@@ -298,7 +303,7 @@ export function renderOrdersView(data, state) {
           <span>${escapeHtml(active.slice(0,2).map(l=>(itemsById[l.Item_ID]?.Item_Name || l.Item_ID)+'（'+placeName(place)+' '+placeQty(invMap.get(l.Item_ID),place)+'）').join('、'))}${active.length>2?'…':''}</span>
           ${cardReq > 0 ? `<div class="fulfill-track" style="width:100%;margin:4px 0 2px;"><div class="fulfill-fill ${cardPct === 0 ? 'is-zero' : ''} ${cardPct >= 100 ? 'is-done' : ''}" style="width:${cardPct}%"></div></div>` : ''}
           <small>${escapeHtml(progress.summary)} ${!alert.isClosed && alert.earliestPlanned ? ` · <b class="${alert.overdueDays>0?'late':''}">${escapeHtml(alert.earliestPlanned)}</b>` : ''}</small>
-        </button></div>`;
+        </button>${cardExpandable?`<button type="button" class="order-card-disclosure" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${cardExpanded}" aria-controls="card-lines-${escapeHtml(o.Order_ID)}" aria-label="${cardExpanded?'收起':'展开'} ${escapeHtml(o.Order_ID)} 的 ${active.length} 项物料明细" title="${cardExpanded?'收起':'展开'}物料明细"><span>物料明细 <b>${active.length}</b> 项</span><small>${cardExpanded?'收起':'展开'}</small><i aria-hidden="true"></i></button>${cardExpanded?`<div class="order-card-details" id="card-lines-${escapeHtml(o.Order_ID)}">${cardLines}</div>`:''}`:''}</div>`;
       }).join('') || '<p class="muted">暂无单据</p>'}</details>`;
   }).join('') : '';
   const dnKind = state.filters.dnKind || 'out';
@@ -426,8 +431,12 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const readiness=orderReadiness(o,displayLines,id=>invMap.get(id)?.localQty||0,itemsById);
               const visibleCount=(contentLines.length?contentLines:displayLines).length;
               const contentHeadline=!skuList.length?'暂无物料':visibleCount<=1?skuList[0].name:`${skuList[0].name} 等 ${visibleCount} 项`;
-              const inlineExpandable=!dnMode&&displayLines.length>=2&&displayLines.length<=3;
-              const autoExpand=autoExpandDefaults&&!alert.isClosed&&openLines.length>0&&inlineExpandable&&(readiness.tone==='short'||['overdue','stale_overdue','today'].includes(alert.deliveryLevel));
+              // Any order with more than one visible line gets an explicit disclosure.
+              // Risk-based default expansion stays limited to compact 2–3 line rows;
+              // larger bills of material remain manually expandable without flooding the register.
+              const inlineExpandable=!dnMode&&displayLines.length>=2;
+              const compactPreview=inlineExpandable&&displayLines.length<=3;
+              const autoExpand=autoExpandDefaults&&!alert.isClosed&&openLines.length>0&&compactPreview&&(readiness.tone==='short'||['overdue','stale_overdue','today'].includes(alert.deliveryLevel));
               const isExpanded = dnMode ? selectable.length > 0 : (inlineExpandable && (expandedOrders.has(o.Order_ID) || autoExpand));
 
               const renderLineItemsHtml = () => displayLines.length ? displayLines.map(l => {
