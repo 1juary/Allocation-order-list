@@ -58,7 +58,7 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=multi1';
+import { renderOrdersView } from './views/ordersView.js?v=align1';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';

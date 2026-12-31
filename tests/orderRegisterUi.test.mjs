@@ -62,6 +62,8 @@ test('行内展开权限：单项无箭头，所有 2 项及以上订单都可�
   const html = renderOrdersView(base, state);
   assert.equal(html.includes('data-toggle-order-expand="ORD-202612-001"'), false);
   assert.ok(html.includes('data-toggle-order-expand="ORD-202612-003"'));
+  assert.equal((html.match(/class="order-expand-spacer"/g) || []).length, 4, '每个无箭头订单保留同宽展开槽');
+  assert.equal((html.match(/class="order-expand-btn"/g) || []).length, 1, '只有多物料订单渲染可点击箭头');
   const many = structuredClone(base);
   const source = many.Order_Line.find(line => line.Order_ID === 'ORD-202612-001');
   for (let i = 0; i < 7; i += 1) many.Order_Line.push({ ...source, Order_Line_ID: 'OL-EXTRA-' + i });
@@ -72,6 +74,16 @@ test('行内展开权限：单项无箭头，所有 2 项及以上订单都可�
   const collapsedLarge = renderOrdersView(many, { ...state, filters: { ...state.filters, expandedOrders: ['ORD-202612-003'] } });
   assert.match(collapsedLarge, /data-toggle-order-expand="ORD-202612-001" aria-expanded="false"/);
   assert.equal(collapsedLarge.includes('data-movable="lines:ORD-202612-001"'), false);
+});
+
+test('有无展开箭头的订单首列使用相同 28px 操作槽，订单文字起始位置一致', () => {
+  const css = readFileSync('styles/order-register.css', 'utf8');
+  const button = css.match(/\.modern-register \.orders-table \.order-expand-btn \{([\s\S]*?)\}/)?.[1] || '';
+  const spacer = css.match(/\.modern-register \.orders-table \.order-expand-spacer \{([\s\S]*?)\}/)?.[1] || '';
+  assert.match(button, /width:\s*28px/);
+  assert.match(spacer, /width:\s*28px/);
+  assert.match(spacer, /flex:\s*none/);
+  assert.match(spacer, /display:\s*inline-block/);
 });
 
 test('看板卡片对多物料订单提供独立展开箭头，单项卡片不显示；展开后列出全部明细', () => {
