@@ -61,7 +61,7 @@
 .po-empty-line{padding:14px 6px;border-top:1px dashed #d7dee8;color:var(--po-muted);font-size:13px}.po-history-toggle{margin-top:12px}.po-company-actions .sm{background:var(--po-panel)}
 .po-empty{padding:48px 20px;color:var(--po-muted);text-align:center}.po-empty strong{display:block;margin-bottom:6px;color:var(--po-ink);font-size:15px}.po-empty p{margin:0 0 14px;font-size:13px}
 /* Centered customer PO forms */
-dialog.center-modal:has(#customer-po-form),dialog.center-modal:has(#customer-po-convert-form){width:min(54rem,calc(100vw - 2rem))}
+dialog.center-modal:has(#customer-po-form),dialog.center-modal:has(#customer-po-convert-form){width:min(1120px,calc(100vw - 2rem))}
 #customer-po-form,#customer-po-convert-form{width:100%;min-width:0!important;max-width:none;gap:14px}
 .cpo-card{min-width:0;padding:16px;border:1px solid var(--dialog-line,#d9e2ed);border-radius:12px;background:#fff}.cpo-card>[hidden]{display:none!important}
 .cpo-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}.cpo-card-head>div{min-width:0}

@@ -8,7 +8,7 @@ import './components/drawerHelp.js?v=drawer61';
 import {bindDestination,bindReturn} from './routing.js?v=drawer62';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {rememberOutboundRows, composeOutboundRows} from './outboundDraft.js';
-import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=r3fix1';
+import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=r7cpo1';
 import {listDrafts, saveDraft, removeDraft} from './formDrafts.js?v=r3fix1';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
 import {holderStock} from './shipping.js';
@@ -34,38 +34,39 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=drawer62'
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=r6scroll1';
-import { renderOrderPortalHtml } from './components/orderPortal.js?v=r6scroll1';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=r7cpo1';
+import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=r6scroll1';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=r7cpo1';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=r6scroll1';
+} from './components/orderModal.js?v=r7cpo1';
 import {
   cleanLotTag,
   computeDashboardMetrics,
   escapeHtml,
   extractProjectScopes,
   parseNum
-} from './model.js?v=r6scroll1';
+} from './model.js?v=r7cpo1';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=r6scroll1';
+import { createStore, queueMatches } from './store.js?v=r7cpo1';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=r6scroll1';
+import { renderOrdersView } from './views/ordersView.js?v=r7cpo1';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
 import { createBackgroundSync, BACKGROUND_SYNC_INTERVAL_MS } from './backgroundSync.js?sync46';
 import { popoverPosition } from './components/filterPopover.js?v=drawer61';
-import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=cpo53';
+import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=r7cpo1';
+import { openShipmentOrdersForPo } from './customerPO.js?v=r7cpo1';
 
 const ROUTES = {
   dashboard: ['EXECUTIVE & OPS', '总览驾驶舱', renderDashboardView],
@@ -618,7 +619,7 @@ function normalizeActionDrawerPrefill(tab, prefill = {}) {
   const hasExplicit = Boolean(
     prefill.Item_ID || prefill.Parent_Item_ID || prefill.Component_Item_ID ||
     (Array.isArray(prefill.Items) && prefill.Items.length) ||
-    prefill.Ref_Order_ID || prefill.Ref_Order_Line_ID
+    prefill.Ref_Order_ID || prefill.Ref_Order_Line_ID || prefill.PO_ID
   );
   let next = { ...prefill };
   if (!hasExplicit) {
@@ -994,7 +995,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     })) : [];
     const captureOutboundRows = () => rememberOutboundRows(outboundRowCache, readOutboundRows());
     const defaultRowsFor = oid => (store.state.data.Order_Line || [])
-      .filter(l => l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled')
+      .filter(l => l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled' && Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)) > 0)
       .map(l => ({
         Item_ID: l.Item_ID,
         Lot_Spec_Tag: l.Spec_Variant || '',
@@ -1015,7 +1016,7 @@ function bindActionDrawerForm(tab, container, dlg) {
     const renderOutboundPeers = () => {
       if(!outPeerWrap)return;
       const primary=(store.state.data.Order_Master||[]).find(o=>o.Order_ID===ordSel.value);
-      const peers=primary?(store.state.data.Order_Master||[]).filter(o=>o.Order_ID!==primary.Order_ID&&o.Partner_ID===primary.Partner_ID&&['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category)&&!['Done','Cancelled'].includes(o.Status)&&(store.state.data.Order_Line||[]).some(l=>l.Order_ID===o.Order_ID&&!['Done','Cancelled'].includes(l.Line_Status))):[];
+      const peers=primary?(store.state.data.Order_Master||[]).filter(o=>o.Order_ID!==primary.Order_ID&&o.Partner_ID===primary.Partner_ID&&['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category)&&!['Done','Cancelled'].includes(o.Status)&&(!form.dataset.outPoId||o.PO_ID===form.dataset.outPoId)&&(store.state.data.Order_Line||[]).some(l=>l.Order_ID===o.Order_ID&&!['Done','Cancelled'].includes(l.Line_Status)&&Math.max(0,parseNum(l.Requested_Qty)-parseNum(l.Fulfilled_Qty))>0)):[];
       outPeerWrap.hidden=!peers.length;
       outPeerWrap.querySelector('#out-peer-orders').innerHTML=peers.map(o=>`<label class="out-peer-option"><input type="checkbox" name="Extra_Order_ID" value="${escapeHtml(o.Order_ID)}"><span class="out-peer-copy"><strong class="mono">${escapeHtml(o.Order_ID)}</strong><small>${escapeHtml((store.state.data.Customer_PO||[]).find(p=>p.PO_ID===o.PO_ID)?.PO_No||'未绑定 PO')}</small></span></label>`).join('');
     };
@@ -2485,6 +2486,24 @@ function init() {
     if(newCpoBtn){openCustomerPOModal({type:newCpoBtn.dataset.newCpo,companyId:newCpoBtn.dataset.companyId||''});return;}
     const editCpoBtn=e.target.closest('[data-edit-cpo]');
     if(editCpoBtn){const po=(store.state.data.Customer_PO||[]).find(p=>p.PO_ID===editCpoBtn.dataset.editCpo);if(po)openCustomerPOModal({type:po.PO_Type,editPo:po});return;}
+    const dispatchPo=e.target.closest('[data-dispatch-po]');
+    if(dispatchPo){
+      const poId=dispatchPo.dataset.dispatchPo;
+      const orders=openShipmentOrdersForPo(store.state.data,poId);
+      if(!orders.length){toast('该客户 PO 暂无待发 ORD，请先新建出货单','info');return;}
+      if(orders.length===1){
+        const {order,lines}=orders[0];
+        const contact=(store.state.data.Contact_Master||[]).find(c=>c.Contact_ID===order.Contact_ID&&c.Partner_ID===order.Partner_ID);
+        openActionDrawer('outbound',{
+          PO_ID:poId,Ref_Order_ID:order.Order_ID,Partner_ID:order.Partner_ID||'',
+          Shipping_Address_Snapshot:contact?.Shipping_Address||'',
+          Items:lines.map(line=>({Item_ID:line.Item_ID,Lot_Spec_Tag:line.Spec_Variant||'',Qty:Math.max(1,parseNum(line.Requested_Qty)-parseNum(line.Fulfilled_Qty)),Ref_Order_ID:order.Order_ID,Ref_Order_Line_ID:line.Order_Line_ID}))
+        });
+      }else{
+        openActionDrawer('outbound',{PO_ID:poId});
+      }
+      return;
+    }
     const newOrdForPo=e.target.closest('[data-new-ord-for-po]');
     if(newOrdForPo){openNewOrderModal('SO_FORMAL',{poId:newOrdForPo.dataset.newOrdForPo});return;}
     const convertCpo=e.target.closest('[data-convert-cpo]');

@@ -1,4 +1,4 @@
-import { activePoLines, poMetrics } from '../customerPO.js?v=po53';
+import { activePoLines, poMetrics } from '../customerPO.js?v=r7cpo1';
 import { escapeHtml, parseNum } from '../model.js';
 import { lockFormOnce } from '../submitLock.js';
 import { icon } from '../icons.js';
@@ -6,8 +6,11 @@ import { businessDate } from '../dispatch.js';
 
 export function renderCustomerPOLineRow(data, line = {}) {
   const items = (data.Item_Master || []).filter(i => i.Item_Type !== 'KIT' && i.Status !== 'Deprecated' || i.Item_ID === line.Item_ID);
+  const itemLabel = i => [i.Item_ID, i.Item_Name, i.Drawing_Number].filter(Boolean).join(' · ');
+  const selectedItem = items.find(i => i.Item_ID === line.Item_ID);
+  const selectedLabel = selectedItem ? itemLabel(selectedItem) : '';
   return `<div class="cpo-line-row" data-po-line-id="${escapeHtml(line.PO_Line_ID || '')}">
-    <select class="cpo-item" aria-label="白名单物料" required><option value="">选择允许出货的物料</option>${items.map(i => `<option value="${escapeHtml(i.Item_ID)}" ${i.Item_ID === line.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_ID)} · ${escapeHtml(i.Item_Name)}</option>`).join('')}</select>
+    <select data-lookup="item" class="cpo-item${selectedLabel ? '' : ' is-placeholder'}" aria-label="白名单物料" title="${escapeHtml(selectedLabel)}" required><option value="">选择允许出货的物料</option>${items.map(i => `<option value="${escapeHtml(i.Item_ID)}" ${i.Item_ID === line.Item_ID ? 'selected' : ''}>${escapeHtml(itemLabel(i))}</option>`).join('')}</select>
     <input class="cpo-qty" aria-label="授权数量" type="number" min="1" step="1" value="${escapeHtml(line.Ordered_Qty || 1)}" required>
     <input class="cpo-date" aria-label="计划交付日期" type="date" value="${escapeHtml(line.Planned_Date || '')}">
     <input class="cpo-notes" aria-label="物料备注" placeholder="备注（选填）" value="${escapeHtml(line.Notes || '')}">
@@ -64,14 +67,33 @@ export function bindCustomerPOForm(form, data, { onSave }) {
   };
   company?.addEventListener('change', syncReference);
   syncReference();
-  form.querySelector('#btn-add-cpo-line')?.addEventListener('click', () => lines.insertAdjacentHTML('beforeend', renderCustomerPOLineRow(data, {})));
+  const syncItemChoices = () => {
+    const rows = [...lines.querySelectorAll('.cpo-line-row')];
+    for (const row of rows) {
+      const select = row.querySelector('.cpo-item');
+      if (!select) continue;
+      const usedByOthers = new Set(rows.filter(other => other !== row).map(other => other.querySelector('.cpo-item')?.value).filter(Boolean));
+      for (const option of select.options) {
+        if (!option.value) continue;
+        const duplicate = usedByOthers.has(option.value) && option.value !== select.value;
+        option.disabled = duplicate;
+        option.hidden = duplicate;
+      }
+      select.classList.toggle('is-placeholder', !select.value);
+      select.title = select.value ? (select.selectedOptions[0]?.textContent || '').trim() : '';
+    }
+  };
+  form.querySelector('#btn-add-cpo-line')?.addEventListener('click', () => { lines.insertAdjacentHTML('beforeend', renderCustomerPOLineRow(data, {})); syncItemChoices(); });
+  lines.addEventListener('change', e => { if (e.target.matches('.cpo-item')) syncItemChoices(); });
   lines.addEventListener('click', e => {
     const btn = e.target.closest('.cpo-remove-line');
     if (!btn) return;
     const rows = lines.querySelectorAll('.cpo-line-row');
-    if (rows.length === 1) { rows[0].querySelector('.cpo-item').value = ''; rows[0].querySelector('.cpo-qty').value = '1'; return; }
+    if (rows.length === 1) { rows[0].querySelector('.cpo-item').value = ''; rows[0].querySelector('.cpo-qty').value = '1'; syncItemChoices(); return; }
     btn.closest('.cpo-line-row').remove();
+    syncItemChoices();
   });
+  syncItemChoices();
   lockFormOnce(form, async () => {
     if (!form.reportValidity()) return false;
     const fd = Object.fromEntries(new FormData(form).entries());

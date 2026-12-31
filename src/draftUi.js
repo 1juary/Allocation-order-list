@@ -179,7 +179,7 @@ function restoreCustomerPOLines(form, records) {
   const rows = ensureRows(form, '#cpo-lines', '.cpo-line-row', '#btn-add-cpo-line', Math.max(1, records.length));
   rows.forEach((row, i) => {
     const rec = records[i] || { Item_ID: '', Ordered_Qty: 1, Planned_Date: '', Notes: '' };
-    const item = row.querySelector('.cpo-item'); if (item) item.value = rec.Item_ID || '';
+    const item = row.querySelector('.cpo-item'); if (item) { item.value = rec.Item_ID || ''; item.classList.toggle('is-placeholder', !item.value); fire(item); }
     const qty = row.querySelector('.cpo-qty'); if (qty) qty.value = rec.Ordered_Qty ?? 1;
     const date = row.querySelector('.cpo-date'); if (date) date.value = rec.Planned_Date || '';
     const notes = row.querySelector('.cpo-notes'); if (notes) notes.value = rec.Notes ?? '';

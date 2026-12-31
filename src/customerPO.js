@@ -64,6 +64,25 @@ export function poMetrics(data, poId) {
   };
 }
 
+// Orders that can actually be shipped against this customer commitment.
+// Completed/cancelled orders and exhausted lines are deliberately excluded so
+// the PO row never opens an empty shipment drawer.
+export function openShipmentOrdersForPo(data, poId) {
+  if (!poId) return [];
+  const isOpen = value => !['Done', 'Cancelled'].includes(String(value || 'Open'));
+  return (data.Order_Master || [])
+    .filter(order => order.Order_Category === 'SO_FORMAL' && order.PO_ID === poId && isOpen(order.Status))
+    .map(order => ({
+      order,
+      lines: (data.Order_Line || []).filter(line => line.Order_ID === order.Order_ID && isOpen(line.Line_Status) && Math.max(0, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) > 0)
+    }))
+    .filter(entry => entry.lines.length)
+    .sort((a, b) => {
+      const earliest = entry => entry.lines.map(line => line.Planned_Date || '9999-12-31').sort()[0];
+      return earliest(a).localeCompare(earliest(b)) || a.order.Order_ID.localeCompare(b.order.Order_ID);
+    });
+}
+
 export function companyPoGroups(data) {
   const companies = new Map((data.Partner_Master || []).map(p => [p.Partner_ID, p]));
   const groups = new Map();

@@ -2,7 +2,7 @@ import {helpDot} from './helpDot.js?v=drawer61';
 import {materialLine,stepper} from './materialLine.js?v=drawer62';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
-import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=r6scroll1';
+import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=r7cpo1';
 import { inStockLots, resolveDeductLotTag } from '../search.js';
 import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
 
@@ -196,13 +196,16 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   }
 
   if (tab === 'outbound') {
+    const hasPendingQty = l => !['Done', 'Cancelled'].includes(l.Line_Status) && Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)) > 0;
     const openOutOrders = (data.Order_Master || []).filter(o =>
       (o.Order_Category === 'SO_FORMAL' || o.Order_Category === 'RD_SAMPLE') &&
       o.Status !== 'Done' && o.Status !== 'Cancelled' &&
-      (linesByOrder[o.Order_ID] || []).some(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled')
+      (linesByOrder[o.Order_ID] || []).some(hasPendingQty)
     );
-    const outOrderOpts = `<option value="">— 不关联发货单（现场临时直发）—</option>` + openOutOrders.map(o => {
-      const openLines = (linesByOrder[o.Order_ID] || []).filter(l => l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled');
+    const scopedOrders = prefill.PO_ID ? openOutOrders.filter(o => o.PO_ID === prefill.PO_ID) : openOutOrders;
+    const orderPlaceholder = prefill.PO_ID ? '— 选择该客户 PO 下的待发 ORD —' : '— 不关联发货单（现场临时直发）—';
+    const outOrderOpts = `<option value="">${orderPlaceholder}</option>` + scopedOrders.map(o => {
+      const openLines = (linesByOrder[o.Order_ID] || []).filter(hasPendingQty);
       const ptn = partnersById[o.Partner_ID];
       const cnt = contactsById[o.Contact_ID];
       const summary = openLines.map(l => `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty))}`).join(' + ');
@@ -224,10 +227,10 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     ).join('');
 
     return `
-      <form id="action-drawer-form" data-action="recordOutbound" class="form-stack">
+      <form id="action-drawer-form" data-action="recordOutbound" data-out-po-id="${escapeHtml(prefill.PO_ID || '')}" class="form-stack">
         <div class="field order-link-field">
           <div class="order-link-head"><span>关联发货单 ${helpDot('选填 · 自动带入收货资料与待发物料')}</span><span data-fill-slot></span></div>
-          <select data-lookup="order" id="out-order-select">${outOrderOpts}</select>
+          <select data-lookup="order" id="out-order-select" ${prefill.PO_ID ? 'required' : ''}>${outOrderOpts}</select>
           <div id="out-peer-wrap" class="out-peer-wrap" hidden><div class="out-peer-head"><strong>同交付对象合包</strong><small>可勾选其他 ORD；仍按各自订单行核销</small></div><div id="out-peer-orders" class="out-peer-options"></div></div>
         </div>
 

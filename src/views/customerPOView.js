@@ -1,4 +1,4 @@
-import { companyPoGroups, poMetrics } from '../customerPO.js';
+import { companyPoGroups, openShipmentOrdersForPo, poMetrics } from '../customerPO.js?v=r7cpo1';
 import { escapeHtml, parseNum } from '../model.js';
 import { icon } from '../icons.js';
 
@@ -42,6 +42,10 @@ function renderPoColumns() {
 
 function renderPoRow(data, p, opts = {}) {
   const m = p.metrics, status = poStatus(p);
+  const shippableOrders = openShipmentOrdersForPo(data, p.po.PO_ID);
+  const shippingAction = shippableOrders.length
+    ? `<button type="button" class="primary sm" data-dispatch-po="${escapeHtml(p.po.PO_ID)}" title="该客户 PO 下有 ${shippableOrders.length} 张待发 ORD；在发货抽屉核对并选择">发起发货</button><button type="button" class="ghost-btn sm" data-new-ord-for-po="${escapeHtml(p.po.PO_ID)}">新建出货单</button>`
+    : `<button type="button" class="primary sm" data-new-ord-for-po="${escapeHtml(p.po.PO_ID)}">新建出货单</button>`;
   const ref = p.po.Reference_PO_ID ? (data.Customer_PO || []).find(x => x.PO_ID === p.po.Reference_PO_ID) : null;
   const names = rowItems(data, p.po.PO_ID);
   const expandable = m.lines.length >= 2;
@@ -68,7 +72,7 @@ function renderPoRow(data, p, opts = {}) {
     <div class="po-cell-date mono">${m.overdueCount ? icon('warn') : ''}<span>${escapeHtml(dateText)}</span></div>
     <div class="po-cell-status"><span class="po-status ${status.tone}">${status.label}</span></div>
     <div class="po-cell-actions">
-      ${p.po.Status === 'Active' ? `<button type="button" class="primary sm" data-new-ord-for-po="${escapeHtml(p.po.PO_ID)}">发起出货</button><button type="button" class="ghost-btn sm" data-edit-cpo="${escapeHtml(p.po.PO_ID)}">编辑</button>${p.po.PO_Type === 'TEMP' ? `<button type="button" class="ghost-btn sm" data-convert-cpo="${escapeHtml(p.po.PO_ID)}">转正 / 合并</button>` : ''}` : `<button type="button" class="ghost-btn sm" data-show-po-history="1">查看历史</button>`}
+      ${p.po.Status === 'Active' ? `${shippingAction}<button type="button" class="ghost-btn sm" data-edit-cpo="${escapeHtml(p.po.PO_ID)}">编辑</button>${p.po.PO_Type === 'TEMP' ? `<button type="button" class="ghost-btn sm" data-convert-cpo="${escapeHtml(p.po.PO_ID)}">转正 / 合并</button>` : ''}` : `<button type="button" class="ghost-btn sm" data-show-po-history="1">查看历史</button>`}
     </div>
   </div>`;
   if(!expanded)return main;

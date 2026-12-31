@@ -4,10 +4,10 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
 import { createMockData } from '../src/mock.js';
-import { companyPoGroups, convertCustomerPOLocal, poMetrics, saveCustomerPOLocal, validateOrderAgainstPO } from '../src/customerPO.js';
+import { companyPoGroups, convertCustomerPOLocal, openShipmentOrdersForPo, poMetrics, saveCustomerPOLocal, validateOrderAgainstPO } from '../src/customerPO.js';
 import { renderCustomerPOView } from '../src/views/customerPOView.js';
 import { renderOrdersView } from '../src/views/ordersView.js';
-import { renderCustomerPOFormHtml, renderConversionFormHtml } from '../src/components/customerPOModal.js';
+import { renderCustomerPOLineRow, renderCustomerPOFormHtml, renderConversionFormHtml } from '../src/components/customerPOModal.js';
 import { renderActionDrawer } from '../src/components/actionDrawer.js';
 import { renderOrderModalHtml } from '../src/components/orderModal.js';
 import { createStore } from '../src/store.js';
@@ -230,7 +230,7 @@ test('本地订单保留交付对象，契约公司从 PO 写入；发货汇总�
 test('公司视图平级展示正式与临时区域，默认藏已完成但保留风险摘要和三个入口', () => {
   const data = createMockData();
   const html = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
-  for (const text of ['按公司', '按订单平铺', '按出货单 ORD', '正式订单', '临时订单（待补签）', 'PO-X-20261220', 'TMP-2612-01', '参考 PO-X-20261220', '发起出货', '转正 / 合并']) assert.ok(html.includes(text), text);
+  for (const text of ['按公司', '按订单平铺', '按出货单 ORD', '正式订单', '临时订单（待补签）', 'PO-X-20261220', 'TMP-2612-01', '参考 PO-X-20261220', '新建出货单', '转正 / 合并']) assert.ok(html.includes(text), text);
   assert.ok(html.includes('显示已履约 / 已合并 (1)'));
   assert.equal(html.includes('PO-X-20261201'), false);
   const history = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'], showCompletedPOs: true } });
@@ -287,6 +287,64 @@ test('客户 PO 新界面遵循公共控件、卡片、状态色和吸底操作�
   assert.ok(convert.includes('class="cpo-choice"'));
   assert.ok(convert.includes('class="cpo-preview-scroll"'));
   for (const rule of ['var(--ui-control', 'var(--ui-small', '.cpo-card{', '.cpo-line-row{', '#action-drawer-form .out-peer-wrap{', '@media(max-width:560px)']) assert.ok(css.includes(rule), rule);
+});
+
+test('客户 PO 表单加宽并复用发起发货的搜索型物料选择器，已占用物料在其余行停用', () => {
+  const css = readFileSync('styles/customer-po.css', 'utf8');
+  assert.match(css, /dialog\.center-modal:has\(#customer-po-form\),dialog\.center-modal:has\(#customer-po-convert-form\)\{width:min\(1120px,calc\(100vw - 2rem\)\)\}/);
+  const modal = readFileSync('src/components/customerPOModal.js', 'utf8');
+  assert.ok(modal.includes('<select data-lookup="item" class="cpo-item${selectedLabel ? \'\' : \' is-placeholder\'}"'));
+  assert.ok(modal.includes('option.disabled = duplicate;'));
+  assert.ok(modal.includes('option.hidden = duplicate;'));
+  assert.ok(modal.includes("lines.addEventListener('change', e => { if (e.target.matches('.cpo-item')) syncItemChoices(); });"));
+  assert.match(readFileSync('src/draftUi.js', 'utf8'), /const item = row\.querySelector\('\.cpo-item'\); if \(item\) \{ item\.value = rec\.Item_ID \|\| ''; item\.classList\.toggle\('is-placeholder', !item\.value\); fire\(item\); \}/);
+
+  const data = createMockData();
+  const selected = renderCustomerPOLineRow(data, { PO_Line_ID: 'CPL-003', Item_ID: 'ITM-003', Ordered_Qty: 6, Planned_Date: '2027-01-15', Notes: '配套' });
+  assert.match(selected, /<select data-lookup="item" class="cpo-item" aria-label="白名单物料" title="ITM-003 · 物料 C · 接口主控板 V2 · PN-SER-201" required>/);
+  assert.ok(selected.includes('>ITM-003 · 物料 C · 接口主控板 V2 · PN-SER-201</option>'));
+  const blank = renderCustomerPOLineRow(data, {});
+  assert.match(blank, /class="cpo-item is-placeholder" aria-label="白名单物料" title=""/);
+  assert.equal(blank.includes('PN-SER-201</option>'), true, '新行也提供带图号的完整物料候选');
+});
+
+test('客户 PO 的发起发货只绑定该 PO 的待发 ORD；没有待发 ORD 时明确新建出货单', () => {
+  const data = createMockData();
+  const addOrder = (id, overrides = {}, lineOverrides = {}) => {
+    data.Order_Master.push({ Order_ID: id, Order_Category: 'SO_FORMAL', PO_ID: 'CPO-002', Partner_ID: 'PRT-001', Contact_ID: 'CNT-001', Status: 'Open', ...overrides });
+    data.Order_Line.push({ Order_Line_ID: `OL-${id}`, Order_ID: id, Item_ID: 'ITM-001', Requested_Qty: 12, Fulfilled_Qty: 0, Line_Status: 'Open', Planned_Date: '2027-02-01', ...lineOverrides });
+  };
+  addOrder('ORD-X-DONE', { Status: 'Done' });
+  addOrder('ORD-X-CANCELLED', { Status: 'Cancelled' });
+  addOrder('ORD-X-EXHAUSTED', {}, { Requested_Qty: 12, Fulfilled_Qty: 12, Line_Status: 'Partial' });
+  addOrder('ORD-X-LINE-DONE', {}, { Line_Status: 'Done' });
+  addOrder('ORD-X-RD', { Order_Category: 'RD_SAMPLE' });
+  assert.deepEqual(openShipmentOrdersForPo(data, 'CPO-002'), [], '完成、取消、已发齐及非正式订单均不算待发');
+  let html = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
+  assert.equal(html.includes('data-dispatch-po="CPO-002"'), false);
+  assert.equal((html.match(/data-new-ord-for-po="CPO-002"/g) || []).length, 1);
+  assert.match(html, /data-new-ord-for-po="CPO-002"[^>]*>新建出货单</);
+
+  addOrder('ORD-X-LATE', {}, { Planned_Date: '2027-03-05' });
+  addOrder('ORD-X-EARLY', {}, { Planned_Date: '2027-01-20' });
+  addOrder('ORD-X-OTHER-PO', { PO_ID: 'CPO-003' }, { Planned_Date: '2027-01-01' });
+  const open = openShipmentOrdersForPo(data, 'CPO-002');
+  assert.deepEqual(open.map(entry => entry.order.Order_ID), ['ORD-X-EARLY', 'ORD-X-LATE']);
+  assert.equal(open.every(entry => entry.lines.length === 1 && entry.lines[0].Item_ID === 'ITM-001'), true);
+  html = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
+  assert.match(html, /data-dispatch-po="CPO-002"[^>]*>发起发货</);
+  assert.equal((html.match(/data-new-ord-for-po="CPO-002"/g) || []).length, 1, '仍保留新建下一张 ORD 的独立入口');
+  assert.match(html, /data-new-ord-for-po="CPO-002"[^>]*>新建出货单</);
+  assert.equal(html.includes('data-dispatch-po="CPO-001"'), false, '已履约历史 PO 不提供发起发货');
+
+  const drawer = renderActionDrawer('outbound', data, { PO_ID: 'CPO-002' });
+  assert.ok(drawer.includes('data-out-po-id="CPO-002"'));
+  assert.match(drawer, /id="out-order-select" required>/);
+  assert.ok(drawer.includes('— 选择该客户 PO 下的待发 ORD —'));
+  const options = drawer.match(/<select data-lookup="order" id="out-order-select"[^>]*>[\s\S]*?<\/select>/)?.[0] || '';
+  assert.ok(options.includes('ORD-X-EARLY') && options.includes('ORD-X-LATE'));
+  assert.equal(options.includes('ORD-X-EXHAUSTED'), false, '状态尚未收口但余量为零的 ORD 也不提供，避免带入虚假的 1 件');
+  assert.equal(options.includes('ORD-X-OTHER-PO') || options.includes('ORD-202612-002'), false, '从客户 PO 进入时只列该 PO 的待发 ORD');
 });
 
 test('表单显示公司、正式编号或 TMP 弱引用、白名单列；转正页提供三种目标方式', () => {

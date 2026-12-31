@@ -1,5 +1,5 @@
-import {ORDER_CATEGORY_META,escapeHtml} from '../model.js?v=r6scroll1';
-import {ORDER_POLICIES,PORTAL_GROUPS} from '../orderPolicies.js?v=r6scroll1';
+import {ORDER_CATEGORY_META,escapeHtml} from '../model.js?v=r7cpo1';
+import {ORDER_POLICIES,PORTAL_GROUPS} from '../orderPolicies.js?v=r7cpo1';
 
 export function renderOrderPortalHtml(){
   return `<div class="order-portal">
