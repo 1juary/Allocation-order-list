@@ -21,13 +21,13 @@ import {
   findDuplicateActiveItemName,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=r5blank1';
+} from '../model.js?v=r6scroll1';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
 import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';
-import { orderPolicy } from '../orderPolicies.js?v=r5blank1';
-import { subcontractEligibility,describeFrozenRecipe } from '../subcontractEligibility.js?v=r5blank1';
-import { productionPlanRequirements,compareProductionPlan } from '../productionPlan.js?v=r5blank1';
+import { orderPolicy } from '../orderPolicies.js?v=r6scroll1';
+import { subcontractEligibility,describeFrozenRecipe } from '../subcontractEligibility.js?v=r6scroll1';
+import { productionPlanRequirements,compareProductionPlan } from '../productionPlan.js?v=r6scroll1';
 
 // A field group is one UI module: hide it when every field inside is irrelevant.
 // Editing still needs Status for inbound/internal categories, but production status

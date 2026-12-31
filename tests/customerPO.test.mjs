@@ -253,6 +253,24 @@ test('客户 PO 多物料白名单提供内联展开箭头，单项不显示，�
   assert.ok(panel.includes('12 套') && panel.includes('6 pcs'));
 });
 
+test('公司视图可独立滚动浏览多公司，白名单明细为带完整提示的紧凑单行', () => {
+  const css = readFileSync('styles/customer-po.css', 'utf8');
+  assert.match(css, /\.po-company-list\{[^}]*align-content:start;grid-auto-rows:max-content[^}]*overscroll-behavior:contain/, '固定滚动区域时公司卡片不得被 grid 压扁');
+  assert.match(css, /\.customer-po-register>\.po-company-list\{flex:1 1 auto;min-height:0;overflow-y:auto\}/, '公司列表占用剩余视口高度并独立纵向滚动');
+  assert.match(css, /\.customer-po-register>\.po-head,\.customer-po-register>\.po-legacy-note\{flex:none\}/, '顶部工具区与提示不随公司列表滚走');
+  assert.ok(css.includes('.po-company-list::-webkit-scrollbar{width:10px}'));
+  assert.match(css, /\.po-expand-line\{[^}]*min-height:28px;padding:3px 2px;border-top/, '明细行压低最小高度与上下内边距');
+  assert.ok(css.includes('.po-expand-line>span{display:flex;align-items:baseline;gap:6px;min-width:0;flex:1}'));
+  assert.ok(css.includes('.po-expand-line>b{flex:none;margin-left:auto;'));
+
+  const data = createMockData();
+  const expanded = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'], expandedPoRows: ['CPO-002'] } });
+  const panel = expanded.match(/<div class="po-expand-panel" id="po-lines-CPO-002"[\s\S]*?<\/div><\/div>/)?.[0] || '';
+  assert.ok(panel.includes('<strong title="物料 A · 智能终端整机（组装成品）">物料 A · 智能终端整机（组装成品）</strong>'));
+  assert.ok(panel.includes('<small title="ITM-001 · 计划 2027-01-15">ITM-001 · 计划 2027-01-15</small>'));
+  assert.equal((panel.match(/ title="/g) || []).length, 4, '两项物料的名称与料号日期均保留完整悬停提示');
+});
+
 test('客户 PO 新界面遵循公共控件、卡片、状态色和吸底操作栏规范', () => {
   const data = createMockData();
   const view = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });

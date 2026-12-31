@@ -9,13 +9,13 @@ import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
 import {matches,orderText} from '../search.js';
 import { icon } from '../icons.js';
-import { renderCustomerPOView } from './customerPOView.js?v=multi1';
+import { renderCustomerPOView } from './customerPOView.js?v=r6scroll1';
 import { orderReadiness } from '../orderReadiness.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
-import { orderPolicy } from '../orderPolicies.js?v=r5blank1';
-import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r5blank1';
+import { orderPolicy } from '../orderPolicies.js?v=r6scroll1';
+import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r6scroll1';
 import {
   buildIndex,
   classifyOrderAlert,
@@ -26,7 +26,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js?v=r5blank1';
+} from '../model.js?v=r6scroll1';
 
 const STATUS_CN = {
   Open: '待执行',

@@ -74,7 +74,7 @@ function renderPoRow(data, p, opts = {}) {
   if(!expanded)return main;
   const details=`<div class="po-expand-panel" id="po-lines-${escapeHtml(p.po.PO_ID)}" data-po-lines="${escapeHtml(p.po.PO_ID)}">
     <div class="po-expand-head"><strong>白名单物料明细</strong><span>${m.lines.length} 项 · ${escapeHtml(p.po.PO_No)}</span></div>
-    <div class="po-expand-lines">${m.lines.map(l=>`<div class="po-expand-line"><span><strong>${escapeHtml(l.Item_Name)}</strong><small>${escapeHtml(l.Item_ID)}${l.Planned_Date?` · 计划 ${escapeHtml(l.Planned_Date)}`:' · 未定交期'}</small></span><b class="mono">${l.Ordered_Qty} ${escapeHtml(l.Unit||'件')}</b></div>`).join('')}</div>
+    <div class="po-expand-lines">${m.lines.map(l=>{const meta=`${l.Item_ID}${l.Planned_Date?` · 计划 ${l.Planned_Date}`:' · 未定交期'}`;return `<div class="po-expand-line"><span><strong title="${escapeHtml(l.Item_Name)}">${escapeHtml(l.Item_Name)}</strong><small title="${escapeHtml(meta)}">${escapeHtml(meta)}</small></span><b class="mono">${l.Ordered_Qty} ${escapeHtml(l.Unit||'件')}</b></div>`;}).join('')}</div>
   </div>`;
   return main+details;
 }
