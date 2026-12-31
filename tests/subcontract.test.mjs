@@ -9,6 +9,7 @@ import {planSubcontract} from '../src/subcontract.js';
 const gas = readFileSync(new URL('../gas/Code.gs',import.meta.url),'utf8');
 function fixture() {
   return {
+    Partner_Master:[{Partner_ID:'P',Partner_Name:'受托加工商',Partner_Type:'Supplier',Is_Archived:false}],
     Item_Master:['A','a','B','b','C'].map(Item_ID=>({Item_ID,Item_Name:Item_ID})),
     BOM_Recipe:[['B','A'],['B','a'],['C','B'],['C','b']].map(([Parent_Item_ID,Child_Item_ID],i)=>({
       Recipe_ID:'R'+i, Parent_Item_ID,Child_Item_ID,Qty_Per_Unit:1,Supply_Mode:i===1?'SUPPLIER':''})),

@@ -14,6 +14,8 @@ import { orderReadiness } from '../orderReadiness.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js';
 import { businessDate, eligibleLine } from '../dispatch.js';
+import { orderPolicy } from '../orderPolicies.js?v=r5fix1';
+import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r5fix1';
 import {
   buildIndex,
   classifyOrderAlert,
@@ -24,7 +26,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js?v=direction1';
+} from '../model.js?v=r5fix1';
 
 const STATUS_CN = {
   Open: '待执行',
@@ -432,6 +434,15 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const compactPreview=inlineExpandable&&displayLines.length<=3;
               const autoExpand=autoExpandDefaults&&!alert.isClosed&&openLines.length>0&&compactPreview&&(readiness.tone==='short'||['overdue','stale_overdue','today'].includes(alert.deliveryLevel));
               const isExpanded = dnMode ? selectable.length > 0 : (inlineExpandable && (expandedOrders.has(o.Order_ID) || autoExpand));
+              let frozenRecipeProblem=false;
+              if(o.Order_Category==='SUBCONTRACT'){
+                const activeSubLines=lines.filter(line=>line.Line_Status!=='Cancelled');
+                frozenRecipeProblem=activeSubLines.some(line=>{
+                  const snapshot=(data.Subcontract_BOM||[]).find(row=>row.Order_Line_ID===line.Order_Line_ID);
+                  if(!snapshot)return false;
+                  try{return !isUsableFrozenRecipe(JSON.parse(snapshot.Recipe_JSON||'[]'));}catch{return true;}
+                });
+              }
 
               const renderLineItemsHtml = () => displayLines.length ? displayLines.map(l => {
                 const it = itemsById[l.Item_ID];
@@ -499,9 +510,9 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                   </div></td>
                   <td class="orders-col-content"><div class="order-sku-summary" title="${escapeHtml([detailFull||'暂无物料',o.Purpose_Background||''].filter(Boolean).join(' · '))}"><span class="order-sku-lead">${escapeHtml(contentHeadline)}</span></div></td>
                   <td class="orders-col-stock"><span class="order-readiness ${escapeHtml(readiness.tone)}" title="${escapeHtml(readiness.title)}">${readiness.tone==='short'?icon('warn'):''}<span>${escapeHtml(readiness.label)}</span></span></td>
-                  <td class="orders-col-lines"><div class="order-progress-line"><strong class="mono">${escapeHtml(progressText)}</strong><span class="status-inline" data-state="${escapeHtml(stateKey)}"><span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(statusLabel)}</span></span></div><div class="order-modern-meter" aria-hidden="true"><i class="${progressPct>=100?'is-done':''}" style="width:${progressPct}%"></i></div><span class="execution-summary" hidden></span>${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div class="order-cancel-note">有取消交付记录</div>':''}</td>
+                  <td class="orders-col-lines"><div class="order-progress-line"><strong class="mono">${escapeHtml(progressText)}</strong><span class="status-inline" data-state="${escapeHtml(stateKey)}"><span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(statusLabel)}</span></span></div><div class="order-modern-meter" aria-hidden="true"><i class="${progressPct>=100?'is-done':''}" style="width:${progressPct}%"></i></div><span class="execution-summary" hidden></span>${frozenRecipeProblem?'<div class="order-cancel-note">配方冻结异常：无法发料，需核对后取消重建</div>':''}${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div class="order-cancel-note">有取消交付记录</div>':''}</td>
                   <td class="orders-col-due">${dueCell(alert,statusRaw,today)}</td>
-                  <td class="orders-col-actions"><div class="orders-actions-wrap">${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category==='SUBCONTRACT'?`<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`:!alert.isClosed&&openLines.length>0?(openLines.length>1?(isInbound?`<button type="button" class="row-action-btn" data-exec-order-in="${escapeHtml(o.Order_ID)}">批量到货(${openLines.length})</button>`:isInternal?`<button type="button" class="row-action-btn" data-exec-order-move="${escapeHtml(o.Order_ID)}">批量调拨(${openLines.length})</button>`:`<button type="button" class="row-action-btn" data-exec-order-out="${escapeHtml(o.Order_ID)}">批量发货(${openLines.length})</button>`):isInternal?`<button type="button" class="row-action-btn" data-exec-move="${escapeHtml(openLines[0].Order_Line_ID)}">登记调拨</button>`:isInbound?`<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(openLines[0].Order_Line_ID)}">登记到货</button>`:`<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(openLines[0].Order_Line_ID)}">发起发货</button>`):''}<button type="button" class="order-more" popovertarget="order-menu-${rowIndex}" aria-label="更多操作">⋯</button><div class="order-menu" id="order-menu-${rowIndex}" popover="auto"><div class="order-menu-meta">${isNonCommercial?'免结算':escapeHtml([amt>0?`¥${amt.toLocaleString('zh-CN')}`:'',invLabel,o.Invoice_No].filter(Boolean).join(' · '))}</div><button type="button" class="row-action-btn" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">详情与商务</button><button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">${o.Order_Category==='PRODUCTION'&&o.Status!=='Open'?'详情':'编辑'}</button>${o.Order_Category==='PRODUCTION'?`<button type="button" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:''}<button type="button" data-duplicate="${escapeHtml(o.Order_ID)}">复制为新单</button>${o.Order_Category==='RD_SAMPLE'&&statusRaw!=='Cancelled'?`<button type="button" class="row-action-btn" data-convert-order="${escapeHtml(o.Order_ID)}" title="转化为正式商业订单">转正式</button>`:''}</div></div></td>
+                  <td class="orders-col-actions"><div class="orders-actions-wrap">${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category==='SUBCONTRACT'?`<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`:!alert.isClosed&&openLines.length>0?(openLines.length>1?(isInbound?`<button type="button" class="row-action-btn" data-exec-order-in="${escapeHtml(o.Order_ID)}">批量到货(${openLines.length})</button>`:isInternal?`<button type="button" class="row-action-btn" data-exec-order-move="${escapeHtml(o.Order_ID)}">批量调拨(${openLines.length})</button>`:`<button type="button" class="row-action-btn" data-exec-order-out="${escapeHtml(o.Order_ID)}">批量发货(${openLines.length})</button>`):isInternal?`<button type="button" class="row-action-btn" data-exec-move="${escapeHtml(openLines[0].Order_Line_ID)}">登记调拨</button>`:isInbound?`<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(openLines[0].Order_Line_ID)}">登记到货</button>`:`<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(openLines[0].Order_Line_ID)}">发起发货</button>`):''}<button type="button" class="order-more" popovertarget="order-menu-${rowIndex}" aria-label="更多操作">⋯</button><div class="order-menu" id="order-menu-${rowIndex}" popover="auto"><div class="order-menu-meta">${isNonCommercial?'免结算':escapeHtml([amt>0?`¥${amt.toLocaleString('zh-CN')}`:'',invLabel,o.Invoice_No].filter(Boolean).join(' · '))}</div><button type="button" class="row-action-btn" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(orderPolicy(o.Order_Category).detailsLabel)}</button><button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">${o.Order_Category==='PRODUCTION'&&o.Status!=='Open'?'详情':'编辑'}</button>${o.Order_Category==='PRODUCTION'?`<button type="button" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:''}${o.Order_Category==='PO_ADHOC'?'':'<button type="button" data-duplicate="${escapeHtml(o.Order_ID)}">复制为新单</button>'}${o.Order_Category==='RD_SAMPLE'&&statusRaw!=='Cancelled'?`<button type="button" class="row-action-btn" data-convert-order="${escapeHtml(o.Order_ID)}" title="转化为正式商业订单">转正式</button>`:''}</div></div></td>
                 </tr>
                 ${isExpanded ? `
                 <tr class="order-expand-row">

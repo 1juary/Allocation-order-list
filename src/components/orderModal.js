@@ -21,10 +21,13 @@ import {
   findDuplicateActiveItemName,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=direction1';
+} from '../model.js?v=r5fix1';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
 import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';
+import { orderPolicy } from '../orderPolicies.js?v=r5fix1';
+import { subcontractEligibility,describeFrozenRecipe } from '../subcontractEligibility.js?v=r5fix1';
+import { productionPlanRequirements,compareProductionPlan } from '../productionPlan.js?v=r5fix1';
 
 function offsetDateStr(days = 0) {
   const d = new Date(Date.now() + days * 86400000);
@@ -71,15 +74,18 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     ? (srcOrd.Order_Category || initialCat)
     : (convertFrom ? 'SO_FORMAL' : initialCat);
   const meta = ORDER_CATEGORY_META[activeCat] || ORDER_CATEGORY_META.RD_SAMPLE;
+  const policy = orderPolicy(activeCat);
+  const newCategoryChoices=options.preregister?['PO_ADHOC']:Object.values(ORDER_CATEGORY_META).filter(m=>orderPolicy(m.code).portal||m.code===activeCat).map(m=>m.code);
   const selectedPoId = String(options.poId || srcOrd?.PO_ID || '').trim();
   const poChoices = (data.Customer_PO || []).filter(p => p.Status === 'Active' && String(p.Is_Archived).toLowerCase() !== 'true');
   const selectedPo = poChoices.find(p => p.PO_ID === selectedPoId) || null;
 
   const scopes = extractProjectScopes(data);
   const invMap = computeInventoryModel(data, 'ALL').byItemMap;
-  const externalPartners = (data.Partner_Master || []).filter(p =>
-    p.Partner_Type !== 'Internal_Loc' || (activeCat !== 'INTERNAL' && srcOrd?.Partner_ID === p.Partner_ID)
-  );
+  const externalPartners = (data.Partner_Master || []).filter(p=>{
+    if(!orderPolicy(activeCat).allowedPartnerRoles.includes(p.Partner_Type)&&activeCat!=='INTERNAL')return false;
+    return p.Partner_Type !== 'Internal_Loc' || (activeCat !== 'INTERNAL' && srcOrd?.Partner_ID === p.Partner_ID);
+  });
   const firstPartnerId = (activeCat !== 'INTERNAL' && (srcOrd?.Partner_ID || selectedPo?.Company_ID) && externalPartners.some(p => p.Partner_ID === (srcOrd?.Partner_ID || selectedPo?.Company_ID)))
     ? (srcOrd?.Partner_ID || selectedPo.Company_ID)
     : '';
@@ -111,7 +117,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
 
   const hideContact = activeCat === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(activeCat);
   const activeSenderEmployees=(data.Employee_Master||[]).filter(e=>e.Status==='Active'&&String(e.Is_Archived).toLowerCase()!=='true');
-  const storedSenderId=String(srcOrd?.Default_Sender_Employee_ID||'').trim();
+  const storedSenderId=policy.showDefaultSender?String(srcOrd?.Default_Sender_Employee_ID||'').trim():'';
   const defaultSenderId=activeSenderEmployees.some(e=>e.Employee_ID===storedSenderId)?storedSenderId:(activeSenderEmployees.length===1?activeSenderEmployees[0].Employee_ID:'');
   const defaultSender=activeSenderEmployees.find(e=>e.Employee_ID===defaultSenderId)||null;
 
@@ -127,7 +133,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <label class="field">
           <span>单据类型 * ${helpDot(explain(activeCat,meta))}</span>
           <select name="Order_Category" id="ord-cat-select" required>
-            ${Object.values(ORDER_CATEGORY_META).map(m =>
+            ${newCategoryChoices.map(code=>ORDER_CATEGORY_META[code]).map(m=>
               `<option value="${m.code}" ${m.code === activeCat ? 'selected' : ''}>${m.label}</option>`
             ).join('')}
           </select>
@@ -143,8 +149,9 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           <option value="">请选择目标产线</option>
           ${fixedLocations(data,{includeProduction:true}).includes('产线仓')?'<option value="产线仓" '+(editOrder && srcOrd.Production_Location==='产线仓'?'selected':'')+'>产线仓</option>':''}
         </select></label>
-        <label class="field">预计产出（可选）<select name="Output_Item_ID" data-lookup="item"><option value="">完工时指定</option>
+        <label class="field">计划产出成品 *<select name="Output_Item_ID" data-lookup="item" ${activeCat==='PRODUCTION'?'required':''}><option value="">请选择要生产的成品</option>
         ${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${escapeHtml(i.Item_ID)}" ${srcOrd?.Output_Item_ID===i.Item_ID?'selected':''}>${escapeHtml(i.Item_Name)}</option>`).join('')}</select></label>
+        <label class="field" id="ord-production-plan-qty-wrap" ${editOrder?'hidden':''}><span>本次计划产出数量（用于生成用料计划）*</span><input id="ord-production-plan-qty" type="number" min="1" step="1" value="1" inputmode="numeric" required></label>
       </div>
 
       <div class="form-grid" id="ord-partner-row">
@@ -213,12 +220,12 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </label>
       </div>
 
-      <details id="ord-default-sender" class="optional-group default-sender-order" ${defaultSenderId?'':'open'}>
+      <details id="ord-default-sender" class="optional-group default-sender-order" ${policy.showDefaultSender?'':'hidden'} ${defaultSenderId?'':'open'}>
         <summary>默认发货人 · <span data-default-sender-summary>${defaultSender?escapeHtml([defaultSender.Employee_Name,defaultSender.Company].filter(Boolean).join(' · ')):'请选择默认发货人'}</span></summary>
         <div class="form-grid">
           <label class="field">
-            <span>默认发货人 / 物流负责人 <span class="req-star" data-default-sender-star>${meta.dir==='OUTBOUND'?'*':''}</span> ${helpDot('这里保存的是订单的默认发货人，与订单负责人 Our_DRI 分开。实际出库时按此默认值带入，仍可临时改成本次真实发货人；员工档案以后修改不会改写历史包裹快照。')}</span>
-            <select name="Default_Sender_Employee_ID" id="ord-default-sender-select" ${meta.dir==='OUTBOUND'?'required':''}>
+            <span>默认发货人 / 物流负责人 <span class="req-star" data-default-sender-star>${policy.showDefaultSender?'*':''}</span> ${helpDot('这里保存的是订单的默认发货人，与订单负责人 Our_DRI 分开。实际出库时按此默认值带入，仍可临时改成本次真实发货人；员工档案以后修改不会改写历史包裹快照。')}</span>
+            <select name="Default_Sender_Employee_ID" id="ord-default-sender-select" ${!policy.showDefaultSender?'disabled':''} ${policy.showDefaultSender?'required':''}>
               <option value="">请选择员工档案</option>
               ${activeSenderEmployees.map(e=>`<option value="${escapeHtml(e.Employee_ID)}" ${e.Employee_ID===defaultSenderId?'selected':''}>${escapeHtml(e.Employee_Name)}${e.Company?' · '+escapeHtml(e.Company):''}</option>`).join('')}
             </select>
@@ -230,9 +237,9 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       </details>
 
       <div class="form-grid">
-        <label class="field">
-          <span>研发阶段 (Stage)</span>
-          <select name="Stage">
+        <label class="field" id="ord-stage-field" ${policy.showStage?'':'hidden'}>
+          <span id="ord-stage-label">${escapeHtml(policy.stageLabel||'研发阶段')}</span>
+          <select name="Stage" ${policy.showStage?'':'disabled'}>
             ${['R&D', 'EVT', 'DVT', 'PVT', 'MP'].map(st =>
               `<option value="${st}" ${(srcOrd?.Stage || 'EVT') === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
             ).join('')}
@@ -358,7 +365,8 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
             renderOrderLineInputRow(data, editOrder ? line : options.prefillLines ? { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 } : { ...line, Planned_Date:'', Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
           ).join('')}
         </div>
-        <div class="quick-chips" id="spec-quick-chips">
+        <small id="ord-item-policy-hint" class="callout" hidden></small>
+        <div class="quick-chips" id="spec-quick-chips" ${policy.showVariantChips?'':'hidden'}>
           <span class="micro-label muted" style="align-self:center;">快捷填入微变体:</span>
           <button type="button" data-spec-chip="已校准">已校准</button>
           <button type="button" data-spec-chip="未校准">未校准</button>
@@ -367,8 +375,8 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       </div>
 
       <label class="field purpose-field">
-        <span>研发背景 / 分配用途说明 *</span>
-        <textarea name="Purpose_Background" placeholder="说明本次寄送背景、联调目标或采购用途" required>${escapeHtml(defaultPurpose)}</textarea>
+        <span id="ord-purpose-label">${escapeHtml(policy.purposeLabel)} *</span>
+        <textarea name="Purpose_Background" placeholder="${escapeHtml(policy.purposePlaceholder)}" required>${escapeHtml(defaultPurpose)}</textarea>
         <div id="purpose-quickfill" class="purpose-quickfill" aria-label="常用用途快捷填入"></div>
       </label>
 
@@ -441,13 +449,16 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const defaultSenderStar=form.querySelector('[data-default-sender-star]');
   const activeSenderEmployees=(data.Employee_Master||[]).filter(e=>e.Status==='Active'&&String(e.Is_Archived).toLowerCase()!=='true');
   function syncDefaultSender(){
+    const allow=Boolean(orderPolicy(catSel.value).showDefaultSender);
+    if(defaultSenderBox)defaultSenderBox.hidden=!allow;
+    if(defaultSenderSel)defaultSenderSel.disabled=!allow;
+    if(defaultSenderSel)defaultSenderSel.required=allow;
+    if(defaultSenderStar)defaultSenderStar.textContent=allow?'*':'';
+    if(!allow)return;
     const employee=activeSenderEmployees.find(e=>e.Employee_ID===defaultSenderSel.value);
-    const outbound=['SO_FORMAL','RD_SAMPLE'].includes(catSel.value);
-    defaultSenderSel.required=outbound;
-    if(defaultSenderStar)defaultSenderStar.textContent=outbound?'*':'';
     if(defaultSenderSummary)defaultSenderSummary.textContent=employee?[employee.Employee_Name,employee.Company].filter(Boolean).join(' · '):'请选择默认发货人';
     if(defaultSenderPreview)defaultSenderPreview.innerHTML=employee?`<strong>${escapeHtml(employee.Employee_Name)}</strong><span>${escapeHtml(employee.Company||'未填写公司')}</span><span>${escapeHtml(employee.Phone||'未填写电话')}</span><span>${escapeHtml(employee.Sender_Address||'未填写寄件地址')}</span>`:'<span>尚无有效员工档案。请先到「客户与伙伴 → 我司员工」建立物流发货人的资料。</span>';
-    if(outbound&&!employee&&defaultSenderBox)defaultSenderBox.open=true;
+    if(!employee&&defaultSenderBox)defaultSenderBox.open=true;
   }
   defaultSenderSel?.addEventListener('change',syncDefaultSender);
 
@@ -575,15 +586,40 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
   renderPurposeQuickfill();
 
+  function syncCategoryChoices(){
+    const policy=orderPolicy(catSel.value);
+    const keepPartner=ptnSel.value,keepContact=cntSel.value;
+    const allowed=(data.Partner_Master||[]).filter(p=>p.Partner_Type!=='Internal_Loc'&&policy.allowedPartnerRoles.includes(p.Partner_Type));
+    ptnSel.innerHTML='<option value="">请选择往来伙伴</option>'+allowed.map(p=>`<option value="${escapeHtml(p.Partner_ID)}">${escapeHtml(p.Partner_Name)} [${escapeHtml(p.Partner_Type)}]</option>`).join('');
+    ptnSel.value=allowed.some(p=>p.Partner_ID===keepPartner)?keepPartner:'';
+    cntSel.innerHTML=buildPartnerContactOptions(data.Contact_Master||[],ptnSel.value,keepContact);
+    if(ipType){
+      const roles=[['Customer','Customer 客户'],['Supplier','Supplier 供应商'],['Both','Both 双向商业伙伴']].filter(([role])=>policy.allowedPartnerRoles.includes(role));
+      const keepRole=ipType.value;
+      ipType.innerHTML=roles.map(([role,label])=>`<option value="${role}">${label}</option>`).join('');
+      ipType.value=roles.some(([role])=>role===keepRole)?keepRole:(roles[0]?.[0]||'Supplier');
+    }
+  }
+
   // 行内新建伙伴联动
   function syncProduction(){
+    const policy=orderPolicy(catSel.value);
     const prod=catSel.value==='PRODUCTION';
     const internal=catSel.value==='INTERNAL';
-    form.elements.Purpose_Background.placeholder=internal?'请填写领用用途，例如样机验证、借用测试':'说明本次寄送背景、联调目标或采购用途';
+    form.elements.Purpose_Background.placeholder=policy.purposePlaceholder;
+    const purposeLabel=form.querySelector('#ord-purpose-label'); if(purposeLabel)purposeLabel.textContent=policy.purposeLabel+' *';
+    const stageWrap=form.querySelector('#ord-stage-field'),stageSel=form.elements.Stage,stageLabel=form.querySelector('#ord-stage-label');
+    if(stageWrap)stageWrap.hidden=!policy.showStage; if(stageSel)stageSel.disabled=!policy.showStage; if(stageLabel&&policy.stageLabel)stageLabel.textContent=policy.stageLabel;
+    const chips=form.querySelector('#spec-quick-chips'); if(chips)chips.hidden=!policy.showVariantChips;
     form.querySelector('#prod-fields').hidden=!prod;
     const productionLoc=form.elements.Production_Location;
     productionLoc.disabled=!prod;
     productionLoc.required=prod;
+    const outputSel=form.elements.Output_Item_ID;
+    if(outputSel){outputSel.disabled=!prod;outputSel.required=prod;}
+    const planQty=form.querySelector('#ord-production-plan-qty'),planQtyWrap=form.querySelector('#ord-production-plan-qty-wrap');
+    if(planQtyWrap)planQtyWrap.hidden=!prod||isEdit;
+    if(planQty){planQty.disabled=!prod||isEdit;planQty.required=prod&&!isEdit;}
     const ptnRow=form.querySelector('#ord-partner-row')||ptnSel.closest('.form-grid');
     ptnRow.hidden=prod;
     const ptnField=form.querySelector('#ord-partner-field');
@@ -800,6 +836,8 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     extWrap.hidden = customerPoMode || !m.requireExtNo;
     extInput.required = !customerPoMode && m.requireExtNo;
     commWrap.hidden = !m.showCommercial;
+    syncCategoryChoices();
+    syncLineItemPolicy();
     syncPoWhitelist();
     syncContactRequired();
   });
@@ -820,6 +858,67 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     }
   }
 
+  let productionPlanSignature='';
+  function productionPlanState(){
+    const output=form.elements.Output_Item_ID?.value||'';
+    const units=Number(form.querySelector('#ord-production-plan-qty')?.value||0);
+    const validUnits=Number.isSafeInteger(units)&&units>0;
+    const required=new Map(productionPlanRequirements(data,output,units).map(row=>[row.Item_ID,row.Qty]));
+    return {output,units,validUnits,required};
+  }
+  function productionPlanHint(){
+    const hint=form.querySelector('#ord-item-policy-hint'); if(!hint)return;
+    const {output,units,validUnits,required}=productionPlanState();
+    if(!output||!validUnits){hint.hidden=false;hint.textContent='请选择计划产出成品并填写正整数套数，系统会按我司必选配方生成领料计划。';return;}
+    const items=new Map((data.Item_Master||[]).map(item=>[item.Item_ID,item]));
+    const current=new Map();
+    for(const row of linesWrap.querySelectorAll('.order-line-row')){
+      const id=row.querySelector('.ol-item')?.value,qty=Number(row.querySelector('.ol-qty')?.value||0);
+      if(id&&qty>0)current.set(id,(current.get(id)||0)+qty);
+    }
+    const check=compareProductionPlan(required,current);
+    const missing=check.missing.map(row=>`${items.get(row.Item_ID)?.Item_Name||row.Item_ID} 需 ${row.required}，计划 ${row.planned}`);
+    const over=check.over.map(row=>`${items.get(row.Item_ID)?.Item_Name||row.Item_ID} 配方 ${row.required}，计划 ${row.planned}`);
+    const extras=check.extra.map(id=>`${items.get(id)?.Item_Name||id} × ${current.get(id)}`);
+    const parts=[...required].map(([id,qty])=>`${items.get(id)?.Item_Name||id} × ${qty}`).join('、');
+    hint.hidden=false;
+    hint.textContent=`产出 ${items.get(output)?.Item_Name||output} × ${units} 套，配方必需：${parts||'无'}。`+(missing.length?` 当前计划未覆盖：${missing.join('、')}，可保存为部分计划并在生产管理补料。`:'')+(over.length?` 计划量高于配方：${over.join('、')}。`:'')+(extras.length?` 计划外物料：${extras.join('、')}。`:'');
+  }
+  function updateProductionPlan(){
+    if(isEdit||catSel.value!=='PRODUCTION'){productionPlanHint();return;}
+    const {output,units,validUnits,required}=productionPlanState();
+    if(!output||!validUnits){productionPlanHint();return;}
+    const rows=[...linesWrap.querySelectorAll('.order-line-row')];
+    const filled=rows.filter(row=>row.querySelector('.ol-item')?.value);
+    const untouched=Boolean(productionPlanSignature)&&rows.every(row=>row.dataset.planSignature===productionPlanSignature&&row.dataset.planEdited!=='1');
+    if(!filled.length||untouched){
+      const signature=JSON.stringify([output,units,[...required]]);
+      linesWrap.innerHTML=[...required].map(([id,qty])=>renderOrderLineInputRow(data,{Item_ID:id,Requested_Qty:qty,Spec_Variant:''},null,plannedInput?.value||'')).join('')||renderOrderLineInputRow(data,{},null,plannedInput?.value||'');
+      for(const row of linesWrap.querySelectorAll('.order-line-row'))row.dataset.planSignature=signature;
+      productionPlanSignature=signature;
+    }
+    productionPlanHint();
+  }
+  function syncLineItemPolicy(){
+    const hint=form.querySelector('#ord-item-policy-hint'); if(!hint)return;
+    const cat=catSel.value;
+    if(cat==='SUBCONTRACT'){
+      const eligible=new Map((data.Item_Master||[]).map(item=>[item.Item_ID,subcontractEligibility(data,item.Item_ID)]));
+      for(const sel of linesWrap.querySelectorAll('.ol-item')){
+        for(const option of sel.options){if(!option.value)continue;const ok=Boolean(eligible.get(option.value)?.ok);option.disabled=!ok;option.hidden=!ok;}
+        if(sel.value&&!eligible.get(sel.value)?.ok){sel.value='';sel.classList.add('is-placeholder');}
+      }
+      const chosen=linesWrap.querySelector('.ol-item')?.value;
+      const check=chosen?eligible.get(chosen):null;
+      hint.hidden=false;
+      hint.textContent=chosen?(check?.ok?describeFrozenRecipe(check):check?.message||'请选择可加工的成品'):'仅可选择已配置有效 BOM、且至少含一个我司供料必选件的成品；保存时将冻结该配方。';
+      return;
+    }
+    for(const sel of linesWrap.querySelectorAll('.ol-item'))for(const option of sel.options)if(option.value){option.disabled=false;option.hidden=false;}
+    if(cat==='PRODUCTION'){updateProductionPlan();return;}
+    hint.hidden=true;hint.textContent='';
+  }
+
   catSel.addEventListener('change',()=>{
     renderPurposeQuickfill();
     form.elements.Internal_Location.value='';
@@ -827,12 +926,24 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     syncProduction();
     syncDefaultSender();
   });
+  syncCategoryChoices();
   syncProduction();
   syncDefaultSender();
+  syncLineItemPolicy();
   if(isEdit&&form.dataset.editOrderId){const bound=(data.Order_Master||[]).find(o=>o.Order_ID===form.dataset.editOrderId)?.PO_ID;if(bound)poSel.disabled=true;}
   syncPoWhitelist();
+  form.elements.Output_Item_ID?.addEventListener('change',()=>{if(catSel.value==='PRODUCTION')updateProductionPlan();});
+  form.querySelector('#ord-production-plan-qty')?.addEventListener('input',()=>{if(catSel.value==='PRODUCTION')updateProductionPlan();});
+  linesWrap.addEventListener('change',e=>{
+    if(catSel.value==='SUBCONTRACT'&&e.target.matches('.ol-item')){syncLineItemPolicy();return;}
+    if(catSel.value==='PRODUCTION'&&e.target.matches('.ol-item,.ol-qty')){e.target.closest('.order-line-row').dataset.planEdited='1';productionPlanHint();}
+  });
+  linesWrap.addEventListener('input',e=>{
+    if(catSel.value==='PRODUCTION'&&e.target.matches('.ol-item,.ol-qty')){e.target.closest('.order-line-row').dataset.planEdited='1';productionPlanHint();}
+  });
   form.querySelector('#btn-add-order-line').addEventListener('click', () => {
     linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
+    if(catSel.value==='PRODUCTION'){linesWrap.lastElementChild.dataset.planEdited='1';productionPlanHint();}
     lastFocusedSpec = linesWrap.lastElementChild?.querySelector('.ol-spec') || lastFocusedSpec;
     syncPoWhitelist();
   });
@@ -845,6 +956,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       if (!linesWrap.querySelector('.order-line-row')) {
         linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
       }
+      if(catSel.value==='PRODUCTION')productionPlanHint();
       syncPoWhitelist();
     }
   });
@@ -888,6 +1000,17 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       return false;
     }
     const lines = activeLines;
+    if(catSel.value==='SUBCONTRACT'){
+      const bad=lines.map(line=>({line,check:subcontractEligibility(data,line.Item_ID)})).find(row=>!row.check.ok);
+      if(bad){alert(bad.check.message);return false;}
+    }
+    if(catSel.value==='PRODUCTION'&&!isEdit){
+      const {output,units,validUnits,required}=productionPlanState();
+      if(!output||!validUnits){alert('请选择计划产出成品并填写正整数计划套数');return false;}
+      const planned=new Map(); for(const line of lines)planned.set(line.Item_ID,(planned.get(line.Item_ID)||0)+Number(line.Requested_Qty||0));
+      const check=compareProductionPlan(required,planned);
+      if(!check.balanced&&!window.confirm('当前计划与产出配方的我司必选件存在偏差（缺项、超量或计划外物料）。可保存为部分计划，后续在生产管理补料；手工调整的物料也会保留。确定仍然创建吗？'))return false;
+    }
     const chosenPo = catSel.value === 'SO_FORMAL' ? (data.Customer_PO || []).find(p => p.PO_ID === poSel.value) : null;
     if (catSel.value === 'SO_FORMAL') {
       if (!chosenPo) { poSel.focus(); return false; }
@@ -950,8 +1073,8 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Partner_ID: d.Order_Category === 'INTERNAL' ? d.Internal_Location : (d.Partner_ID || ''),
       Contact_ID: cntWrap.hidden ? '' : (d.Contact_ID || ''),
       Our_DRI: d.Our_DRI.trim(),
-      Default_Sender_Employee_ID: (d.Default_Sender_Employee_ID || '').trim(),
-      Stage: d.Stage,
+      Default_Sender_Employee_ID: orderPolicy(d.Order_Category).showDefaultSender?(d.Default_Sender_Employee_ID||'').trim():'',
+      Stage: orderPolicy(d.Order_Category).showStage?(d.Stage||''):'',
       External_Order_No: catSel.value === 'SO_FORMAL' ? chosenPo.PO_No : (extWrap.hidden ? '' : (d.External_Order_No || '').trim()),
       Attachment_URL: catSel.value === 'SO_FORMAL' ? String(poWrap.querySelector('[name="Attachment_URL"]')?.value || '').trim() : (extWrap.hidden ? '' : (d.Attachment_URL || '').trim()),
       Purpose_Background: d.Purpose_Background.trim(),

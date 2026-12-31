@@ -4,7 +4,7 @@ import {grip,sortedRows} from '../rowMove.js?v=sort36';
 import {sortBomChildren} from '../bomOrder.js?v=sort36';
 import {canCancelDelivery} from '../cancellation.js';
 import {orderProgress} from '../orderProgress.js';
-import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=direction1';
+import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=r5fix1';
 import {thumb} from '../photos.js';
 import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
@@ -19,7 +19,7 @@ import {
   MOVEMENT_META,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=direction1';
+} from '../model.js?v=r5fix1';
 
 export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null) {
   const prov = buildProvenance(data, kind, id);
@@ -333,7 +333,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               ${order.Project_ID ? `<span class="mono tag">${escapeHtml(order.Project_ID)}</span>` : ''}
             </div>
             <div style="display:flex;gap:0.32rem;flex-wrap:wrap;">
-              <button type="button" class="sm" data-duplicate="${escapeHtml(order.Order_ID)}">复制为新单</button>
+              ${order.Order_Category==='PO_ADHOC'?'':`<button type="button" class="sm" data-duplicate="${escapeHtml(order.Order_ID)}">复制为新单</button>`}
               ${order.Status !== 'Cancelled' ? `<button type="button" class="sm" data-edit-order="${escapeHtml(order.Order_ID)}">编辑单据</button>` : ''}
               ${order.Order_Category==='PRODUCTION'?`<button type="button" class="primary sm" data-production="${escapeHtml(order.Order_ID)}">生产管理</button><button type="button" class="sm" data-issue-note="${escapeHtml(order.Order_ID)}">领料单 PDF</button>`:''}
               ${order.Order_Category === 'SUBCONTRACT' ? `<button type="button" class="sm primary" data-sub-order="${escapeHtml(order.Order_ID)}">委外管理</button>` : ''}

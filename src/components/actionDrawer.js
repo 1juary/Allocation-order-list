@@ -2,7 +2,7 @@ import {helpDot} from './helpDot.js?v=drawer61';
 import {materialLine,stepper} from './materialLine.js?v=drawer62';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
-import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=direction1';
+import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=r5fix1';
 import { inStockLots, resolveDeductLotTag } from '../search.js';
 import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
 
@@ -130,6 +130,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
           <div class="order-link-head"><span>关联采购单 ${helpDot('整单带入会替换下方明细')}</span><span data-fill-slot></span></div>
           <select data-lookup="order" id="in-order-select">${poOrderOpts}</select>
         </div>
+        <div class="callout preregister-adhoc"><span><strong>已经到货？</strong>直接登记 102 即可；<strong>还没到货</strong>才需要先做零采预登记，到货后再回来收货。</span><button type="button" id="btn-preregister-adhoc">先预登记待到货</button></div>
 
         <div class="drawer-primary-box">
           <div class="form-grid drawer-group"><h3><span>1. 入库与物料</span>${helpDot('支持采购单收料 / 退货回库')}</h3>

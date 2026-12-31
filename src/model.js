@@ -60,7 +60,7 @@ export const ORDER_CATEGORY_META = {
     partnerLabel: '供货商'
   },
   PO_ADHOC: {
-    label: '自由零采申请',
+    label: '零采待到货预登记（外部 → 我司）',
     code: 'PO_ADHOC',
     tone: 'sage',
     dir: 'INBOUND',

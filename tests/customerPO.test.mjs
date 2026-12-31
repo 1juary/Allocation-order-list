@@ -212,9 +212,9 @@ test('本地演示：公司归属保存 TMP、弱参考不参与归属，合并�
 });
 
 test('本地订单保留交付对象，契约公司从 PO 写入；发货汇总按下单契约公司而非收件方统计', async () => {
-  const data = createMockData();
-  data.Partner_Master.push({ Partner_ID: 'PRT-DELIVERY', Partner_Name: '交付对象公司', Partner_Type: 'Customer', Is_Archived: false });
   const store = createStore(() => {}, { initialConfig: null, localStorage: undefined, sessionStorage: undefined });
+  const data = store.state.data;
+  data.Partner_Master.push({ Partner_ID: 'PRT-DELIVERY', Partner_Name: '交付对象公司', Partner_Type: 'Customer', Is_Archived: false });
   const result = await store.mutate('saveOrder', {
     order: { Order_Category: 'SO_FORMAL', Project_ID: 'Project-Alpha', Partner_ID: 'PRT-DELIVERY', PO_ID: 'CPO-002', Contact_ID: '', Our_DRI: '测试员', Default_Sender_Employee_ID: 'EMP-001', Purpose_Background: '契约与交付分离测试', Status: 'Open' },
     lines: [{ Item_ID: 'ITM-001', Requested_Qty: 11, Fulfilled_Qty: 0, Planned_Date: '2027-03-01' }]

@@ -7,7 +7,10 @@ import {ORDER_CATEGORY_META} from '../src/model.js';
 
 test('every category has a help shortcut and closed orders have no pending actions',()=>{
   for(const category of Object.keys(ORDER_CATEGORY_META)){
-    assert.ok(topics.some(t=>t[1]===category),category);
+    if(category==='PO_ADHOC'){
+      const help=topics.find(t=>t[1]==='inbound'&&t[2].includes('预登记待到货'));
+      assert.ok(help,'零采兼容单据应引导到收料102或预登记，而不是从主入口再建自由零采单');
+    }else assert.ok(topics.some(t=>t[1]===category),category);
     assert.doesNotMatch(nextStep({}, {Status:'Cancelled',Order_Category:category},[{}]),/button/);
   }
 });

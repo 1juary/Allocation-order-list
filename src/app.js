@@ -34,31 +34,32 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=drawer62'
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=direction1';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=r5fix1';
+import { renderOrderPortalHtml } from './components/orderPortal.js?v=r5fix1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=direction1';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=r5fix1';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=direction1';
+} from './components/orderModal.js?v=r5fix1';
 import {
   cleanLotTag,
   computeDashboardMetrics,
   escapeHtml,
   extractProjectScopes,
   parseNum
-} from './model.js?v=direction1';
+} from './model.js?v=r5fix1';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=multi1';
+import { createStore, queueMatches } from './store.js?v=r5fix1';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=direction1';
+import { renderOrdersView } from './views/ordersView.js?v=r5fix1';
 import { exportReport } from './shipmentReport.js?v=drawer61';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
@@ -738,6 +739,9 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
 function bindActionDrawerForm(tab, container, dlg) {
   const form = container.querySelector('#action-drawer-form');
   if (!form) return;
+  form.querySelector('#btn-preregister-adhoc')?.addEventListener('click',()=>{
+    suspendFormDraft(dlg,{save:true}); dlg.close(); openNewOrderModal('PO_ADHOC',{preregister:true});
+  });
 
   const currentDeductLoc = () => {
     if (tab === 'transfer') return String(form.querySelector('[name="From_Location"]')?.value || '').trim();
@@ -1559,10 +1563,12 @@ window.addEventListener('resize', () => {
 });
 
 function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
-  const nextOpts = (!options.editOrder && !options.convertFrom && !options.copy && !options.prefillItemId && currentInspectedItemId())
+  const nextOpts = (!options.editOrder && !options.convertFrom && !options.copy && !options.prefillItemId && !options.preregister && currentInspectedItemId())
     ? { ...options, prefillItemId: currentInspectedItemId() }
     : options;
-  const modalTitle = nextOpts.editOrder
+  const modalTitle = nextOpts.preregister
+    ? '零采待到货预登记（尚未到货）'
+    : nextOpts.editOrder
     ? `编辑单据 ${nextOpts.editOrder.order.Order_ID}`
     : (nextOpts.convertFrom
         ? `研发需求转化为正式订单 (${nextOpts.convertFrom.order.Order_ID})`
@@ -1645,11 +1651,15 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
       const newOrderForm=body.querySelector('#new-order-form');
       if(newOrderForm&&!nextOpts.editOrder&&!nextOpts.convertFrom&&!nextOpts.copy){
         const forceDirty=Boolean(nextOpts.prefillOrder);
-        const controller=bindFormDraft({dialog:dlg,form:newOrderForm,state:store.state,kind:'order',action:'new-order',title:'新建单据',toast,forceDirty});
+        const controller=bindFormDraft({dialog:dlg,form:newOrderForm,state:store.state,kind:'order',action:nextOpts.preregister?'adhoc-preregister':'new-order',title:nextOpts.preregister?'零采待到货预登记':'新建单据',toast,forceDirty});
         if(forceDirty)controller.saveSilently();
       }
     }
   );
+}
+
+function openNewOrderPortal(){
+  openCenterModal('CREATE DOCUMENT · CHOOSE DIRECTION','新建单据 · 先选择业务方向',renderOrderPortalHtml());
 }
 
 function keepOnlyWithinQuotaInOriginalDraft(options){
@@ -2127,7 +2137,7 @@ function init() {
   installAssist(store,(key,kind,id)=>{
     if(kind)return openInspector(kind,id);
     if(['orders','dashboard','partners','master','ledger','bom'].includes(key))location.hash=key;
-    else if(['assembly','transfer'].includes(key))openActionDrawer(key);
+    else if(['assembly','transfer','inbound'].includes(key))openActionDrawer(key);
     else openNewOrderModal(key);
   });
   document.addEventListener('click',async e=>{
@@ -2139,6 +2149,7 @@ function init() {
       catch{toast('浏览器未允许复制，请手动选择文本','error')}
     }else if(btn.dataset.duplicate){
       const o=d.Order_Master.find(o=>o.Order_ID===btn.dataset.duplicate);
+      if(o?.Order_Category==='PO_ADHOC')return toast('历史零采单仅作兼容；已到货请从收料入库登记102，未到货请新建零采预登记','info');
       if(o)openNewOrderModal(o.Order_Category,{copy:copyDraft(o,d.Order_Line)});
     }else if(btn.dataset.chase){
       const o=d.Order_Master.find(o=>o.Order_ID===btn.dataset.chase);
@@ -2220,7 +2231,7 @@ function init() {
   };
   bindDrawerTips('action-info-btn', 'drawer-body');
   bindDrawerTips('inspector-info-btn', 'inspector-body');
-  document.getElementById('btn-new-order').addEventListener('click', () => openNewOrderModal('RD_SAMPLE'));
+  document.getElementById('btn-new-order').addEventListener('click', () => openNewOrderPortal());
   const densityBtn = document.getElementById('btn-density-toggle');
   if (densityBtn) {
     const applyDensity = compact => {
@@ -2485,7 +2496,9 @@ function init() {
     const dimensionBtn=e.target.closest('[data-order-dimension]');
     if(dimensionBtn){const next=dimensionBtn.dataset.orderDimension;if(store.state.filters.orderDimension!==next){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];store.state.filters.expandedPoRows=[];}store.state.filters.orderDimension=next;renderShell();return;}
     if(e.target.closest('[data-toggle-po-history]')){store.state.filters.showCompletedPOs=!store.state.filters.showCompletedPOs;renderShell();return;}
-    if (e.target.closest('[data-create-order]')) { openNewOrderModal(store.state.filters.orderCategory==='PRODUCTION'?'PRODUCTION':'RD_SAMPLE'); return; }
+    const portalChoice=e.target.closest('[data-create-portal-cat]');
+    if(portalChoice){openNewOrderModal(portalChoice.dataset.createPortalCat);return;}
+    if (e.target.closest('[data-create-order]')) { openNewOrderPortal(); return; }
     if(e.target.closest('[data-shipping-clear]')){
       store.state.filters.shipping={};
       renderShell();
@@ -3208,7 +3221,7 @@ function init() {
         if(cmdBtn.dataset.cmdInspect==='item')revealCommandItem(id);
         else openInspector(cmdBtn.dataset.cmdInspect, id);
       } else if (id === 'new-order') {
-        openNewOrderModal('RD_SAMPLE');
+        openNewOrderPortal();
       } else if (id === 'new-item') {
         openItemModal();
       } else if (id === 'new-kit') {

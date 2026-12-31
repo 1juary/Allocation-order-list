@@ -11,6 +11,8 @@ import { createMockData } from './mock.js?v=po52';
 import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
 import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js?v=po52';
+import { orderPolicy, partnerRoleAllowed } from './orderPolicies.js?v=r5fix1';
+import { subcontractEligibility } from './subcontractEligibility.js?v=r5fix1';
 
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
 // Normalize old server responses and local snapshots once at the boundary.
@@ -455,6 +457,9 @@ export function createStore(onChange, options = {}) {
 
     if (action === 'saveOrder') {
       const ordIn = { ...(payload.order || payload) };
+      const policy=orderPolicy(ordIn.Order_Category);
+      if(payload.inlinePartner?.Partner_Name&&!policy.allowedPartnerRoles.includes(payload.inlinePartner.Partner_Type||'Customer'))
+        throw Error(`${policy.roleLabel}不能选择该商业角色的新伙伴`);
       let createdPartner = null;
       let createdContact = null;
       if (payload.inlinePartner?.Partner_Name) {
@@ -469,6 +474,16 @@ export function createStore(onChange, options = {}) {
         });
         createdContact = cRes.contact;
         ordIn.Contact_ID = createdContact.Contact_ID;
+      }
+      if(policy.allowedPartnerRoles.length){
+        const partner=(state.data.Partner_Master||[]).find(p=>p.Partner_ID===ordIn.Partner_ID);
+        if(!partner)throw Error(`请选择有效的${policy.roleLabel}`);
+        if(!partnerRoleAllowed(ordIn.Order_Category,partner.Partner_Type))
+          throw Error(`${policy.roleLabel}的商业角色不符，仅可选择：${policy.allowedPartnerRoles.join(' / ')}`);
+      }
+      if(ordIn.Order_Category==='SUBCONTRACT'){
+        const bad=(payload.lines||[]).map(line=>({line,check:subcontractEligibility(state.data,line.Item_ID)})).find(row=>row.line.Line_Status!=='Cancelled'&&!row.check.ok);
+        if(bad)throw Error(bad.check.message);
       }
       const oid = ordIn.Order_ID || nextLocalOrderId();
       if (ordIn.Is_Archived === true || String(ordIn.Is_Archived).toUpperCase() === 'TRUE') {

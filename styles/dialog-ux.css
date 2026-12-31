@@ -280,6 +280,26 @@ dialog .purpose-chip:hover {
 .draft-leave-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:4px; }
 @media (max-width:520px) { .draft-leave-actions button { flex:1 1 120px; } }
 
+/* Neutral creation portal: choose the business direction before any form. */
+#modal-dialog:has(.order-portal) { width:min(940px,calc(100vw - 2rem)); max-width:calc(100vw - 2rem); }
+.order-portal { display:grid; gap:16px; padding:4px 2px 8px; }
+.order-portal-intro { margin:0; color:#475569; font-size:13px; line-height:1.7; }
+.order-portal-group { display:grid; gap:9px; }
+.order-portal-group header { display:flex; align-items:baseline; flex-wrap:wrap; gap:5px 10px; }
+.order-portal-group h3 { margin:0; color:#193b66; font-size:15px; }
+.order-portal-group header p { margin:0; color:#6b7c90; font-size:12px; }
+.order-portal-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.order-portal-card { display:grid; align-content:start; gap:6px; min-width:0; padding:13px 14px; border:1px solid #d5e1ef; border-radius:11px; background:#f8fbff; color:#263b53; text-align:left; white-space:normal; cursor:pointer; transition:border-color .14s ease,box-shadow .14s ease,background .14s ease; }
+.order-portal-card:hover,.order-portal-card:focus-visible { border-color:#76a2d8; background:#fff; box-shadow:0 5px 16px #315e941a; }
+.order-portal-arrow { color:#124c94; font-size:14px; font-weight:750; line-height:1.45; }
+.order-portal-card strong { color:#20344b; font-size:13px; font-weight:650; }
+.order-portal-card small { display:block; color:#61748a; font-size:12px; line-height:1.55; }
+.order-portal-card small b { display:inline-block; min-width:54px; margin-right:6px; color:#315e94; font-weight:700; }
+.order-portal-foot { margin:0; padding:10px 12px; border-radius:8px; background:#f1f5f9; color:#526178; font-size:12px; line-height:1.6; }
+.preregister-adhoc { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.preregister-adhoc button { flex:none; }
+@media (max-width:620px) { .order-portal-grid { grid-template-columns:minmax(0,1fr); } .order-portal-group header { display:grid; } }
+
 /* Settings dialog has a form as its direct body (rather than a .modal-scroll wrapper).
    Give it an explicit content width so flex intrinsic sizing cannot collapse it. */
 #settings-dialog {

@@ -1815,6 +1815,13 @@ function assignOrdersToCustomerPO_(db, p) {
  */
 function saveOrder_(db, p) {
   const rawOrd = { ...(p.order || p) };
+  const allowedPartnerRoles = cat => ({
+    SO_FORMAL:['Customer','Supplier','Both'], RD_SAMPLE:['Customer','Supplier','Both'],
+    PO_SUPPLIER:['Supplier','Both'], PO_ADHOC:['Supplier','Both'], SUBCONTRACT:['Supplier','Both']
+  })[cat] || [];
+  const roles=allowedPartnerRoles(rawOrd.Order_Category);
+  if(p.inlinePartner&&p.inlinePartner.Partner_Name&&roles.length&&!roles.includes(p.inlinePartner.Partner_Type||'Customer'))
+    fail_('INVALID_INPUT','当前单据方向不能选择该商业角色的新伙伴');
   if(rawOrd.Order_Category==='INTERNAL'){
     internalDestination_(db,rawOrd.Partner_ID);
     if(!String(rawOrd.Our_DRI||'').trim()||p.inlinePartner||p.inlineContact)
@@ -1828,6 +1835,12 @@ function saveOrder_(db, p) {
     const pRes = savePartner_(db, p.inlinePartner);
     createdPartner = pRes.partner;
     rawOrd.Partner_ID = createdPartner.Partner_ID;
+  }
+
+  if(roles.length){
+    const rolePartner=db.tables.Partner_Master.byId.get(String(rawOrd.Partner_ID||''))?.data;
+    if(!rolePartner||isArchivedValue_(rolePartner.Is_Archived)||!roles.includes(String(rolePartner.Partner_Type||'')))
+      fail_('INVALID_INPUT','交易对手的商业角色与当前单据方向不符，请重新选择');
   }
 
   if (p.inlineContact && p.inlineContact.Contact_Name) {
@@ -1990,6 +2003,8 @@ function saveOrder_(db, p) {
         const recipe = db.tables.BOM_Recipe.rows.map(e=>e.data).filter(r=>r.Parent_Item_ID===line.Item_ID);
         if (!recipe.length || recipe.some(r=>!Number.isSafeInteger(Number(r.Qty_Per_Unit)) || Number(r.Qty_Per_Unit)<1 || !['COMPANY','SUPPLIER'].includes(r.Supply_Mode||'COMPANY')))
           fail_('INVALID_INPUT','请先配置有效的委外成品 BOM');
+        if(!recipe.some(r=>String(r.Is_Optional).toLowerCase()!=='true'&&(r.Supply_Mode||'COMPANY')==='COMPANY'))
+          fail_('INVALID_INPUT','委外成品 BOM 至少需要一个我司供料必选子件');
         upsertDbRow_(db,'Subcontract_BOM',{Order_Line_ID:lid,Item_ID:line.Item_ID,Recipe_JSON:JSON.stringify(recipe)},false);
       }
     }
