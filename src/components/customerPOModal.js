@@ -1,5 +1,5 @@
 import { activePoLines, poMetrics } from '../customerPO.js?v=r7cpo1';
-import { escapeHtml, parseNum } from '../model.js';
+import { escapeHtml, parseNum } from '../model.js?v=order32a';
 import { lockFormOnce } from '../submitLock.js';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
@@ -67,11 +67,23 @@ export function bindCustomerPOForm(form, data, { onSave }) {
   };
   company?.addEventListener('change', syncReference);
   syncReference();
+  const used=new Map(form.dataset.editPoId ? poMetrics(data,form.dataset.editPoId).lines.map(line=>[line.PO_Line_ID,line.committed]) : []);
   const syncItemChoices = () => {
     const rows = [...lines.querySelectorAll('.cpo-line-row')];
     for (const row of rows) {
       const select = row.querySelector('.cpo-item');
       if (!select) continue;
+      const committed=used.get(row.dataset.poLineId)||0;
+      const qty=row.querySelector('.cpo-qty');
+      qty.min=String(Math.max(1,committed));
+      if(committed){
+        select.disabled=true;
+        row.querySelector('.cpo-remove-line').disabled=true;
+        let label=row.querySelector('.cpo-committed');
+        if(!label){label=document.createElement('small');label.className='cpo-committed';label.style.gridColumn='1 / -1';row.append(label);}
+        label.textContent='已占用或发出 '+committed+'，授权量最低 '+committed+'，不能换料或移除';
+      }
+      select.dataset.lastItem=select.value;
       const usedByOthers = new Set(rows.filter(other => other !== row).map(other => other.querySelector('.cpo-item')?.value).filter(Boolean));
       for (const option of select.options) {
         if (!option.value) continue;
@@ -84,12 +96,23 @@ export function bindCustomerPOForm(form, data, { onSave }) {
     }
   };
   form.querySelector('#btn-add-cpo-line')?.addEventListener('click', () => { lines.insertAdjacentHTML('beforeend', renderCustomerPOLineRow(data, {})); syncItemChoices(); });
+  lines.addEventListener('change', e => {
+    const sel=e.target;
+    if(!sel.matches('.cpo-item'))return;
+    if(sel.dataset.lastItem && sel.dataset.lastItem!==sel.value && !form.dataset.restoringDraft){
+      const row=sel.closest('.cpo-line-row');
+      if(!confirm('换料将重置原授权数量、交期和备注，继续吗？')){sel.value=sel.dataset.lastItem;return;}
+      row.querySelector('.cpo-qty').value='1';
+      row.querySelector('.cpo-date').value='';
+      row.querySelector('.cpo-notes').value='';
+    }
+  });
   lines.addEventListener('change', e => { if (e.target.matches('.cpo-item')) syncItemChoices(); });
   lines.addEventListener('click', e => {
     const btn = e.target.closest('.cpo-remove-line');
     if (!btn) return;
     const rows = lines.querySelectorAll('.cpo-line-row');
-    if (rows.length === 1) { rows[0].querySelector('.cpo-item').value = ''; rows[0].querySelector('.cpo-qty').value = '1'; syncItemChoices(); return; }
+    if (rows.length === 1) { rows[0].querySelector('.cpo-item').value = ''; rows[0].querySelector('.cpo-qty').value = '1'; rows[0].querySelector('.cpo-date').value=''; rows[0].querySelector('.cpo-notes').value=''; syncItemChoices(); return; }
     btn.closest('.cpo-line-row').remove();
     syncItemChoices();
   });

@@ -1,6 +1,6 @@
-import {buildIndex,filterOrdersByScope,escapeHtml as h,parseNum} from './model.js';
+import {buildIndex,filterOrdersByScope,escapeHtml as h,parseNum} from './model.js?v=order32a';
 import {dispatchPO} from './dispatch.js?v=po40';
-import {stockWorkbook} from './stockWorkbook.js';
+import {stockWorkbook} from './stockWorkbook.js?v=order32a';
 import {activeFilterCount,filterPopover} from './components/filterPopover.js?v=drawer61';
 
 const fields={po:'PO 订单号',buyer:'下单公司',owner:'我司负责人',sender:'发货公司',shipper:'实际发货人',receiver:'实际收货公司',item:'物料',person:'收货人',status:'发货状态'};
@@ -17,7 +17,7 @@ export function shipmentData(data,scope){
   const idx=buildIndex(data);
   const orders=filterOrdersByScope(data,scope||'ALL').map(o=>{
     const contractId=o.Contract_Company_ID||((data.Customer_PO||[]).find(p=>p.PO_ID===o.PO_ID)?.Company_ID)||o.Partner_ID;
-    return {order:o.Order_ID,po:dispatchPO(o.External_Order_No)||'无 PO',owner:clean(o.Our_DRI),
+    return {order:o.Order_ID,po:dispatchPO(idx.customerPOsById?.[o.PO_ID]?.PO_No||o.External_Order_No)||'无 PO',owner:clean(o.Our_DRI),
       buyer:idx.partnersById[contractId]?.Partner_Name||clean(contractId),buyerId:contractId,
       deliveryPartnerId:o.Partner_ID,outbound:['SO_FORMAL','RD_SAMPLE'].includes(o.Order_Category),cancelled:o.Status==='Cancelled'};
   });
@@ -55,7 +55,7 @@ export function shipmentData(data,scope){
   return {orders,lines:[...lines.values()],rows};
 }
 
-const match=(r,f,keys)=>keys.every(k=>!f[k]||r[k]===f[k]);
+const match=(r,f,keys)=>keys.every(k=>!f[k]||r[k]===f[k]||(f[k]==='__missing__'&&missingLabel(r[k])));
 export function orderIds(source,f){
   if(!common.some(k=>f[k]))return new Set(source.orders.map(r=>r.order));
   const records=f.sender||f.receiver||f.shipper?source.rows:source.orders.filter(r=>r.outbound);
@@ -70,7 +70,7 @@ export function summarize(source,f){
   for(const r of rows){
     const id=JSON.stringify([...(group==='po'?[r.buyerId,r.po==='无 PO'?r.order:'']:[]),
       group==='combined'?(r.po==='无 PO'?r.order:r.po):group==='buyer'?r.buyerId:r[group],r.item,r.unit]);
-    const poLabel=r.po==='无 PO'?r.order:r.po;
+    const poLabel=r.po==='无 PO'?'无 PO · '+r.order:r.po;
     const name=group==='po'?r.buyer+' · '+poLabel:group==='combined'?poLabel:r[group];
     if(!groups.has(id))groups.set(id,{name,item:r.item,unit:r.unit,amount:0,rows:[]});
     const g=groups.get(id);
@@ -93,12 +93,14 @@ export function shippingFilters(source,f,report=false){
   const inputs=keys.map(k=>{
     const orderPool=report?source.lines:source.orders.filter(r=>r.outbound);
     const pool=['po','buyer','owner'].includes(k)?orderPool:['item','status'].includes(k)?source.lines:source.rows;
-    const values=new Set(pool.filter(r=>match(r,f,keys.filter(other=>other!==k&&other in r))).map(r=>r[k]).filter(v=>!missingLabel(v)));
-    if(f[k]&&!missingLabel(f[k]))values.add(f[k]);
+    const candidates=pool.filter(r=>match(r,f,keys.filter(other=>other!==k&&other in r)));
+    const values=new Set(candidates.map(r=>r[k]).filter(v=>!missingLabel(v)));
+    if(f[k]&&f[k]!=='__missing__'&&!missingLabel(f[k]))values.add(f[k]);
     const list=[...values].sort((a,b)=>a.localeCompare(b,'zh-CN'));
     if(k==='po')return select(k,fields[k],[['','全部'],...list.map(v=>[v,v])],f[k]);
-    const empty=!list.length&&parcelFields.includes(k);
-    return select(k,fields[k],[['',empty?'暂无发货记录':'全部'],...list.map(v=>[v,v])],f[k]);
+    const missing=parcelFields.includes(k)&&(f[k]==='__missing__'||candidates.some(r=>missingLabel(r[k])));
+    const empty=!list.length&&!missing&&parcelFields.includes(k);
+    return select(k,fields[k],[['',empty?'暂无发货记录':'全部'],...(missing?[['__missing__','仅看资料缺失']]:[]),...list.map(v=>[v,v])],f[k]);
   });
   if(report)for(const [k,label] of [['from','发货起日'],['to','发货止日']])
     inputs.push(`<label>${label}<input type="date" data-shipping="${k}" value="${h(f[k]||'')}"></label>`);
@@ -162,7 +164,12 @@ export function exportReport(state,kind){
   const [name,labels,records]=kind==='lines'?['订单进度',lineLabels,lines.map(lineValues)]:
     kind==='groups'?['发货汇总',summaryLabels(f.group||'receiver'),groups.map(summaryValues)]:['发货明细',detail,rows.map(values)];
   const link=document.createElement('a');
-  link.href=URL.createObjectURL(stockWorkbook(labels.map(label=>({label,width:label==='物料'?38:22})),records,name,{sheetName:name}));
+  const period=kind==='lines'?'订单累计进度（不按发货日期及收发人过滤）':
+    '发货日期 '+(f.from||'不限')+' 至 '+(f.to||'不限');
+  const selections=Object.keys(fields).filter(k=>f[k]&&(kind!=='lines'||!parcelFields.includes(k)))
+    .map(k=>fields[k]+' '+(f[k]==='__missing__'?'未登记':f[k]));
+  const title=[name,period,'项目 '+(!state.scope||state.scope==='ALL'?'全部':state.scope),...selections].join(' · ');
+  link.href=URL.createObjectURL(stockWorkbook(labels.map(label=>({label,width:label==='物料'?38:22,date:['发货日期','最近发货'].includes(label)})),records,title,{sheetName:name}));
   link.download=name+'.xlsx';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);

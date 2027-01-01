@@ -8,6 +8,11 @@ dialog.center-modal:has(#dispatch-editor) {width:min(970px,100vw - 28px)}
 .dn-toolbar select {width:auto;margin-right:auto}
 #dispatch-editor output {color:var(--terracotta)}
 #dispatch-editor output:empty {display:none}
+.reminder-mobile {display:none}
+@media screen and (max-width:600px){
+  .reminder-mobile {display:block;overflow-wrap:anywhere}
+  .reminder-mobile p {padding:8px 12px;background:var(--canvas);border-radius:8px;}
+}
 .dn-stage {background:var(--canvas);padding:12px;overflow-x:auto}
 .dn-sheet {background:white;color:#222;min-width:700px;padding:24px;font:calc(13px + var(--reading-step, 0px))/1.55 "Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere}
 .dn-sheet[data-paper=pink]{background:#fff0f2}

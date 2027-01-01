@@ -4,7 +4,7 @@ import {grip,sortedRows} from '../rowMove.js?v=sort36';
 import {sortBomChildren} from '../bomOrder.js?v=sort36';
 import {canCancelDelivery} from '../cancellation.js';
 import {orderProgress} from '../orderProgress.js';
-import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=r7cpo1';
+import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=order32a';
 import {thumb} from '../photos.js';
 import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
@@ -19,7 +19,7 @@ import {
   MOVEMENT_META,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=r7cpo1';
+} from '../model.js?v=order32a';
 
 export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null) {
   const prov = buildProvenance(data, kind, id);
@@ -484,6 +484,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                   ? `<button type="button" class="sm" data-settle-today="${escapeHtml(order.Order_ID)}" title="只填入结清状态和今日日期，确认金额、发票号后点击底部保存">${icon('check')} 填入今日结清</button>`
                   : `<span class="mono muted" style="font-size:11px;">已结清 ${escapeHtml(order.Actual_Payment_Date || '')}</span>`}
               </div>
+              <p class="muted">预计${order.Order_Category==='SO_FORMAL'?'回款':'付款'}日期：${escapeHtml(order.Expected_Payment_Date||'未登记')}</p>
               <form class="form-grid" data-quick-comm-form="${escapeHtml(order.Order_ID)}" style="margin-top:0.25rem;">
                 <label class="field">
                   <span>开票/收票状态</span>

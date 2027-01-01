@@ -1,8 +1,8 @@
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
-import {escapeHtml as h} from '../model.js';
+import {escapeHtml as h} from '../model.js?v=order32a';
 import {businessDate,dispatchTotals} from '../dispatch.js';
-import {printSheet} from './deliveryNoteModal.js';
+import {printSheet} from './deliveryNoteModal.js?v=order32a';
 
 export const purchases=['PO_SUPPLIER','PO_ADHOC','SUBCONTRACT'];
 export function pending(o,l){
@@ -64,7 +64,7 @@ export function reminders(data,ids,today=businessDate(),keepOrder=false){
     const qty=hardCancelled?0:outstanding;
     if(!groups.has(o.Partner_ID)) groups.set(o.Partner_ID,[]);
     groups.get(o.Partner_ID).push({company:company||o.Partner_ID,contact:c?.Partner_ID===o.Partner_ID?c.Contact_Name:'',
-      purpose:String(o.Purpose_Background||'').trim(),orderId:o.Order_ID,
+      project:o.Project_ID||'',purpose:String(o.Purpose_Background||'').trim(),orderId:o.Order_ID,
       po:/^(?:TBD|待定|—|-)?$/i.test(String(o.External_Order_No||'').trim())?o.Order_ID:String(o.External_Order_No).trim(),name:item?.Item_Name||l.Item_ID,part:[l.Item_ID,item?.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',
       requested,received,qty,unit:item?.Unit||'pcs',cancelled,pendingCancelled,strikeOriginalDemand,fullCancelWithoutReceipt,cancelledPending,
       date:days===Infinity?'待确认':date,days,
@@ -80,7 +80,8 @@ export function message(rows,tone){
   const first=rows[0], person=rows.every(r=>r.contact===first.contact)?first.contact:'';
   const active=rows.filter(r=>!r.pendingCancelled&&r.qty>0);
   if(!active.length) return [first.company+' '+(person||'团队')+'，您好！',
-    '本次所选明细均已完成交付或取消，无需继续交货，请知悉。谢谢！'].join('\n');
+    ...rows.map(r=>[r.po,r.name,r.part,r.spec].filter(Boolean).join(' ')),
+    '仅以上所列明细均已完成交付或取消，无需继续交货。其他明细仍按原约定办理，谢谢！'].join('\n');
   const intro=['烦请确认以下物料的交期。','以下物料请优先安排，烦请今天回复发货计划。',
     active[0].days<0?'以下清单中有物料已过计划交期，请说明原因并回复补交安排。':'烦请今天逐项确认以下物料能否按期交付。'];
   return [first.company+' '+(person||'团队')+'，您好！',intro[tone],
@@ -133,12 +134,16 @@ export function openReminder(store,open,toast,ids,keepOrder=false){
     <select aria-label="提醒语气" data-tone><option>日常确认</option><option>加急催交</option><option>逾期跟进</option></select>
     <button type="button" data-copy>${icon('copy')} 复制消息</button><button type="button" class="primary" data-print>${icon('print')} 打印本单 / PDF</button></div>
     <label class="field">微信 / 飞书消息 · 可编辑，关闭后不保留<textarea rows="6"></textarea></label>
+    <div class="callout" data-reminder-scope></div><div class="reminder-mobile"></div>
     <details class="optional-group"><summary>调整打印顺序</summary><div class="paper-sort"></div></details><div class="dn-stage"></div></div>`,body=>{
     const q=s=>body.querySelector(s), company=q('[data-company]'),tone=q('[data-tone]'),box=q('textarea');
     const key=()=>company.value+':'+tone.selectedIndex;
     const adjusted=new Set();
     function show(){
       const rows=groups[company.value];
+      const projects=[...new Set(rows.map(r=>r.project||'未登记'))];
+      q('[data-reminder-scope]').textContent='订单项目：'+projects.join('、')+' · 纸面 '+rows.length+' 项。消息优先列待收项，无待收时仅确认所选明细。';
+      q('.reminder-mobile').innerHTML=rows.map(r=>`<p><b>${h(r.name)}</b> · 待收 ${h(r.qty)} ${h(r.unit)}<br>${h(r.po)} · ${h(r.date)}</p>`).join('');
       const sort=q('.paper-sort');
       sort.innerHTML=rows.map(r=>`<div data-movable="">${grip("移动打印明细")}${h([r.name,r.spec,r.po||r.orderId].filter(Boolean).join(' · '))}</div>`).join('');
       sort.onmoveRows=({detail:{from,to}})=>{
@@ -151,7 +156,15 @@ export function openReminder(store,open,toast,ids,keepOrder=false){
     }
     q('.paper-sort').addEventListener('rowsmoved',e=>e.currentTarget.onmoveRows(e));
     box.oninput=()=>drafts.set(key(),box.value);
-    company.onchange=tone.onchange=show;
+    let previousTone=0;
+    tone.onchange=()=>{
+      const previous=company.value+':'+previousTone;
+      if(drafts.has(previous)&&!confirm('切换语气将显示另一份文案，当前修改仅在本次预览内保留。切回原语气可找回，继续吗？')){
+        tone.selectedIndex=previousTone;return;
+      }
+      previousTone=tone.selectedIndex;show();
+    };
+    company.onchange=show;
     q('[data-copy]').onclick=async()=>{
       try{await navigator.clipboard.writeText(box.value);toast('消息已复制','success')}
       catch{box.select();toast('请按 Ctrl+C 复制选中内容','info')}

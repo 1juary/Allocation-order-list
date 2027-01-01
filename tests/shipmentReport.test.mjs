@@ -53,7 +53,9 @@ test('missing company labels are display fallbacks, never selectable companies',
   d.Shipment_Header[0]={Shipment_ID:'S0',Ship_To_Company:'',Sender_Company:'',Sender_Name:'',Ship_To_Name:''};
   const html=shippingFilters(shipmentData(d),{});
   assert.doesNotMatch(html,/value="未登记"|value="未记录"/);
-  assert.match(html,/<option value="" selected>暂无发货记录<\/option>/);
+  assert.match(html,/value="__missing__"\s*>仅看资料缺失/);
+  assert.deepEqual(summarize(shipmentData(d),{receiver:'__missing__'}).rows.map(r=>r.batch),['S0']);
+  assert.doesNotMatch(html,/暂无发货记录/);
 });
 
 test('buyer filter only offers outbound customers and keeps unfiltered order views intact',()=>{

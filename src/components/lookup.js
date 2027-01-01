@@ -1,8 +1,8 @@
 import {holderStock} from '../shipping.js';
 import {showChoices,ensureChoice,choiceContent,materialChoice} from '../ui/choices.js';
 import {recent,remember} from '../assist.js';
-import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js?v=staff35';
-import {escapeHtml as h} from '../model.js';
+import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js?v=order32a';
+import {escapeHtml as h} from '../model.js?v=order32a';
 
 // Delegation also covers rows inserted after a form opens. Keep the original
 // select as the only source of submitted IDs, validation and change events.
@@ -98,7 +98,7 @@ export function installLookups(getState,{history=true}={}) {
     const rows=strict?optionRows(field.dataset.lookup,field.options,data):
       suggestions(field.dataset.suggest||field.id,data,itemId,scope,
         field.dataset.partner||field.form?.querySelector('#out-partner-id')?.value,
-        {deduct:isDeductTag,location:deductLoc});
+        {deduct:isDeductTag,location:deductLoc,dimension:getState().filters?.orderDimension,category:getState().filters?.orderCategory});
     if(history&&strict&&['item','partner','contact'].includes(field.dataset.lookup)){
       const ids=recent(field.dataset.lookup);
       const rank=r=>!r.value?-1:ids.includes(r.value)?ids.indexOf(r.value):ids.length;
@@ -200,7 +200,8 @@ function pickMany(button,data) {
   const existing=new Set(present().map(s=>s.value));
   const bom=selector==='.ib-child';
   const blocked=bom?form.dataset.editItemId:selector==='.comp-item'?form.querySelector('#assy-parent-id')?.value:'';
-  const items=data.Item_Master.filter(i=>i.Item_ID!==blocked&&(!bom||!existing.has(i.Item_ID))&&
+  const allowed = selector==='.ol-item' ? new Set([...(present()[0]?.options||[])].filter(o=>!o.hidden&&!o.disabled).map(o=>o.value)) : null;
+  const items=data.Item_Master.filter(i=>(!allowed||allowed.has(i.Item_ID))&&i.Item_ID!==blocked&&(!bom||!existing.has(i.Item_ID))&&
     i.Status!=='Deprecated'&&(bom||i.Item_Type!=='KIT'));
   const dlg=document.createElement('dialog');
   dlg.className='multi-pick';

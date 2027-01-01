@@ -21,7 +21,7 @@ import {
   findDuplicateActiveItemName,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=r7cpo1';
+} from '../model.js?v=order32a';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
 import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';
@@ -109,7 +109,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     ? ((data.Partner_Master || []).find(p => p.Partner_ID === srcOrd.Partner_ID)?.Partner_Name || srcOrd.Partner_ID)
     : '';
   const selectedInternalLoc = editOrder && srcOrd.Order_Category==='INTERNAL'
-    ? (legacyInternalName==='内部实验室'?'实验室':legacyInternalName) : '';
+    ? (['内部实验室','内部测试实验室'].includes(legacyInternalName)?'实验室':legacyInternalName) : '';
   const internalLocOpts = '<option value="">请选择内部目标仓位</option>' + internalLocs.map(loc =>
     `<option value="${escapeHtml(loc)}" ${loc === selectedInternalLoc ? 'selected' : ''}>${escapeHtml(loc)}</option>`
   ).join('');
@@ -419,11 +419,12 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
     <div class="bom-edit-row order-line-row" data-movable=""
          data-line-id="${escapeHtml(line.Order_Line_ID || '')}"
          data-fulfilled="${escapeHtml(line.Fulfilled_Qty ?? 0)}">
-      ${grip("移动订单物料")}<select data-lookup="item" class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
+      ${grip("移动订单物料")}<select data-lookup="item" data-initial-item="${escapeHtml(line.Item_ID||'')}" class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
       <input data-suggest="spec" class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
-      <input class="ol-qty" type="number" min="1" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量">
+      <input class="ol-qty" type="number" min="${Math.max(1,parseNum(line.Fulfilled_Qty)||0)}" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量${hasFulfilled?'（已履约 '+parseNum(line.Fulfilled_Qty)+'，不可低于该数量）':''}">
       <input class="ol-date" type="date" required autocomplete="off" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
       <button type="button" class="ghost-btn sm btn-del-ol-row" ${removeLocked ? `disabled title="${persisted ? '已保存明细不可直接删除，请在订单详情使用“取消未交数量”' : '已有收发流水，不可移除'}"` : 'title="移除未保存的新增行"'}>${icon('close')}</button>
+      ${hasFulfilled?`<small style="grid-column:1/-1" class="muted">已履约 ${parseNum(line.Fulfilled_Qty)}，需求请填含已履约数量的总数，不能更换物料。</small>`:''}
     </div>
   `;
 }
@@ -512,24 +513,54 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const iiUnit = form.querySelector('#ii-unit');
   const iiErr = form.querySelector('#ii-err');
 
-  let lastFocusedSpec = linesWrap.querySelector('.ol-spec');
+  let lastFocusedSpec = null;
+  function updateSpecTarget() {
+    const row = lastFocusedSpec?.closest('.order-line-row');
+    const label = form.querySelector('#spec-quick-chips span');
+    if(label)label.textContent = row && linesWrap.contains(row)
+      ? '规格 · '+(row.querySelector('.ol-item').value||'未选物料') : '先选择规格栏';
+  }
 
   linesWrap.addEventListener('focusin', e => {
-    if (e.target.classList.contains('ol-spec')) lastFocusedSpec = e.target;
+    if (e.target.classList.contains('ol-spec')) {lastFocusedSpec = e.target; updateSpecTarget();}
   });
 
   form.querySelector('#spec-quick-chips')?.addEventListener('click', e => {
     const btn = e.target.closest('[data-spec-chip]');
     if (!btn) return;
-    const target = lastFocusedSpec || linesWrap.querySelector('.ol-spec');
-    if (target) {
-      target.value = btn.dataset.specChip;
-      target.focus();
-    }
+    const target = lastFocusedSpec && linesWrap.contains(lastFocusedSpec)
+      ? lastFocusedSpec : linesWrap.querySelectorAll('.ol-spec').length===1 ? linesWrap.querySelector('.ol-spec') : null;
+    if(!target){alert('请先点击要填写的物料规格栏');return;}
+    if(target.value.trim() && target.value!==btn.dataset.specChip &&
+      !confirm('将 '+(target.closest('.order-line-row').querySelector('.ol-item').value||'本行')+' 的规格「'+target.value+'」替换为「'+btn.dataset.specChip+'」？'))return;
+    target.value = btn.dataset.specChip;
+    target.dispatchEvent(new Event('input',{bubbles:true}));
+    target.focus();
   });
 
+  // Do not carry a different contract's receipts into the next transaction.
+  let previousCategory = catSel.value, previousPartner = ptnSel.value, previousPO = poSel.value;
+  function syncCommercialFields(){
+    for(const box of [extWrap,poWrap,commWrap]){
+      for(const el of box.querySelectorAll('input,select')){
+        if(el!==poSel)el.disabled=box.hidden;
+      }
+    }
+  }
+  function resetCommercial(message) {
+    if(form.dataset.restoringDraft)return true;
+    const fields=[extInput,...form.querySelectorAll('[name=Attachment_URL]'),...commWrap.querySelectorAll('input,select')];
+    if(!fields.some(x=>x.value && x.value!=='Pending' && x.value!=='0'))return true;
+    if(!confirm(message+'会清空原合同号、附件和开票结算信息，继续吗？'))return false;
+    for(const el of fields)el.value=el.name==='Invoice_Status'?'Pending':'';
+    return true;
+  }
+  syncCommercialFields();
   // O2: 切换客户/供应商自动联动过滤联系人并选中该公司默认收件人
   ptnSel.addEventListener('change', () => {
+    if(previousPartner && previousPartner!==ptnSel.value && ['PO_SUPPLIER','SUBCONTRACT'].includes(catSel.value) &&
+      !resetCommercial('更换供货商或加工商')){ptnSel.value=previousPartner;return;}
+    previousPartner=ptnSel.value;
     cntSel.innerHTML = buildPartnerContactOptions(data.Contact_Master || [], ptnSel.value, '');
   });
 
@@ -589,7 +620,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       .find(([label]) => label === btn.dataset.purposePreset);
     if(!preset) return;
     const current = purposeInput.value.trim();
-    purposeInput.value = current ? current + '\\n' + preset[1] : preset[1];
+    purposeInput.value = current ? current + '\n' + preset[1] : preset[1];
     purposeInput.focus();
     purposeInput.setSelectionRange(purposeInput.value.length, purposeInput.value.length);
     purposeInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -678,14 +709,20 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   // 按材料包一键递归展开填入订单明细行
   const ordKitBox = form.querySelector('#ord-kit-box');
   form.querySelector('#btn-toggle-ord-kit')?.addEventListener('click', () => {
-    if (ordKitBox) ordKitBox.hidden = !ordKitBox.hidden;
+    if (ordKitBox) {
+      ordKitBox.hidden = !ordKitBox.hidden;
+      if(ordKitBox.hidden)form.querySelector('#ord-kit-sets').value='1';
+    }
   });
   form.querySelector('#btn-cancel-ord-kit')?.addEventListener('click', () => {
     if (ordKitBox) ordKitBox.hidden = true;
+    form.querySelector('#ord-kit-sets').value='1';
   });
   form.querySelector('#btn-apply-ord-kit')?.addEventListener('click', () => {
     const kitId = form.querySelector('#ord-kit-select')?.value || '';
-    const sets = Math.max(1, parseNum(form.querySelector('#ord-kit-sets')?.value || 1));
+    const field=form.querySelector('#ord-kit-sets');
+    const sets=Number(field.value);
+    if(!Number.isSafeInteger(sets)||sets<1){field.focus();field.required=true;field.reportValidity();return;}
     if (!kitId) return;
     const allRecipes = data.BOM_Recipe || [];
     const qtyByItem = new Map();
@@ -706,6 +743,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     };
     expandRecursive(kitId, sets, new Set());
     if (!qtyByItem.size) return;
+    if([...qtyByItem.keys()].some(id=>!form._allowItem(id))){alert('材料包包含当前单据不允许的物料，未添加任何行。请核对白名单或加工配方。');return;}
     const invMap = computeInventoryModel(data, 'ALL').byItemMap;
     const fallbackDate = plannedInput?.value || '';
     const html = Array.from(qtyByItem.entries()).map(([itemId, qty]) =>
@@ -716,12 +754,17 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       if (!r.dataset.lineId && !r.querySelector('.ol-item')?.value) r.remove();
     });
     linesWrap.insertAdjacentHTML('beforeend', html);
+    form._refreshOrderHints();
     if (ordKitBox) ordKitBox.hidden = true;
+    form.querySelector('#ord-kit-sets').value='1';
   });
 
   // 只清除尚未保存的新增行。已保存明细必须走正式取消流程，不能在这里
   // 静默写成没有取消日志的 Cancelled 占位记录。
   form.querySelector('#btn-clear-ord-lines')?.addEventListener('click', () => {
+    const entered=[...linesWrap.querySelectorAll('.order-line-row')].filter(row=>!row.dataset.lineId &&
+      (row.querySelector('.ol-item').value||row.querySelector('.ol-spec').value||row.querySelector('.ol-qty').value!=='1'));
+    if(entered.length&&!confirm('清空 '+entered.length+' 条新增物料及其数量、规格和日期？草稿也会同步更新。'))return;
     linesWrap.querySelectorAll('.order-line-row').forEach(row => {
       if (row.dataset.lineId || parseNum(row.dataset.fulfilled || 0) > 0) return;
       row.remove();
@@ -729,10 +772,21 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     if (!linesWrap.querySelector('.order-line-row')) {
       linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
     }
+    form._refreshOrderHints();
+    form.dispatchEvent(new Event('input',{bubbles:true}));
   });
 
   linesWrap.addEventListener('change', e => {
     if (e.target.classList.contains('ol-item')) {
+      const field=e.target, row=field.closest('.order-line-row');
+      if(!form.dataset.restoringDraft && field.dataset.initialItem && field.dataset.initialItem!==field.value) {
+        const spec=row.querySelector('.ol-spec');
+        if(Number(row.dataset.fulfilled)>0){field.value=field.dataset.initialItem;alert('已有履约记录，不能替换原物料。请新增明细行。');return;}
+        if(spec.value && !confirm('更换物料将清空上一物料的规格，继续吗？')) {field.value=field.dataset.initialItem;return;}
+        spec.value='';
+      }
+      field.dataset.initialItem=field.value;
+      updateSpecTarget();
       e.target.classList.toggle('is-placeholder', !e.target.value);
     }
   });
@@ -826,7 +880,16 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     syncContactRequired();
   });
 
-  catSel.addEventListener('change', () => {
+  catSel.addEventListener('change', e => {
+    if(catSel.value!==previousCategory&&!form.dataset.restoringDraft){
+      const generated=previousCategory==='PRODUCTION' && !isEdit && linesWrap.querySelector('[data-plan-signature]');
+      if((generated&&!confirm('切换类型将清除本次生产计划中的全部用料行，继续吗？'))||!resetCommercial('切换单据类型')){
+        catSel.value=previousCategory; e.stopImmediatePropagation(); return;
+      }
+      if(generated)linesWrap.innerHTML=renderOrderLineInputRow(data,{},null,plannedInput.value);
+      poSel.value='';previousPO='';
+    }
+    previousCategory=catSel.value;
     const m = ORDER_CATEGORY_META[catSel.value] || ORDER_CATEGORY_META.RD_SAMPLE;
     hintEl.dataset.tip = explain(catSel.value,m);
     hintEl.setAttribute('aria-label',hintEl.dataset.tip);
@@ -847,7 +910,9 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     extWrap.hidden = customerPoMode || !m.requireExtNo;
     extInput.required = !customerPoMode && m.requireExtNo;
     commWrap.hidden = !m.showCommercial;
+    syncCommercialFields();
     syncCategoryChoices();
+    previousPartner=ptnSel.value;
     syncLineItemPolicy();
     syncPoWhitelist();
     syncContactRequired();
@@ -856,6 +921,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   function syncPoWhitelist(){
     const formal=catSel.value==='SO_FORMAL';
     const po=(data.Customer_PO||[]).find(p=>p.PO_ID===poSel.value&&p.Status==='Active');
+    if(formal&&!po)for(const option of linesWrap.querySelectorAll('.ol-item option')){option.hidden=false;option.disabled=false;}
     if(!formal||!po){if(poHint)poHint.textContent='选定后只可发白名单物料，并自动按已发和其他出货单占用计算可用量。';return;}
     const avail=poAvailableForOrder(data,po.PO_ID,form.dataset.editOrderId||'');
     if(poHint)poHint.textContent=`${po.PO_Type==='TEMP'?'TMP 独立配额':'正式 PO 白名单'} · ${[...avail.values()].map(x=>`${x.Item_ID} 还可排 ${Math.max(0,x.available)}`).join(' · ')}`;
@@ -865,7 +931,12 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         if(!opt.value)continue;
         const ok=avail.has(opt.value);opt.hidden=!ok;opt.disabled=!ok;
       }
-      if(sel.value&&!avail.has(sel.value))sel.value='';
+      if(sel.value&&!avail.has(sel.value)){
+        sel.value='';sel.dataset.initialItem='';sel.classList.add('is-placeholder');
+        row.querySelector('.ol-qty').value='1';
+        row.querySelector('.ol-spec').value='';
+        row.querySelector('.ol-date').value=plannedInput.value;
+      }
     }
   }
 
@@ -895,6 +966,20 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     hint.hidden=false;
     hint.textContent=`产出 ${items.get(output)?.Item_Name||output} × ${units} 套，配方必需：${parts||'无'}。`+(missing.length?` 当前计划未覆盖：${missing.join('、')}，可保存为部分计划并在生产管理补料。`:'')+(over.length?` 计划量高于配方：${over.join('、')}。`:'')+(extras.length?` 计划外物料：${extras.join('、')}。`:'');
   }
+  form._restoreProductionPlan=records=>{
+    if(isEdit||catSel.value!=='PRODUCTION')return;
+    const {output,units,required}=productionPlanState();
+    productionPlanSignature=JSON.stringify([output,units,[...required]]);
+    const rows=[...linesWrap.querySelectorAll('.order-line-row')];
+    for(const [i,row] of rows.entries()){
+      const rec=records[i];
+      const matches=rec && required.get(rec.Item_ID)===Number(rec.Requested_Qty);
+      if(rec?.generated || (rec?.generated===undefined&&matches)){
+        row.dataset.planSignature=productionPlanSignature;
+        row.dataset.planEdited=rec.manualQty||!matches?'1':'0';
+      }else delete row.dataset.planSignature;
+    }
+  };
   function updateProductionPlan(){
     if(isEdit||catSel.value!=='PRODUCTION'){productionPlanHint();return;}
     const {output,units,validUnits,required}=productionPlanState();
@@ -904,12 +989,45 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const untouched=Boolean(productionPlanSignature)&&rows.every(row=>row.dataset.planSignature===productionPlanSignature&&row.dataset.planEdited!=='1');
     if(!filled.length||untouched){
       const signature=JSON.stringify([output,units,[...required]]);
-      linesWrap.innerHTML=[...required].map(([id,qty])=>renderOrderLineInputRow(data,{Item_ID:id,Requested_Qty:qty,Spec_Variant:''},null,plannedInput?.value||'')).join('')||renderOrderLineInputRow(data,{},null,plannedInput?.value||'');
+      const prior=new Map(filled.map(row=>[row.querySelector('.ol-item').value,row]));
+      if(filled.length===required.size && [...required.keys()].every(id=>prior.has(id))){
+        for(const [id,qty] of required){
+          const row=prior.get(id);
+          row.querySelector('.ol-qty').value=String(qty);
+          row.dataset.planSignature=signature;
+        }
+      }else linesWrap.innerHTML=[...required].map(([id,qty])=>renderOrderLineInputRow(data,{Item_ID:id,Requested_Qty:qty,Spec_Variant:''},null,plannedInput?.value||'')).join('')||renderOrderLineInputRow(data,{},null,plannedInput?.value||'');
       for(const row of linesWrap.querySelectorAll('.order-line-row'))row.dataset.planSignature=signature;
       productionPlanSignature=signature;
     }
     productionPlanHint();
   }
+  form._allowItem=id=>{
+    if(catSel.value==='SUBCONTRACT')return subcontractEligibility(data,id).ok;
+    if(catSel.value==='SO_FORMAL'&&poSel.value)return poAvailableForOrder(data,poSel.value,form.dataset.editOrderId||'').has(id);
+    return true;
+  };
+  function frozenHint(){
+    const hint=form.querySelector('#ord-item-policy-hint');
+    const descriptions=[];
+    for(const row of linesWrap.querySelectorAll('.order-line-row')){
+      const id=row.querySelector('.ol-item').value;
+      if(!id)continue;
+      const check=subcontractEligibility(data,id);
+      const qty=Number(row.querySelector('.ol-qty').value);
+      if(!check.ok){descriptions.push(check.message);continue;}
+      const total=check.companyMandatory.map(r=>r.Child_Item_ID+' × '+(r.Qty_Per_Unit*qty)).join('、');
+      descriptions.push(id+' 每套'+describeFrozenRecipe(check)+(Number.isSafeInteger(qty)&&qty>0?'；本批 '+qty+' 套我司必供：'+total:'；请核对数量'));
+    }
+    hint.hidden=false;
+    hint.textContent=descriptions.join(' ｜ ')||'仅可选择有效 BOM 且含我司供料必选件的成品。';
+  }
+  form._refreshOrderHints=()=>{
+    syncPoWhitelist();
+    if(catSel.value==='PRODUCTION')productionPlanHint();
+    if(catSel.value==='SUBCONTRACT')syncLineItemPolicy();
+    updateSpecTarget();
+  };
   function syncLineItemPolicy(){
     const hint=form.querySelector('#ord-item-policy-hint'); if(!hint)return;
     const cat=catSel.value;
@@ -919,10 +1037,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         for(const option of sel.options){if(!option.value)continue;const ok=Boolean(eligible.get(option.value)?.ok);option.disabled=!ok;option.hidden=!ok;}
         if(sel.value&&!eligible.get(sel.value)?.ok){sel.value='';sel.classList.add('is-placeholder');}
       }
-      const chosen=linesWrap.querySelector('.ol-item')?.value;
-      const check=chosen?eligible.get(chosen):null;
-      hint.hidden=false;
-      hint.textContent=chosen?(check?.ok?describeFrozenRecipe(check):check?.message||'请选择可加工的成品'):'仅可选择已配置有效 BOM、且至少含一个我司供料必选件的成品；保存时将冻结该配方。';
+      frozenHint();
       return;
     }
     for(const sel of linesWrap.querySelectorAll('.ol-item'))for(const option of sel.options)if(option.value){option.disabled=false;option.hidden=false;}
@@ -932,8 +1047,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
 
   catSel.addEventListener('change',()=>{
     renderPurposeQuickfill();
-    form.elements.Internal_Location.value='';
-    form.elements.Production_Location.value='';
+    // Keep the chosen destination when returning to the same type; hidden controls are disabled.
     syncProduction();
     syncDefaultSender();
   });
@@ -950,12 +1064,14 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     if(catSel.value==='PRODUCTION'&&e.target.matches('.ol-item,.ol-qty')){e.target.closest('.order-line-row').dataset.planEdited='1';productionPlanHint();}
   });
   linesWrap.addEventListener('input',e=>{
+    if(catSel.value==='SUBCONTRACT'&&e.target.matches('.ol-qty'))frozenHint();
     if(catSel.value==='PRODUCTION'&&e.target.matches('.ol-item,.ol-qty')){e.target.closest('.order-line-row').dataset.planEdited='1';productionPlanHint();}
   });
   form.querySelector('#btn-add-order-line').addEventListener('click', () => {
     linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
     if(catSel.value==='PRODUCTION'){linesWrap.lastElementChild.dataset.planEdited='1';productionPlanHint();}
-    lastFocusedSpec = linesWrap.lastElementChild?.querySelector('.ol-spec') || lastFocusedSpec;
+    if(catSel.value==='SUBCONTRACT')syncLineItemPolicy();
+    lastFocusedSpec=null; updateSpecTarget();
     syncPoWhitelist();
   });
 
@@ -963,7 +1079,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const delBtn = e.target.closest('.btn-del-ol-row');
     if (delBtn && !delBtn.disabled) {
       const row = delBtn.closest('.order-line-row');
-      row.remove();
+      row.remove(); updateSpecTarget();
       if (!linesWrap.querySelector('.order-line-row')) {
         linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
       }
@@ -972,6 +1088,16 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     }
   });
   poSel?.addEventListener('change',()=>{
+    if(previousPO && poSel.value!==previousPO && !form.dataset.restoringDraft){
+      if(!confirm('切换客户订单将清空原交付背景、附件和结算信息，并重置不在新白名单内的物料、数量和规格。继续吗？')){
+        poSel.value=previousPO;return;
+      }
+      purposeInput.value='';
+      for(const field of form.querySelectorAll('[name=Attachment_URL],#ord-commercial-wrap input,#ord-commercial-wrap select')){
+        field.value=field.name==='Invoice_Status'?'Pending':'';
+      }
+    }
+    previousPO=poSel.value;
     if(!isEdit&&inlinePartnerBox.hidden&&!ptnSel.value){
       const po=(data.Customer_PO||[]).find(p=>p.PO_ID===poSel.value);
       // Choosing a PO fixes the contracting company only. Keep a delivery

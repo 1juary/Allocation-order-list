@@ -232,6 +232,18 @@
 .ship-report .table-scroll { overflow:auto; max-width:100%; }
 .ship-report table { min-width:100%; white-space:nowrap; }
 .ship-report .ship-groups { min-width:760px; }
+@media (max-width: 880px) {
+  .ship-report .ship-groups { min-width:0; }
+  .ship-report .ship-groups div.ship-grid { display:none; }
+  .ship-report .ship-groups summary.ship-grid {
+    grid-template-columns:auto auto 1fr;gap:5px 9px; padding:10px;
+  }
+  .ship-groups summary.ship-grid span:nth-child(-n+2) {grid-column:1/-1;}
+  .ship-groups summary.ship-grid span:nth-child(5)::after {content:' 批';}
+  .ship-groups summary.ship-grid span:last-child {grid-column:1/-1;}
+  .ship-groups summary.ship-grid span:last-child::before {content:'最近发货 ';}
+  .ship-groups details {min-width:0;}
+}
 .ship-report .ship-grid { display:grid; grid-template-columns:2fr 3fr 1fr 1fr 1fr 1.5fr; gap:10px; padding:12px; border-bottom:1px solid #dde5ef; align-items:center; }
 .ship-grid span { overflow-wrap:anywhere; }
 .ship-report div.ship-grid { background:#f5f7fa; color:#475569; font-size:12px; }

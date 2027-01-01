@@ -1,9 +1,9 @@
 import {senderFields,bindSender,senderText} from './employees.js?v=drawer61';
 import {defaultSenderForOrders} from '../senderInfo.js?v=sender52';
-import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=drawer61';
+import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=order32a';
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
-import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js';
+import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js?v=order32a';
 import {businessDate,dispatchRows,dispatchTotals,groupDispatch,dispatchPO} from '../dispatch.js?v=po40';
 import {createRequestId} from '../submitLock.js';
 
@@ -45,7 +45,7 @@ function visibleNumber(d) {
 export function noteText(d) {
   if(d.templateType==='formal')return formalText(d);
   return [d.title+' · 仅供内部参考',[visibleNumber(d),d.date].filter(Boolean).join(' · '),...Object.keys(fields).filter(k=>k!=='title'&&d[k]).map(k=>fields[k]+'：'+d[k]),
-    ...(senderText(d)?[senderText(d)]:[]),...d.rows.map((r,i)=>[i+1,r.date||'待定',r.order,r.name,r.part,r.spec,'× '+r.qty+' '+r.unit].filter(Boolean).join(' ')),
+    ...(senderText(d)?[senderText(d)]:[]),...d.rows.map((r,i)=>[i+1,(d.title?.includes('实际出库')?'出库日期 ':'计划交期 ')+(r.date||'待定'),r.order,r.name,r.part,r.spec,'× '+r.qty+' '+r.unit].filter(Boolean).join(' ')),
     '合计：'+dispatchTotals(d.rows)].join('\n');
 }
 
@@ -58,7 +58,7 @@ function sheet(d,paper='white') {
   <div class="dispatch-meta">${['company','recipient','address','project','po'].map(k=>`<div><small>${fields[k]}</small> ${h(d[k]||'—')}</div>`).join('')}</div>
   ${senderText(d)?`<p>${h(senderText(d))}</p>`:''}
   <table class="dn-table"><colgroup><col style="width:7%"><col style="width:10%"><col style="width:15%"><col style="width:25%"><col style="width:27%"><col style="width:9%"><col style="width:7%"></colgroup><thead><tr><th colspan="7">${[d.company,number,copies[paper]].filter(Boolean).map(h).join(' · ')}</th></tr>
-  <tr><th>序号</th><th>日期</th><th>来源单号</th><th>物料 / 料号·图号</th><th>规格</th><th>数量</th><th>单位</th></tr></thead><tbody>
+  <tr><th>序号</th><th>${d.title?.includes('实际出库')?'出库日期':'计划交期'}</th><th>来源单号</th><th>物料 / 料号·图号</th><th>规格</th><th>数量</th><th>单位</th></tr></thead><tbody>
   ${d.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${h(r.date||'待定')}</td><td class="dn-source-order">${h(r.order)}</td><td>${h(r.name)}<br>${h(r.part)}</td><td>${h(r.spec)}</td><td><b>${h(r.qty)}</b></td><td>${h(r.unit)}</td></tr>`).join('')}</tbody></table>
   <footer><strong>合计 · ${h(dispatchTotals(d.rows))}</strong><p>${h(d.memo)}</p>
   <div class="dn-sign-row">${['dri','checker','sign'].map(k=>`<span>${fields[k]}：${h(d[k]||'________')}</span>`).join('')}</div></footer></article>`;
@@ -86,6 +86,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         labels:actual?undefined:{Sender_Company:'送货单位',Sender_Name:'联系人',Sender_Phone:'联系电话',Sender_Address:'联系地址'}
       }):'';
       container.innerHTML=`
+        ${actual?`<div class="callout">来源包裹 ${h(d.noteNo)} · ${h([...new Set(d.rows.map(r=>r.order))].join('、'))}。历史未登记的收件信息请核对原凭证后补填。</div>`:''}
         ${destinations.length?`<div class="callout warn"><strong>同一 PO · ${h(d.po)}，收件资料不同</strong>
         <label class="field">请确认全部 ${d.rows.length} 项的实际收货方
         <select data-destination><option value="">选择统一收货方后可打印</option>${destinations.map(r=>`<option value="${h(r.id)}" ${r.id===d.destinationId?'selected':''}>${h([r.company,r.recipient,r.address].join(' · '))}</option>`).join('')}</select></label>
@@ -179,7 +180,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         try{
           const snapshot=structuredClone(d);
           const names=paper==='all'?Object.values(copies):[copies[paper]];
-          const {deliveryWorkbook}=await import('../deliveryWorkbook.js?v=po40');
+          const {deliveryWorkbook}=await import('../deliveryWorkbook.js?v=order32a');
           const link=document.createElement('a');
           link.download=`送货单-${snapshot.company}-${snapshot.deliveryDate}-${names.length===1?names[0]:'全部三联'}.xlsx`.replace(/[\\/:*?"<>|]/g,'_');
           link.href=URL.createObjectURL(deliveryWorkbook(snapshot,names));

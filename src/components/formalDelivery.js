@@ -1,6 +1,6 @@
 import {helpDot} from './helpDot.js?v=drawer61';
 import {senderText} from './employees.js?v=drawer61';
-import {escapeHtml as h,ITEM_TYPE_META} from '../model.js';
+import {escapeHtml as h,ITEM_TYPE_META} from '../model.js?v=order32a';
 import {dispatchTotals,dispatchPO} from '../dispatch.js?v=po40';
 import {grip} from '../rowMove.js';
 import {senderKeys,defaultSenderForOrders} from '../senderInfo.js?v=sender52';
@@ -29,10 +29,9 @@ export function shipmentDraft(doc,data){
     return {...r,po:order.External_Order_No||'',contact:contact?.Contact_ID,remaining:r.qty};
   });
   const draft=formalDraft({...doc,rows,actual:true},data);
-  if(shipment.Ship_To_Company){
-    draft.recipientName=shipment.Ship_To_Name||'';
-    draft.recipientPhone=shipment.Ship_To_Phone||'';
-  }
+  // Only historical snapshots are evidence of the recipient; the address book can change.
+  draft.recipientName=shipment.Ship_To_Name||'';
+  draft.recipientPhone=shipment.Ship_To_Phone||'';
   draft.recipient=[draft.recipientName,draft.recipientPhone].filter(Boolean).join(' ');
   return draft;
 }
@@ -51,7 +50,7 @@ export function formalEditor(d,sender=''){
 
 export function formalHeader(d){
   const left=[['日期',d.deliveryDate.replaceAll('-','.')],['客户名称',d.company],['联系人',d.recipientName],['联系电话',d.recipientPhone],['送货地址',d.address]];
-  const right=['单据编号：','送货单位：'+(d.Sender_Company||''),'联系人：'+(d.Sender_Name||''),'联系电话：'+(d.Sender_Phone||''),'联系地址：'+(d.Sender_Address||'')];
+  const right=[d.actual?'来源包裹：'+d.noteNo:'单据编号：','送货单位：'+(d.Sender_Company||''),'联系人：'+(d.Sender_Name||''),'联系电话：'+(d.Sender_Phone||''),'联系地址：'+(d.Sender_Address||'')];
   return {left,right};
 }
 
@@ -68,7 +67,7 @@ export function formalSheet(d,copy){
 }
 
 export function formalText(d){
-  return ['送货单',...Object.keys(labels).filter(k=>k!=='memo').map(k=>labels[k]+'：'+d[k]),
+  return ['送货单',...(d.actual?['来源包裹：'+d.noteNo]:[]),...Object.keys(labels).filter(k=>k!=='memo').map(k=>labels[k]+'：'+d[k]),
     ...(senderText(d)?[senderText(d)]:[]),columns.join(' | '),...d.rows.map((r,i)=>cells(r,i).join(' | ').replaceAll('\n',' ')),
     '合计：'+dispatchTotals(d.rows),'备注：'+d.memo].join('\n');
 }

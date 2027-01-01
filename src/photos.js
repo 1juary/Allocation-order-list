@@ -1,7 +1,7 @@
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {grip} from './rowMove.js';
 import {callGas} from './api.js';
-import {escapeHtml as h} from './model.js';
+import {escapeHtml as h} from './model.js?v=order32a';
 
 let store,toast,scope;
 const cache=new Map(),queue=[];
@@ -185,29 +185,35 @@ export function managePhotos(kind,id){
   }
   function draw(){
     box.innerHTML=list.map((r,i)=>`<div class="photo-entry" data-movable="" data-index="${i}">${grip("移动图片")}
-      <button data-act="view" title="查看大图">${r.src?`<img class="photo-thumb large" alt="本地图片" src="${r.src}">`:imageHTML(r,'large')}</button>
+      <button data-act="view" title="查看大图">${r.src?`<img class="photo-thumb large" alt="${h(r.fileName||'本地图片')}" src="${r.src}">`:imageHTML(r,'large')}</button>
       <div><div class="photo-actions"><select aria-label="图片用途">${types.map(t=>`<option ${t===r.type?'selected':''}>${t}</option>`).join('')}</select>
       ${i?'<button data-act="cover">设为封面</button><button data-act="up" title="前移">↑</button>':'<b>封面</b>'}
       ${i<list.length-1?'<button data-act="down" title="后移">↓</button>':''}
       <button data-act="replace">替换</button><button data-act="remove">移除</button></div>
+      ${r.fileName?`<small style="overflow-wrap:anywhere">${h(r.fileName)}</small>`:''}
       <input aria-label="图片备注" maxlength="200" placeholder="例如 正面、V2 接口位置" value="${h(r.note||'')}"></div></div>`).join('');
     status.textContent=list.length+' / 6 张'+(dirty?' · 修改尚未保存':'');
     save.disabled=!dirty;
   }
   async function accept(files,index=-1){
     if(busy||!files.length)return;
-    if(files.length+list.length-(index>=0?1:0)>6){status.textContent='每组最多 6 张';return}
+    const count=()=>list.length+' / 6 张'+(dirty?' · 修改尚未保存':'');
+    if(files.length+list.length-(index>=0?1:0)>6){status.textContent=count()+' · 本批 '+files.length+' 张均未加入，还可添加 '+(6-list.length)+' 张';return}
     lock(true);status.textContent='正在处理图片…';
     try{
       const next=list.slice();
       for(const f of files){
         const src=await compress(f);
-        if(index>=0)next[index]={src,note:list[index].note,type:list[index].type};
-        else next.push({src,type:kind==='ITEM'?'实物':'凭证',note:''});
+        if(next.some((r,i)=>i!==index&&r.src===src))throw Error('图片已在列表，本批未加入：'+f.name);
+        const fresh={src,fileName:f.name,type:kind==='ITEM'?'实物':'凭证',note:''};
+        if(index>=0){
+          if(!confirm('替换图片并重置原用途与备注？')){status.textContent=count();return;}
+          next[index]=fresh;
+        }else next.push(fresh);
       }
       if(next.reduce((n,r)=>n+(r.src?.length||0),0)>6800000)throw Error('新增图片过大，请分批保存');
       list=next;dirty=true;draw();
-    }catch(e){status.textContent=e.message}finally{lock(false)}
+    }catch(e){status.textContent=count()+' · '+e.message}finally{lock(false)}
   }
   let replace=-1;
   const choose=i=>{replace=i;file.multiple=i<0;file.value='';file.click()};

@@ -8,9 +8,9 @@ import './components/drawerHelp.js?v=drawer61';
 import {bindDestination,bindReturn} from './routing.js?v=drawer62';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {rememberOutboundRows, composeOutboundRows} from './outboundDraft.js';
-import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=r7cpo1';
+import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=order32a';
 import {listDrafts, saveDraft, removeDraft} from './formDrafts.js?v=r3fix1';
-import {bindReceiptLinks} from './components/receiptLinks.js?v=qa45';
+import {bindReceiptLinks} from './components/receiptLinks.js?v=order32a';
 import {holderStock} from './shipping.js';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=sort36';
 import {bindOrderSequence,reorder} from './orderSequence.js?v=sort36';
@@ -21,37 +21,37 @@ import {installAssist,copyDraft,remember,glossary} from './assist.js';
 import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=drawer62';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
 import {openProduction} from './components/productionModal.js?v=drawer61';
-import {matches, resolveDeductLotTag, validateBatchDeductions, inStockLots} from './search.js';
+import {itemText, matches, resolveDeductLotTag, validateBatchDeductions, inStockLots} from './search.js?v=order32a';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=drawer61';
-import {pending,openReminder} from './components/reminder.js?v=20261228po';
+import {pending,openReminder} from './components/reminder.js?v=order32a';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=drawer61';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=drawer61';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=order32a';
 import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer56';
-import { installLookups, bindListKeys } from './components/lookup.js?v=drawer62';
+import { installLookups, bindListKeys } from './components/lookup.js?v=order32a';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=r7cpo1';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=order32a';
 import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=r7cpo1';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=order32a';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=r7cpo1';
+} from './components/orderModal.js?v=order32a';
 import {
   cleanLotTag,
   computeDashboardMetrics,
   escapeHtml,
   extractProjectScopes,
   parseNum
-} from './model.js?v=r7cpo1';
+} from './model.js?v=order32a';
 import { morphInnerHTML } from './morph.js';
 import { createStore, queueMatches } from './store.js?v=r7cpo1';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
@@ -59,13 +59,13 @@ import { renderDashboardView } from './views/dashboardView.js?v=loan38';
 import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=r7cpo1';
-import { exportReport } from './shipmentReport.js?v=drawer61';
+import { renderOrdersView } from './views/ordersView.js?v=order32a';
+import { exportReport } from './shipmentReport.js?v=order32a';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
 import { createBackgroundSync, BACKGROUND_SYNC_INTERVAL_MS } from './backgroundSync.js?sync46';
 import { popoverPosition } from './components/filterPopover.js?v=drawer61';
-import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=r7cpo1';
+import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=order32a';
 import { openShipmentOrdersForPo } from './customerPO.js?v=r7cpo1';
 
 const ROUTES = {
@@ -200,7 +200,13 @@ function startDocument(kind){
   f.dnScope=documentScope(f);
   renderShell();
   if(kind==='in'){
-    f.dnSelectedLines=Array.from(document.querySelectorAll('[data-dn-toggle-line]'),el=>el.dataset.dnToggleLine);
+    const data=store.state.data;
+    const query=f.orderQuery?.trim();
+    const matched=new Set(query?(data.Item_Master||[]).filter(item=>matches(itemText(item),query)).map(item=>item.Item_ID):[]);
+    const lines=new Map(data.Order_Line.map(l=>[l.Order_Line_ID,l]));
+    const visible=Array.from(document.querySelectorAll('[data-dn-toggle-line]'),el=>el.dataset.dnToggleLine);
+    const byItem=visible.filter(id=>matched.has(lines.get(id)?.Item_ID));
+    f.dnSelectedLines=byItem.length?byItem:visible;
     if(!f.dnSelectedLines.length) toast('当前范围没有可列入催交单的采购、零采或委外明细','info');
     renderShell();
   }
@@ -285,7 +291,7 @@ document.addEventListener('scroll',e=>{
 
 function documentScope(f){
   const base=[store.state.route,store.state.scope,f.orderCategory,f.orderView];
-  return JSON.stringify(f.dnKind==='issue'?base:[...base,f.orderStatus,f.orderQuery]);
+  return JSON.stringify([...base,f.orderDimension]);
 }
 function placeFilterPopover(pop, trigger) {
   if (!pop || !trigger) return;
@@ -370,7 +376,7 @@ function renderShell() {
       el.value=f.shipping?.[k]||(k==='group'?'receiver':'');
     });
     paintLoans();
-    appMain.querySelectorAll('.order-lane').forEach((n,i)=>{if(i in openLanes)n.open=openLanes[i]});
+    appMain.querySelectorAll('.order-lane').forEach((n,i)=>{if(i in openLanes && !(n.open && (f.orderQuery || !['ALL','ACTIVE'].includes(f.orderStatus))))n.open=openLanes[i]});
     syncFilterPopoverState(appMain);
   }
 
@@ -391,7 +397,7 @@ function renderShell() {
 
   // 若右侧检视抽屉处于打开状态，同步原地更新抽屉数据
   const inspDlg = document.getElementById('inspector-drawer');
-  if (inspDlg?.open && state.inspected && !state.initialLoading) {
+  if (inspDlg?.open && state.inspected && !state.initialLoading && !inspDlg._draft?.protectEdits?.()) {
     if(inspDlg._draft)suspendFormDraft(inspDlg,{save:true});
     const res = renderInspectorContent(state.data, state.inspected.kind, state.inspected.id,state.inspected.place,state.config);
     document.getElementById('inspector-kicker').textContent = res.kicker;
@@ -403,6 +409,7 @@ function renderShell() {
     decorateInspectorHeader(container, state.inspected.kind, state.inspected.id);
     if (expanded) container.querySelector('.history-toggle')?.setAttribute('aria-expanded','true');
     if (activeTab) selectDossierTab(container, activeTab);
+    if(state.inspected.kind==='shipment')guardUnsavedEdit(inspDlg,container.querySelector('[data-quick-ship-form]'));
     const comm=container.querySelector('[data-quick-comm-form]');
     if(state.inspected.kind==='order'&&comm)bindFormDraft({dialog:inspDlg,form:comm,state,kind:'inspector-comm',action:'inspector-comm',sourceKey:state.inspected.id,title:'商务开票与结算',toast});
   }
@@ -458,6 +465,33 @@ function syncSelectedRowHighlight() {
   });
 }
 
+// Existing records may contain contact details. Guard edits without persisting a local copy.
+function guardUnsavedEdit(dialog, form) {
+  if (!form) return;
+  dialog._draft?.dispose?.();
+  const values = () => JSON.stringify(Array.from(form.elements)
+    .filter(el=>el.matches('input,select,textarea'))
+    .map(el=>[el.name,el.value,el.checked]));
+  const original = values();
+  const cancel = e => { e.preventDefault(); guard.requestClose(); };
+  const guard = {
+    dirty:()=>original!==values(),
+    protectEdits:()=>guard.dirty(),
+    allowDiscard:()=>!guard.dirty()||confirm('修改尚未保存，确定放弃本次填写并关闭？'),
+    requestClose(){
+      if (!guard.allowDiscard()) return;
+      guard.dispose(); dialog.close();
+    },
+    dispose(){
+      dialog.removeEventListener('cancel',cancel);
+      if(dialog._draft===guard)delete dialog._draft;
+    },
+    commit(){guard.dispose()},
+    saveSilently(){}
+  };
+  dialog._draft=guard;
+  dialog.addEventListener('cancel',cancel);
+}
 function showDrawer(dlg) {
   if (dlg.open) return;
   if (dlg.id === 'inspector-drawer' && desktopDetails.matches) dlg.show();
@@ -539,6 +573,7 @@ function selectDossierTab(body, target) {
 function openInspector(kind, id, place) {
   const {filters:f,route}=store.state;
   const dlg=document.getElementById('inspector-drawer');
+  if(dlg?.open && dlg._draft?.allowDiscard?.()===false)return;
   if(dlg?.open)suspendFormDraft(dlg,{save:true});
   place ||= ({dashboard:f.location,ledger:f.ledgerPlace,bom:f.bomPlace,master:f.masterPlace,orders:f.orderPlace})[route]||'主仓库';
   store.state.inspected = { kind, id, place };
@@ -552,6 +587,7 @@ function openInspector(kind, id, place) {
   body.innerHTML = res.html;
   decorateInspectorHeader(body, kind, id);
   if (dossierTabs.has(kind)) selectDossierTab(body, dossierTabs.get(kind).selected);
+  if(kind==='shipment')guardUnsavedEdit(dlg,body.querySelector('[data-quick-ship-form]'));
   const commForm=body.querySelector('[data-quick-comm-form]');
   if(kind==='order'&&commForm)bindFormDraft({dialog:dlg,form:commForm,state:store.state,kind:'inspector-comm',action:'inspector-comm',sourceKey:id,title:'商务开票与结算',toast});
   remember(kind,id);
@@ -913,6 +949,12 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
     });
 
+    const clearParcelReferences = () => {
+      for (const name of ['Tracking_No','Notes','Source_Channel']) {
+        const field = form.elements.namedItem(name);
+        if (field) field.value = '';
+      }
+    };
     const ordSel = form.querySelector(tab === 'inbound' ? '#in-order-select' : '#out-order-select');
     if(tab==='outbound'){
       const location=form.elements.Location_Holder;
@@ -965,7 +1007,34 @@ function bindActionDrawerForm(tab, container, dlg) {
           syncRowDeductTag(field.value,tag,event?'':tag.value);
         }
       }
-      ordSel.addEventListener('change',()=>{
+      let lastOutbound = ordSel.value;
+      const carrier = form.elements.Carrier;
+      const syncTracking = () => {
+        const field = form.elements.Tracking_No;
+        if (!field) return;
+        const handoff = carrier?.value === '自提/面交';
+        if (handoff) field.value='';
+        field.disabled = handoff;
+      };
+      let lastCarrier=carrier?.value;
+      carrier?.addEventListener('change',()=>{
+        if(carrier.value==='自提/面交' && form.elements.Tracking_No?.value && !form.dataset.restoringDraft &&
+            !confirm('切换自提会清空快递单号，继续吗？')){
+          carrier.value=lastCarrier;return;
+        }
+        syncTracking();lastCarrier=carrier.value;
+      });
+      form._syncTracking = syncTracking;
+      ordSel.addEventListener('change',event=>{
+        if (ordSel.value!==lastOutbound && !form.dataset.restoringDraft) {
+          if ((form.elements.Tracking_No?.value||form.elements.Notes?.value) &&
+              !confirm('切换发货单将清空本票运单号和发货备注，继续吗？')){
+            ordSel.value=lastOutbound;
+            event.stopImmediatePropagation();return;
+          }
+          clearParcelReferences();
+        }
+        lastOutbound=ordSel.value;
         if(!ordSel.value){
           captureOutboundRows();
           parcelWrap.innerHTML=renderParcelItemRow(store.state.data,{},null,{deduct:true,location:'主仓库'});
@@ -1021,7 +1090,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       outPeerWrap.querySelector('#out-peer-orders').innerHTML=peers.map(o=>`<label class="out-peer-option"><input type="checkbox" name="Extra_Order_ID" value="${escapeHtml(o.Order_ID)}"><span class="out-peer-copy"><strong class="mono">${escapeHtml(o.Order_ID)}</strong><small>${escapeHtml((store.state.data.Customer_PO||[]).find(p=>p.PO_ID===o.PO_ID)?.PO_No||'未绑定 PO')}</small></span></label>`).join('');
     };
     outPeerWrap?.addEventListener('change',renderOutboundRows);
-    ordSel?.addEventListener('change', () => {
+    ordSel?.addEventListener('change', event => {
       const oid = ordSel.value;
       if (!oid) return;
       const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
@@ -1030,12 +1099,13 @@ function bindActionDrawerForm(tab, container, dlg) {
         const previous=form.dataset.inboundOrder||rows.find(row=>row.dataset.refOrder)?.dataset.refOrder||'';
         const hasEntered=rows.some(row=>Boolean(row.querySelector('.pi-item')?.value));
         if(previous===oid&&hasEntered)return;
-        if(previous!==oid&&hasEntered&&!window.confirm(`切换采购单将替换当前已填明细（${previous||'未关联来料'} → ${oid}）。确定继续吗？`)){
+        if(!form.dataset.restoringDraft&&previous!==oid&&hasEntered&&!window.confirm(`切换采购单将替换当前已填明细并清空运单、渠道及验收备注（${previous||'未关联来料'} → ${oid}）。确定继续吗？`)){
           ordSel.value=previous;
-          return;
+          event.stopImmediatePropagation();return;
         }
         const lines=(store.state.data.Order_Line||[]).filter(l=>l.Order_ID===oid&&l.Line_Status!=='Done'&&l.Line_Status!=='Cancelled'&&Math.max(0,parseNum(l.Requested_Qty)-parseNum(l.Fulfilled_Qty))>0);
         if(lines.length&&parcelWrap){
+          if(previous!==oid&&!form.dataset.restoringDraft)clearParcelReferences();
           parcelWrap.innerHTML=lines.map(l=>renderParcelItemRow(store.state.data,{
             Item_ID:l.Item_ID,Lot_Spec_Tag:l.Spec_Variant||'',
             Qty:Math.max(1,parseNum(l.Requested_Qty)-parseNum(l.Fulfilled_Qty)),
@@ -1650,6 +1720,7 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
         }
       );
       const newOrderForm=body.querySelector('#new-order-form');
+      if(nextOpts.editOrder||nextOpts.copy||nextOpts.convertFrom)guardUnsavedEdit(dlg,newOrderForm);
       if(newOrderForm&&!nextOpts.editOrder&&!nextOpts.convertFrom&&!nextOpts.copy){
         const forceDirty=Boolean(nextOpts.prefillOrder);
         const controller=bindFormDraft({dialog:dlg,form:newOrderForm,state:store.state,kind:'order',action:nextOpts.preregister?'adhoc-preregister':'new-order',title:nextOpts.preregister?'零采待到货预登记':'新建单据',toast,forceDirty});
@@ -1697,7 +1768,7 @@ function openCustomerPOModal(options = {}) {
         return true;
       } catch (err) { toast(err.message, 'error'); return false; }
     }});
-    if(form)bindFormDraft({dialog:dlg,form,state:store.state,kind:'cpo',action:edit?'customer-po-edit':'customer-po-new',sourceKey:edit?edit.PO_ID:'',title:'客户 PO',toast});
+    if(form)bindFormDraft({dialog:dlg,form,state:store.state,kind:'cpo',action:edit?'customer-po-edit':'customer-po-new',sourceKey:edit?edit.PO_ID:'',title:'客户 PO',toast,forceDirty:Boolean(options.startOrderAfter?.length)});
   });
 }
 
@@ -2195,7 +2266,10 @@ function init() {
   const syncRoute = () => {
     const h = location.hash.replace('#', '') || 'dashboard';
     if (ROUTES[h]) {
-      if (inspector.open && h !== store.state.route) { suspendFormDraft(inspector,{save:true}); inspector.close(); }
+      if (inspector.open && h !== store.state.route) {
+        if(inspector._draft?.allowDiscard?.()===false){history.replaceState(null,'','#'+store.state.route);return;}
+        suspendFormDraft(inspector,{save:true}); inspector.close();
+      }
       if(h!==store.state.route){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];store.state.filters.expandedPoRows=[];}
       store.state.route = h;
       document.getElementById('sidebar').dataset.open = 'false';
@@ -2513,7 +2587,15 @@ function init() {
     const togglePoItems=e.target.closest('[data-toggle-po-items]');
     if(togglePoItems){const ids=new Set(store.state.filters.expandedPoRows||[]);const id=togglePoItems.dataset.togglePoItems;if(ids.has(id))ids.delete(id);else ids.add(id);store.state.filters.expandedPoRows=[...ids];renderShell();return;}
     const dimensionBtn=e.target.closest('[data-order-dimension]');
-    if(dimensionBtn){const next=dimensionBtn.dataset.orderDimension;if(store.state.filters.orderDimension!==next){store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];store.state.filters.expandedPoRows=[];}store.state.filters.orderDimension=next;renderShell();return;}
+    if(dimensionBtn){const next=dimensionBtn.dataset.orderDimension;if(store.state.filters.orderDimension!==next){
+      const filters=store.state.filters;
+      if (next==='ord' && filters.orderDimension!=='ord') {
+        filters.flatStatus=filters.orderStatus;
+        if(/^state:.*(到货|调拨|领料|生产|加工|入库|收货)/.test(filters.orderStatus))filters.orderStatus='ACTIVE';
+      } else if(filters.orderDimension==='ord' && filters.flatStatus) {
+        filters.orderStatus=filters.flatStatus; delete filters.flatStatus;
+      }
+      store.state.filters.expandedOrders=undefined;store.state.filters.expandedCompanies=[];store.state.filters.expandedPoRows=[];}store.state.filters.orderDimension=next;renderShell();return;}
     if(e.target.closest('[data-toggle-po-history]')){store.state.filters.showCompletedPOs=!store.state.filters.showCompletedPOs;renderShell();return;}
     const portalChoice=e.target.closest('[data-create-portal-cat]');
     if(portalChoice){openNewOrderModal(portalChoice.dataset.createPortalCat);return;}
@@ -2606,6 +2688,7 @@ function init() {
       return;
     }
 
+    if(e.target.closest('[data-show-all-status]')){store.state.filters.orderStatus='ALL';renderShell();return;}
     const orderSortBtn = e.target.closest('[data-order-sort]');
     if (orderSortBtn) {
       const f = orderSortBtn.dataset.orderSort;
@@ -2649,6 +2732,13 @@ function init() {
     if (editOrdBtn) {
       e.stopPropagation();
       const oid = editOrdBtn.dataset.editOrder;
+      const inspector = document.getElementById('inspector-drawer');
+      if (inspector.open && inspector.querySelector('[data-quick-comm-form]')?.dataset.quickCommForm===oid && inspector._draft?.dirty?.()) {
+        selectDossierTab(inspector.querySelector('#inspector-body'),'order-comm');
+        inspector.querySelector('[data-quick-comm-form] button[type=submit]')?.focus();
+        toast('本单有未提交的结算填写，请先保存商务信息，或关闭详情并放弃本次填写后再编辑','info');
+        return;
+      }
       const ord = (store.state.data.Order_Master || []).find(o => o.Order_ID === oid);
       if(ord?.Order_Category==='PRODUCTION'&&ord.Status!=='Open'){openProduction(store,openCenterModal,toast,oid);return}
       if (ord) {
@@ -3334,6 +3424,11 @@ function init() {
             Shipping_Address_Snapshot: (d.Shipping_Address_Snapshot || '').trim(),
             Notes: (d.Notes || '').trim()
           }, '更新包裹运单与状态', { requestId: reqId });
+          const inspector=shipForm.closest('dialog');
+          if(inspector?.open && inspector.querySelector('[data-quick-ship-form]')===shipForm){
+            inspector._draft?.commit();
+            renderShell();
+          }
           toast(`已更新包裹 ${d.Tracking_No || sid} 信息`, 'success');
         } catch (err) {
           toast(err.message, 'error');

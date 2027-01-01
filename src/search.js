@@ -1,4 +1,4 @@
-import {buildIndex, cleanLotTag, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js';
+import {buildIndex, cleanLotTag, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js?v=order32a';
 import {fixedLocations} from './warehouse.js';
 
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().trim();
@@ -12,7 +12,7 @@ export function itemText(i) {
 export function orderText(o, idx) {
   if (!o) return '';
   const c=idx.contactsById[o.Contact_ID];
-  return [o.Order_ID,o.External_Order_No,o.Project_ID,o.Our_DRI,o.Purpose_Background,
+  return [o.Order_ID,idx.customerPOsById?.[o.PO_ID]?.PO_No,o.External_Order_No,o.Project_ID,o.Our_DRI,o.Purpose_Background,
     idx.partnersById[o.Partner_ID]?.Partner_Name,c?.Contact_Name,c?.Phone,
     ...(idx.linesByOrder[o.Order_ID]||[]).map(l=>[l.Item_ID,itemText(idx.itemsById[l.Item_ID]),l.Spec_Variant].join(' '))
   ].filter(Boolean).join(' ');
@@ -191,6 +191,9 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
     case 'orders-q': {
       const idx=buildIndex(data);
       for(const o of filterOrdersByScope(data,scope)){
+        if(opts.dimension==='ord'&&!['RD_SAMPLE','SO_FORMAL'].includes(o.Order_Category))continue;
+        if(opts.dimension==='flat'&&opts.category&&opts.category!=='ALL'&&!opts.category.endsWith('_OPEN')&&o.Order_Category!==opts.category)continue;
+        add(idx.customerPOsById?.[o.PO_ID]?.PO_No,'客户 PO');
         add(o.Order_ID,[idx.partnersById[o.Partner_ID]?.Partner_Name,o.External_Order_No].filter(Boolean).join(' · '),orderText(o,idx));
         add(o.External_Order_No,'外部单号');add(idx.partnersById[o.Partner_ID]?.Partner_Name,'往来伙伴');add(o.Our_DRI,'负责人');
         for(const l of idx.linesByOrder[o.Order_ID]||[]) add(idx.itemsById[l.Item_ID]?.Item_Name,l.Item_ID,itemText(idx.itemsById[l.Item_ID]));

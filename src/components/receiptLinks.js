@@ -1,5 +1,5 @@
 import {pendingReceipts} from '../receiving.js';
-import {cleanLotTag,escapeHtml as h} from '../model.js';
+import {cleanLotTag,escapeHtml as h} from '../model.js?v=order32a';
 
 // Use the drawer snapshot so progress on screen and the write guards refer to the same data.
 export function bindReceiptLinks(form,data,toast){
@@ -21,6 +21,11 @@ export function bindReceiptLinks(form,data,toast){
       if(id)sums.set(id,(sums.get(id)||0)+Number(row.querySelector('.pi-qty').value));
     }
     header.value=all.find(r=>r.dataset.refOrder)?.dataset.refOrder||'';
+    form.dataset.inboundOrder=header.value;
+    const callout=form.querySelector('.preregister-adhoc span');
+    if(callout)callout.textContent=header.value
+      ? '已关联单据，请按实际到货数量登记。供应商采购用 101，零采预登记用 102。'
+      : type.value==='103_RETURN_IN'?'退回入库不核销采购单。':'无单零采已到货可直接登记 102，未到货可先预登记。';
     for(const row of all){
       const item=row.querySelector('.pi-item').value, ref=row.dataset.refLine;
       const tag=cleanLotTag(row.querySelector('.pi-tag').value);
@@ -101,6 +106,15 @@ export function bindReceiptLinks(form,data,toast){
         toast('已解除采购核销关联并切换为退回入库；本次只增加退回库存，不占用采购待收数量','info');
       }
     }
+    if(e.target===type && header.value && type.value!=='103_RETURN_IN'){
+      const linked=rows().find(row=>row.dataset.refLine);
+      const order=byLine.get(linked?.dataset.refLine)?.order;
+      const expected=order?.Order_Category==='PO_ADHOC'?'102_FREE_IN':'101_PO_IN';
+      if(order && type.value!==expected){
+        type.value=expected;
+        toast('移动类型与已关联订单不一致。若需独立入库，请先解除关联。','info');
+      }
+    }
     if(e.target===header){
       if(!header.value)rows().forEach(clear);
       else type.value=byLine.get(rows()[0]?.dataset.refLine)?.order.Order_Category==='PO_ADHOC'?'102_FREE_IN':'101_PO_IN';
@@ -120,6 +134,7 @@ export function bindReceiptLinks(form,data,toast){
     if(e.target.matches('.pi-item,#in-order-select,#in-partner-id,[name=Movement_Type]'))draw();
   });
   form.addEventListener('input',e=>{if(e.target.matches('.pi-qty,.pi-tag'))draw()});
+  form._refreshReceiptLinks = draw;
   new MutationObserver(draw).observe(wrap,{childList:true});
   // The existing “按订单填入可执行量” button updates quantities programmatically.
   form.addEventListener('click',e=>{if(e.target.closest('[data-fill-remaining]'))draw()});

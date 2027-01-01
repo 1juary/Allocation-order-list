@@ -201,7 +201,8 @@ export function buildIndex(data) {
   for (const b of (data?.BOM_Recipe || [])) {
     (bomByParent[b.Parent_Item_ID] ||= []).push(b);
   }
-  const res = { itemsById, partnersById, contactsById, shipmentsById, ordersById, linesByOrder, bomByParent };
+  const customerPOsById=Object.fromEntries((data?.Customer_PO||[]).map(po=>[po.PO_ID,po]));
+  const res = { itemsById, partnersById, contactsById, shipmentsById, ordersById, linesByOrder, bomByParent, customerPOsById };
   if (data && typeof data === 'object') INDEX_CACHE.set(data, { stamp, value: res });
   return res;
 }

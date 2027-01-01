@@ -62,6 +62,11 @@ export function stockWorkbook(columns, rows, title, {sheetName='库存清单', p
     const height = i===0?Math.max(32,22*String(title).split('\n').length):Math.min(405,Math.max(pictures[i-2]?58:0,8+17*lines));
     const cells = values.map((v,j)=>{
       const address = letter(j)+(i+1);
+      if(i>=2 && columns[j].date && /^\d{4}-\d\d-\d\d$/.test(v)){
+        const ms=Date.parse(v+'T00:00:00Z');
+        if(Number.isFinite(ms)&&new Date(ms).toISOString().startsWith(v))
+          return `<c r="${address}" s="4"><v>${ms/86400000+25569}</v></c>`;
+      }
       return typeof v==='number' && Number.isFinite(v)
         ? `<c r="${address}" s="3"><v>${v}</v></c>`
         : `<c r="${address}" s="${i<2?i+1:3}" t="inlineStr"><is><t xml:space="preserve">${escape(v)}</t></is></c>`;
@@ -80,7 +85,7 @@ export function stockWorkbook(columns, rows, title, {sheetName='库存清单', p
       <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF244A78"/></patternFill></fill></fills>
       <borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>
       <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-      <cellXfs count="4">${[0,1,2,0].map((font,i)=>`<xf numFmtId="0" fontId="${font}" fillId="${i===2?2:0}" borderId="${i>=2?1:0}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>`).join('')}</cellXfs>
+      <cellXfs count="5">${[0,1,2,0].map((font,i)=>`<xf numFmtId="0" fontId="${font}" fillId="${i===2?2:0}" borderId="${i>=2?1:0}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>`).join('')}<xf numFmtId="14" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/></cellXfs>
       <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
     'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
       <sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>

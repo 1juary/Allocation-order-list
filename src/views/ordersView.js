@@ -1,4 +1,4 @@
-import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=po52';
+import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=order32a';
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
 import {dispatchPO} from '../dispatch.js?v=po40';
@@ -7,12 +7,12 @@ import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
 import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
-import {matches,orderText} from '../search.js';
+import {matches,orderText} from '../search.js?v=order32a';
 import { icon } from '../icons.js';
-import { renderCustomerPOView } from './customerPOView.js?v=r7cpo1';
+import { renderCustomerPOView } from './customerPOView.js?v=order32a';
 import { orderReadiness } from '../orderReadiness.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
-import {purchases,remindable} from '../components/reminder.js';
+import {purchases,remindable} from '../components/reminder.js?v=order32a';
 import { businessDate, eligibleLine } from '../dispatch.js';
 import { orderPolicy } from '../orderPolicies.js?v=r7cpo1';
 import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r7cpo1';
@@ -26,7 +26,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js?v=r7cpo1';
+} from '../model.js?v=order32a';
 
 const STATUS_CN = {
   Open: '待执行',
@@ -207,6 +207,14 @@ export function renderOrdersView(data, state) {
   });
 
   // O3: 表头排序（默认智能排序：未完结逾期优先 -> 计划日期升序 -> 已完结/已取消沉底）
+  function completionRatio({lines}){
+    const active=lines.filter(l=>l.Line_Status!=='Cancelled');
+    if(!active.length)return 0;
+    if(new Set(active.map(l=>itemsById[l.Item_ID]?.Unit||'件')).size>1)
+      return active.filter(l=>l.Line_Status==='Done'||parseNum(l.Fulfilled_Qty)>=parseNum(l.Requested_Qty)).length/active.length;
+    const total=active.reduce((n,l)=>n+parseNum(l.Requested_Qty),0);
+    return total?Math.min(1,active.reduce((n,l)=>n+parseNum(l.Fulfilled_Qty),0)/total):0;
+  }
   const mult = sortDir === 'desc' ? -1 : 1;
   visibleEntries.sort((a, b) => {
     if (sortField === 'id') {
@@ -221,6 +229,7 @@ export function renderOrdersView(data, state) {
       const diff = (STATUS_SORT_RANK[a.o.Status] ?? 9) - (STATUS_SORT_RANK[b.o.Status] ?? 9);
       return diff !== 0 ? mult * diff : String(b.o.Order_ID).localeCompare(String(a.o.Order_ID));
     }
+    if(sortField==='progress')return mult*(completionRatio(a)-completionRatio(b));
     if (sortField === 'planned') {
       const da = a.alert.earliestPlanned || '9999-99-99';
       const db = b.alert.earliestPlanned || '9999-99-99';
@@ -279,7 +288,7 @@ export function renderOrdersView(data, state) {
   const lanes = [['Open','待执行'],['Partial','进行中'],['Done','已完成'],['Cancelled','已取消']];
   const cards = board ? lanes.map(([status,label]) => {
     const group = visibleEntries.filter(({o}) => (lanes.some(([key])=>key===o.Status) ? o.Status : 'Open') === status);
-    return `<details class="order-lane" ${['Done','Cancelled'].includes(status)?'':'open'}><summary><i data-lane="${status}"></i>${label}<small>${group.length}</small></summary>
+    return `<details class="order-lane" ${['Done','Cancelled'].includes(status)&&!(group.length&&(q||!['ALL','ACTIVE'].includes(statusFilter)))?'':'open'}><summary><i data-lane="${status}"></i>${label}<small>${group.length}</small></summary>
       ${group.map(({o,lines,alert,stamp,progress})=>{
         const active = lines.filter(l => l.Line_Status !== 'Cancelled');
         const cardExpandable=active.length>=2;
@@ -331,6 +340,7 @@ export function renderOrdersView(data, state) {
             ${(data.Delivery_Note?.length||0)>0?`<button type="button" id="dn-history">出货单归档 (${data.Delivery_Note.length})</button>`:''}
             ${!board ? (dnMode ? `
               <div class="dn-select-bar">
+                ${!available.size?`<span role="status">当前范围没有可选的${label}明细，请切换业务类型或筛选条件。</span>`:''}
                 ${['issue','in'].includes(dnKind)?`<button type="button" id="dn-all-visible" ${available.size?'':'disabled'}>全选当前结果</button>`:''}
                 <span class="mono" style="font-size:12px;">已勾选 <strong>${dnSelectedSet.size}</strong> 条明细</span>
                 ${hiddenCount?`<button id="dn-clean" type="button">移除隐藏的 ${hiddenCount} 项</button>`:''}
@@ -366,8 +376,8 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
               <th class="orders-col-who"><span>单据 / 往来对象</span><span class="order-head-sorts"><button type="button" class="th-sort-btn" data-order-sort="time" title="按业务时间排序" aria-label="按业务时间排序">时间${sortArrow(sortField, sortDir, 'time')}</button><button type="button" class="th-sort-btn" data-order-sort="status" title="按执行状态排序" aria-label="按执行状态排序">状态${sortArrow(sortField, sortDir, 'status')}</button></span></th>
               <th class="orders-col-content">订单内容 <span>物料与数量优先</span></th>
               <th class="orders-col-stock">库存 / 齐套</th>
-              <th class="orders-col-lines"><button type="button" class="th-sort-btn" data-order-sort="planned"><span>交付进度</span>${sortArrow(sortField, sortDir, 'planned')}</button></th>
-              <th class="orders-col-due">计划交期</th>
+              <th class="orders-col-lines"><button type="button" class="th-sort-btn" data-order-sort="progress"><span>交付进度</span>${sortArrow(sortField, sortDir, 'progress')}</button></th>
+              <th class="orders-col-due"><button type="button" class="th-sort-btn" data-order-sort="planned">计划交期${sortArrow(sortField,sortDir,'planned')}</button></th>
               <th class="orders-col-actions"><button type="button" class="th-sort-aux" data-order-sort="amount" aria-label="按金额排序">金额${sortArrow(sortField, sortDir, 'amount')}</button>操作</th>
             </tr>
           </thead>
@@ -509,10 +519,10 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                     </div>
                   </div></td>
                   <td class="orders-col-content"><div class="order-sku-summary" title="${escapeHtml([detailFull||'暂无物料',o.Purpose_Background||''].filter(Boolean).join(' · '))}"><span class="order-sku-lead">${escapeHtml(contentHeadline)}</span></div></td>
-                  <td class="orders-col-stock"><span class="order-readiness ${escapeHtml(readiness.tone)}" title="${escapeHtml(readiness.title)}">${readiness.tone==='short'?icon('warn'):''}<span>${escapeHtml(readiness.label)}</span></span></td>
+                  <td class="orders-col-stock"><span class="order-readiness ${escapeHtml(readiness.tone)}" title="${escapeHtml(readiness.title)}">${readiness.tone==='short'?icon('warn'):''}<span>${place!=='主仓库'&&readiness.label!=='—'?'主仓 · ':''}${escapeHtml(readiness.label)}</span></span></td>
                   <td class="orders-col-lines"><div class="order-progress-line"><strong class="mono">${escapeHtml(progressText)}</strong><span class="status-inline" data-state="${escapeHtml(stateKey)}"><span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(statusLabel)}</span></span></div><div class="order-modern-meter" aria-hidden="true"><i class="${progressPct>=100?'is-done':''}" style="width:${progressPct}%"></i></div><span class="execution-summary" hidden></span>${frozenRecipeProblem?'<div class="order-cancel-note">配方冻结异常：无法发料，需核对后取消重建</div>':''}${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div class="order-cancel-note">有取消交付记录</div>':''}</td>
                   <td class="orders-col-due">${dueCell(alert,statusRaw,today)}</td>
-                  <td class="orders-col-actions"><div class="orders-actions-wrap">${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category==='SUBCONTRACT'?`<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`:!alert.isClosed&&openLines.length>0?(openLines.length>1?(isInbound?`<button type="button" class="row-action-btn" data-exec-order-in="${escapeHtml(o.Order_ID)}">批量到货(${openLines.length})</button>`:isInternal?`<button type="button" class="row-action-btn" data-exec-order-move="${escapeHtml(o.Order_ID)}">批量调拨(${openLines.length})</button>`:`<button type="button" class="row-action-btn" data-exec-order-out="${escapeHtml(o.Order_ID)}">批量发货(${openLines.length})</button>`):isInternal?`<button type="button" class="row-action-btn" data-exec-move="${escapeHtml(openLines[0].Order_Line_ID)}">登记调拨</button>`:isInbound?`<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(openLines[0].Order_Line_ID)}">登记到货</button>`:`<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(openLines[0].Order_Line_ID)}">发起发货</button>`):''}<button type="button" class="order-more" popovertarget="order-menu-${rowIndex}" aria-label="更多操作">⋯</button><div class="order-menu" id="order-menu-${rowIndex}" popover="auto"><div class="order-menu-meta">${isNonCommercial?'免结算':escapeHtml([amt>0?`¥${amt.toLocaleString('zh-CN')}`:'',invLabel,o.Invoice_No].filter(Boolean).join(' · '))}</div><button type="button" class="row-action-btn" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(orderPolicy(o.Order_Category).detailsLabel)}</button><button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">${o.Order_Category==='PRODUCTION'&&o.Status!=='Open'?'详情':'编辑'}</button>${o.Order_Category==='PRODUCTION'?`<button type="button" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:''}${o.Order_Category==='PO_ADHOC'?'':'<button type="button" data-duplicate="${escapeHtml(o.Order_ID)}">复制为新单</button>'}${o.Order_Category==='RD_SAMPLE'&&statusRaw!=='Cancelled'?`<button type="button" class="row-action-btn" data-convert-order="${escapeHtml(o.Order_ID)}" title="转化为正式商业订单">转正式</button>`:''}</div></div></td>
+                  <td class="orders-col-actions"><div class="orders-actions-wrap">${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category==='SUBCONTRACT'?`<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`:!alert.isClosed&&openLines.length>0?(openLines.length>1?(isInbound?`<button type="button" class="row-action-btn" data-exec-order-in="${escapeHtml(o.Order_ID)}">批量到货(${openLines.length})</button>`:isInternal?`<button type="button" class="row-action-btn" data-exec-order-move="${escapeHtml(o.Order_ID)}">批量调拨(${openLines.length})</button>`:`<button type="button" class="row-action-btn" data-exec-order-out="${escapeHtml(o.Order_ID)}">批量发货(${openLines.length})</button>`):isInternal?`<button type="button" class="row-action-btn" data-exec-move="${escapeHtml(openLines[0].Order_Line_ID)}">登记调拨</button>`:isInbound?`<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(openLines[0].Order_Line_ID)}">登记到货</button>`:`<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(openLines[0].Order_Line_ID)}">发起发货</button>`):''}<button type="button" class="order-more" popovertarget="order-menu-${rowIndex}" aria-label="更多操作">⋯</button><div class="order-menu" id="order-menu-${rowIndex}" popover="auto"><div class="order-menu-meta">${isNonCommercial?'免结算':escapeHtml([amt>0?`¥${amt.toLocaleString('zh-CN')}`:'',invLabel,o.Invoice_No].filter(Boolean).join(' · '))}</div><button type="button" class="row-action-btn" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(orderPolicy(o.Order_Category).detailsLabel)}</button><button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">${o.Order_Category==='PRODUCTION'&&o.Status!=='Open'?'详情':'编辑'}</button>${o.Order_Category==='PRODUCTION'?`<button type="button" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:''}${o.Order_Category==='PO_ADHOC'?'':`<button type="button" data-duplicate="${escapeHtml(o.Order_ID)}">复制为新单</button>`}${o.Order_Category==='RD_SAMPLE'&&statusRaw!=='Cancelled'?`<button type="button" class="row-action-btn" data-convert-order="${escapeHtml(o.Order_ID)}" title="转化为正式商业订单">转正式</button>`:''}</div></div></td>
                 </tr>
                 ${isExpanded ? `
                 <tr class="order-expand-row">
@@ -524,7 +534,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                   </td>
                 </tr>` : ''}
               `;
-            }).join('') : `<tr><td colspan="6" class="muted">当前筛选条件下暂无单据记录。</td></tr>`}
+            }).join('') : `<tr><td colspan="6" class="muted">当前筛选条件下暂无单据记录。${count('ALL')?`其他状态下还有 ${count('ALL')} 笔。<button type="button" class="sm" data-show-all-status>保留条件查看全部状态</button>`:''}</td></tr>`}
           </tbody>
         </table>
       </div>`}

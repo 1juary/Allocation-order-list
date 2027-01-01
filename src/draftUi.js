@@ -67,11 +67,14 @@ export function captureDraftSnapshot(form, kind) {
   if (kind === 'order') {
     snapshot.orderLines = Array.from(form.querySelectorAll('#ord-lines-wrap .order-line-row')).map(row => ({
       Item_ID: row.querySelector('.ol-item')?.value || '',
+      generated: Boolean(row.dataset.planSignature),
+      manualQty: row.dataset.planEdited==='1',
       Spec_Variant: row.querySelector('.ol-spec')?.value ?? '',
       Requested_Qty: row.querySelector('.ol-qty')?.value ?? '',
       Planned_Date: row.querySelector('.ol-date')?.value || ''
     }));
     snapshot.ui = {
+      inlineItemOpen: !form.querySelector('#inline-item-box')?.hidden,
       inlinePartnerOpen: !form.querySelector('#inline-partner-box')?.hidden,
       inlineContactOpen: !form.querySelector('#inline-contact-box')?.hidden
     };
@@ -220,6 +223,7 @@ export function restoreDraftSnapshot(form, kind, snapshot) {
     s.apply();
     const ui=snapshot.ui||{};
     const savedValue=key=>snapshot.scalars?.find(record=>record.key===key)?.value||'';
+    if(ui.inlineItemOpen && form.querySelector('#inline-item-box')?.hidden) form.querySelector('#btn-toggle-inline-item')?.click();
     const inlinePartnerOpen=ui.inlinePartnerOpen??Boolean(savedValue('i:ip-name')||savedValue('i:ic-name'));
     const inlineContactOpen=ui.inlineContactOpen??Boolean(savedValue('i:ic-name'));
     const partnerBox=form.querySelector('#inline-partner-box'), contactBox=form.querySelector('#inline-contact-box');
@@ -234,6 +238,7 @@ export function restoreDraftSnapshot(form, kind, snapshot) {
     s.set('i:ip-name'); s.set('i:ic-name');
     const sender = s.set('i:ord-default-sender-select'); if (sender) fire(sender);
     restoreOrderLines(form, snapshot.orderLines || []);
+    form._restoreProductionPlan?.(snapshot.orderLines || []);
     if(inlineContactOpen)warning='新收件人的电话、地址不会写入草稿，请补录后再提交';
   } else if (kind === 'cpo') {
     s.apply(); const company=s.get('i:cpo-company'); if(company)fire(company);
@@ -279,6 +284,9 @@ export function restoreDraftSnapshot(form, kind, snapshot) {
   }
   form.dispatchEvent(new Event('input', { bubbles: true }));
   form._syncStockPills?.();
+  form._syncTracking?.();
+  form._refreshReceiptLinks?.();
+  form._refreshOrderHints?.();
   return warning;
 }
 
@@ -309,6 +317,7 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
   dialog._draft?.dispose?.();
   const baseline = captureDraftSnapshot(form, kind);
   let id = '';
+  let boundContext='';
   let committed = false;
   let muted = false;
   let uiMutation = false;
@@ -329,6 +338,7 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     const anchor = Array.from(footer.children).find(el => el.tagName === 'BUTTON') || Array.from(footer.children).find(el => el.matches('.cpo-action-buttons')) || footer.firstElementChild;
     footer.insertBefore(status, anchor); footer.insertBefore(saveButton, anchor); footer.insertBefore(clearAllButton, anchor);
   }
+  if (!footer && kind==='inspector-comm') form.before(status);
   const dirty = () => forceDirty || JSON.stringify(captureDraftSnapshot(form, kind)) !== JSON.stringify(baseline);
   const draftTitle = () => {
     if (kind === 'order') {
@@ -337,6 +347,10 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
       const item = line?.querySelector('.ol-item')?.value || '';
       const qty = line?.querySelector('.ol-qty')?.value || '';
       return category + (item ? ` · ${item}${qty ? ' ×' + qty : ''}` : '') + (form.querySelectorAll('#ord-lines-wrap .order-line-row').length > 1 ? ' 等' : '');
+    }
+    if (kind==='action' && form.querySelector('.pi-item')) {
+      const items=[...form.querySelectorAll('.parcel-item-row')].map(row=>[row.querySelector('.pi-item')?.value,row.querySelector('.pi-qty')?.value].join(' × '));
+      return title+' · '+items.join('、');
     }
     if (kind === 'cpo') {
       const contractNo = form.querySelector('#cpo-no')?.value.trim() || '';
@@ -348,14 +362,15 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     if (kind === 'inspector-comm') return '商务开票与结算 · ' + sourceKey;
     return title;
   };
-  const setStatus = (text, tone = 'ok') => { uiMutation = true; status.textContent = text; status.dataset.state = tone; setTimeout(() => { uiMutation = false; }, 0); };
+  const setStatus = (text, tone = 'ok') => { uiMutation = true; status.textContent = kind==='inspector-comm' && text ? text + ' · 尚未保存到订单' : text; status.dataset.state = tone; setTimeout(() => { uiMutation = false; }, 0); };
   const currentSource = () => {
-    if (kind === 'order') return form.querySelector('#ord-po-select')?.value || '';
+    if (kind === 'order') return form.querySelector('#ord-cat-select')?.value==='SO_FORMAL' ? form.querySelector('#ord-po-select')?.value || '' : '';
     if (action === 'recordInbound') return form.querySelector('#in-order-select')?.value || '';
     if (action === 'recordOutbound') return form.querySelector('#out-order-select')?.value || '';
     if (action === 'recordTransferOrAdjust') return form.querySelector('#tr-order-select')?.value || form.querySelector('#tr-ref-order')?.value || '';
     return sourceKey || '';
   };
+  const context = () => JSON.stringify([currentSource(), form.querySelector('#ord-cat-select')?.value, form.querySelector('#cpo-company')?.value]);
   const syncManageButtons = () => {
     const count = listDrafts(storage, state, '', '').length;
     clearAllButton.hidden = count === 0;
@@ -365,6 +380,9 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     clearTimeout(timer);
     if (committed) return null;
     if (!dirty()) { if (explicit) toast('当前还没有需要保存的填写', 'info'); return null; }
+    if(picker)return null;
+    if(id && boundContext!==context())id='';
+    boundContext=context();
     id ||= newDraftId();
     const snapshot = captureDraftSnapshot(form, kind);
     const record = saveDraft(storage, state, { id, action, sourceKey: currentSource(), title: draftTitle(), snapshot });
@@ -390,7 +408,9 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     clearTimeout(timer);
     timer = setTimeout(() => save(false), 280);
   };
-  const removePicker = () => { if (!picker) return; uiMutation = true; picker.remove(); picker = null; setTimeout(() => { uiMutation = false; }, 0); };
+  const removePicker = () => { if (!picker) return;
+    for(const child of form.querySelectorAll('[data-wait-for-draft]')){child.inert=false;delete child.dataset.waitForDraft;}
+    setStatus(''); uiMutation = true; picker.remove(); picker = null; setTimeout(() => { uiMutation = false; }, 0); };
   const clearConflictUi = () => {
     form.querySelector('.draft-conflict-banner')?.remove();
     form.removeAttribute('data-draft-conflicts');
@@ -438,8 +458,12 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
   };
   const apply = (record, announce = true) => {
     removePicker(); id = record.id; muted = true;
-    const warning = restoreDraftSnapshot(form, kind, record.snapshot);
+    form.dataset.restoringDraft = '1';
+    let warning;
+    try { warning = restoreDraftSnapshot(form, kind, record.snapshot); }
+    finally { delete form.dataset.restoringDraft; }
     const conflicts = revalidateOutbound();
+    boundContext=context();
     muted = false; savedAt = record.updatedAt;
     if (conflicts?.length) {
       const summary = `${conflicts.length} 项冲突，提交已暂停`;
@@ -455,18 +479,37 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
     const head = document.createElement('strong'); head.textContent = `发现 ${drafts.length} 份未提交草稿，请选择要继续的一份`; picker.append(head);
     drafts.forEach(record => {
       const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'draft-pick-item';
-      btn.textContent = `${record.title || '草稿'} · ${clock(record.updatedAt)} · ${record.sourceKey || '未关联单据'}`;
+      const rows=record.title?.includes('×')?[]:record.snapshot.rows||record.snapshot.orderLines||[];
+      const summary=rows.map(row=>row.Item_ID && row.Item_ID+' × '+(row.Qty??row.Requested_Qty??row.Ordered_Qty??'')).filter(Boolean).join('、');
+      btn.textContent = [record.title||'草稿',clock(record.updatedAt),record.sourceKey||'未关联单据',summary].filter(Boolean).join(' · ');
       btn.onclick = () => apply(record); picker.append(btn);
     });
     const blank = document.createElement('button'); blank.type = 'button'; blank.className = 'ghost-btn sm'; blank.textContent = '从空白开始';
     blank.onclick = removePicker; picker.append(blank); form.prepend(picker);
+    setStatus('有多份草稿，请先选择或从空白开始','warn');
+    for(const child of form.children)if(child!==picker&&!child.inert){child.inert=true;child.dataset.waitForDraft='';}
+    requestAnimationFrame(()=>picker?.scrollIntoView({block:'nearest'}));
   };
-  const drafts = listDrafts(storage, state, action, currentSource());
-  if (drafts.length === 1) apply(drafts[0], false);
-  else if (drafts.length > 1) showPicker(drafts);
+  const requestedCategory = form.querySelector('#ord-cat-select')?.value;
+  const requestedCompany = form.querySelector('#cpo-company')?.value;
+  const requestedPO = currentSource();
+  const drafts = listDrafts(storage, state, action, requestedPO).filter(record => {
+    const field = key => record.snapshot.scalars?.find(x => x.key === 'i:' + key)?.value;
+    if (kind === 'order') return !forceDirty && field('ord-cat-select') === requestedCategory && (!requestedPO || record.sourceKey === requestedPO);
+    if (kind === 'cpo' && !sourceKey) return !forceDirty && (!requestedCompany || requestedCompany === field('cpo-company')) &&
+      Boolean(form.querySelector('#cpo-reference')) === Boolean(record.snapshot.scalars?.some(x => x.key === 'i:cpo-reference'));
+    return true;
+  });
+  if (drafts.length === 1 && !(kind==='order' && !requestedPO && drafts[0].sourceKey)) apply(drafts[0], false);
+  else if (drafts.length) showPicker(drafts);
   syncManageButtons();
 
-  const mark = () => { if (!muted && !uiMutation) schedule(); };
+  const mark = () => {
+    if (!muted && !uiMutation) {
+      if (kind==='inspector-comm' && dirty() && !status.textContent) setStatus('本地填写','warn');
+      schedule();
+    }
+  };
   const liveRevalidate = () => {
     if (muted || kind !== 'action' || form.dataset.action !== 'recordOutbound') return;
     const had = Boolean(form.querySelector('.draft-conflict-banner'));
@@ -491,13 +534,14 @@ export function bindFormDraft({ dialog, form, state, kind, action, title, source
   globalThis.addEventListener?.('pagehide', beforeLeave); globalThis.addEventListener?.('beforeunload', beforeLeave);
   const controller = {
     get id() { return id; },
+    dirty,
     saveSilently: () => save(false),
     dispose() {
       clearTimeout(timer); form.removeEventListener('input', mark); form.removeEventListener('change', mark); form.removeEventListener('click', mark);
       form.removeEventListener('input', liveRevalidate); form.removeEventListener('change', liveRevalidate); clearConflictUi();
       observer?.disconnect(); saveButton.removeEventListener('click', saveButtonHandler); clearAllButton.removeEventListener('click', clearAllHandler);
       globalThis.removeEventListener?.('pagehide', beforeLeave); globalThis.removeEventListener?.('beforeunload', beforeLeave);
-      uiMutation = true; picker?.remove(); picker = null; status.remove(); saveButton.remove(); clearAllButton.remove(); if (dialog._draft === controller) delete dialog._draft;
+      uiMutation = true; removePicker(); status.remove(); saveButton.remove(); clearAllButton.remove(); if (dialog._draft === controller) delete dialog._draft;
     },
     commit() { committed = true; removeDraft(storage, state, id); controller.dispose(); },
     discard() { removeDraft(storage, state, id); committed = true; controller.dispose(); },

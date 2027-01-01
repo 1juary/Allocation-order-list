@@ -1,5 +1,5 @@
 import { companyPoGroups, openShipmentOrdersForPo, poMetrics } from '../customerPO.js?v=r7cpo1';
-import { escapeHtml, parseNum } from '../model.js';
+import { escapeHtml, parseNum } from '../model.js?v=order32a';
 import { icon } from '../icons.js';
 
 function unitPending(metrics) {
@@ -93,6 +93,7 @@ export function renderCustomerPOView(data, state) {
   const groups = companyPoGroups(data).filter(g => g.company.Partner_Name.toLowerCase().includes(q) || g.company.Partner_ID.toLowerCase().includes(q) || g.orders.some(x => [x.po.PO_No, x.po.Project_ID, x.po.Purpose_Background].filter(Boolean).join(' ').toLowerCase().includes(q) || rowItems(data, x.po.PO_ID).join(' ').toLowerCase().includes(q)));
   const legacy = (data.Order_Master || []).filter(o => o.Order_Category === 'SO_FORMAL' && !o.PO_ID && o.Status !== 'Cancelled' && (scope === 'ALL' || o.Project_ID === scope));
   const dimension = `<div class="po-scope-switch switch-set" role="group" aria-label="客户订单视图"><button type="button" data-order-dimension="company" aria-pressed="true">按公司</button><button type="button" data-order-dimension="flat" aria-pressed="false">按订单平铺</button><button type="button" data-order-dimension="ord" aria-pressed="false">按出货单 ORD</button></div>`;
+  let visibleCompanies=0;
   const companies = groups.map(g => {
     const scopedFormalAll = g.formal.filter(x => scope === 'ALL' || x.po.Project_ID === scope);
     const hiddenComplete = scopedFormalAll.filter(x => x.metrics.complete).length;
@@ -100,6 +101,7 @@ export function renderCustomerPOView(data, state) {
     const temp = g.temp.filter(x => scope === 'ALL' || !x.po.Project_ID || x.po.Project_ID === scope);
     const merged = g.merged.filter(x => scope === 'ALL' || !x.po.Project_ID || x.po.Project_ID === scope);
     if (!formal.length && !temp.length && !merged.length && (q || scope !== 'ALL')) return '';
+    visibleCompanies++;
     const activeFormal = g.formal.filter(x => scope === 'ALL' || x.po.Project_ID === scope);
     const activeTemp = g.temp.filter(x => scope === 'ALL' || !x.po.Project_ID || x.po.Project_ID === scope);
     const formalPending = byUnit(activeFormal.map(x => x.metrics), 'remainingToShip');
@@ -124,9 +126,9 @@ export function renderCustomerPOView(data, state) {
   }).join('');
   return `<section class="panel customer-po-register">
     <header class="po-head"><div class="orders-tools">${dimension}<div class="po-main-actions"><button type="button" class="ghost-btn sm" data-new-cpo="TEMP">${icon('plus')} 新建 TMP</button><button type="button" class="primary" data-new-cpo="FORMAL">${icon('plus')} 新建正式 PO</button></div></div>
-      <div class="panel-controls po-controls"><input data-suggest="" autocomplete="off" aria-label="检索客户 PO" id="orders-q" type="search" placeholder="公司、PO / TMP 号、项目、物料、参考 PO" value="${escapeHtml(f.orderQuery || '')}"><button type="button" class="ghost-btn sm" data-toggle-po-history="1">${showHistory ? '只看进行中' : '显示已履约'}</button><span class="muted result-count">${groups.length} 家公司</span></div>
+      <div class="panel-controls po-controls"><input data-suggest="" autocomplete="off" aria-label="检索客户 PO" id="orders-q" type="search" placeholder="公司、PO / TMP 号、项目、物料、参考 PO" value="${escapeHtml(f.orderQuery || '')}"><button type="button" class="ghost-btn sm" data-toggle-po-history="1">${showHistory ? '只看进行中' : '显示已履约'}</button><span class="muted result-count">${visibleCompanies} 家公司</span></div>
     </header>
     ${legacy.length ? `<div class="po-legacy-note"><span>另有 <strong>${legacy.length}</strong> 张历史正式订单尚未绑定客户 PO，仍可在平铺视图核对；新出货单须绑定正式 PO 或 TMP。</span><button type="button" class="ghost-btn sm" data-order-dimension="flat">去平铺视图处理</button></div>` : ''}
-    <div class="po-company-list">${companies || '<div class="po-empty"><strong>还没有客户 PO 或临时订单</strong><p>先建立公司名下的正式 PO 与白名单，再从白名单发起出货单。</p><button type="button" class="primary" data-new-cpo="FORMAL">新建第一张正式 PO</button></div>'}</div>
+    <div class="po-company-list">${companies || '<div class="po-empty"><strong>当前范围没有可见的客户 PO 或临时订单</strong><p>请核对项目、关键词及已履约筛选，或创建新订单。</p><button type="button" class="primary" data-new-cpo="FORMAL">新建正式 PO</button></div>'}</div>
   </section>`;
 }
