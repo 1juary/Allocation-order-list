@@ -64,8 +64,8 @@ export function noteText(d) {
     return [d.title+' · 仅供内部留档','来源包裹：'+(d.noteNo||''),'出库日期：'+(d.date||''),'实际去向快照：'+([d.company,d.recipient,d.address].filter(Boolean).join(' · ')||'未登记'),'实际发货快照：'+sender,
       ...d.rows.map((r,i)=>[i+1,r.date||'待定',r.order,r.name,r.part,r.spec,'× '+r.qty+' '+r.unit].filter(Boolean).join(' ')),'合计：'+dispatchTotals(d.rows),d.memo].filter(Boolean).join('\n');
   }
-  return [preparationTitle(d),...preparationGroups(d).flatMap(({info,headers,lines})=>[
-    ...info,headers.join(' | '),...lines.map(line=>line.join(' | '))
+  return [preparationTitle(d),...preparationGroups(d).flatMap(({info,headers,lines,total})=>[
+    ...info.map(([k,v])=>k+"："+v),headers.join(' | '),...lines.map(line=>line.flat().join(' | ')),headers.at(-2)+'合计：'+total
   ])].join('\n');
 }
 
@@ -82,30 +82,30 @@ function preparationGroups(d){
   const archived=!!visibleNumber(d);
   return [...groups].map(([order,rows])=>{
     const r=rows[0], brief=d.orderBriefs?.find(b=>b.order===order);
-    const field=(label,value)=>value?label+'：'+value:'';
     const info=[
-      [field('订单号',order),field('合同 / PO',r.po),field('负责人',r.dri)].filter(Boolean).join('　'),
-      [field('项目',r.project),field('阶段',brief?.stage)].filter(Boolean).join('　'),
-      field('出货目的',brief?.purpose),
-      field('收货方',[d.company,d.recipient,d.address].filter(Boolean).join(' · ')),
-      archived&&field('备注',d.memo)
-    ].filter(Boolean);
+      ['订单号',order],['合同 / PO',r.po],['项目',r.project],['阶段',brief?.stage],
+      ['负责人',r.dri],['出货目的',brief?.purpose],
+      ['收货方',[d.company,d.recipient].filter(Boolean).join(' · ')],
+      ['收货地址',d.address],['备注',archived&&d.memo]
+    ].filter(([,value])=>value);
     const headers=['物料 / 料号及图号','规格要求',...(archived?[]:['订单需求']),archived?'归档数量':'待发数量','计划交期'];
     const lines=rows.map(line=>{
       const quantity=n=>n==null?'':[n,line.unit].filter(Boolean).join(' ');
-      return [[line.name,line.part].filter(Boolean).join(' · '),line.spec||'',
+      return [[line.name,line.part].filter(Boolean),line.spec||'',
         ...(archived?[]:[quantity(d.requested?.[line.id])]),quantity(line.qty),line.date||''];
     });
-    return {info,headers,lines};
+    return {info,headers,lines,total:dispatchTotals(rows)};
   });
 }
 
 function preparationSheet(d){
-  return `<article class="dn-sheet prep-sheet"><h2>${h(preparationTitle(d))}</h2>
-    ${preparationGroups(d).map(({info,headers,lines})=>`<section>
-      <div>${info.map(value=>`<p>${h(value)}</p>`).join('')}</div>
+  return `<article class="dn-sheet prep-sheet">
+    <header><h2>出货准备单</h2><span>内部使用</span>${visibleNumber(d)?`<strong>${h(d.noteNo)}</strong>`:''}</header>
+    ${preparationGroups(d).map(({info,headers,lines,total})=>`<section>
+      <dl>${info.map(([key,value])=>`<div class="${['订单号','合同 / PO'].includes(key)?'half':['项目','阶段','负责人'].includes(key)?'third':'full'}"><dt>${key}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>
+      <div class="prep-caption"><b>物料明细</b><span>${headers.at(-2)}合计　<strong>${h(total)}</strong></span></div>
       <table class="dn-table"><thead><tr>${headers.map(label=>`<th>${label}</th>`).join('')}</tr></thead>
-      <tbody>${lines.map(line=>`<tr>${line.map(value=>`<td>${h(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <tbody>${lines.map(line=>`<tr>${line.map((value,i)=>`<td>${i?h(value):value.map((text,j)=>j?`<small>${h(text)}</small>`:h(text)).join('')}</td>`).join('')}</tr>`).join('')}</tbody></table>
     </section>`).join('')}</article>`;
 }
 
@@ -162,7 +162,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         ${!locked&&formal?formalEditor(d,sender):''}
         <div class="dn-toolbar">${formal?`<select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>`:''}
         <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>${formal?'<button type="button" data-excel>导出 Excel</button>':''}
-        ${locked||actual?'':live?'<button data-archive>确认归档取号</button>':`<small>可直接打印，归档需连接 GAS ${minimum}</small>`}</div>
+        ${locked||actual?'':live?(formal?'<button data-archive>确认归档取号</button>':'<button data-archive>保存到归档</button><small>需要编号和补打时再保存</small>'):`<small>可直接打印，归档需连接 GAS ${minimum}</small>`}</div>
         <div hidden data-destination-warning role="status" style="background:#fff5dc;color:#814800;padding:8px">本单收货信息已修改，请核对实际收件人和地址。修改仅用于本单。</div><output aria-live="polite"></output><div class="dn-stage"></div>`;
       const q=s=>container.querySelector(s);
       bindSender(container,data);
@@ -259,7 +259,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
       q('[data-print]').onclick=()=>printSheet(q('.dn-stage'));
       const archive=q('[data-archive]');
       if(archive) archive.onclick=async()=>{
-        if(!confirm('确认归档当前单据并分配正式编号？归档不扣库存，不占用待发数量。'))return;
+        if(!confirm(formal?'确认归档当前单据并分配正式编号？归档不扣库存，不占用待发数量。':'保存这份准备单并生成编号？保存后可在「出货单归档」查找和补打。\n不会发货、扣库存或占用待发数量。仅打印或复制可点取消。'))return;
         container.inert=true;
         try{
           // Older deployments validate in planned-date order. Keep that wire format.

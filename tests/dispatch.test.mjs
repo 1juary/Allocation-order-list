@@ -166,7 +166,7 @@ test('准备单显示订单需求和待发差额，打印和复制均无临时�
  const draft=drafts(data,[id])[0];
  draft.memo='临时说明';
  for(const output of [deliverySheet(draft),noteText(draft)]){
-   for(const value of [o.Order_ID,'校准样片联调','订单需求','待发数量','5 pcs','3 pcs'])assert.ok(output.includes(value));
+   for(const value of [o.Order_ID,'校准样片联调','订单需求','待发数量合计','5 pcs','3 pcs'])assert.ok(output.includes(value));
    assert.doesNotMatch(output,/临时说明|主仓|账面|制单|编制日期|归档后|交接|□|草稿-/);
  }
 });

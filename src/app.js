@@ -28,7 +28,7 @@ import {pending,openReminder} from './components/reminder.js?v=prep1';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=drawer61';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=prep2';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=prep3';
 import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer56';
 import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
 import { bindSubcontract } from './components/subcontractModal.js';
@@ -2945,7 +2945,7 @@ function init() {
         let doc={};
         try{doc=JSON.parse(n.Document_JSON)||{}}catch{/* Keep older entries accessible by ID. */}
         const company=doc.company||store.state.data.Partner_Master.find(p=>p.Partner_ID===n.Partner_ID)?.Partner_Name||n.Partner_ID;
-        const label=[doc.templateType==='formal'?'正式送货单':'',company,doc.deliveryDate||doc.date,doc.po].filter(Boolean).join(' · ');
+        const label=[doc.templateType==='formal'?'正式送货单':'内部出货准备单',company,doc.deliveryDate||doc.date,doc.po].filter(Boolean).join(' · ');
         const text=[n.Note_ID,label,doc.recipient,...(Array.isArray(doc.rows)?doc.rows:[]).map(r=>[r?.order,r?.name,r?.part].join(' '))].join(' ');
         return {id:n.Note_ID,label,text};
       });
