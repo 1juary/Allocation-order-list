@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {createMockData} from '../src/mock.js';
 import {createStore,queueMatches} from '../src/store.js';
 import {businessDate,dispatchRows,groupDispatch,dispatchTotals,eligibleLine,warehouseBalance} from '../src/dispatch.js';
-import {drafts,noteText,reprintShipment,deliverySheet,preparationStock,preparationContext} from '../src/components/deliveryNoteModal.js';
+import {drafts,noteText,reprintShipment,deliverySheet,preparationContext} from '../src/components/deliveryNoteModal.js';
 import {computeInventoryModel} from '../src/model.js';
 import {renderOrdersView} from '../src/views/ordersView.js';
 import {renderPartnersView} from '../src/views/partnersView.js';
@@ -157,33 +157,18 @@ test('正式送货单保持独立的黑白左右分栏标杆，不再复用内�
  assert.doesNotMatch(html,/internal-sheet|prep-sheet|出货准备单|内部协同/);
  assert.doesNotMatch(deliverySheet(draft),/delivery-sheet-head|formal-sheet/);
 });
-test('出货准备单突出出货目的、账面缺口、准备说明与内部交接',()=>{
+test('准备单显示订单需求和待发差额，打印和复制均无临时信息',()=>{
  const {data,id,o}=sample();
- o.Purpose_Background='向伙伴 Z 寄送校准样片，配合算法联调';
+ o.Purpose_Background='校准样片联调';
+ const line=data.Order_Line.find(l=>l.Order_Line_ID===id);
+ line.Requested_Qty=5;
+ line.Fulfilled_Qty=2;
  const draft=drafts(data,[id])[0];
- Object.assign(draft,{memo:'防静电包装，随货附校准记录。'});
- const inventory=computeInventoryModel(data).byItemMap;
- assert.deepEqual(preparationStock(draft,inventory).get(draft.rows[0].item),{demand:3,onHand:inventory.get(draft.rows[0].item).localQty,shortage:0});
- const html=deliverySheet(draft,'white',{inventory});
- assert.match(html,/class="dn-sheet internal-sheet prep-sheet"/);
- assert.match(html,/内部协同 · 非送货凭证/);
- assert.match(html,/<h2>出货准备单<\/h2>/);
- assert.match(html,/01<\/span><h3>出货目的<\/h3>.*向伙伴 Z 寄送校准样片，配合算法联调/);
- assert.match(html,/阶段<\/small><strong>EVT/);
- assert.match(html,/账面可覆盖<\/strong>/);
- assert.match(html,/防静电包装，随货附校准记录。/);
- assert.match(html,/备货 \/ 生产确认/);
- assert.match(html,/未扣除其他订单占用/);
- assert.ok(html.indexOf('出货目的')<html.indexOf('准备清单'));
- assert.ok(html.indexOf('准备清单')<html.indexOf('准备与交接确认'));
- assert.doesNotMatch(html,/存根联|客户联|签收日期|制单人：/);
- const short=deliverySheet(draft,'white',{inventory:new Map([[draft.rows[0].item,{localQty:1}]])});
- assert.match(short,/账面缺 2 pcs/);
- assert.match(short,/主仓账面 1 pcs<\/small><small>本单合计需 3 pcs/);
- assert.match(short,/1 项有账面缺口/);
- const text=noteText(draft);
- assert.match(text,/出货目的：\n  向伙伴 Z 寄送校准样片，配合算法联调/);
- assert.match(text,/本单用于内部备货、齐套核对和交接，不扣库存/);
+ draft.memo='临时说明';
+ for(const output of [deliverySheet(draft),noteText(draft)]){
+   for(const value of [o.Order_ID,'校准样片联调','订单需求','待发数量','5 pcs','3 pcs'])assert.ok(output.includes(value));
+   assert.doesNotMatch(output,/临时说明|主仓|账面|制单|编制日期|归档后|交接|□|草稿-/);
+ }
 });
 test('归档后的内部单据可从来源订单补回目的，不要求后端保存新字段',()=>{
  const {data,id,o}=sample();
@@ -195,7 +180,7 @@ test('归档后的内部单据可从来源订单补回目的，不要求后端�
  assert.equal(hydrated.purpose,'归档后仍需保留的出货目的');
  assert.equal(hydrated.noteNo,'DN-20270101-001');
  assert.match(deliverySheet(hydrated),/归档后仍需保留的出货目的/);
- assert.match(deliverySheet(hydrated),/存档不回算当前账面/);
+ assert.match(deliverySheet(hydrated),/归档数量/);
 });
 test('正式补打锁定实际发货量，排除已冲销记录',()=>{
  const {data}=sample();
