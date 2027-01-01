@@ -2,8 +2,8 @@ import {helpDot} from './helpDot.js?v=drawer61';
 import {materialLine,stepper} from './materialLine.js?v=drawer62';
 import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
-import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=order32a';
-import { inStockLots, resolveDeductLotTag } from '../search.js?v=order32a';
+import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=dnhead1';
+import { inStockLots, resolveDeductLotTag } from '../search.js?v=dnhead1';
 import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
 
 function todayStr() {

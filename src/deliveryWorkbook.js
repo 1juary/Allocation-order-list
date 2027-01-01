@@ -1,5 +1,5 @@
-import {pack,xmlText,main,rel,relationships} from './stockWorkbook.js?v=order32a';
-import {columns,cells,formalHeader} from './components/formalDelivery.js?v=order32a';
+import {pack,xmlText,main,rel,relationships} from './stockWorkbook.js?v=dnhead1';
+import {columns,cells,formalHeader} from './components/formalDelivery.js?v=dnhead1';
 import {dispatchTotals} from './dispatch.js';
 
 const styles=`<styleSheet xmlns="${main}">

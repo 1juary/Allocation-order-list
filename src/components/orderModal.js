@@ -21,7 +21,7 @@ import {
   findDuplicateActiveItemName,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=order32a';
+} from '../model.js?v=dnhead1';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
 import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';

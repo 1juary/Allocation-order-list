@@ -1,4 +1,4 @@
-import {buildIndex, cleanLotTag, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js?v=order32a';
+import {buildIndex, cleanLotTag, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js?v=dnhead1';
 import {fixedLocations} from './warehouse.js';
 
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().trim();

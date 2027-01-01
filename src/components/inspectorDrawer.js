@@ -4,7 +4,7 @@ import {grip,sortedRows} from '../rowMove.js?v=sort36';
 import {sortBomChildren} from '../bomOrder.js?v=sort36';
 import {canCancelDelivery} from '../cancellation.js';
 import {orderProgress} from '../orderProgress.js';
-import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=order32a';
+import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=dnhead1';
 import {thumb} from '../photos.js';
 import {nextStep} from '../assist.js';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
@@ -19,7 +19,7 @@ import {
   MOVEMENT_META,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=order32a';
+} from '../model.js?v=dnhead1';
 
 export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null) {
   const prov = buildProvenance(data, kind, id);

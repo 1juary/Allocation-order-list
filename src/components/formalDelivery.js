@@ -1,6 +1,6 @@
 import {helpDot} from './helpDot.js?v=drawer61';
 import {senderText} from './employees.js?v=drawer61';
-import {escapeHtml as h,ITEM_TYPE_META} from '../model.js?v=order32a';
+import {escapeHtml as h,ITEM_TYPE_META} from '../model.js?v=dnhead1';
 import {dispatchTotals,dispatchPO} from '../dispatch.js?v=po40';
 import {grip} from '../rowMove.js';
 import {senderKeys,defaultSenderForOrders} from '../senderInfo.js?v=sender52';
@@ -48,17 +48,33 @@ export function formalEditor(d,sender=''){
     </div>`).join('')}</div></details>`;
 }
 
+// Both the formal delivery note and the internal shipping notice print the
+// same receiving/shipping block. Keep the data here so the two templates
+// cannot drift back into different field orders or labels.
+export function deliveryParties(d,{actual=Boolean(d.actual),number=''}={}){
+  const split=Boolean(d.recipientName||d.recipientPhone);
+  const recipientName=split?d.recipientName||'':d.recipient||'';
+  const recipientPhone=split?d.recipientPhone||'':'';
+  return {
+    left:[['日期',String(d.deliveryDate||d.date||'').replaceAll('-','.')],['客户名称',d.company||''],['联系人',recipientName],['联系电话',recipientPhone],['送货地址',d.address||'']],
+    right:[[actual?'来源包裹':'单据编号',actual?d.noteNo||'':number||''],['送货单位',d.Sender_Company||''],['联系人',d.Sender_Name||''],['联系电话',d.Sender_Phone||''],['联系地址',d.Sender_Address||'']]
+  };
+}
+
 export function formalHeader(d){
-  const left=[['日期',d.deliveryDate.replaceAll('-','.')],['客户名称',d.company],['联系人',d.recipientName],['联系电话',d.recipientPhone],['送货地址',d.address]];
-  const right=[d.actual?'来源包裹：'+d.noteNo:'单据编号：','送货单位：'+(d.Sender_Company||''),'联系人：'+(d.Sender_Name||''),'联系电话：'+(d.Sender_Phone||''),'联系地址：'+(d.Sender_Address||'')];
-  return {left,right};
+  const {left,right}=deliveryParties(d);
+  return {left,right:right.map(([label,value])=>label+'：'+value)};
+}
+
+export function deliveryHeaderHtml(d,{title=d.title||'送货单',copy='',mark='',actual=Boolean(d.actual),number=''}={}){
+  const {left,right}=deliveryParties(d,{actual,number});
+  return `<header class="delivery-sheet-head"><span>${mark?`<b>${h(mark)}</b>`:''}</span><h2>${h(title)}</h2><span>${h(copy)}</span></header>
+    <section class="delivery-party-grid">${left.map(([label,value],i)=>`<div><span>${h(label)}：${h(value)}</span><span>${h(right[i][0])}：${h(right[i][1])}</span></div>`).join('')}</section>`;
 }
 
 export function formalSheet(d,copy){
-  const {left,right}=formalHeader(d);
   return `<article class="dn-sheet formal-sheet">
-    <header><span></span><h2>送货单</h2><span>${h(copy)}</span></header>
-    <section>${left.map(([label,value],i)=>`<div><span>${label}：${h(value)}</span><span>${h(right[i])}</span></div>`).join('')}</section>
+    ${deliveryHeaderHtml(d,{title:'送货单',copy})}
     <table class="dn-table"><colgroup>${[5,18,24,9,15,6,7,16].map(w=>`<col style="width:${w}%">`).join('')}</colgroup>
     <thead><tr>${columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead>
     <tbody>${d.rows.map((r,i)=>`<tr>${cells(r,i).map(v=>`<td>${h(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>

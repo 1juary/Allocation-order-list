@@ -1,7 +1,7 @@
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {grip} from './rowMove.js';
 import {callGas} from './api.js';
-import {escapeHtml as h} from './model.js?v=order32a';
+import {escapeHtml as h} from './model.js?v=dnhead1';
 
 let store,toast,scope;
 const cache=new Map(),queue=[];

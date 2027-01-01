@@ -1,8 +1,8 @@
 import {holderStock} from '../shipping.js';
 import {showChoices,ensureChoice,choiceContent,materialChoice} from '../ui/choices.js';
 import {recent,remember} from '../assist.js';
-import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js?v=order32a';
-import {escapeHtml as h} from '../model.js?v=order32a';
+import {inStockLots, matches, itemText, optionRows, suggestions} from '../search.js?v=dnhead1';
+import {escapeHtml as h} from '../model.js?v=dnhead1';
 
 // Delegation also covers rows inserted after a form opens. Keep the original
 // select as the only source of submitted IDs, validation and change events.

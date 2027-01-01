@@ -1,4 +1,4 @@
-import {formalDraft,formalSheet,formalEditor,shipmentDraft} from '../src/components/formalDelivery.js';
+import {formalDraft,formalSheet,formalEditor,shipmentDraft,deliveryParties} from '../src/components/formalDelivery.js';
 import {reorder} from '../src/orderSequence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {createMockData} from '../src/mock.js';
 import {createStore,queueMatches} from '../src/store.js';
 import {businessDate,dispatchRows,groupDispatch,dispatchTotals,eligibleLine,warehouseBalance} from '../src/dispatch.js';
-import {drafts,noteText,reprintShipment} from '../src/components/deliveryNoteModal.js';
+import {drafts,noteText,reprintShipment,deliverySheet} from '../src/components/deliveryNoteModal.js';
 import {renderOrdersView} from '../src/views/ordersView.js';
 import {renderPartnersView} from '../src/views/partnersView.js';
 
@@ -146,6 +146,27 @@ test('正式单按行显示客户 PO，自动带出形态和规格，允许清�
  const markup=renderOrdersView(data,{filters:{orderCategory:'SO_FORMAL'},scope:'ALL'});
  assert.match(markup,/生成出货单<\/button><button[^>]*id="btn-formal-delivery"/);
 });
+test('发货通知单与正式送货单共用左右分栏的收货发货抬头',()=>{
+ const {data,id}=sample(), draft=drafts(data,[id])[0], official=formalDraft(draft,data);
+ assert.equal(draft.recipientName,'郑工');
+ assert.equal(draft.recipientPhone,'13800001003');
+ assert.deepEqual(deliveryParties(draft),deliveryParties(official));
+ assert.deepEqual(deliveryParties(draft).left.map(([label])=>label),['日期','客户名称','联系人','联系电话','送货地址']);
+ assert.deepEqual(deliveryParties(draft).right.map(([label])=>label),['单据编号','送货单位','联系人','联系电话','联系地址']);
+ const internal=deliverySheet(draft,'存根联');
+ assert.match(internal,/class="delivery-sheet-head"><span><b>仅供内部参考<\/b><\/span><h2>发货通知单<\/h2>/);
+ assert.match(formalSheet(official,'存根联'),/class="delivery-sheet-head"><span><\/span><h2>送货单<\/h2>/);
+ for(const html of [internal,formalSheet(official,'存根联')]){
+   assert.match(html,/class="delivery-party-grid"><div><span>日期：\d{4}\.\d\d\.\d\d<\/span><span>单据编号：<\/span><\/div>/);
+   assert.match(html,/<span>客户名称：伙伴 Z（方案联调方）<\/span><span>送货单位：示例制造有限公司<\/span>/);
+   assert.match(html,/<span>联系人：郑工<\/span><span>联系人：/);
+   assert.match(html,/<span>联系电话：13800001003<\/span><span>联系电话：/);
+ }
+ assert.doesNotMatch(internal,/dispatch-head|dispatch-meta/);
+ assert.match(internal,/class="delivery-context"><span>项目：Project-Beta<\/span><span>合同 \/ PO：—<\/span><\/div>/);
+ const text=noteText(draft);
+ assert.match(text,/日期：\d{4}\.\d\d\.\d\d\n客户名称：伙伴 Z（方案联调方）\n联系人：郑工\n联系电话：13800001003\n送货地址：/);
+});
 test('正式补打锁定实际发货量，排除已冲销记录',()=>{
  const {data}=sample();
  const doc=shipmentDraft(reprintShipment(data,'SHP-003'),data);
@@ -180,8 +201,11 @@ test('第三方收货补打优先使用包裹快照，不改原客户',()=>{
  Object.assign(s,{Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'0123',Shipping_Address_Snapshot:'第三方地址'});
  const doc=reprintShipment(data,s.Shipment_ID);
  const official=shipmentDraft(doc,data);
- for(const text of [noteText(doc),formalSheet(official,'客户联')])
+ for(const text of [noteText(doc),formalSheet(official,'客户联'),deliverySheet(doc,'客户联')])
    for(const v of ['代收公司','李工','0123','第三方地址'])assert.ok(text.includes(v));
+ assert.match(deliverySheet(doc,'客户联'),/<span>来源包裹：SHP-003<\/span>/);
+ assert.match(deliverySheet(doc,'客户联'),/<span>联系人：李工<\/span><span>联系人：/);
+ assert.match(deliverySheet(doc,'客户联'),/<span>联系电话：0123<\/span><span>联系电话：/);
  assert.equal(s.Partner_ID,partner);
 });
 

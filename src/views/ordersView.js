@@ -1,4 +1,4 @@
-import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=order32a';
+import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=dnhead1';
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
 import {dispatchPO} from '../dispatch.js?v=po40';
@@ -7,12 +7,12 @@ import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
 import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
-import {matches,orderText} from '../search.js?v=order32a';
+import {matches,orderText} from '../search.js?v=dnhead1';
 import { icon } from '../icons.js';
-import { renderCustomerPOView } from './customerPOView.js?v=order32a';
+import { renderCustomerPOView } from './customerPOView.js?v=dnhead1';
 import { orderReadiness } from '../orderReadiness.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
-import {purchases,remindable} from '../components/reminder.js?v=order32a';
+import {purchases,remindable} from '../components/reminder.js?v=dnhead1';
 import { businessDate, eligibleLine } from '../dispatch.js';
 import { orderPolicy } from '../orderPolicies.js?v=r7cpo1';
 import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r7cpo1';
@@ -26,7 +26,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js?v=order32a';
+} from '../model.js?v=dnhead1';
 
 const STATUS_CN = {
   Open: '待执行',

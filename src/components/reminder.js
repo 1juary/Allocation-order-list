@@ -1,8 +1,8 @@
 import {grip} from '../rowMove.js';
 import { icon } from '../icons.js';
-import {escapeHtml as h} from '../model.js?v=order32a';
+import {escapeHtml as h} from '../model.js?v=dnhead1';
 import {businessDate,dispatchTotals} from '../dispatch.js';
-import {printSheet} from './deliveryNoteModal.js?v=order32a';
+import {printSheet} from './deliveryNoteModal.js?v=dnhead1';
 
 export const purchases=['PO_SUPPLIER','PO_ADHOC','SUBCONTRACT'];
 export function pending(o,l){
