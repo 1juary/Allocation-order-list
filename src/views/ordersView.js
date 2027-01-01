@@ -116,9 +116,9 @@ function dueCell(alert,statusRaw,today){
   const short=date.length>=10?date.slice(5):date;
   if(alert.isClosed)return `<span class="order-due-normal muted mono">${escapeHtml(short)}</span>`;
   if(alert.deliveryLevel==='overdue'||alert.deliveryLevel==='stale_overdue')
-    return `<span class="order-due-tag is-overdue mono">逾期 ${escapeHtml(alert.overdueDays||0)} 天 · ${escapeHtml(short)}</span>`;
+    return `<span class="order-due-tag is-overdue mono">${escapeHtml(short)} · 逾期${escapeHtml(alert.overdueDays||0)}天</span>`;
   if(alert.deliveryLevel==='today')
-    return `<span class="order-due-tag is-today mono">今日到期 · ${escapeHtml(short)}</span>`;
+    return `<span class="order-due-tag is-today mono">${escapeHtml(short)} · 今日到期</span>`;
   const days=Math.max(0,Math.round((Date.parse(date)-Date.parse(today))/86400000));
   return `<span class="order-due-normal mono" title="计划 ${escapeHtml(date)}">${escapeHtml(short)}${Number.isFinite(days)?` · 剩 ${days} 天`:''}</span>`;
 }
@@ -374,7 +374,7 @@ ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" 
           <thead>
             <tr>
               <th class="orders-col-who"><span>单据 / 往来对象</span><span class="order-head-sorts"><button type="button" class="th-sort-btn" data-order-sort="time" title="按业务时间排序" aria-label="按业务时间排序">时间${sortArrow(sortField, sortDir, 'time')}</button><button type="button" class="th-sort-btn" data-order-sort="status" title="按执行状态排序" aria-label="按执行状态排序">状态${sortArrow(sortField, sortDir, 'status')}</button></span></th>
-              <th class="orders-col-content">订单内容 <span>物料与数量优先</span></th>
+              <th class="orders-col-content">订单内容 / 物料明细</th>
               <th class="orders-col-stock">库存 / 齐套</th>
               <th class="orders-col-lines"><button type="button" class="th-sort-btn" data-order-sort="progress"><span>交付进度</span>${sortArrow(sortField, sortDir, 'progress')}</button></th>
               <th class="orders-col-due"><button type="button" class="th-sort-btn" data-order-sort="planned">计划交期${sortArrow(sortField,sortDir,'planned')}</button></th>
@@ -403,7 +403,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const invLabel = INVOICE_CN[invRaw] || invRaw;
               const isNonCommercial = amt <= 0 && invRaw === 'Not_Required' && !o.Invoice_No && !o.Actual_Payment_Date && !o.Expected_Payment_Date;
               const selectable = dnMode ? displayLines.filter(l=>canSelect(o,l)) : [];
-              const dates = new Set(displayLines.map(l=>String(l.Planned_Date||'').trim()).filter(Boolean)).size;
+              const sameItem=displayLines.every(l=>l.Item_ID===displayLines[0].Item_ID);
               const totalReq = displayLines.reduce((s, l) => s + parseNum(l.Requested_Qty), 0);
               const totalFul = displayLines.reduce((s, l) => s + parseNum(l.Fulfilled_Qty), 0);
               const aggPct = totalReq > 0 ? Math.min(100, Math.round((totalFul / totalReq) * 100)) : 0;
@@ -424,7 +424,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const progressFul=progressLines.reduce((s,l)=>s+parseNum(l.Fulfilled_Qty),0);
               const progressDone=progressLines.filter(l=>l.Line_Status==='Done'||parseNum(l.Fulfilled_Qty)>=parseNum(l.Requested_Qty)).length;
               const progressText=statusRaw==='Cancelled'?'已取消':!progressLines.length?'—':singleUnit?`${progressFul} / ${progressReq} ${[...progressUnits][0]||'件'}`:`${progressDone} / ${progressLines.length} 项`;
-              const progressPct=statusRaw==='Cancelled'?0:!progressLines.length?0:singleUnit?(progressReq>0?Math.min(100,Math.round(progressFul/progressReq*100)):0):Math.round(progressDone/progressLines.length*100);
+              const progressPct=statusRaw==='Cancelled'||!progressLines.length?0:singleUnit?(progressReq>0?progressFul/progressReq*100:0):progressDone/progressLines.length*100;
               const linkedPo=(data.Customer_PO||[]).find(p=>p.PO_ID===o.PO_ID)||null;
               const contractId=o.Contract_Company_ID||linkedPo?.Company_ID||o.Partner_ID;
               const account=partnersById[contractId]||ptn;
@@ -458,7 +458,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                 const it = itemsById[l.Item_ID];
                 const req = parseNum(l.Requested_Qty);
                 const ful = parseNum(l.Fulfilled_Qty);
-                const pct = req > 0 ? Math.min(100, Math.round((ful / req) * 100)) : 0;
+                const pct = req > 0 ? ful / req * 100 : 0;
                 const lineOpen = !alert.isClosed && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled';
                 const readinessHtml = (place==='主仓库' && isOutbound && lineOpen && renderLineReadinessHint(l,isOutbound,invMap)) ||
                   `<span class="muted mono">${escapeHtml(placeName(place))} ${placeQty(invMap.get(l.Item_ID),place)}</span>`;
@@ -474,21 +474,21 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                     <div class="line-main">
                       <div class="fulfill-info">
                         ${hasCheck ? `<input type="checkbox" class="dn-check dn-line-check" data-dn-toggle-line="${escapeHtml(l.Order_Line_ID)}" ${isLineChecked ? 'checked' : ''} title="勾选此条物料加入${label}">` : ''}
-                        <div class="item-cell">
-                          <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
-                          <div class="item-cell-text">
-                            <div class="fulfill-name">${progress.prod&&(l.Line_Type==='SUPPLEMENT'||(!l.Line_Type&&String(l.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':''}<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button></div>
-                            <div class="fulfill-sub mono"><span title="料号：${escapeHtml(l.Item_ID)}">${escapeHtml(l.Item_ID)}</span><span title="批次号：${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}">${escapeHtml(cleanLotTag(l.Spec_Variant)||'—')}</span></div>
-                            ${inheritedTiming ? '' : `<div class="line-batch-schedule"><span class="line-batch-label">本批交期</span><span class="line-date mono">${escapeHtml(lineDate||'—')}</span><span class="line-timing" data-level="${escapeHtml(lineDateLevel)}">${escapeHtml(timing)}</span></div>`}
-                          </div>
-                        </div>
+                        <span class="item-thumb-slot" aria-hidden="true">${thumb(l.Item_ID)}</span>
+                        <button type="button" class="title-link mono line-code" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}" title="${escapeHtml(it?.Item_Name||l.Item_ID)}">${escapeHtml(l.Item_ID)}</button>
                       </div>
+                    </div>
+                    <div class="line-spec">
+                      ${progress.prod&&(l.Line_Type==='SUPPLEMENT'||(!l.Line_Type&&String(l.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':''}
+                      ${cleanLotTag(l.Spec_Variant)?`<strong>${escapeHtml(cleanLotTag(l.Spec_Variant))}</strong>`:''}
+                      ${!sameItem||!cleanLotTag(l.Spec_Variant)?`<span>${escapeHtml(it?.Item_Name||l.Item_ID)}</span>`:''}
                     </div>
                     <div class="line-stock">${readinessHtml}</div>
                     <div class="fulfill-meter">
                       <span class="fulfill-nums"><span>${progress.prod?'已领 ':progress.move?'已调拨 ':''}${ful}/${req}</span></span>
-                      <div class="fulfill-track"><div class="fulfill-fill ${pct === 0 ? 'is-zero' : ''} ${pct >= 100 ? 'is-done' : ''}" style="width:${pct}%"></div></div>
+                      ${pct>0&&pct<100?`<div class="fulfill-track"><div class="fulfill-fill" style="width:${pct}%"></div></div>`:''}
                     </div>
+                    ${inheritedTiming ? '' : `<div class="line-batch-schedule"><span class="line-date mono">${escapeHtml(lineDate||'—')}</span><span class="line-timing" data-level="${escapeHtml(lineDateLevel)}">${escapeHtml(timing)}</span></div>`}
                     <div class="line-action">
                       ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
                         `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
@@ -520,7 +520,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                   </div></td>
                   <td class="orders-col-content"><div class="order-sku-summary" title="${escapeHtml([detailFull||'暂无物料',o.Purpose_Background||''].filter(Boolean).join(' · '))}"><span class="order-sku-lead">${escapeHtml(contentHeadline)}</span></div></td>
                   <td class="orders-col-stock"><span class="order-readiness ${escapeHtml(readiness.tone)}" title="${escapeHtml(readiness.title)}">${readiness.tone==='short'?icon('warn'):''}<span>${place!=='主仓库'&&readiness.label!=='—'?'主仓 · ':''}${escapeHtml(readiness.label)}</span></span></td>
-                  <td class="orders-col-lines"><div class="order-progress-line"><strong class="mono">${escapeHtml(progressText)}</strong><span class="status-inline" data-state="${escapeHtml(stateKey)}"><span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(statusLabel)}</span></span></div><div class="order-modern-meter" aria-hidden="true"><i class="${progressPct>=100?'is-done':''}" style="width:${progressPct}%"></i></div><span class="execution-summary" hidden></span>${frozenRecipeProblem?'<div class="order-cancel-note">配方冻结异常：无法发料，需核对后取消重建</div>':''}${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div class="order-cancel-note">有取消交付记录</div>':''}</td>
+                  <td class="orders-col-lines"><div class="order-progress-line"><strong class="mono">${escapeHtml(progressText)}</strong><span class="status-inline" data-state="${escapeHtml(stateKey)}"><span class="status-dot" aria-hidden="true"></span><span>${escapeHtml(statusLabel)}</span></span></div>${progressPct>0&&progressPct<100?`<div class="order-modern-meter" aria-hidden="true"><i style="width:${progressPct}%"></i></div>`:''}<span class="execution-summary" hidden></span>${frozenRecipeProblem?'<div class="order-cancel-note">配方冻结异常：无法发料，需核对后取消重建</div>':''}${lines.some(l=>String(l.Notes||'').includes('【取消交付】'))?'<div class="order-cancel-note">有取消交付记录</div>':''}</td>
                   <td class="orders-col-due">${dueCell(alert,statusRaw,today)}</td>
                   <td class="orders-col-actions"><div class="orders-actions-wrap">${o.Order_Category==='PRODUCTION'?`<button class="row-action-btn" data-production="${escapeHtml(o.Order_ID)}">生产管理</button>`:o.Order_Category==='SUBCONTRACT'?`<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(o.Order_ID)}">委外管理</button>`:!alert.isClosed&&openLines.length>0?(openLines.length>1?(isInbound?`<button type="button" class="row-action-btn" data-exec-order-in="${escapeHtml(o.Order_ID)}">批量到货(${openLines.length})</button>`:isInternal?`<button type="button" class="row-action-btn" data-exec-order-move="${escapeHtml(o.Order_ID)}">批量调拨(${openLines.length})</button>`:`<button type="button" class="row-action-btn" data-exec-order-out="${escapeHtml(o.Order_ID)}">批量发货(${openLines.length})</button>`):isInternal?`<button type="button" class="row-action-btn" data-exec-move="${escapeHtml(openLines[0].Order_Line_ID)}">登记调拨</button>`:isInbound?`<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(openLines[0].Order_Line_ID)}">登记到货</button>`:`<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(openLines[0].Order_Line_ID)}">发起发货</button>`):''}<button type="button" class="order-more" popovertarget="order-menu-${rowIndex}" aria-label="更多操作">⋯</button><div class="order-menu" id="order-menu-${rowIndex}" popover="auto"><div class="order-menu-meta">${isNonCommercial?'免结算':escapeHtml([amt>0?`¥${amt.toLocaleString('zh-CN')}`:'',invLabel,o.Invoice_No].filter(Boolean).join(' · '))}</div><button type="button" class="row-action-btn" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}">${escapeHtml(orderPolicy(o.Order_Category).detailsLabel)}</button><button type="button" class="row-action-btn" data-edit-order="${escapeHtml(o.Order_ID)}">${o.Order_Category==='PRODUCTION'&&o.Status!=='Open'?'详情':'编辑'}</button>${o.Order_Category==='PRODUCTION'?`<button type="button" data-issue-note="${escapeHtml(o.Order_ID)}">领料单 PDF</button>`:''}${o.Order_Category==='PO_ADHOC'?'':`<button type="button" data-duplicate="${escapeHtml(o.Order_ID)}">复制为新单</button>`}${o.Order_Category==='RD_SAMPLE'&&statusRaw!=='Cancelled'?`<button type="button" class="row-action-btn" data-convert-order="${escapeHtml(o.Order_ID)}" title="转化为正式商业订单">转正式</button>`:''}</div></div></td>
                 </tr>
@@ -528,7 +528,6 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                 <tr class="order-expand-row">
                   <td colspan="6">
                     <div class="order-expand-panel">
-                <div class="line-columns"><span class="line-col-main">物料明细 <em>${displayLines.length} 项${dates>1?' · 分 '+dates+' 批交期':''}</em></span><span class="line-col-stock">仓位库存 / 缺口</span><span class="line-col-progress">${progress.prod?'领料':progress.move?'调拨':isInbound?'到货':'发货'}进度</span><span class="line-col-action">快捷操作</span></div>
                       <div class="fulfill-bar">${renderLineItemsHtml()}</div>
                     </div>
                   </td>

@@ -100,29 +100,17 @@ test('看板卡片对多物料订单提供独立展开箭头，单项卡片不�
   assert.ok(expanded.includes('物料 C · 接口主控板 V2'));
 });
 
-test('展开子表收为四列：物料、库存、进度、操作，库存与进度分别对齐父列', () => {
+test('展开明细无重复表头，与主行共用六列', () => {
   const data = createMockData();
   const html = renderOrdersView(data, {
     scope: 'ALL',
     filters: { orderDimension: 'flat', orderCategory: 'ALL', orderStatus: 'ALL', orderQuery: '', orderView: 'table', expandedOrders: ['ORD-202612-003'] }
   });
-  const header = html.match(/<div class="line-columns">([\s\S]*?)<\/div>/)?.[1] || '';
-  assert.equal((header.match(/class="line-col-/g) || []).length, 4);
-  assert.ok(header.includes('class="line-col-main"'));
-  assert.ok(header.includes('class="line-col-progress"'));
-  assert.ok(header.includes('class="line-col-stock"'));
-  assert.ok(header.includes('class="line-col-action"'));
-  const order = ['line-col-main', 'line-col-stock', 'line-col-progress', 'line-col-action'].map(name => header.indexOf(name));
-  assert.ok(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1])));
-  assert.equal(header.includes('计划交期'), false);
-  assert.equal(header.includes('交期状态'), false);
-
+  assert.doesNotMatch(html,/line-columns|快捷操作|仓位库存 \/ 缺口/);
+  assert.match(html,/class="line-main"[^]*class="line-spec"[^]*class="line-stock"[^]*class="fulfill-meter"[^]*class="line-action"/);
   const css = readFileSync('styles/order-register.css', 'utf8');
-  assert.ok(css.includes('grid-template-columns: 50% 14% 15% 21%'));
-  assert.ok(css.includes('.modern-register .order-expand-panel .line-main { grid-column: 1;'));
-  assert.ok(css.includes('.modern-register .order-expand-panel .line-stock { grid-column: 2;'));
-  assert.ok(css.includes('.modern-register .order-expand-panel .fulfill-meter { grid-column: 3;'));
-  assert.ok(css.includes('.modern-register .order-expand-panel .line-action { grid-column: 4;'));
+  assert.ok(css.includes('grid-template-columns:var(--who) var(--content) var(--stock) var(--progress) var(--due) var(--actions)'));
+
 });
 
 test('分批交期只贴在交期不同的物料下，继承主单交期的子行不再重复显示日期', () => {
@@ -205,9 +193,8 @@ test('订单与契约号明文分层：订单、正式 PO、临时 TMP、外部�
 
 test('展开明细与上下相邻订单之间保留留白，窄屏改为内嵌圆角面板', () => {
   const css = readFileSync('styles/order-register.css', 'utf8');
-  assert.ok(css.includes('.modern-register .order-expand-row > td { padding: 0 0 12px !important; background: #fff !important; border-bottom: 0; }'));
-  assert.ok(css.includes('.modern-register .order-expand-panel { background: #f7f9fc; border-top: 1px solid #e4edf6; border-bottom: 1px solid #dce7f2; box-shadow: inset 3px 0 #8eafd5; }'));
-  assert.ok(css.includes('.modern-register .order-expand-panel .line-columns > span { min-width: 0; padding: 7px 10px 5px; white-space: nowrap; }'));
+  assert.ok(css.includes('.modern-register .order-expand-row > td { padding: 0 0 4px !important; background: #fff !important; border-bottom: 0; }'));
+  assert.ok(css.includes('.modern-register .order-expand-panel { background: #f8fafc; border-top: 1px solid #e4edf6; border-bottom: 1px solid #dce7f2; box-shadow: inset 3px 0 #8eafd5; }'));
   assert.ok(css.includes('.modern-register .orders-table .order-expand-row > td { display: block; padding: 0 8px 4px !important; border: 0; background: transparent !important; }'));
   assert.ok(css.includes('.modern-register .orders-table .order-expand-row .order-expand-panel { border: 1px solid #dfe8f2; border-radius: 8px; overflow: hidden; }'));
 });
@@ -243,4 +230,19 @@ test('默认仅自动展开有缺料、逾期或今日到期的活跃 2～3 项�
   const dueToday = structuredClone(calm);
   for (const line of dueToday.Order_Line.filter(item => item.Order_ID === 'ORD-202612-002')) line.Planned_Date = businessDate();
   assert.match(renderOrdersView(dueToday, state()), /data-toggle-order-expand="ORD-202612-002" aria-expanded="true"/);
+});
+
+test('同料不同规格保留版本，只有部分完成的订单和明细显示进度条',()=>{
+  const data=createMockData(), id='ORD-202612-003';
+  const lines=data.Order_Line.filter(l=>l.Order_ID===id);
+  lines.forEach((l,i)=>Object.assign(l,{Item_ID:lines[0].Item_ID,Spec_Variant:'ID_V'+(i+1),Fulfilled_Qty:0,Requested_Qty:4,Line_Status:'Open'}));
+  const render=()=>renderOrdersView(data,{scope:'ALL',filters:{orderDimension:'flat',orderCategory:'ALL',orderStatus:'ALL',orderQuery:id,orderView:'table',expandedOrders:[id]}});
+  const initial=render();
+  assert.match(initial,/<strong>ID_V1<\/strong>/);
+  assert.match(initial,/<strong>ID_V2<\/strong>/);
+  assert.doesNotMatch(initial,/class="(order-modern-meter|fulfill-track)"/);
+  lines[1].Fulfilled_Qty=1;
+  const partial=render();
+  assert.equal(partial.match(/class="fulfill-track"/g)?.length,1);
+  assert.match(partial,/class="order-modern-meter"/);
 });

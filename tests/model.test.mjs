@@ -300,7 +300,7 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.ok(ordersHtml.includes('order-list-link'));
   assert.ok(ordersHtml.includes('class="fulfill-item"'));
   const expanded=renderOrdersView(data,{...state,filters:{...state.filters,expandedOrders:data.Order_Master.map(o=>o.Order_ID)}});
-  assert.match(expanded,/class="line-columns"/);
+  assert.doesNotMatch(expanded,/class="line-columns"/);
   assert.match(expanded,/class="line-stock"/);
   assert.doesNotMatch(expanded,/class="fulfill-readiness"/);
   assert.match(expanded,/aria-expanded="true"/);
@@ -308,7 +308,7 @@ test('UI-01/02/03 rendered markup uses denoised status dots, 3.5px fulfill bars,
   assert.match(expanded,/popovertarget="order-menu-0"/);
   const selection = renderOrdersView(data,{...state,filters:{...state.filters,dnSelectMode:true,dnKind:'out'}});
   assert.ok(selection.includes('fulfill-nums'));
-  assert.match(selection,/<tr class="order-expand-row">\s*<td colspan="6">[\s\S]*?class="line-columns"[\s\S]*?class="line-main"[\s\S]*?data-dn-toggle-line=[\s\S]*?class="line-stock"[\s\S]*?class="fulfill-meter"/);
+  assert.match(selection,/<tr class="order-expand-row">\s*<td colspan="6">[\s\S]*?class="line-main"[\s\S]*?data-dn-toggle-line=[\s\S]*?class="line-stock"[\s\S]*?class="fulfill-meter"/);
   assert.doesNotMatch(selection,/<td class="orders-col-lines">(?:(?!<\/td>)[\s\S])*?fulfill-bar/);
   assert.ok(ordersHtml.includes('class="orders-table"'));
   assert.ok(selection.includes('class="fulfill-item"'));
