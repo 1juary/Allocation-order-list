@@ -169,7 +169,7 @@ Order_Line_ID	Item_ID	Recipe_JSON	Created_At
 
 ## Delivery_Note
 
-已归档的发货通知单 · 6 列 · 从 A1 粘贴表头
+已归档的正式送货单与历史内部单据 · 6 列 · 从 A1 粘贴表头
 
 ```text
 Note_ID	Request_ID	Partner_ID	Print_Date	Document_JSON	Created_At
