@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {createMockData} from '../src/mock.js';
 import {createStore,queueMatches} from '../src/store.js';
 import {businessDate,dispatchRows,groupDispatch,dispatchTotals,eligibleLine,warehouseBalance} from '../src/dispatch.js';
-import {drafts,noteText,reprintShipment,deliverySheet,preparationContext} from '../src/components/deliveryNoteModal.js';
+import {openDelivery,drafts,noteText,reprintShipment,deliverySheet,preparationContext} from '../src/components/deliveryNoteModal.js';
 import {computeInventoryModel} from '../src/model.js';
 import {renderOrdersView} from '../src/views/ordersView.js';
 import {renderPartnersView} from '../src/views/partnersView.js';
@@ -275,4 +275,29 @@ test('状态筛选按当前类别与搜索结果计数，展示 PO 和我司负�
   assert.match(html,/外部单号 · QA999/);
   assert.doesNotMatch(html,/PO · PO · QA999/);
   assert.match(html,/全部展开/);
+});
+
+test('内部准备单只复制和打印，在线正式送货单保留归档',()=>{
+ const {data,id}=sample();
+ function toolbar(formal,mode){
+   const elements=new Map();
+   const container={
+     querySelector(key){
+       if(!['[data-copy]','[data-print]','[data-excel]','[data-destination-warning]','output','.dn-stage'].includes(key))return null;
+       if(!elements.has(key))elements.set(key,{});
+       return elements.get(key);
+     },
+     querySelectorAll:()=>[]
+   };
+   const open=(_kind,_title,_html,show)=>show({querySelector:()=>container});
+   openDelivery({state:{data,mode,schemaVersion:4.2}},open,()=>{},[id],null,false,formal);
+   return container.innerHTML;
+ }
+ for(const mode of ['live','demo']){
+   const html=toolbar(false,mode);
+   assert.match(html,/data-copy/);
+   assert.match(html,/data-print/);
+   assert.doesNotMatch(html,/data-archive|归档|取号/);
+ }
+ assert.match(toolbar(true,'live'),/data-archive>确认归档取号/);
 });

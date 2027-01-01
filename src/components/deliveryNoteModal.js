@@ -1,4 +1,4 @@
-import {senderFields,bindSender,senderText} from './employees.js?v=drawer61';
+import {senderFields,bindSender} from './employees.js?v=drawer61';
 import {defaultSenderForOrders} from '../senderInfo.js?v=sender52';
 import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=dnhead1';
 import { icon } from '../icons.js';
@@ -138,7 +138,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
   });
   const docs=historyDoc?[historyDoc]:build(true);
   const inventory=formal?computeInventoryModel(data).byItemMap:null;
-  const minimum=formal?'3.3':'2.2';
+  const minimum='3.3';
   const live=store.state.mode==='live' && Number(store.state.schemaVersion)>=Number(minimum);
   open('DELIVERY',actual?'补打正式送货单 · 实发数量已锁定':historyDoc?.actual?'实际出库记录 · 只读留档':historyDoc?'历史单据 · 只读':formal?'正式送货单 · 预览和归档不扣库存':'内部出货准备单','<div id="dispatch-editor"></div>',(body,dlg)=>{
     const container=body.querySelector('#dispatch-editor');
@@ -162,7 +162,7 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         ${!locked&&formal?formalEditor(d,sender):''}
         <div class="dn-toolbar">${formal?`<select aria-label="打印联次" id="dn-paper">${Object.entries({...copies,all:'打印全部三联'}).map(([k,v])=>`<option value="${k}" ${k===paper?'selected':''}>${v}</option>`).join('')}</select>`:''}
         <button data-copy>${icon('copy')} 复制本单</button><button class="primary" data-print>${icon('print')} 打印 / PDF</button>${formal?'<button type="button" data-excel>导出 Excel</button>':''}
-        ${locked||actual?'':live?(formal?'<button data-archive>确认归档取号</button>':'<button data-archive>保存到归档</button><small>需要编号和补打时再保存</small>'):`<small>可直接打印，归档需连接 GAS ${minimum}</small>`}</div>
+        ${!formal||locked||actual?'':live?'<button data-archive>确认归档取号</button>':`<small>可直接打印，归档需连接 GAS ${minimum}</small>`}</div>
         <div hidden data-destination-warning role="status" style="background:#fff5dc;color:#814800;padding:8px">本单收货信息已修改，请核对实际收件人和地址。修改仅用于本单。</div><output aria-live="polite"></output><div class="dn-stage"></div>`;
       const q=s=>container.querySelector(s);
       bindSender(container,data);
@@ -211,15 +211,13 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
         }
         const pendingDestination=destinations.length&&!d.destinationId;
         const missing=!locked && (formal?(!d.title.trim()||!d.company.trim()||!(d.recipientName||'').trim()||!d.address.trim()||!d.deliveryDate):(!d.title.trim()||!d.company.trim()));
-        const archiveDestinationMissing=!formal&&!d.actual&&(!(d.recipient||'').trim()||!(d.address||'').trim());
         const sums=new Map();
         for(const row of d.rows) sums.set(row.item,(sums.get(row.item)||0)+row.qty);
         const shortage=formal&&!actual&&!locked && [...sums].some(([key,n])=>n>(inventory.get(key)?.localQty||0));
-        error.textContent=pendingDestination?'请确认收件资料，或按收件资料拆单':bad?'请填写不超过待发量的正整数':missing?(formal?'请补全送货日期、收货单位、联系人和地址':'请补全单据标题和客户名称'):archiveDestinationMissing?'可直接打印。归档前请在来源订单中补齐收件资料。':shortage?'本单有物料超过本地可用库存，请确认备货。':'';
+        error.textContent=pendingDestination?'请确认收件资料，或按收件资料拆单':bad?'请填写不超过待发量的正整数':missing?(formal?'请补全送货日期、收货单位、联系人和地址':'请补全单据标题和客户名称'):shortage?'本单有物料超过本地可用库存，请确认备货。':'';
         for(const b of container.querySelectorAll('.dn-toolbar button')) b.disabled=!!bad||!!missing||!!pendingDestination;
         const archive=q('[data-archive]');
-        if(archive&&archiveDestinationMissing){archive.disabled=true;archive.textContent='补齐去向资料后可归档';}
-        else if(live&&archive&&Number(store.state.schemaVersion)<4&&(d.mergeByPO||(!formal&&senderText(d)))){
+        if(archive&&Number(store.state.schemaVersion)<4&&d.mergeByPO){
           archive.disabled=true;
           archive.textContent='此单归档需 GAS 4.0';
         }
@@ -258,14 +256,14 @@ export function openDelivery(store,open,toast,ids,historyDoc=null,manual=false,f
       };
       q('[data-print]').onclick=()=>printSheet(q('.dn-stage'));
       const archive=q('[data-archive]');
-      if(archive) archive.onclick=async()=>{
-        if(!confirm(formal?'确认归档当前单据并分配正式编号？归档不扣库存，不占用待发数量。':'保存这份准备单并生成编号？保存后可在「出货单归档」查找和补打。\n不会发货、扣库存或占用待发数量。仅打印或复制可点取消。'))return;
+      if(formal&&archive) archive.onclick=async()=>{
+        if(!confirm('确认归档正式送货单并分配编号？归档不扣库存，不占用待发数量。'))return;
         container.inert=true;
         try{
           // Older deployments validate in planned-date order. Keep that wire format.
           const printOrder=manual?d.rows.map(r=>r.id):undefined;
           const doc=manual?{...d,rows:[...d.rows].sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999'))||a.id.localeCompare(b.id))}:d;
-          const result=await store.mutate('archiveNote',{doc,printOrder},formal?'正式送货单归档':'出货准备单归档',{requestId:d.noteNo,optimistic:false});
+          const result=await store.mutate('archiveNote',{doc,printOrder},'正式送货单归档',{requestId:d.noteNo,optimistic:false});
           docs[index]=preparationContext(JSON.parse(result.result.note.Document_JSON),data);
           if(printOrder && docs[index].rows.some((r,i)=>r.id!==printOrder[i]))
             toast('已归档，当前 GAS 按交期保存，请更新 GAS 以保留手动顺序','info');

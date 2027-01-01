@@ -197,18 +197,18 @@ dialog.center-modal:has(.formal-sheet,.formal-fields){width:min(1180px,100vw - 2
   #dispatch-print .actual-facts {break-inside:avoid}
 }
 
-.prep-sheet {color:#192e43;font:10.5pt/1.6 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.prep-sheet {color:#111;font:10.5pt/1.6 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 @media screen {
   .dn-stage:has(.prep-sheet) {background:#e7ebf0;padding:18px 10px}
   .dn-stage .prep-sheet {box-sizing:border-box;width:210mm;min-height:297mm;padding:13mm 12mm 17mm;margin:auto;box-shadow:0 2px 9px #162a4124}
 }
-.prep-sheet header {display:flex;align-items:baseline;gap:16px;border-bottom:2pt solid #233e58;padding-bottom:4mm;break-after:avoid}
-.prep-sheet h2 {margin:0;font:bold 21pt/1.4 "Microsoft YaHei",sans-serif;letter-spacing:.12em;color:inherit}
-.prep-sheet header span,.prep-sheet dt,.prep-sheet small {color:#566a7a;font-size:9pt}
+.prep-sheet header {display:flex;align-items:baseline;gap:16px;border-bottom:2pt solid #111;padding-bottom:4mm;break-after:avoid}
+.prep-sheet h2 {margin:0;font:bold 21pt/1.4 "Microsoft YaHei",sans-serif;letter-spacing:.18em;color:inherit}
+.prep-sheet header span,.prep-sheet dt,.prep-sheet small {color:#484848;font-size:9pt}
 .prep-sheet header strong {margin-left:auto}
 .prep-sheet section+section {margin-top:10mm;border-top:1pt solid}
 .prep-sheet dl {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:3mm 0 7mm;break-inside:avoid;break-after:avoid}
-.prep-sheet dl div {display:flex;align-items:baseline;gap:2mm;border-bottom:.5pt solid #cad2da;padding:2.5mm 0}
+.prep-sheet dl div {display:flex;align-items:baseline;gap:2mm;border-bottom:.5pt solid #bbb;padding:2.5mm 0}
 .prep-sheet .half {grid-column:span 3}
 .prep-sheet .third {grid-column:span 2}
 .prep-sheet .full {grid-column:1/-1}
@@ -217,9 +217,9 @@ dialog.center-modal:has(.formal-sheet,.formal-fields){width:min(1180px,100vw - 2
 .prep-sheet .half dd {font-weight:600}
 .prep-caption {display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3mm;break-after:avoid;font-size:9.5pt}
 .prep-caption b,.prep-caption strong {font-size:12pt}
-.prep-sheet .dn-table {width:100%;border-collapse:collapse;font-size:9.5pt;border-block:1pt solid #405970}
-.prep-sheet .dn-table :is(th,td) {position:static;text-align:center;color:inherit;white-space:pre-line;padding:3.5mm 1.5mm;border:0;border-bottom:.5pt solid #acb9c5}
-.prep-sheet .dn-table th {background:#e9eff4;padding-block:2.5mm}
+.prep-sheet .dn-table {width:100%;border-collapse:collapse;font-size:9.5pt;border-block:1pt solid #111}
+.prep-sheet .dn-table :is(th,td) {position:static;text-align:center;color:inherit;white-space:pre-line;padding:3.5mm 1.5mm;border:1px solid #111;vertical-align:middle}
+.prep-sheet .dn-table th {background:#eee;padding-block:2.5mm}
 .prep-sheet th:first-child {width:32%}
 .prep-sheet th:nth-child(2) {width:25%}
 .prep-sheet th:last-child {width:18%}
