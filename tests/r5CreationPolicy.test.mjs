@@ -141,3 +141,16 @@ test('R5-01/02 GAS 内存表与前端同规则：角色错配与无我司必选�
   assert.equal(saved.order.Partner_ID,'S');
   assert.equal(valid.tables.Subcontract_BOM.rows.length,1);
 });
+
+test('正式和研发订单共用七个项目阶段，新建默认 EVT1.0，已有阶段不重复迁移',()=>{
+  const data=createMockData();
+  const stages=['Proto1.0','Proto1.1','EVT1.0','EVT1.1','DVT','PVT','MP'];
+  for(const cat of ['SO_FORMAL','RD_SAMPLE']){
+    for(const Stage of ['',...stages]){
+      const html=renderOrderModalHtml(data,cat,{prefillOrder:{Stage}});
+      const select=html.match(/<select name="Stage"[^>]*>([\s\S]*?)<\/select>/)[1];
+      assert.deepEqual([...select.matchAll(/value="([^"]+)"/g)].map(m=>m[1]),stages);
+      assert.equal(select.match(/value="([^"]+)" selected/)[1],Stage||'EVT1.0');
+    }
+  }
+});

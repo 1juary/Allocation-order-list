@@ -7,7 +7,7 @@ import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
 import { callGas, loadConfig, saveConfig } from './api.js';
-import { createMockData } from './mock.js?v=po52';
+import { createMockData } from './mock.js?v=stage7';
 import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
 import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js?v=po52';

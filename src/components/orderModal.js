@@ -71,6 +71,9 @@ export function buildPartnerContactOptions(contacts = [], partnerId = '', select
   return html;
 }
 
+const PROJECT_STAGES = ['Proto1.0', 'Proto1.1', 'EVT1.0', 'EVT1.1', 'DVT', 'PVT', 'MP'];
+const DEFAULT_STAGE = 'EVT1.0';
+
 export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {}) {
   const editOrder = options.editOrder || null;
   const convertFrom = options.convertFrom || null;
@@ -250,8 +253,8 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         <label class="field" id="ord-stage-field" ${stageStatus.showStage?'':'hidden'}>
           <span id="ord-stage-label">${escapeHtml(policy.stageLabel||'研发阶段')}</span>
           <select name="Stage" ${stageStatus.showStage?'':'disabled'}>
-            ${['R&D', 'EVT', 'DVT', 'PVT', 'MP'].map(st =>
-              `<option value="${st}" ${(srcOrd?.Stage || 'EVT') === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
+            ${PROJECT_STAGES.map(st =>
+              `<option value="${st}" ${(srcOrd?.Stage || DEFAULT_STAGE) === st ? 'selected' : ''}>${escapeHtml(st)}</option>`
             ).join('')}
           </select>
         </label>
@@ -1158,7 +1161,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         const overflowLines=plan&&plan.overflow.length?plan.overflow:[{...sourceLine,Requested_Qty:Math.max(1,parseNum(sourceLine.Requested_Qty))}];
         const orderDraft={
           Order_Category:d.Order_Category,Status:'Open',Project_ID:(d.Project_ID||'').trim()||chosenPo.Project_ID||'',
-          Partner_ID:d.Partner_ID||'',Contact_ID:d.Contact_ID||'',Our_DRI:(d.Our_DRI||'').trim(),Stage:d.Stage||'EVT',
+          Partner_ID:d.Partner_ID||'',Contact_ID:d.Contact_ID||'',Our_DRI:(d.Our_DRI||'').trim(),Stage:d.Stage||DEFAULT_STAGE,
           Default_Sender_Employee_ID:d.Default_Sender_Employee_ID||'',Purpose_Background:(d.Purpose_Background||'').trim(),
           Attachment_URL:(d.Attachment_URL||'').trim()
         };

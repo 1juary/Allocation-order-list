@@ -79,7 +79,7 @@ export function createMockData() {
     Order_Master: [
       {
         Order_ID: 'ORD-202612-001', Order_Category: 'SO_FORMAL', Project_ID: 'Project-Alpha',
-        Partner_ID: 'PRT-001', Contact_ID: 'CNT-001', Our_DRI: '张经理', Default_Sender_Employee_ID: 'EMP-001', Stage: 'DVT',
+        Partner_ID: 'PRT-001', Contact_ID: 'CNT-001', Our_DRI: '张经理', Default_Sender_Employee_ID: 'EMP-001', Stage: 'EVT1.1',
         External_Order_No: 'SO-X-20261201', Attachment_URL: '',
         Purpose_Background: '客户 X DVT 阶段正式采购 8 套终端整机', Status: 'Done', PO_ID: 'CPO-001', Contract_Company_ID: 'PRT-001',
         Invoice_Status: 'Invoiced', Invoice_No: 'INV-2026-101', Expected_Payment_Date: '2026-12-28',
@@ -87,7 +87,7 @@ export function createMockData() {
       },
       {
         Order_ID: 'ORD-202612-002', Order_Category: 'RD_SAMPLE', Project_ID: 'Project-Beta',
-        Partner_ID: 'PRT-003', Contact_ID: 'CNT-003', Our_DRI: '陈工', Default_Sender_Employee_ID: 'EMP-001', Stage: 'EVT',
+        Partner_ID: 'PRT-003', Contact_ID: 'CNT-003', Our_DRI: '陈工', Default_Sender_Employee_ID: 'EMP-001', Stage: 'EVT1.0',
         External_Order_No: '', Attachment_URL: '',
         Purpose_Background: '向伙伴 Z 寄送光学采集子板用于算法联调，分两批寄送', Status: 'Partial',
         Invoice_Status: 'Not_Required', Invoice_No: '', Expected_Payment_Date: '',
@@ -95,7 +95,7 @@ export function createMockData() {
       },
       {
         Order_ID: 'ORD-202612-003', Order_Category: 'PO_SUPPLIER', Project_ID: 'Project-Alpha',
-        Partner_ID: 'PRT-002', Contact_ID: 'CNT-002', Our_DRI: '李工', Stage: 'DVT',
+        Partner_ID: 'PRT-002', Contact_ID: 'CNT-002', Our_DRI: '李工', Stage: 'EVT1.1',
         External_Order_No: 'PO-Y-20261203', Attachment_URL: '',
         Purpose_Background: '向供应商 Y 正式采购核心传感模组与主控板备料', Status: 'Partial',
         Invoice_Status: 'Pending', Invoice_No: '', Expected_Payment_Date: '2026-12-30',
@@ -103,7 +103,7 @@ export function createMockData() {
       },
       {
         Order_ID: 'ORD-202612-004', Order_Category: 'PO_ADHOC', Project_ID: 'Project-Alpha',
-        Partner_ID: 'PRT-004', Contact_ID: '', Our_DRI: '王工', Stage: 'R&D',
+        Partner_ID: 'PRT-004', Contact_ID: '', Our_DRI: '王工', Stage: 'Proto1.1',
         External_Order_No: '', Attachment_URL: '',
         Purpose_Background: '自由零采 20 件 3D 打样结构外壳用于装机验证', Status: 'Done',
         Invoice_Status: 'Not_Required', Invoice_No: '', Expected_Payment_Date: '',
@@ -111,7 +111,7 @@ export function createMockData() {
       },
       {
         Order_ID: 'ORD-202612-005', Order_Category: 'INTERNAL', Project_ID: 'Project-Alpha',
-        Partner_ID: 'PRT-005', Contact_ID: '', Our_DRI: '赵工', Stage: 'DVT',
+        Partner_ID: 'PRT-005', Contact_ID: '', Our_DRI: '赵工', Stage: 'EVT1.1',
         External_Order_No: '', Attachment_URL: '',
         Purpose_Background: '测试实验室领用 1 套组装成品做高低温可靠性测试', Status: 'Done',
         Invoice_Status: 'Not_Required', Invoice_No: '', Expected_Payment_Date: '',

@@ -158,7 +158,7 @@
 | D | `Partner_ID` | String | 否 | 关联客户/供应商/内部对象（`PRODUCTION` 单以 `Production_Location` 为准） |
 | E | `Contact_ID` | String | 否 | 默认收件或对接联系人 |
 | F | `Our_DRI` | String | 否 | 我司负责人 / 领料负责人 |
-| G | `Stage` | Enum | 否 | 研发/量产阶段：`R&D` / `EVT` / `DVT` / `PVT` / `MP` |
+| G | `Stage` | Enum | 否 | 研发/量产阶段：`Proto1.0` / `Proto1.1` / `EVT1.0` / `EVT1.1` / `DVT` / `PVT` / `MP`，新建默认 `EVT1.0` |
 | H | `External_Order_No` | String | 否 | 客户 PO 号、合同号或供应商采购单号 |
 | I | `Attachment_URL` | String | 否 | 合同或需求单附件链接 |
 | J | `Purpose_Background` | String | 否 | 业务背景、分配用途或生产结案说明 |
