@@ -1,4 +1,4 @@
-import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=dnhead1';
+import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=prep1';
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
 import {dispatchPO} from '../dispatch.js?v=po40';
@@ -7,12 +7,12 @@ import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
 import {issueEligibility} from '../components/issueNote.js';
 import {placePicker,placeQty,placeName} from '../warehouse.js';
-import {matches,orderText} from '../search.js?v=dnhead1';
+import {matches,orderText} from '../search.js?v=prep1';
 import { icon } from '../icons.js';
-import { renderCustomerPOView } from './customerPOView.js?v=dnhead1';
+import { renderCustomerPOView } from './customerPOView.js?v=prep1';
 import { orderReadiness } from '../orderReadiness.js';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
-import {purchases,remindable} from '../components/reminder.js?v=dnhead1';
+import {purchases,remindable} from '../components/reminder.js?v=prep1';
 import { businessDate, eligibleLine } from '../dispatch.js';
 import { orderPolicy } from '../orderPolicies.js?v=r7cpo1';
 import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r7cpo1';
@@ -26,7 +26,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js?v=dnhead1';
+} from '../model.js?v=prep1';
 
 const STATUS_CN = {
   Open: '待执行',
@@ -313,16 +313,16 @@ export function renderOrdersView(data, state) {
   }).join('') : '';
   const dnKind = state.filters.dnKind || 'out';
   const canSelect = dnKind==='issue'?issueEligibility(data):dnKind === 'in' ? remindable : (dnKind === 'move' ? eligibleHandoverLine : eligibleLine);
-  const label = dnKind==='formal'?'正式送货单':dnKind==='issue'?'领料单':dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货单');
+  const label = dnKind==='formal'?'正式送货单':dnKind==='issue'?'领料单':dnKind === 'in' ? '催交单' : (dnKind === 'move' ? '移交单' : '出货准备单');
   const issueIds=visibleEntries.filter(({o})=>o.Order_Category==='PRODUCTION').map(({o})=>o.Order_ID);
   const issueButton=`<button type="button" id="btn-dn-toggle-mode" data-kind="issue" ${issueIds.length?'':'disabled'}>${icon('doc')} 生成领料单</button>`;
   const generate = catFilter==='PRODUCTION'?issueButton:catFilter === 'INTERNAL'
     ? `<button type="button" id="btn-dn-toggle-mode" data-kind="move">${icon('doc')} 生成移交单</button>`
     : catFilter === 'ALL'
-      ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货单</option><option value="formal">正式送货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option><option value="issue">生成领料单</option></select>'
+      ? '<select id="dn-kind" aria-label="生成单据" style="width:auto"><option value="">生成单据</option><option value="out">生成出货准备单</option><option value="formal">正式送货单</option><option value="in">生成催交单</option><option value="move">生成移交单</option><option value="issue">生成领料单</option></select>'
       : [...purchases, 'INBOUND_OPEN'].includes(catFilter)
         ? `<button type="button" id="btn-dn-toggle-mode" data-kind="in">${icon('doc')} 生成催交单</button>`
-        : `<button type="button" id="btn-dn-toggle-mode">${icon('doc')} 生成出货单</button><button type="button" id="btn-formal-delivery" data-kind="formal">${icon("print")} 正式送货单</button>`;
+        : `<button type="button" id="btn-dn-toggle-mode">${icon('doc')} 生成出货准备单</button><button type="button" id="btn-formal-delivery" data-kind="formal">${icon("print")} 正式送货单</button>`;
   const available = new Set(visibleEntries.flatMap(({o,lines})=>lines.filter(l=>canSelect(o,l)).map(l=>l.Order_Line_ID)));
   const dnMode = Boolean(state.filters.dnSelectMode) && !board;
   const dnSelectedSet = new Set(Array.isArray(state.filters.dnSelectedLines) ? state.filters.dnSelectedLines : []);

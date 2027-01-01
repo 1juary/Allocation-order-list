@@ -1,5 +1,5 @@
 import {pendingReceipts} from '../receiving.js';
-import {cleanLotTag,escapeHtml as h} from '../model.js?v=dnhead1';
+import {cleanLotTag,escapeHtml as h} from '../model.js?v=prep1';
 
 // Use the drawer snapshot so progress on screen and the write guards refer to the same data.
 export function bindReceiptLinks(form,data,toast){

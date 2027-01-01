@@ -1,4 +1,4 @@
-import {formalDraft,formalSheet,formalEditor,shipmentDraft,deliveryParties} from '../src/components/formalDelivery.js';
+import {formalDraft,formalSheet,formalEditor,shipmentDraft} from '../src/components/formalDelivery.js';
 import {reorder} from '../src/orderSequence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,8 @@ import {readFileSync} from 'node:fs';
 import {createMockData} from '../src/mock.js';
 import {createStore,queueMatches} from '../src/store.js';
 import {businessDate,dispatchRows,groupDispatch,dispatchTotals,eligibleLine,warehouseBalance} from '../src/dispatch.js';
-import {drafts,noteText,reprintShipment,deliverySheet} from '../src/components/deliveryNoteModal.js';
+import {drafts,noteText,reprintShipment,deliverySheet,preparationStock,preparationContext} from '../src/components/deliveryNoteModal.js';
+import {computeInventoryModel} from '../src/model.js';
 import {renderOrdersView} from '../src/views/ordersView.js';
 import {renderPartnersView} from '../src/views/partnersView.js';
 
@@ -144,28 +145,57 @@ test('正式单按行显示客户 PO，自动带出形态和规格，允许清�
    assert.doesNotMatch(text,/内部负责人|内部版本|DN-999|仅供内部参考|ORD-/);
  }
  const markup=renderOrdersView(data,{filters:{orderCategory:'SO_FORMAL'},scope:'ALL'});
- assert.match(markup,/生成出货单<\/button><button[^>]*id="btn-formal-delivery"/);
+ assert.match(markup,/生成出货准备单<\/button><button[^>]*id="btn-formal-delivery"/);
 });
-test('发货通知单与正式送货单共用左右分栏的收货发货抬头',()=>{
+test('正式送货单保持独立的黑白左右分栏标杆，不再复用内部准备单样式',()=>{
  const {data,id}=sample(), draft=drafts(data,[id])[0], official=formalDraft(draft,data);
- assert.equal(draft.recipientName,'郑工');
- assert.equal(draft.recipientPhone,'13800001003');
- assert.deepEqual(deliveryParties(draft),deliveryParties(official));
- assert.deepEqual(deliveryParties(draft).left.map(([label])=>label),['日期','客户名称','联系人','联系电话','送货地址']);
- assert.deepEqual(deliveryParties(draft).right.map(([label])=>label),['单据编号','送货单位','联系人','联系电话','联系地址']);
- const internal=deliverySheet(draft,'存根联');
- assert.match(internal,/class="delivery-sheet-head"><span><b>仅供内部参考<\/b><\/span><h2>发货通知单<\/h2>/);
- assert.match(formalSheet(official,'存根联'),/class="delivery-sheet-head"><span><\/span><h2>送货单<\/h2>/);
- for(const html of [internal,formalSheet(official,'存根联')]){
-   assert.match(html,/class="delivery-party-grid"><div><span>日期：\d{4}\.\d\d\.\d\d<\/span><span>单据编号：<\/span><\/div>/);
-   assert.match(html,/<span>客户名称：伙伴 Z（方案联调方）<\/span><span>送货单位：示例制造有限公司<\/span>/);
-   assert.match(html,/<span>联系人：郑工<\/span><span>联系人：/);
-   assert.match(html,/<span>联系电话：13800001003<\/span><span>联系电话：/);
- }
- assert.doesNotMatch(internal,/dispatch-head|dispatch-meta/);
- assert.match(internal,/class="delivery-context"><span>项目：Project-Beta<\/span><span>合同 \/ PO：—<\/span><\/div>/);
+ const html=formalSheet(official,'存根联');
+ assert.match(html,/class="dn-sheet formal-sheet"/);
+ assert.match(html,/class="delivery-sheet-head"><span><\/span><h2>送货单<\/h2>/);
+ assert.match(html,/class="delivery-party-grid"><div><span>日期：\d{4}\.\d\d\.\d\d<\/span><span>单据编号：<\/span><\/div>/);
+ assert.match(html,/<span>客户名称：伙伴 Z（方案联调方）<\/span><span>送货单位：示例制造有限公司<\/span>/);
+ assert.doesNotMatch(html,/internal-sheet|prep-sheet|出货准备单|内部协同/);
+ assert.doesNotMatch(deliverySheet(draft),/delivery-sheet-head|formal-sheet/);
+});
+test('出货准备单突出出货目的、账面缺口、准备说明与内部交接',()=>{
+ const {data,id,o}=sample();
+ o.Purpose_Background='向伙伴 Z 寄送校准样片，配合算法联调';
+ const draft=drafts(data,[id])[0];
+ Object.assign(draft,{memo:'防静电包装，随货附校准记录。'});
+ const inventory=computeInventoryModel(data).byItemMap;
+ assert.deepEqual(preparationStock(draft,inventory).get(draft.rows[0].item),{demand:3,onHand:inventory.get(draft.rows[0].item).localQty,shortage:0});
+ const html=deliverySheet(draft,'white',{inventory});
+ assert.match(html,/class="dn-sheet internal-sheet prep-sheet"/);
+ assert.match(html,/内部协同 · 非送货凭证/);
+ assert.match(html,/<h2>出货准备单<\/h2>/);
+ assert.match(html,/01<\/span><h3>出货目的<\/h3>.*向伙伴 Z 寄送校准样片，配合算法联调/);
+ assert.match(html,/阶段<\/small><strong>EVT/);
+ assert.match(html,/账面可覆盖<\/strong>/);
+ assert.match(html,/防静电包装，随货附校准记录。/);
+ assert.match(html,/备货 \/ 生产确认/);
+ assert.match(html,/未扣除其他订单占用/);
+ assert.ok(html.indexOf('出货目的')<html.indexOf('准备清单'));
+ assert.ok(html.indexOf('准备清单')<html.indexOf('准备与交接确认'));
+ assert.doesNotMatch(html,/存根联|客户联|签收日期|制单人：/);
+ const short=deliverySheet(draft,'white',{inventory:new Map([[draft.rows[0].item,{localQty:1}]])});
+ assert.match(short,/账面缺 2 pcs/);
+ assert.match(short,/主仓账面 1 pcs<\/small><small>本单合计需 3 pcs/);
+ assert.match(short,/1 项有账面缺口/);
  const text=noteText(draft);
- assert.match(text,/日期：\d{4}\.\d\d\.\d\d\n客户名称：伙伴 Z（方案联调方）\n联系人：郑工\n联系电话：13800001003\n送货地址：/);
+ assert.match(text,/出货目的：\n  向伙伴 Z 寄送校准样片，配合算法联调/);
+ assert.match(text,/本单用于内部备货、齐套核对和交接，不扣库存/);
+});
+test('归档后的内部单据可从来源订单补回目的，不要求后端保存新字段',()=>{
+ const {data,id,o}=sample();
+ o.Purpose_Background='归档后仍需保留的出货目的';
+ const draft=drafts(data,[id])[0];
+ const oldArchive=JSON.parse(JSON.stringify({...draft,title:'发货通知单',purpose:undefined,stage:undefined,orderBriefs:undefined,archived:true,noteNo:'DN-20270101-001'}));
+ const hydrated=preparationContext(oldArchive,data);
+ assert.equal(hydrated.title,'出货准备单');
+ assert.equal(hydrated.purpose,'归档后仍需保留的出货目的');
+ assert.equal(hydrated.noteNo,'DN-20270101-001');
+ assert.match(deliverySheet(hydrated),/归档后仍需保留的出货目的/);
+ assert.match(deliverySheet(hydrated),/存档不回算当前账面/);
 });
 test('正式补打锁定实际发货量，排除已冲销记录',()=>{
  const {data}=sample();
@@ -201,11 +231,16 @@ test('第三方收货补打优先使用包裹快照，不改原客户',()=>{
  Object.assign(s,{Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'0123',Shipping_Address_Snapshot:'第三方地址'});
  const doc=reprintShipment(data,s.Shipment_ID);
  const official=shipmentDraft(doc,data);
- for(const text of [noteText(doc),formalSheet(official,'客户联'),deliverySheet(doc,'客户联')])
+ const record=deliverySheet(doc,'white');
+ for(const text of [noteText(doc),formalSheet(official,'客户联'),record])
    for(const v of ['代收公司','李工','0123','第三方地址'])assert.ok(text.includes(v));
- assert.match(deliverySheet(doc,'客户联'),/<span>来源包裹：SHP-003<\/span>/);
- assert.match(deliverySheet(doc,'客户联'),/<span>联系人：李工<\/span><span>联系人：/);
- assert.match(deliverySheet(doc,'客户联'),/<span>联系电话：0123<\/span><span>联系电话：/);
+ assert.match(record,/class="dn-sheet internal-sheet actual-sheet"/);
+ assert.match(record,/内部留档 · 实际出库记录/);
+ assert.match(record,/<h2>实际出库记录<\/h2>/);
+ assert.match(record,/来源包裹<\/small>SHP-003/);
+ assert.match(record,/实际去向快照<\/small><p>代收公司 · 李工 0123 · 第三方地址/);
+ assert.match(record,/实际出库流水 · TRK-900100202/);
+ assert.doesNotMatch(record,/出货目的|准备清单|账面缺口|准备与交接确认|客户联|存根联/);
  assert.equal(s.Partner_ID,partner);
 });
 

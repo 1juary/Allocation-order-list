@@ -1,6 +1,6 @@
-import {buildIndex,filterOrdersByScope,escapeHtml as h,parseNum} from './model.js?v=dnhead1';
+import {buildIndex,filterOrdersByScope,escapeHtml as h,parseNum} from './model.js?v=prep1';
 import {dispatchPO} from './dispatch.js?v=po40';
-import {stockWorkbook} from './stockWorkbook.js?v=dnhead1';
+import {stockWorkbook} from './stockWorkbook.js?v=prep1';
 import {activeFilterCount,filterPopover} from './components/filterPopover.js?v=drawer61';
 
 const fields={po:'PO 订单号',buyer:'下单公司',owner:'我司负责人',sender:'发货公司',shipper:'实际发货人',receiver:'实际收货公司',item:'物料',person:'收货人',status:'发货状态'};
