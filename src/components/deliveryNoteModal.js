@@ -98,11 +98,23 @@ function preparationGroups(d){
   });
 }
 
+function preparationDetails(info){
+  const fields=new Map(info);
+  const project=['项目','阶段'].filter(k=>fields.has(k));
+  const rows=[
+    [['订单号',fields.get('订单号')],['合同 / PO',fields.get('合同 / PO')]],
+    [[project.join(' / '),project.map(k=>fields.get(k)).join(' · ')],['负责人',fields.get('负责人')]],
+    ...info.filter(([key])=>!['订单号','合同 / PO','项目','阶段','负责人'].includes(key)).map(pair=>[pair])
+  ];
+  return rows.map(row=>row.filter(([,value])=>value)).filter(row=>row.length)
+    .map(row=>`<dl>${row.map(([key,value])=>`<div><dt>${key}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`).join('');
+}
+
 function preparationSheet(d){
   return `<article class="dn-sheet prep-sheet">
-    <header><h2>出货准备单</h2><span>内部使用</span>${visibleNumber(d)?`<strong>${h(d.noteNo)}</strong>`:''}</header>
+    <header><h2>出货准备单</h2><span class="prep-stamp">内部使用</span>${visibleNumber(d)?`<strong>${h(d.noteNo)}</strong>`:''}</header>
     ${preparationGroups(d).map(({info,headers,lines,total})=>`<section>
-      <dl>${info.map(([key,value])=>`<div class="${['订单号','合同 / PO'].includes(key)?'half':['项目','阶段','负责人'].includes(key)?'third':'full'}"><dt>${key}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>
+      <div class="prep-details">${preparationDetails(info)}</div>
       <div class="prep-caption"><b>物料明细</b><span>${headers.at(-2)}合计　<strong>${h(total)}</strong></span></div>
       <table class="dn-table"><thead><tr>${headers.map(label=>`<th>${label}</th>`).join('')}</tr></thead>
       <tbody>${lines.map(line=>`<tr>${line.map((value,i)=>`<td>${i?h(value):value.map((text,j)=>j?`<small>${h(text)}</small>`:h(text)).join('')}</td>`).join('')}</tr>`).join('')}</tbody></table>

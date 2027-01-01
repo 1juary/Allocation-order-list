@@ -28,7 +28,7 @@ import {pending,openReminder} from './components/reminder.js?v=prep1';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=drawer61';
 import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=prep4';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=prep5';
 import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer56';
 import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
 import { bindSubcontract } from './components/subcontractModal.js';
