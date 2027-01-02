@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '5.6';
+const SCHEMA_VERSION = '5.7';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -31,6 +31,10 @@ LOT_TABLES.Lot_Ledger_Link.push('Source_ID');
 
 const TABLES = {
   ...LOT_TABLES,
+  Item_Revision: [
+    'Revision_ID', 'Old_Item_ID', 'New_Item_ID', 'Interchangeability',
+    'Effective_Date', 'Change_Summary', 'Operator_ID', 'Created_At'
+  ],
   Customer_PO: [
     'PO_ID', 'Company_ID', 'PO_Type', 'PO_No', 'Project_ID', 'Reference_PO_ID',
     'Resolved_PO_ID', 'Status', 'Purpose_Background', 'Attachment_URL',
@@ -185,6 +189,7 @@ function dispatch_(req) {
     assignOrdersToCustomerPO: assignOrdersToCustomerPO_,
     savePhotos: savePhotos_,
     saveItem: saveItem_,
+    createItemRevision: createItemRevision_,
     savePartner: savePartner_,
     saveEmployee: saveEmployee_,
     saveSortPreferences: saveSortPreferences_,
@@ -287,6 +292,127 @@ function migrateAllocation56(){
     Sheets.Spreadsheets.batchUpdate({requests},id);
     return {schemaVersion:'5.6',updated:expected.slice(13)};
   }finally{lock.releaseLock()}
+}
+
+function migrateAllocation57(){
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try{
+    const id=PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+    const book=SpreadsheetApp.openById(id);
+    const name='Item_Revision',expected=TABLES[name];
+    const existing=book.getSheetByName(name);
+    if(existing){
+      const actual=existing.getLastColumn()?existing.getRange(1,1,1,existing.getLastColumn()).getValues()[0].map(v=>String(v)):[];
+      if(actual.length!==expected.length||actual.join('|')!==expected.join('|'))
+        throw Error(name+' 表头冲突，已停止迁移');
+      return {schemaVersion:'5.7',created:[]};
+    }
+    const ids=new Set(book.getSheets().map(s=>s.getSheetId()));
+    let gid=57000;
+    while(ids.has(gid))gid++;
+    Sheets.Spreadsheets.batchUpdate({requests:[
+      {addSheet:{properties:{title:name,sheetId:gid,gridProperties:{rowCount:500,columnCount:expected.length,frozenRowCount:1}}}},
+      {updateCells:{start:{sheetId:gid,rowIndex:0,columnIndex:0},fields:'userEnteredValue',
+        rows:[{values:expected.map(stringValue=>({userEnteredValue:{stringValue}}))}]}}
+    ]},id);
+    return {schemaVersion:'5.7',created:[name]};
+  }finally{lock.releaseLock()}
+}
+
+function planItemRevision(data, p) {
+  const oldId = String(p.Old_Item_ID || '').trim();
+  const oldItem = (data.Item_Master || []).find(r => r.Item_ID === oldId);
+  if (!oldItem || oldItem.Item_Type === 'KIT' || String(oldItem.Is_Archived).toLowerCase() === 'true') {
+    throw Error('请选择有效的原实物料号');
+  }
+  const newName = String(p.New_Item_Name || '').trim();
+  if (!newName) throw Error('请填写新版本物料名称');
+  const norm = newName.toLowerCase();
+  const dup = (data.Item_Master || []).find(r =>
+    String(r.Status || 'Active') === 'Active' &&
+    String(r.Is_Archived).toLowerCase() !== 'true' &&
+    String(r.Item_Name || '').trim().toLowerCase() === norm
+  );
+  if (dup) throw Error('新物料名称与现有启用物料重复：' + dup.Item_ID);
+
+  const interchange = String(p.Interchangeability || 'NONE').trim();
+  if (!['NONE', 'NEW_REPLACES_OLD', 'BOTH'].includes(interchange)) {
+    throw Error('请选择有效的互换结论');
+  }
+  const summary = String(p.Change_Summary || '').trim();
+  if (!summary) throw Error('请填写图纸/结构/电气变更说明');
+  const effectiveDate = String(p.Effective_Date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) throw Error('请填写有效的生效日期（YYYY-MM-DD）');
+  const operator = String(p.Operator_ID || '').trim();
+  if (!operator) throw Error('请填写经办人');
+
+  const copyBom = Boolean(p.Copy_Bom);
+  const bomChildren = copyBom
+    ? (data.BOM_Recipe || []).filter(r => r.Parent_Item_ID === oldId && String(r.Is_Archived).toLowerCase() !== 'true')
+    : [];
+
+  return {
+    oldItem,
+    newItem: {
+      Item_Name: newName,
+      Drawing_Number: String(p.New_Drawing_Number ?? oldItem.Drawing_Number ?? '').trim(),
+      Alias_Name: String(p.New_Alias_Name ?? oldItem.Alias_Name ?? '').trim(),
+      Item_Type: oldItem.Item_Type || 'RAW',
+      Category: oldItem.Category || '',
+      Unit: oldItem.Unit || 'pcs',
+      Project_Scope: oldItem.Project_Scope || '',
+      Status: 'Active',
+      Notes: String(p.New_Notes || `由 ${oldId} 设计换版升级：${summary}`).trim()
+    },
+    revision: {
+      Old_Item_ID: oldId,
+      Interchangeability: interchange,
+      Effective_Date: effectiveDate,
+      Change_Summary: summary,
+      Operator_ID: operator
+    },
+    bomChildren: bomChildren.map(r => ({
+      Child_Item_ID: r.Child_Item_ID,
+      Qty_Per_Unit: Number(r.Qty_Per_Unit || 1),
+      Supply_Mode: r.Supply_Mode || 'COMPANY',
+      Is_Optional: Boolean(r.Is_Optional === true || String(r.Is_Optional).toLowerCase() === 'true'),
+      Notes: r.Notes || ''
+    })),
+    deprecateOld: Boolean(p.Deprecate_Old)
+  };
+}
+
+function createItemRevision_(db, p) {
+  if (!db.tables.Item_Revision || db.tables.Item_Revision.sheetId == null) {
+    fail_('CONFIGURATION', '请先在编辑器运行 migrateAllocation57 创建 Item_Revision 表');
+  }
+  let plan;
+  try {
+    plan = planItemRevision(exportDbSnapshot_(db).data, { ...p, Effective_Date: p.Effective_Date || todayStr_() });
+  } catch (e) {
+    fail_('INVALID_INPUT', e.message);
+  }
+  const newItemId = nextSeqIdDb_(db, 'Item_Master', 'ITM');
+  const savedItem = upsertDbRow_(db, 'Item_Master', { ...plan.newItem, Item_ID: newItemId }, false);
+  const copiedBom = [];
+  for (const child of plan.bomChildren) {
+    const bomId = nextSeqIdDb_(db, 'BOM_Recipe', 'BOM');
+    copiedBom.push(upsertDbRow_(db, 'BOM_Recipe', {
+      Recipe_ID: bomId, Parent_Item_ID: newItemId, Child_Item_ID: child.Child_Item_ID,
+      Qty_Per_Unit: child.Qty_Per_Unit, Supply_Mode: child.Supply_Mode,
+      Is_Optional: child.Is_Optional, Notes: child.Notes
+    }, false));
+  }
+  if (plan.deprecateOld) {
+    const oldEntry = db.tables.Item_Master.byId.get(plan.oldItem.Item_ID);
+    if (oldEntry) patchDbCells_(db, 'Item_Master', oldEntry, { Status: 'Deprecated' });
+  }
+  const revId = nextSeqIdDb_(db, 'Item_Revision', 'REV');
+  const savedRev = upsertDbRow_(db, 'Item_Revision', {
+    ...plan.revision, Revision_ID: revId, New_Item_ID: newItemId, Created_At: nowIso_()
+  }, false);
+  return { item: savedItem, revision: savedRev, copiedBom };
 }
 
 function setupSheetsManually() {

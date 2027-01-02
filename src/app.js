@@ -1,6 +1,7 @@
 import {requirementLabel} from './reservations.js?v=reserve56';
 import {stockLabel} from './stockDimensions.js?v=reserve56';
 import {openLotCatalog} from './components/lotCatalog.js?v=lot62';
+import {openRevisionModal} from './components/revisionModal.js?v=rev57';
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js?v=reserve56';
 import {bindLoanForm} from './components/loanForm.js?v=reserve56';
@@ -58,7 +59,7 @@ import {
   parseNum
 } from './model.js?v=reserve56';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=conv56';
+import { createStore, queueMatches } from './store.js?v=rev57';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=reserve56';
 import { renderLedgerView } from './views/ledgerView.js?v=reserve56';
@@ -3353,6 +3354,12 @@ function init() {
     if(lotBtn){
       e.stopPropagation();
       openLotCatalog(store,lotBtn.dataset.lotItem,openCenterModal,toast);
+      return;
+    }
+    const revBtn=e.target.closest('[data-revise-item]');
+    if(revBtn){
+      e.stopPropagation();
+      openRevisionModal(store,revBtn.dataset.reviseItem,toast);
       return;
     }
     const editItemBtn = e.target.closest('[data-edit-item]');

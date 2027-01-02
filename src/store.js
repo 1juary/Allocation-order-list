@@ -1,5 +1,6 @@
 import {configRequirement,checkReservations} from './reservations.js?v=reserve56';
 import {planConfigConvert} from './configConvert.js?v=conv56';
+import {planItemRevision} from './itemRevision.js?v=rev57';
 import {stockSelection,stockDimensions,stockPosting,stockBalances,applyStockDelta} from './stockDimensions.js?v=reserve56';
 const stockActions=new Set(['recordInbound','recordOutbound','recordTransferOrAdjust','recordTransferBatch','recordConfigConvert','recordAssembly','recordProduction','recordSubcontract','disposeScrap','reverseLedgerEntry']);
 import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scrap52';
@@ -780,6 +781,33 @@ export function createStore(onChange, options = {}) {
         });
       }
       return { ok: true };
+    }
+
+    if (action === 'createItemRevision') {
+      const now = new Date().toISOString();
+      const plan = planItemRevision(state.data, { ...payload, Effective_Date: payload.Effective_Date || today });
+      const newItemId = nextLocalSeqId(state.data.Item_Master, 'Item_ID', 'ITM');
+      const savedItem = { ...plan.newItem, Item_ID: newItemId, Created_At: now, Updated_At: now, Record_Version: 1, Is_Archived: false };
+      state.data.Item_Master.push(savedItem);
+      const copiedBom = [];
+      for (const child of plan.bomChildren) {
+        const bomId = nextLocalSeqId(state.data.BOM_Recipe || [], 'Recipe_ID', 'BOM');
+        const rec = {
+          Recipe_ID: bomId, Parent_Item_ID: newItemId, Child_Item_ID: child.Child_Item_ID,
+          Qty_Per_Unit: child.Qty_Per_Unit, Supply_Mode: child.Supply_Mode,
+          Is_Optional: child.Is_Optional, Notes: child.Notes
+        };
+        (state.data.BOM_Recipe = state.data.BOM_Recipe || []).push(rec);
+        copiedBom.push(rec);
+      }
+      if (plan.deprecateOld) {
+        const old = state.data.Item_Master.find(r => r.Item_ID === plan.oldItem.Item_ID);
+        if (old) old.Status = 'Deprecated';
+      }
+      const revId = nextLocalSeqId(state.data.Item_Revision || [], 'Revision_ID', 'REV');
+      const savedRev = { ...plan.revision, Revision_ID: revId, New_Item_ID: newItemId, Created_At: now };
+      (state.data.Item_Revision = state.data.Item_Revision || []).push(savedRev);
+      return { item: savedItem, revision: savedRev, copiedBom };
     }
 
     if (action === 'recordConfigConvert') {
