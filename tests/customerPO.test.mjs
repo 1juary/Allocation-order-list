@@ -227,11 +227,11 @@ test('本地订单保留交付对象，契约公司从 PO 写入；发货汇总�
   assert.equal(shipped.buyer, '客户 X（装备制造）');
 });
 
-test('公司视图平级展示正式与临时区域，默认藏已完成但保留风险摘要和三个入口', () => {
+test('公司视图以统一树形表格平级展示正式与临时单，默认藏已完成且默认收起白名单明细', () => {
   const data = createMockData();
   const html = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
-  for (const text of ['按公司', '按订单平铺', '按出货单 ORD', '正式订单', '临时订单（待补签）', 'PO-X-20261220', 'TMP-2612-01', '参考 PO-X-20261220', '新建出货单', '转正 / 合并']) assert.ok(html.includes(text), text);
-  assert.ok(html.includes('显示已履约 / 已合并 (1)'));
+  for (const text of ['按公司', '按订单平铺', '按出货单 ORD', 'PO-X-20261220', 'TMP-2612-01', '参考 PO-X-20261220', '新建出货单', '转正 / 合并']) assert.ok(html.includes(text), text);
+  assert.ok(html.includes('class="po-type-badge is-formal">PO</span>')); assert.ok(html.includes('class="po-type-badge is-temp">TMP</span>')); assert.equal((html.match(/class="po-row po-row-head"/g) || []).length, 1); assert.equal(html.includes('<span>项目</span>'), false); assert.equal(html.includes('class="po-company-actions"'), false); assert.equal(html.includes('class="po-expand-panel"'), false); assert.ok(html.includes('历史 (1)'));
   assert.equal(html.includes('PO-X-20261201'), false);
   const history = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'], showCompletedPOs: true } });
   assert.ok(history.includes('PO-X-20261201'));
@@ -279,7 +279,7 @@ test('客户 PO 新界面遵循公共控件、卡片、状态色和吸底操作�
   const css = readFileSync('styles/customer-po.css', 'utf8');
   assert.ok(view.includes('po-row po-row-head'));
   assert.ok(view.includes('class="po-company-summary"'));
-  assert.ok(view.includes('class="po-company-actions"'));
+  assert.ok(view.includes('class="po-main-actions"'));
   assert.ok(form.includes('class="cpo-card"'));
   assert.ok(form.includes('class="cpo-lines-head"'));
   assert.ok(form.includes('dialog-actions cpo-dialog-actions'));
