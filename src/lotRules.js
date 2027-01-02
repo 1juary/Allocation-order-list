@@ -55,7 +55,7 @@ function planLotCatalog(data,p,actor,newId){
     const fieldName=field('Name',true);
     requireOk(Array.isArray(p.Options)&&p.Options.length>0&&p.Options.length<=50,'请至少填写一个参数值，最多 50 项');
     const existing=own('Item_Variant'),seen=new Set(),fieldKey=canonical(fieldName);
-    requireOk(!existing.some(r=>canonical(r.Name)!==fieldKey),'同一料号只支持一个配置字段名称；如需更换，请先停用原字段下的选项');
+    requireOk(!existing.some(r=>r.Enabled!==false&&canonical(r.Name)!==fieldKey),'同一料号只支持一个配置字段名称；如需更换，请先停用原字段下的选项');
     for(const raw of p.Options){
       requireOk(typeof raw==='string','参数值必须是文字');
       const value=clean(raw);requireOk(value&&value.length<=160,'参数值不能为空且不能超过 160 字符');
@@ -75,7 +75,7 @@ function planLotCatalog(data,p,actor,newId){
     const fields={[key]:old?.[key]||newId(variant?'VAR':'SRC'),Enabled:enabled};
     if(variant){
       const name=field('Name',true),parameter=field('Parameter',true);
-      requireOk(!rows.some(r=>r!==old&&canonical(r.Name)!==canonical(name)),'同一料号只支持一个配置字段名称；请继续使用现有字段，或先停用旧字段下的选项');
+      requireOk(!rows.some(r=>r!==old&&r.Enabled!==false&&canonical(r.Name)!==canonical(name)),'同一料号只支持一个配置字段名称；请继续使用现有字段，或先停用旧字段下的选项');
       requireOk(!rows.some(r=>r!==old&&canonical(r.Name)===canonical(name)&&canonical(r.Parameter)===canonical(parameter)),'该配置字段下已有相同参数，请检查停用记录');
       if(old&&own('Lot_Ledger_Link').some(r=>r.Variant_ID===old.Variant_ID))
         requireOk(parameter===old.Parameter&&name===old.Name,'已登记批次的配置字段和参数不可改写，请新增选项');

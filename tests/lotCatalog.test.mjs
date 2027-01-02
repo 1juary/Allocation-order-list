@@ -72,6 +72,13 @@ test('一个配置字段一次新增多条参数，入库选项保存字段名�
  assert.throws(()=>save('variants',{Name:'设备地址',Options:['x'.repeat(161)]},designer),/160/);
  assert.equal(db.tables.Item_Variant.rows.length,2);
  assert.equal(JSON.stringify(db.requests),before,'失败批次不得产生部分选项');
+ const alternate=setup();alternate.save('policy',policy,admin);
+ const oldField=alternate.save('variant',{Name:'旧字段',Parameter:'旧参数'});
+ assert.throws(()=>alternate.save('variants',{Name:'新字段',Options:['新参数']}),/只支持一个配置字段/);
+ alternate.save('variant',{...oldField,Enabled:false,Record_Version:oldField.Record_Version});
+ const replacement=alternate.save('variants',{Name:'新字段',Options:['新参数甲','新参数乙']});
+ assert.equal(replacement.Name,'新字段');
+ assert.equal(alternate.db.tables.Item_Variant.rows.filter(r=>r.data.Name==='新字段').length,2);
 });
 
 test('个人授权码绑定经办员工，失败拒绝并清除请求中的密钥',()=>{
