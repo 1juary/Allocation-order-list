@@ -504,8 +504,16 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                 `;
               }).join('') : `<span class="muted">无明细行</span>`;
 
+              const rowAlertLevel = alert.isClosed
+                ? ''
+                : (readiness.tone === 'short'
+                  ? 'short'
+                  : (['overdue', 'stale_overdue'].includes(alert.deliveryLevel)
+                    ? 'overdue'
+                    : (alert.deliveryLevel === 'today' ? 'today' : '')));
+
               return `
-                <tr class="clickable-row modern-order-row ${alert.isClosed ? 'is-closed' : ''} ${isExpanded ? 'is-expanded' : ''}" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}" data-selected="${isSelected}">
+                <tr class="clickable-row modern-order-row ${alert.isClosed ? 'is-closed' : ''} ${isExpanded ? 'is-expanded' : ''}" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}" data-selected="${isSelected}"${rowAlertLevel ? ` data-alert="${rowAlertLevel}"` : ''}>
                   <td class="orders-col-who"><div class="order-who-wrap">
                     <button type="button" class="order-grip" draggable="true" data-order-grip="${escapeHtml(o.Order_ID)}" title="拖动调整订单顺序，也可按 ↑ ↓ 移动" aria-label="调整订单 ${escapeHtml(o.Order_ID)} 顺序">${icon('grip')}</button>
                     ${inlineExpandable ? `<button type="button" class="order-expand-btn" data-toggle-order-expand="${escapeHtml(o.Order_ID)}" aria-expanded="${isExpanded}" aria-label="${isExpanded?'收起':'展开'}物料明细" title="${isExpanded ? '收起物料明细' : '展开物料明细'}"><span aria-hidden="true"></span></button>` : '<span class="order-expand-spacer" aria-hidden="true"></span>'}

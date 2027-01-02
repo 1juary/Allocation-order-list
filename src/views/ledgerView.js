@@ -114,69 +114,78 @@ export function renderLedgerView(data, state) {
       (state.inspected?.kind === 'item' && state.inspected?.id === r.Item_ID) ||
       (r.Shipment_ID && state.inspected?.kind === 'shipment' && state.inspected?.id === r.Shipment_ID) ||
       (r.Assembly_Batch_ID && state.inspected?.kind === 'assembly' && state.inspected?.id === r.Assembly_Batch_ID);
+    const fullStamp = ledgerStamp(r);
+    const shortStamp = fullStamp.length >= 16 ? fullStamp.slice(5, 16) : fullStamp;
+    const allocList = allocations.get(r.Ledger_ID) || [];
+    const allocTitle = allocList.map(a => `${a.Allocated_Qty < 0 ? '恢复' : '核销'} ${a.Source_Ledger_ID} × ${Math.abs(a.Allocated_Qty)}`).join('；');
+    const personNote = [r.Operator_Person ? `经办:${r.Operator_Person}` : '', r.Holder_Person ? `领用:${r.Holder_Person}` : ''].filter(Boolean).join(' · ');
+    const noteFull = [r.Source_Channel || '', r.Notes || ''].filter(Boolean).join(' · ');
+    const menuId = `ledger-menu-${escapeHtml(String(r.Ledger_ID).replace(/[^a-zA-Z0-9_-]/g, '_'))}${isChild ? '-c' : ''}`;
+    const moveCode = String(r.Movement_Type).split('_')[0];
+    const rowAlert = !isReversed && receipt && left > 0 ? 'scrap' : '';
 
     return `
-      <tr class="${isReversed ? 'is-closed' : ''} ${isChild ? 'ledger-child-row' : ''}" data-selected="${Boolean(isSelected)}">
-        <td class="mono muted">
-          <div style="color:var(--ink-primary)">${escapeHtml(ledgerStamp(r))}</div>
-          <div style="font-size:11px;">${escapeHtml(r.Ledger_ID)}</div>
-          ${r.Related_Ledger_ID ? `<small>关联原流水 ${escapeHtml(r.Related_Ledger_ID)}</small>` : ''}
+      <tr class="${isReversed ? 'is-closed' : ''} ${isChild ? 'ledger-child-row' : ''}" data-selected="${Boolean(isSelected)}"${rowAlert ? ` data-alert="${rowAlert}"` : ''}>
+        <td class="mono muted ledger-col-time" title="${escapeHtml([fullStamp, r.Ledger_ID, r.Related_Ledger_ID ? `关联原流水 ${r.Related_Ledger_ID}` : ''].filter(Boolean).join(' · '))}">
+          <div class="ledger-stamp-main">${escapeHtml(shortStamp)}</div>
+          <div class="ledger-id-sub">${escapeHtml(r.Ledger_ID)}${r.Related_Ledger_ID ? ' · 冲' : ''}</div>
         </td>
-        <td>
+        <td class="ledger-col-type" title="${escapeHtml(mv.label)} (${escapeHtml(moveCode)})">
           <span class="status-inline" data-state="${movementStateKey(mv.group)}">
             <span class="status-dot" aria-hidden="true"></span>
-            <span>${escapeHtml(mv.short || mv.label)}</span><small class="muted mono">${escapeHtml(String(r.Movement_Type).split("_")[0])}</small>
+            <span>${escapeHtml(mv.short || mv.label)}</span>
           </span>
         </td>
-        <td>
+        <td class="ledger-col-item">
           <div class="item-cell">
             <span class="item-thumb-slot" aria-hidden="true">${thumb(r.Item_ID)}</span>
             <div class="item-cell-text">
-              <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}" title="${escapeHtml([it?.Item_Name || r.Item_ID, it?.Alias_Names ? '别名：' + it.Alias_Names : ''].filter(Boolean).join(' · '))}">
+              <button type="button" class="title-link ledger-item-title" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}" title="${escapeHtml([it?.Item_Name || r.Item_ID, it?.Alias_Names ? '别名：' + it.Alias_Names : ''].filter(Boolean).join(' · '))}">
                 ${escapeHtml(it?.Item_Name || r.Item_ID)}
               </button>
-              <div class="item-meta-codes mono muted">
+              <div class="item-meta-codes mono muted" title="${escapeHtml([r.Item_ID, it?.Drawing_Number, stockDescription(r)].filter(Boolean).join(' · '))}">
                 <span>${escapeHtml([r.Item_ID, it?.Drawing_Number].filter(Boolean).join(' · '))}</span>
                 ${stockDescription(r) ? `<span class="spec-inline mono">${escapeHtml(stockDescription(r))}</span>` : ''}
               </div>
             </div>
           </div>
         </td>
-        <td class="mono num-col" style="font-size:13.2px;font-weight:600;color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">
+        <td class="mono num-col ledger-col-delta" style="color:${delta >= 0 ? 'var(--sage)' : 'var(--terracotta)'}">
           ${delta > 0 ? '+' + delta : delta}
         </td>
-        <td class="muted">
-          <div style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--ink-primary);">
+        <td class="muted ledger-col-loc" title="${escapeHtml([locationName(r.Location_Holder), personNote, allocTitle].filter(Boolean).join(' · '))}">
+          <div class="ledger-loc-main">
             <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
             <span>${escapeHtml(locationName(r.Location_Holder))}</span>
           </div>
-          ${(allocations.get(r.Ledger_ID)||[]).map(a=>`<div><small>${a.Allocated_Qty<0?'恢复':'核销'} ${escapeHtml(a.Source_Ledger_ID)} × ${Math.abs(a.Allocated_Qty)}</small></div>`).join('')}
-          ${r.Operator_Person?`<div>经办人：${escapeHtml(r.Operator_Person)}</div>`:''}
-          ${r.Holder_Person ? `<div style="font-size:11.8px;margin-top:0.12rem;color:var(--ink-secondary);">领用人：<strong style="font-weight:600;">${escapeHtml(r.Holder_Person)}</strong></div>` : ''}
+          ${(personNote || allocList.length) ? `<div class="ledger-loc-sub">${escapeHtml([personNote, allocList.length ? `核销${allocList.length}笔` : ''].filter(Boolean).join(' · '))}</div>` : ''}
         </td>
-        <td>
-          <div style="display:flex;flex-wrap:wrap;gap:0.25rem;">
-            ${r.Ref_Order_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(r.Ref_Order_ID)}">${escapeHtml(r.Ref_Order_ID)}</button>` : ''}
-            ${r.Shipment_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(shp?.Tracking_No || r.Shipment_ID)}</button>` : ''}
-            ${r.Assembly_Batch_ID && !/^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button>` : ''}
+        <td class="ledger-col-ref">
+          <div class="ledger-refs">
+            ${r.Ref_Order_ID ? `<button type="button" class="ledger-ref-link mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(r.Ref_Order_ID)}">${escapeHtml(r.Ref_Order_ID)}</button>` : ''}
+            ${r.Shipment_ID ? `<button type="button" class="ledger-ref-link mono" data-inspect-kind="shipment" data-inspect-id="${escapeHtml(r.Shipment_ID)}">${escapeHtml(shp?.Tracking_No || r.Shipment_ID)}</button>` : ''}
+            ${r.Assembly_Batch_ID && !/^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="ledger-ref-link mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(r.Assembly_Batch_ID)}">${escapeHtml(r.Assembly_Batch_ID)}</button>` : ''}
             ${!r.Ref_Order_ID && !r.Shipment_ID && !r.Assembly_Batch_ID ? '<span class="muted">—</span>' : ''}
           </div>
         </td>
-        <td style="max-width:15rem;">
-          ${r.Source_Channel ? `<span style="color:var(--ink-primary)">${escapeHtml(r.Source_Channel)}</span> · ` : ''}
-          <span class="muted" style="font-size:12px;">${escapeHtml(r.Notes || '—')}</span>
+        <td class="ledger-col-note muted" title="${escapeHtml(noteFull || '')}">
+          ${noteFull ? escapeHtml(noteFull) : '—'}
         </td>
-        <td>
-          <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
-            ${photoButton(...ledgerAlbum(r))}
-            ${/^60[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-production="${escapeHtml(r.Ref_Order_ID)}">生产管理</button>` : /^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(r.Ref_Order_ID)}">委外管理</button>` : `
-            ${r.Business_Type==='SCRAP_DISPOSAL'?'已处置':scrap||r.Location_Holder==='报废仓'||scrapReversal?
-              `${receipt===r&&left>0&&!isReversed?`<button type="button" class="sm" data-dispose-scrap="${escapeHtml(r.Ledger_ID)}">处置（余 ${left}）</button>`:''}
-               ${!isReversed&&receipt&&left===Number(receipt.Qty_Delta)?`<button type="button" class="sm" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">整组冲销</button>`:isReversed?'已冲销':left===0?'已处置':'已部分处置'}`:`
-            <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="只修正来源渠道或说明文字">改备注</button>
-            ${!isReversed
-              ? `<button type="button" class="row-action-btn" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}" title="生成反向红字冲销凭证并回退单据进度">冲销</button>`
-              : `<span class="mono muted" style="font-size:11px;align-self:center;">已冲销</span>`}`}`}
+        <td class="ledger-col-actions">
+          <div class="ledger-actions-wrap">
+            ${isReversed ? `<span class="ledger-state-tag muted">已冲销</span>` : (receipt && left === 0 ? `<span class="ledger-state-tag muted">已处置</span>` : '')}
+            <button type="button" class="order-more" popovertarget="${menuId}" aria-label="更多操作">⋯</button>
+            <div class="order-menu ledger-row-menu" id="${menuId}" popover="auto">
+              ${photoButton(...ledgerAlbum(r))}
+              ${/^60[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-production="${escapeHtml(r.Ref_Order_ID)}">生产管理</button>` : /^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(r.Ref_Order_ID)}">委外管理</button>` : `
+              ${r.Business_Type==='SCRAP_DISPOSAL'?'<span class="ledger-menu-note">已处置</span>':scrap||r.Location_Holder==='报废仓'||scrapReversal?
+                `${receipt===r&&left>0&&!isReversed?`<button type="button" class="row-action-btn" data-dispose-scrap="${escapeHtml(r.Ledger_ID)}">处置（余 ${left}）</button>`:''}
+                 ${!isReversed&&receipt&&left===Number(receipt.Qty_Delta)?`<button type="button" class="row-action-btn is-danger" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">整组冲销</button>`:isReversed?'<span class="ledger-menu-note">已冲销</span>':left===0?'<span class="ledger-menu-note">已处置</span>':'<span class="ledger-menu-note">已部分处置</span>'}`:`
+              <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="只修正来源渠道或说明文字">改备注</button>
+              ${!isReversed
+                ? `<button type="button" class="row-action-btn is-danger" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}" title="生成反向红字冲销凭证并回退单据进度">冲销</button>`
+                : `<span class="ledger-menu-note">已冲销</span>`}`}`}
+            </div>
           </div>
         </td>
       </tr>
@@ -260,17 +269,17 @@ export function renderLedgerView(data, state) {
       </div>
 
       <div class="table-scroll">
-        <table>
+        <table class="ledger-table">
           <thead>
             <tr>
-              <th>时间 / 凭证</th>
-              <th>类型</th>
-              <th>物料与批次</th>
-              <th class="num-col">变动</th>
-              <th>库位 / 保管人</th>
-              <th>关联</th>
-              <th>备注</th>
-              <th>操作</th>
+              <th class="ledger-col-time">时间 / 凭证</th>
+              <th class="ledger-col-type">类型</th>
+              <th class="ledger-col-item">物料与批次</th>
+              <th class="num-col ledger-col-delta">变动</th>
+              <th class="ledger-col-loc">库位 / 保管人</th>
+              <th class="ledger-col-ref">关联</th>
+              <th class="ledger-col-note">备注</th>
+              <th class="ledger-col-actions">操作</th>
             </tr>
           </thead>
           <tbody>

@@ -226,15 +226,15 @@ export function renderMasterView(data, state) {
         </div>
       </header>
       ${matrix?stockMatrix(items,inv.byItemMap):`      <div class="table-scroll">
-        <table>
+        <table class="master-table">
           <thead>
             <tr>
-              <th>物料名称 / 料号</th>
-              <th>分类 / 项目</th>
-              <th class="num-col stock-status-head" style="width:220px;min-width:220px;">${place==='主仓库'?'库存概况':escapeHtml(placeName(place))+'库存'}</th>
-              <th>BOM 结构</th>
-              <th>状态 / 备注</th>
-              <th>操作</th>
+              <th class="master-col-item">物料名称 / 料号</th>
+              <th class="master-col-cat">分类 / 项目</th>
+              <th class="num-col stock-status-head master-col-stock">${place==='主仓库'?'库存概况':escapeHtml(placeName(place))+'库存'}</th>
+              <th class="master-col-bom">BOM 结构</th>
+              <th class="master-col-note">状态 / 备注</th>
+              <th class="master-col-actions">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -248,62 +248,66 @@ export function renderMasterView(data, state) {
               const isDeprecated = it.Status === 'Deprecated';
               const isSelected = state.inspected?.kind === 'item' && state.inspected?.id === it.Item_ID;
               const isKit = it.Item_Type === 'KIT';
-              const stockState = qty < 0 ? 'critical' : (safety > 0 && qty < safety ? 'low' : 'ok');
+              const stockState = isKit || isDeprecated ? 'ok' : (qty < 0 ? 'critical' : (safety > 0 && qty < safety ? 'low' : 'ok'));
+              const rowAlert = stockState === 'critical' ? 'critical' : (stockState === 'low' ? 'low' : '');
               const subMeta = [it.Item_ID, it.Drawing_Number].filter(Boolean).join(' · ');
+              const menuId = `master-menu-${escapeHtml(String(it.Item_ID).replace(/[^a-zA-Z0-9_-]/g, '_'))}`;
               return `
                 <tr class="clickable-row ${isDeprecated ? 'is-closed' : ''} ${isKit ? 'is-kit-row' : ''}"
                     data-inspect-kind="item"
                     data-inspect-id="${escapeHtml(it.Item_ID)}"
-                    data-selected="${isSelected}">
-                  <td>
+                    data-selected="${isSelected}"${rowAlert ? ` data-alert="${rowAlert}"` : ''}>
+                  <td class="master-col-item">
                     <div class="item-cell">
                       <span class="item-thumb-slot" aria-hidden="true">${thumb(it.Item_ID)}</span>
                       <div class="item-cell-text">
-                        <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                        <div class="master-item-head">
                           ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
-                          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}" title="${escapeHtml([it.Item_Name, it.Alias_Names ? '别名：' + it.Alias_Names : ''].filter(Boolean).join(' · '))}">${escapeHtml(it.Item_Name)}</button>
+                          <button type="button" class="title-link master-item-title" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}" title="${escapeHtml([it.Item_Name, it.Alias_Names ? '别名：' + it.Alias_Names : ''].filter(Boolean).join(' · '))}">${escapeHtml(it.Item_Name)}</button>
                           ${isFocus ? `<span class="focus-item-pill">重点</span>` : ''}
                         </div>
-                        <div class="item-meta-codes mono muted">
+                        <div class="item-meta-codes mono muted" title="${escapeHtml(subMeta)}">
                           <span>${escapeHtml(subMeta)}</span>
                         </div>
                       </div>
                     </div>
                   </td>
-                  <td class="mono muted" style="font-size:12px;">
-                    <div>${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</div>
-                    <div style="font-size:11.2px;opacity:.8;">${escapeHtml(it.Project_Code || '通用')}</div>
+                  <td class="mono muted master-col-cat">
+                    <div>${escapeHtml(tm.label)}</div>
+                    <div class="master-cat-proj">${escapeHtml(it.Project_Code || '通用')}</div>
                   </td>
-                  <td class="num-col stock-status-cell">
+                  <td class="num-col stock-status-cell master-col-stock">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`
                       : (place==='主仓库'
                         ? `<div class="stock-compare">
                              <div class="stock-compare-metric is-current">
-                               <span>主仓现存</span>
+                               <span>现存</span>
                                <strong data-level="${stockState}">${qty}<small>${escapeHtml(it.Unit || 'pcs')}</small></strong>
                              </div>
                              <div class="stock-compare-divider" aria-hidden="true"></div>
-                             <div class="stock-compare-metric">
-                               <span>安全库存</span>
-                               <strong>${safety > 0 ? safety : '—'}<small>${safety > 0 ? escapeHtml(it.Unit || 'pcs') : ''}</small></strong>
+                             <div class="stock-compare-metric is-safety">
+                               <span>安全</span>
+                               <strong>${safety > 0 ? safety : '—'}</strong>
                              </div>
-                           </div>
-`
+                           </div>`
                         : `<div class="stock-place-qty"><strong>${qty}</strong><span>${escapeHtml(it.Unit || 'pcs')}</span></div>`)}
                   </td>
-                  <td class="mono muted">
-                    <button type="button" class="title-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : `${icon('plus')} 配置`}</button>
+                  <td class="mono muted master-col-bom">
+                    <button type="button" class="master-bom-link" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `${bomCount} 项子件` : '—'}</button>
                   </td>
-                  <td style="max-width:14rem;">
-                    <span class="status-inline" data-state="${isDeprecated ? 'deprecated' : 'active'}">
-                      <span class="status-dot" aria-hidden="true"></span>
-                      <span>${isDeprecated ? '已停用' : '启用'}</span>
-                    </span>
-                    ${it.Notes ? `<span class="muted" style="font-size:11.8px;margin-left:0.35rem;">${escapeHtml(it.Notes)}</span>` : ''}
+                  <td class="master-col-note" title="${escapeHtml([isDeprecated ? '已停用' : '启用', it.Notes || ''].filter(Boolean).join(' · '))}">
+                    ${isDeprecated ? `<span class="status-inline" data-state="deprecated"><span class="status-dot" aria-hidden="true"></span><span>已停用</span></span>` : ''}
+                    ${it.Notes ? `<span class="muted master-note-text">${escapeHtml(it.Notes)}</span>` : (isDeprecated ? '' : '<span class="muted">—</span>')}
                   </td>
-                  <td>
-                    <button type="button" class="row-action-btn" data-edit-item="${escapeHtml(it.Item_ID)}">编辑资料</button>
+                  <td class="master-col-actions">
+                    <div class="master-actions-wrap">
+                      <button type="button" class="order-more" popovertarget="${menuId}" aria-label="更多操作">⋯</button>
+                      <div class="order-menu master-row-menu" id="${menuId}" popover="auto">
+                        <button type="button" class="row-action-btn" data-edit-item="${escapeHtml(it.Item_ID)}">编辑资料</button>
+                        <button type="button" class="row-action-btn" data-kit="${escapeHtml(it.Item_ID)}">${bomCount ? `查看 / 编辑 BOM (${bomCount})` : '配置 BOM'}</button>
+                      </div>
+                    </div>
                   </td>
                 </tr>
               `;

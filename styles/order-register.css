@@ -4,9 +4,9 @@
 .modern-register > .panel-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  margin-bottom: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--order-line);
   border-radius: 10px;
   background: var(--paper, #fff);
@@ -60,10 +60,10 @@
   white-space: nowrap;
 }
 .modern-register .orders-table {
-  --who:24%; --content:30%; --stock:10%; --progress:14%; --due:12%; --actions:10%;
+  --who:28%; --content:24%; --stock:11%; --progress:14%; --due:13%; --actions:10%;
 }
 @container order-grid (max-width:1400px) {
-  .modern-register .orders-table { --content:27%; --actions:13%; }
+  .modern-register .orders-table { --who:27%; --content:22%; --actions:13%; }
   .modern-register .orders-table .order-ref-kind { display:none; }
   .modern-register .order-due-tag { font-size:11px; padding:3px 4px; }
   .modern-register .orders-table .order-primary-line { gap:4px; }
@@ -95,7 +95,15 @@
 .modern-register .orders-table tbody tr.modern-order-row:hover > td,
 .modern-register .orders-table tbody tr.modern-order-row:focus-within > td { background: #fbfdff; }
 .modern-register .orders-table tbody tr.is-expanded > td { background: #f7faff; }
+.modern-register .orders-table tbody tr.modern-order-row[data-alert="overdue"]:not(.is-expanded) > td:first-child,
+.modern-register .orders-table tbody tr.modern-order-row[data-alert="short"]:not(.is-expanded) > td:first-child {
+  box-shadow: inset 3px 0 #e05a52;
+}
+.modern-register .orders-table tbody tr.modern-order-row[data-alert="today"]:not(.is-expanded) > td:first-child {
+  box-shadow: inset 3px 0 #d98a1c;
+}
 .modern-register .orders-table tbody tr.is-closed > td { background: #fcfcfd; color: var(--ink-muted); }
+.modern-register .orders-table tbody tr.is-closed > td { padding-block: 4px; }
 .modern-register .orders-table tr.is-closed .order-id-label { background: #f1f3f6; color: #8793a3; }
 .modern-register .orders-table tr.is-closed .order-primary-line .order-number { color: #64748b; font-weight: 600; }
 .modern-register .orders-table tr.is-closed .order-who-meta > .title-link { color: #7b8796; font-weight: 500; }
@@ -200,6 +208,13 @@
   border-radius: 5px;
   background: transparent;
   color: var(--ink-muted);
+  opacity: .55;
+  transition: opacity .12s ease, background-color .12s ease, color .12s ease;
+}
+@media (hover: hover) {
+  .order-copy-btn { opacity: 0; }
+  .modern-order-row:hover .order-copy-btn,
+  .modern-order-row:focus-within .order-copy-btn { opacity: .85; }
 }
 .order-copy-btn:hover,
 .order-copy-btn:focus-visible { background: var(--cobalt-soft, #e8f0fe); color: var(--cobalt); }
@@ -237,17 +252,19 @@
 .modern-register .orders-table .orders-col-actions { background: transparent !important; }
 .modern-register .orders-table .orders-actions-wrap { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 3px; flex-wrap: nowrap; }
 .modern-register .orders-table .row-action-btn {
-  min-height: 30px;
+  min-height: 28px;
   padding: 4px 7px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--cobalt, #0b57d0);
+  color: #3a68a6;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 550;
   white-space: nowrap;
 }
-.modern-register .orders-table .row-action-btn:hover { background: var(--cobalt-soft, #e8f0fe); }
+.modern-register .orders-table tbody tr.modern-order-row:hover .orders-actions-wrap > .row-action-btn,
+.modern-register .orders-table tbody tr.modern-order-row:focus-within .orders-actions-wrap > .row-action-btn,
+.modern-register .orders-table .row-action-btn:hover { background: var(--cobalt-soft, #e8f0fe); color: var(--cobalt, #0b57d0); font-weight: 600; }
 .modern-register .orders-table .order-more { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-secondary); font-size: 18px; line-height: 1; }
 .modern-register .orders-table .order-more:hover { background: #f1f5f9; color: var(--ink-primary); }
 .order-menu-meta { padding: 7px 9px 5px; border-bottom: 1px solid #e6ebf1; color: var(--ink-secondary); font-size: 12px; line-height: 1.45; }
@@ -272,7 +289,7 @@
 .modern-register .order-expand-panel .fulfill-item + .fulfill-item { border-top:1px solid #edf1f5; }
 .modern-register .order-expand-panel .line-main { grid-column:1; grid-row:1; min-width:0; padding:4px 10px 4px 34px; }
 .modern-register .orders-table .order-expand-panel .fulfill-info { display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:8px; }
-.modern-register .order-expand-panel .line-code { font-size:12px; font-weight:600; color:#475569; }
+.modern-register .order-expand-panel .line-code { font-size:11.5px; font-weight:500; color:#64748b; }
 .modern-register .order-expand-panel .line-spec { grid-column:2; grid-row:1; padding:5px 10px; min-width:0; white-space:normal; overflow-wrap:anywhere; font-size:13px; }
 .line-spec strong { color:#18375e; margin-right:8px; font-weight:650; }
 .line-spec span { color:#526278; }
