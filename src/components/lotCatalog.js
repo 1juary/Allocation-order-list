@@ -32,7 +32,7 @@ export function openLotCatalog(store,id,open,toast){
       const current=(tab==='policy'?policy:records[tab][index])||{};
       const guides={
         policy:'先指定设计者和授权代理，再选择要启用的来料字段。填完下方经办员工后保存；如果启用了配置或来源，继续到「配置选项」「来源选项」预设可选项。',
-        variant:'确认「来料字段」已启用来料配置和“配置（微变体）”。每个选项只需填写一个清楚的名称；可一次粘贴多行批量新增。收料入库时只能从已启用选项中选择，默认空白表示无变体。',
+        variant:'确认「来料字段」已启用来料配置和“配置（微变体）”。先填写一个配置字段名称，再增加参数行录入可选值。收料入库时字段标题显示该名称，下拉只显示参数值，默认空白表示无配置。',
         source:'确认「来料字段」已启用来料来源。先选择已建档供应商，再按需填写实际制造商和供方料号后新增；来源批准并启用后，才会出现在收料入库下拉中。',
       };
       const steps=[['policy','责任与字段'],['variant','配置选项'],['source','来源选项']];
@@ -53,13 +53,15 @@ export function openLotCatalog(store,id,open,toast){
           </div>`;
         submit='保存来料字段';
       }else if(tab==='variant'){
-        list=variants.map((v,i)=>line(v.Name,[yes(v.Enabled),v.Parameter?'历史参数：'+v.Parameter:''].filter(Boolean).join(' · '),edit(i))).join('');
-        hint='名称示例：0x20(方案甲)、0x6c(方案乙)。不同设计仍需升级料号及 BOM。';
+        list=variants.map((v,i)=>line(`${v.Name}：${v.Parameter||'（未填参数）'}`,[yes(v.Enabled),v.Is_Default?'历史默认项':''].filter(Boolean).join(' · '),edit(i))).join('');
+        hint='同一料号只定义一个配置字段名称，参数行可增加多条。不同设计仍需升级料号及 BOM。';
         fields=(index<0
-          ? label('配置选项名称 *','<textarea name="Options" rows="4" maxlength="4000" required placeholder="每行一个配置选项，例如：&#10;0x20(方案甲)&#10;0x6c(方案乙)"></textarea><small>每行填写一个名称，一次可新增多条；不需要重复填写字段名或参数。</small>','lot-batch-field')
-          : label('配置选项名称 *',input('Name',current.Name,true)+`<input type="hidden" name="Parameter" value="${h(current.Parameter||'')}">`))
+          ? `<label class="field lot-config-field"><span>配置字段名称 *</span><input name="Name" maxlength="160" required placeholder="例如：设备地址 / 固件版本"><small>这个名称会作为收料入库时的字段标题，同一料号只填写一次。</small></label>
+             <div class="lot-param-editor"><div class="lot-param-head"><div><strong>参数值 *</strong><small>每一行是一个可选项；入库下拉只显示这些参数值。</small></div><button type="button" class="sm" data-lot-add-param>＋ 增加参数行</button></div>
+             <div class="lot-param-rows"><div class="lot-param-row"><input name="Option_Parameter" maxlength="160" required placeholder="例如：0x20(方案甲)"><button type="button" class="ghost-btn sm" data-lot-remove-param aria-label="移除本参数行">×</button></div></div></div>`
+          : label('配置字段名称 *',input('Name',current.Name,true))+label('参数值 *',input('Parameter',current.Parameter,true)))
           +check('Enabled','启用该配置选项',current.Enabled!==false,'停用后，新收料入库下拉不再显示此项');
-        submit=index<0?'批量新增配置选项':'保存配置选项';
+        submit=index<0?'保存配置字段与选项':'保存配置选项';
       }else if(tab==='source'){
         list=sources.map((s,i)=>line(sourceName(s),s.Approval==='PENDING'?'待设计者批准':yes(s.Enabled),edit(i,s.Approval==='PENDING'?'审核':'管理'))).join('');
         hint='实际制造商与采购供应商可以不同；新增来源保存后即可在收料入库中选择。';
@@ -92,14 +94,23 @@ export function openLotCatalog(store,id,open,toast){
         if(b.dataset.lotTab)draw(b.dataset.lotTab);
         else if(b.hasAttribute('data-lot-edit'))draw(tab,Number(b.dataset.lotEdit));
         else if(b.hasAttribute('data-lot-cancel'))draw(tab);
+        else if(b.hasAttribute('data-lot-add-param')){
+          const rows=panel.querySelector('.lot-param-rows');
+          rows.insertAdjacentHTML('beforeend','<div class="lot-param-row"><input name="Option_Parameter" maxlength="160" required placeholder="例如：0x6c(方案乙)"><button type="button" class="ghost-btn sm" data-lot-remove-param aria-label="移除本参数行">×</button></div>');
+          rows.lastElementChild?.querySelector('input')?.focus();
+        }else if(b.hasAttribute('data-lot-remove-param')){
+          const rows=panel.querySelectorAll('.lot-param-row');
+          if(rows.length>1)b.closest('.lot-param-row').remove();
+          else{const only=rows[0]?.querySelector('input');if(only){only.value='';only.focus()}}
+        }
       };
       lockFormOnce(form,async(_e,reqId)=>{
         const values=Object.fromEntries(new FormData(form));
         actor=values.Employee_ID;
         const payload={op:tab,Item_ID:id,...values,Record_Version:current.Record_Version||0};
         if(tab==='variant'&&index<0){
-          payload.Options=String(values.Options||'').split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
-          delete payload.Name;delete payload.Parameter;
+          payload.Options=Array.from(form.querySelectorAll('[name="Option_Parameter"]')).map(el=>el.value.trim()).filter(Boolean);
+          delete payload.Option_Parameter;
           payload.op='variants';
         }
         for(const name of ['Enabled','Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled','Is_Default'])if(form.elements[name])payload[name]=form.elements[name].checked;

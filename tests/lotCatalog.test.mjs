@@ -20,23 +20,24 @@ function setup(){
  return {db,save};
 }
 const policy={Designer_ID:'D',Enabled:true};
-test('设计者授权、默认互斥、别名冲突、停用与旧版本拦截',()=>{
+test('配置字段与参数语义、设计者授权、重复校验、停用及旧版本拦截',()=>{
  const {save}=setup();
  assert.throws(()=>save('policy',policy),/管理员/);
  save('policy',policy,admin);
  assert.throws(()=>save('variant',{Name:'A'},warehouse),/设计/);
- const a=save('variant',{Name:'A',Is_Default:true});
- assert.throws(()=>save('variant',{Name:' a '}));
- assert.throws(()=>save('variant',{Name:'B',Is_Default:true}));
+ const a=save('variant',{Name:'设备地址',Parameter:'0x20(方案甲)'});
+ assert.equal(a.Name,'设备地址');assert.equal(a.Parameter,'0x20(方案甲)');assert.equal(a.Is_Default,false);
+ assert.throws(()=>save('variant',{Name:' 设备地址 ',Parameter:'0X20(方案甲)'}),/已有相同参数/);
+ assert.throws(()=>save('variant',{Name:'另一字段',Parameter:'0x30'}),/只支持一个配置字段/);
  assert.throws(()=>save('variant',{...a,Record_Version:0,Enabled:false}));
  const b=save('variant',{...a,Enabled:false});
  assert.equal(b.Is_Default,false);
- assert.equal(save('variant',{Name:'B',Is_Default:true}).Is_Default,true);
+ assert.equal(save('variant',{Name:'设备地址',Parameter:'0x6c(方案乙)'}).Parameter,'0x6c(方案乙)');
 });
 test('同料双供、来源审批、批次登记不增加库存，批次拆分累计不能超过原入库',()=>{
  const {db,save}=setup();
  save('policy',policy,admin);
- const v=save('variant',{Name:'配置 A'});
+ const v=save('variant',{Name:'设备地址',Parameter:'配置 A'});
  const source=save('source',{Partner_ID:'P'});
  const other=save('source',{Partner_ID:'Q'});
  const p={Source_ID:source.Source_ID,Vendor_Lot:'0001',Ledger_ID:'L',Qty:6,Variant_ID:v.Variant_ID,Quality:'PENDING'};
@@ -53,21 +54,22 @@ test('同料双供、来源审批、批次登记不增加库存，批次拆分�
  assert.ok(db.requests.every(x=>x.appendCells||x.updateCells));
 });
 
-test('配置选项可一次批量新增多条，只填名称且仍由后端校验权限与重复',()=>{
+test('一个配置字段一次新增多条参数，入库选项保存字段名和参数值',()=>{
  const {db,save}=setup();
  save('policy',policy,admin);
- const last=save('variants',{Options:['0x20(方案甲)','  0x6c(方案乙)  ']},designer);
+ const last=save('variants',{Name:'设备地址',Options:['0x20(方案甲)','  0x6c(方案乙)  ']},designer);
  const rows=db.tables.Item_Variant.rows.map(r=>r.data);
  assert.equal(rows.length,2);
- assert.deepEqual(Array.from(rows,r=>r.Name),['0x20(方案甲)','0x6c(方案乙)']);
- assert.ok(rows.every(r=>r.Parameter===''&&r.Enabled===true&&r.Is_Default===false&&r.Item_ID==='I'));
- assert.equal(last.Name,'0x6c(方案乙)');
+ assert.deepEqual(Array.from(rows,r=>r.Parameter),['0x20(方案甲)','0x6c(方案乙)']);
+ assert.ok(rows.every(r=>r.Name==='设备地址'&&r.Enabled===true&&r.Is_Default===false&&r.Item_ID==='I'));
+ assert.equal(last.Name,'设备地址');
  const before=JSON.stringify(db.requests);
- assert.throws(()=>save('variants',{Options:['新配置','新配置']},designer),/重复/);
- assert.throws(()=>save('variants',{Options:['0X6C(方案乙)']},designer),/重复/);
- assert.throws(()=>save('variants',{Options:[]},designer),/每行填写/);
- assert.throws(()=>save('variants',{Options:['好配置']},warehouse),/设计者/);
- assert.throws(()=>save('variants',{Options:['x'.repeat(161)]},designer),/160/);
+ assert.throws(()=>save('variants',{Name:'设备地址',Options:['0x30(方案丙)','0x30(方案丙)']},designer),/相同参数/);
+ assert.throws(()=>save('variants',{Name:'设备地址',Options:['0X6C(方案乙)']},designer),/相同参数/);
+ assert.throws(()=>save('variants',{Name:'另一个字段',Options:['0x30']},designer),/只支持一个配置字段/);
+ assert.throws(()=>save('variants',{Name:'设备地址',Options:[]},designer),/至少填写/);
+ assert.throws(()=>save('variants',{Name:'设备地址',Options:['好配置']},warehouse),/设计者/);
+ assert.throws(()=>save('variants',{Name:'设备地址',Options:['x'.repeat(161)]},designer),/160/);
  assert.equal(db.tables.Item_Variant.rows.length,2);
  assert.equal(JSON.stringify(db.requests),before,'失败批次不得产生部分选项');
 });
@@ -98,7 +100,7 @@ test('LOT_TEST_OPEN 仅显式开启时免密并允许人工测试全部目录操
  const {db}=setup();
  const saveOpen=(op,fields={})=>gas.saveLotCatalog_(db,{op,Item_ID:'I',...fields},actor).record;
  saveOpen('policy',{Designer_ID:'D',Enabled:true});
- const variant=saveOpen('variant',{Name:'人工测试规格'});
+ const variant=saveOpen('variant',{Name:'人工测试配置',Parameter:'人工测试规格'});
  const source=saveOpen('source',{Partner_ID:'P'});
  assert.equal(source.Approval,'APPROVED'); assert.equal(source.Enabled,true);
  const link=saveOpen('lot',{Source_ID:source.Source_ID,Variant_ID:variant.Variant_ID,Ledger_ID:'L',Vendor_Lot:'TEST-01',Qty:1,Quality:'PENDING'});
@@ -141,7 +143,7 @@ test('设计者审批与提报分离，停用、过期版本和跨料号均被�
 test('批次拆分可撤销重登，撤销留痕且不改变实物库存',()=>{
  const {db,save}=setup();
  save('policy',policy,admin);
- const v=save('variant',{Name:'配置 A'});
+ const v=save('variant',{Name:'设备地址',Parameter:'配置 A'});
  const s=save('source',{Partner_ID:'P'},designer);
  const warehouse={id:'W',warehouse:true};
  const p={Source_ID:s.Source_ID,Variant_ID:v.Variant_ID,Vendor_Lot:'0001',Ledger_ID:'L',Qty:6,Quality:'PENDING'};

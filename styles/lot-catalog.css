@@ -40,9 +40,19 @@
 .lot-panel .lot-grid>*{min-width:0;max-width:100%}
 .lot-panel .lot-grid>label.field{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .lot-panel .lot-grid>label.field>span{font-size:12.5px!important;color:#40566d!important;font-weight:650!important}
-.lot-panel .lot-grid>label.lot-batch-field{grid-column:1/-1}
-.lot-panel .lot-batch-field textarea{width:100%;min-height:108px!important;height:108px;resize:vertical;line-height:1.6!important;font-family:var(--font-sans)}
-.lot-panel .lot-batch-field small{margin-top:1px;font-size:11.5px!important;line-height:1.55!important;color:#6a7d91!important}
+.lot-panel .lot-grid>label.lot-config-field,.lot-panel .lot-param-editor{grid-column:1/-1}
+.lot-panel .lot-config-field small{margin-top:1px;font-size:11.5px!important;line-height:1.55!important;color:#6a7d91!important}
+.lot-panel .lot-param-editor{display:grid;gap:9px;padding:11px;border:1px solid #d9e4ef;border-radius:11px;background:#fafcff}
+.lot-panel .lot-param-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lot-panel .lot-param-head>div{display:grid;gap:2px;min-width:0;flex:1}
+.lot-panel .lot-param-head strong{font-size:12.5px;color:#40566d;font-weight:650}
+.lot-panel .lot-param-head small{font-size:11.5px;line-height:1.45}
+.lot-panel .lot-param-head button{flex:none;min-height:30px!important;padding:4px 10px!important;border:1px solid #bfd5ef!important;border-radius:8px!important;background:#eff6ff!important;color:#174e9d!important;font-size:12px!important;font-weight:650!important;box-shadow:none!important}
+.lot-panel .lot-param-rows{display:grid;gap:7px}
+.lot-panel .lot-param-row{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:6px;align-items:center}
+.lot-panel .lot-param-row input{height:36px!important;min-height:36px!important}
+.lot-panel .lot-param-row button{width:34px!important;min-width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;display:grid;place-items:center;border:1px solid #e1e8f0!important;border-radius:8px!important;background:#fff!important;color:#718096!important;font-size:18px!important;line-height:1;box-shadow:none!important}
+.lot-panel .lot-param-row button:hover{border-color:#f2b8b5!important;background:#fff5f5!important;color:#b42318!important}
 .lot-panel input:not([type=checkbox]),.lot-panel select{width:100%;min-width:0;max-width:100%}
 .lot-panel .lot-assign-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 .lot-panel .lot-switch-panel{grid-column:1/-1;display:grid;gap:9px;padding:12px;border:1px solid #d9e4ef;border-radius:12px;background:#fafcff}

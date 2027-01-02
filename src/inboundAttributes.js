@@ -17,7 +17,12 @@ export function renderInboundAttributes(data,row={}){
   const sources=(data.Item_Approved_Source||[]).filter(r=>r.Item_ID===id&&enabled(r.Enabled)&&r.Approval==='APPROVED');
   const lots=(data.Lot_Master||[]).filter(r=>r.Item_ID===id&&r.Vendor_Lot);
   const fields=[];
-  if(policy.Variant)fields.push(`<label class="field ia-field"><span>配置（微变体）</span><select class="ia-variant"><option value="">无变体（空）</option>${variants.map(v=>`<option value="${h(v.Variant_ID)}" ${row.Variant_ID===v.Variant_ID?'selected':''}>${h(v.Name)}${v.Parameter?' · '+h(v.Parameter):''}</option>`).join('')}</select></label>`);
+  if(policy.Variant){
+    const names=[...new Set(variants.map(v=>String(v.Name||'').trim()).filter(Boolean))],singleField=names.length===1;
+    const title=singleField?names[0]:'配置（微变体）';
+    const optionLabel=v=>singleField?(v.Parameter||v.Name):[v.Name,v.Parameter].filter(Boolean).join(' · ');
+    fields.push(`<label class="field ia-field"><span>${h(title)}</span><select class="ia-variant"><option value="">无配置（空）</option>${variants.map(v=>`<option value="${h(v.Variant_ID)}" ${row.Variant_ID===v.Variant_ID?'selected':''}>${h(optionLabel(v))}</option>`).join('')}</select></label>`);
+  }
   if(policy.Source)fields.push(`<label class="field ia-field"><span>来源（供应商）</span><select class="ia-source"><option value="">不指定</option>${sources.map(s=>`<option value="${h(s.Source_ID)}" ${row.Source_ID===s.Source_ID?'selected':''}>${h([s.Manufacturer,s.Vendor_Part].filter(Boolean).join(' · ')||s.Source_ID)}</option>`).join('')}</select></label>`);
   if(policy.Lot)fields.push(`<label class="field ia-field"><span>供应商批次（选填）</span><select class="ia-lot"><option value="">不指定批次</option>${lots.map(l=>`<option value="${h(l.Lot_ID)}" ${row.Lot_ID===l.Lot_ID?'selected':''}>${h([l.Vendor_Lot,l.Vendor_Date?((l.Vendor_Date_Type==='DELIVERY'?'送货 ':'生产 ')+l.Vendor_Date):''].filter(Boolean).join(' · '))}</option>`).join('')}<option value="__new" ${row.Vendor_Lot?'selected':''}>＋ 登记新的供应商批次</option></select></label>`);
   const newLot=policy.Lot?`<div class="ia-new-lot" ${row.Vendor_Lot?'':'hidden'}><label class="field ia-field"><span>新供应商批号（来自送货单或包装）</span><input class="ia-vendor-lot" maxlength="160" value="${h(row.Vendor_Lot||'')}" placeholder="供应商生产批号或送货批号"></label><label class="field ia-field"><span>供应商日期类型</span><select class="ia-date-type"><option value="">不填写日期</option><option value="PRODUCTION" ${row.Vendor_Date_Type==='PRODUCTION'?'selected':''}>生产日期</option><option value="DELIVERY" ${row.Vendor_Date_Type==='DELIVERY'?'selected':''}>送货日期</option></select></label><label class="field ia-field"><span>供应商日期（非入库日期）</span><input type="date" class="ia-vendor-date" value="${h(row.Vendor_Date||'')}"></label></div>`:'';

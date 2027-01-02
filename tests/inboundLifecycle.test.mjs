@@ -23,8 +23,8 @@ test('本地演示全链路：新增料号与微变体 → 新批次入库 → �
  await store.saveLot({op:'policy',Item_ID:rawId,Employee_ID:'EMP-001',Designer_ID:'EMP-001',Delegate_ID:'',Enabled:true,Record_Version:0},'','SIM-POLICY');
  const policy=data.Item_Lot_Policy.find(r=>r.Item_ID===rawId);
  assert.deepEqual([policy.Variant_Enabled,policy.Source_Enabled,policy.Lot_Enabled,policy.Note_Enabled],[true,true,true,true]);
- await store.saveLot({op:'variant',Item_ID:rawId,Employee_ID:'EMP-001',Name:'蓝标 0x6c',Parameter:'EEPROM 0x6c',Enabled:true,Is_Default:false,Record_Version:0},'','SIM-V1');
- await store.saveLot({op:'variant',Item_ID:rawId,Employee_ID:'EMP-001',Name:'红标 0x20',Parameter:'EEPROM 0x20',Enabled:true,Is_Default:false,Record_Version:0},'','SIM-V2');
+ await store.saveLot({op:'variant',Item_ID:rawId,Employee_ID:'EMP-001',Name:'设备地址',Parameter:'蓝标 0x6c',Enabled:true,Is_Default:false,Record_Version:0},'','SIM-V1');
+ await store.saveLot({op:'variant',Item_ID:rawId,Employee_ID:'EMP-001',Name:'设备地址',Parameter:'红标 0x20',Enabled:true,Is_Default:false,Record_Version:0},'','SIM-V2');
  const variants=data.Item_Variant.filter(r=>r.Item_ID===rawId);
  assert.equal(variants.length,2);assert.ok(variants.every(v=>!v.Is_Default));
  await store.saveLot({op:'source',Item_ID:rawId,Employee_ID:'EMP-001',Partner_ID:'PRT-002',Manufacturer:'仿真工厂',Vendor_Part:'SIM-PN-01',Record_Version:0},'','SIM-S1');
