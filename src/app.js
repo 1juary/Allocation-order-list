@@ -768,6 +768,16 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
       }
       return store.previewLedger('recordTransferBatch',{...p,Items:items});
     }
+    if(tab==='transfer'&&p.Movement_Type==='403_CONFIG_CONVERT'){
+      return store.previewLedger('recordConfigConvert',{
+        ...p,
+        Stock_Key:String(p.Lot_Spec_Tag||'').trim(),
+        Location_Holder:String(p.Convert_Location||'主仓库').trim(),
+        Operator_Person:String(p.Convert_Operator||'').trim(),
+        Reviewer_Person:String(p.Reviewer_Person||'').trim(),
+        Reason:String(p.Notes||'').trim()
+      });
+    }
     return store.previewLedger(form.dataset.action,p);
   });
   if(form)bindFormDraft({
@@ -1418,6 +1428,16 @@ function bindActionDrawerForm(tab, container, dlg) {
           if (el.id !== 'tr-conv-target') el.required = isConvert;
         }
       }
+      const notesEl = form.elements.Notes;
+      const notesLabel = form.querySelector('[data-transfer-notes]');
+      if (notesEl) notesEl.required = isConvert;
+      if (notesLabel) {
+        notesLabel.innerHTML = isConvert
+          ? '转换原因 <span class="req-star" aria-hidden="true">*</span>'
+          : '调拨用途 / 盘点原因<small class="optional">（选填）</small>';
+      }
+      const qtyNoteEl = form.querySelector('#tr-qty-note');
+      if (qtyNoteEl) qtyNoteEl.hidden = !isAdjust;
       const adjustment=form.elements.Location_Holder;
       adjustment.disabled=!isAdjust;
       adjustment.required=isAdjust;
@@ -1585,6 +1605,10 @@ function bindActionDrawerForm(tab, container, dlg) {
         payload.Operator_Person = String(payload.Convert_Operator || '').trim();
         payload.Reviewer_Person = String(payload.Reviewer_Person || '').trim();
         payload.Reason = String(payload.Notes || '').trim();
+        if (!payload.Operator_Person) { toast('请填写操作人', 'error'); form.querySelector('#tr-conv-op')?.focus(); return false; }
+        if (!payload.Reviewer_Person) { toast('请填写复核人', 'error'); form.querySelector('#tr-conv-rev')?.focus(); return false; }
+        if (payload.Operator_Person === payload.Reviewer_Person) { toast('填表人（操作人）与复核人不能为同一人', 'error'); form.querySelector('#tr-conv-rev')?.focus(); return false; }
+        if (!payload.Reason) { toast('请填写转换原因', 'error'); form.elements.Notes?.focus(); return false; }
       } else {
         if(!Number.isSafeInteger(Number(payload.Qty))||Number(payload.Qty)===0){
           toast('请填写非零整数数量','error');

@@ -560,7 +560,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </label>
         <label class="field">
           <span>复核人 *</span>
-          <input data-suggest="dri" name="Reviewer_Person" id="tr-conv-rev" placeholder="独立复核人员（不能与操作人相同）" disabled>
+          <input data-suggest="dri" name="Reviewer_Person" id="tr-conv-rev" placeholder="独立复核人员" disabled>
+          <small class="muted">填表人（操作人）与复核人不能为同一人</small>
         </label>
       </div>
         <label class="field wide">

@@ -792,13 +792,15 @@ export function createStore(onChange, options = {}) {
         const { _link, ...rest } = row;
         const rec = { ...rest, Ledger_ID: lid, Created_At: now, Created_By: 'Demo' };
         state.data.Inventory_Ledger.push(rec);
-        state.data.Lot_Ledger_Link = state.data.Lot_Ledger_Link || [];
-        state.data.Lot_Ledger_Link.push({
-          Link_ID: 'LL-' + lid, Ledger_ID: lid, Item_ID: rec.Item_ID,
-          Variant_ID: _link.Variant_ID || '', Source_ID: _link.Source_ID || '', Lot_ID: _link.Lot_ID || '',
-          Qty: Math.abs(Number(rec.Qty_Delta)), Quality: '', Receipt_Date: '', Original_Tag: '',
-          Enabled: true, Void_Reason: '', Operator_ID: 'Demo', Created_At: now, Updated_At: now, Record_Version: 1
-        });
+        if (_link) {
+          state.data.Lot_Ledger_Link = state.data.Lot_Ledger_Link || [];
+          state.data.Lot_Ledger_Link.push({
+            Link_ID: 'LL-' + lid, Ledger_ID: lid, Item_ID: rec.Item_ID,
+            Variant_ID: _link.Variant_ID || '', Source_ID: _link.Source_ID || '', Lot_ID: _link.Lot_ID || '',
+            Qty: Math.abs(Number(rec.Qty_Delta)), Quality: '', Receipt_Date: '', Original_Tag: '',
+            Enabled: true, Void_Reason: '', Operator_ID: 'Demo', Created_At: now, Updated_At: now, Record_Version: 1
+          });
+        }
         ledger.push(rec);
       }
       stockDimensions(state.data);

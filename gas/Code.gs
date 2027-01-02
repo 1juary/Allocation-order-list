@@ -2677,9 +2677,9 @@ function planConfigConvert(data,p,groupId){
   if(!reason)throw Error('请填写转换原因');
 
   const fromKey=stockSelection(p);
-  if(fromKey==='历史未分类')throw Error('历史未分类库存未确认来源和批次，不能直接做配置转换');
-  let fromVariant='',sourceId='',lotId='';
-  if(fromKey){
+  const isHistorical=fromKey==='历史未分类';
+  let fromVariant=isHistorical?'__HIST__':'',sourceId='',lotId='';
+  if(fromKey&&!isHistorical){
     let tuple;
     try{tuple=JSON.parse(fromKey)}catch{throw Error('原库存记录无效，请重新选择')}
     if(!Array.isArray(tuple)||tuple.length!==4||tuple[0]!==itemId)
@@ -2713,7 +2713,7 @@ function planConfigConvert(data,p,groupId){
     Qty_Delta:-qty,Location_Holder:location,Operator_Person:operator,Holder_Person:'',
     Related_Ledger_ID:sourceLedgerId,Source_Channel:'配置转换',
     Notes:`配置转换转出 | ${noteBase}`,
-    _link:{Variant_ID:fromVariant,Source_ID:sourceId,Lot_ID:lotId}
+    _link:isHistorical?null:{Variant_ID:fromVariant,Source_ID:sourceId,Lot_ID:lotId}
   };
   const inRow={
     Txn_Date:txnDate,Movement_Type:'403_CONFIG_CONVERT',Business_Type:'CONFIG_CONVERT',
@@ -2738,6 +2738,7 @@ function recordConfigConvert_(db, p) {
   const ledger = appendDbLedgerRows_(db, plan.rows, false, '', true);
   ledger.forEach((row, i) => {
     const meta = plan.rows[i]._link;
+    if (!meta) return;
     upsertDbRow_(db, 'Lot_Ledger_Link', {
       Link_ID: 'LL-' + row.Ledger_ID, Ledger_ID: row.Ledger_ID, Item_ID: row.Item_ID,
       Variant_ID: meta.Variant_ID || '', Source_ID: meta.Source_ID || '', Lot_ID: meta.Lot_ID || '',

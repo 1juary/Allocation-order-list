@@ -115,7 +115,16 @@ test('P1-04 拒绝矩阵：超额、同配置、同人复核、历史未分类�
   assert.throws(() => g.recordConfigConvert_(db, { ...base, Target_Variant_ID: 'V-OFF' }), /停用/);
   assert.throws(() => g.recordConfigConvert_(db, { ...base, Reviewer_Person: '张三' }), /同一人/);
   assert.throws(() => g.recordConfigConvert_(db, { ...base, Reason: '   ' }), /原因/);
-  assert.throws(() => g.recordConfigConvert_(db, { ...base, Stock_Key: '历史未分类' }), /历史未分类/);
+
+  // 历史未分类库存允许通过配置转换迁入目标配置，且可成组冲销恢复
+  const histRes = g.recordConfigConvert_(db, { ...base, Stock_Key: '历史未分类', Qty: 4, Target_Variant_ID: 'V-20' });
+  assert.equal(histRes.ledger.length, 2);
+  let balH = stockBalances(g.exportDbSnapshot_(db).data.Inventory_Ledger);
+  assert.equal(balH.get(stockPosition({ Item_ID: 'M', Location_Holder: '主仓库', Stock_Key: '历史未分类' })), 0);
+  assert.equal(balH.get(stockPosition({ Item_ID: 'M', Location_Holder: '主仓库', Stock_Key: JSON.stringify(['M', 'V-20', '', '']) })), 4);
+  g.reverseLedgerEntry_(db, { Ledger_ID: histRes.ledger[0].Ledger_ID, Reason: '回退历史转换' });
+  balH = stockBalances(g.exportDbSnapshot_(db).data.Inventory_Ledger);
+  assert.equal(balH.get(stockPosition({ Item_ID: 'M', Location_Holder: '主仓库', Stock_Key: '历史未分类' })), 4);
 
   // 预留锁定 14 件 0x6c（主仓共有 10 + 5 = 15 件 0x6c），最多只能转出 1 件
   g.saveOrder_(db, {
