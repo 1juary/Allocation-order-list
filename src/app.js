@@ -4,7 +4,7 @@ import {openLotCatalog} from './components/lotCatalog.js?v=lot62';
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js?v=reserve56';
 import {bindLoanForm} from './components/loanForm.js?v=reserve56';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=reserve56';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=conv56';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=drawer61';
 import './components/drawerHelp.js?v=drawer61';
@@ -39,7 +39,7 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
 import { bindSubcontract } from './components/subcontractModal.js?v=reserve56';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName, scrapRemaining } from './warehouse.js?v=scrap52';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=reserve56';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=conv56';
 import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
 import { renderInspectorContent } from './components/inspectorDrawer.js?v=reserve56';
@@ -58,7 +58,7 @@ import {
   parseNum
 } from './model.js?v=reserve56';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=reserve56';
+import { createStore, queueMatches } from './store.js?v=conv56';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=reserve56';
 import { renderLedgerView } from './views/ledgerView.js?v=reserve56';
@@ -1438,6 +1438,10 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
       const qtyNoteEl = form.querySelector('#tr-qty-note');
       if (qtyNoteEl) qtyNoteEl.hidden = !isAdjust;
+      const linesTools = form.querySelector('.drawer-lines-tools');
+      if (linesTools) linesTools.hidden = !isMove;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.textContent = isConvert ? '确认配置转换' : isAdjust ? '确认盘点修正' : '确认调拨 / 盘点';
       const adjustment=form.elements.Location_Holder;
       adjustment.disabled=!isAdjust;
       adjustment.required=isAdjust;

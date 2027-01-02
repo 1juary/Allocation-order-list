@@ -1,5 +1,5 @@
 import {configRequirement,checkReservations} from './reservations.js?v=reserve56';
-import {planConfigConvert} from './configConvert.js?v=reserve56';
+import {planConfigConvert} from './configConvert.js?v=conv56';
 import {stockSelection,stockDimensions,stockPosting,stockBalances,applyStockDelta} from './stockDimensions.js?v=reserve56';
 const stockActions=new Set(['recordInbound','recordOutbound','recordTransferOrAdjust','recordTransferBatch','recordConfigConvert','recordAssembly','recordProduction','recordSubcontract','disposeScrap','reverseLedgerEntry']);
 import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scrap52';
