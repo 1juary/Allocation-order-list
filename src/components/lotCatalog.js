@@ -85,7 +85,7 @@ export function openLotCatalog(store,id,open,toast){
         <form class="form-stack" autocomplete="off">
           <div class="lot-grid">${fields}</div>
           <div class="lot-grid lot-auth">${label('经办员工',select('Employee_ID',staff,actor||(!live?staff[0]?.[0]:'')))}
-          ${live?label('个人授权码','<input type="password" autocomplete="off" data-lot-key required maxlength="256">'):'<small>演示模式 · 模拟授权，不写入正式表</small>'}</div>
+          ${live?label('个人授权码（临时开放测试可留空）','<input type="password" autocomplete="off" data-lot-key maxlength="256" placeholder="正式权限模式须填写本人授权码">'):'<small>演示模式 · 模拟授权，不写入正式表</small>'}</div>
           <div class="dialog-actions">${index>=0?'<button type="button" data-lot-cancel>取消编辑</button>':''}<button class="primary" type="submit" ${blocked?'disabled':''}>${submit}</button></div>
         </form>`;
       const form=panel.querySelector('form');

@@ -2890,6 +2890,11 @@ function nextOrderIdDb_(db) {
 function identifyLotActor_(props,p){
   const id=String(p.Employee_ID||'').trim(),key=p.Lot_Key;
   delete p.Lot_Key;
+  // Opt-in manual-test mode only. Absent/FALSE keeps the strict staff authorization below.
+  if(String(props.getProperty('LOT_TEST_OPEN')||'').trim().toUpperCase()==='TRUE'){
+    if(!/^[A-Za-z0-9_-]{1,64}$/.test(id))fail_('UNAUTHORIZED','员工身份无效');
+    return {id,admin:true,warehouse:true,testOpen:true};
+  }
   const expected=/^[A-Za-z0-9_-]{1,64}$/.test(id)&&props.getProperty('LOT_KEY_'+id);
   if(!expected||expected.length<24||typeof key!=='string'||key.length>256||!equalDigest_(hash_(key),hash_(expected)))
     fail_('UNAUTHORIZED','员工身份或个人授权码无效，请联系管理员');
@@ -2960,7 +2965,7 @@ function planLotCatalog(data,p,actor,newId){
   requireOk(actor&&employee(actor.id),'需要有效员工身份');
   const own=table=>(data[table]||[]).filter(r=>r.Item_ID===id);
   const policy=own('Item_Lot_Policy')[0];
-  const designer=policy&&[policy.Designer_ID,policy.Delegate_ID].includes(actor.id);
+  const designer=actor?.testOpen===true||(policy&&[policy.Designer_ID,policy.Delegate_ID].includes(actor.id));
   const plans=[];
   const emit=(table,fields)=>{
     const row={...fields,Item_ID:id,Operator_ID:actor.id};

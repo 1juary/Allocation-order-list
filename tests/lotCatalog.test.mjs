@@ -67,6 +67,28 @@ test('个人授权码绑定经办员工，失败拒绝并清除请求中的密�
  assert.throws(()=>gas.identifyLotActor_(props,{Employee_ID:'B',Lot_Key:'too-short'}),/授权码/);
 });
 
+test('LOT_TEST_OPEN 仅显式开启时免密并允许人工测试全部目录操作，默认仍严格校验',()=>{
+ const openProps={getProperty:name=>name==='LOT_TEST_OPEN'?' TRUE ':null};
+ const request={Employee_ID:'W',Lot_Key:'temporary-ignored-key'};
+ const actor=gas.identifyLotActor_(openProps,request);
+ assert.equal(JSON.stringify(actor),JSON.stringify({id:'W',admin:true,warehouse:true,testOpen:true}));
+ assert.equal('Lot_Key' in request,false);
+ assert.throws(()=>gas.identifyLotActor_(openProps,{Employee_ID:'../W'}),/身份无效/);
+ const explicitFalse={getProperty:name=>name==='LOT_TEST_OPEN'?'FALSE':null};
+ assert.throws(()=>gas.identifyLotActor_(explicitFalse,{Employee_ID:'W'}),e=>e.code==='UNAUTHORIZED');
+ const {db}=setup();
+ const saveOpen=(op,fields={})=>gas.saveLotCatalog_(db,{op,Item_ID:'I',...fields},actor).record;
+ saveOpen('policy',{Designer_ID:'D',Enabled:true});
+ const variant=saveOpen('variant',{Name:'人工测试规格'});
+ const source=saveOpen('source',{Partner_ID:'P'});
+ assert.equal(source.Approval,'APPROVED'); assert.equal(source.Enabled,true);
+ const link=saveOpen('lot',{Source_ID:source.Source_ID,Variant_ID:variant.Variant_ID,Ledger_ID:'L',Vendor_Lot:'TEST-01',Qty:1,Quality:'PENDING'});
+ assert.equal(link.Operator_ID,'W'); assert.equal(link.Enabled,true);
+ const voided=saveOpen('voidLink',{Link_ID:link.Link_ID,Record_Version:link.Record_Version,Void_Reason:'人工测试撤销'});
+ assert.equal(voided.Enabled,false);
+ assert.equal(db.tables.Inventory_Ledger.rows.length,1);
+});
+
 test('设计者审批与提报分离，停用、过期版本和跨料号均被拒绝',()=>{
  const {db,save}=setup();
  db.tables.Employee_Master.byId.get('W').data.Employee_Name='仓管';
@@ -124,7 +146,7 @@ test('批次拆分可撤销重登，撤销留痕且不改变实物库存',()=>{
  assert.throws(()=>save('lot',{...p,Qty:1},warehouse),/超出|已登记/);
 });
 
-test('live 目录写入需要个人授权码，超时重试带同一密钥且绝不进入离线队列或本地缓存',async()=>{
+test('live 目录写入允许提交空授权码供开放测试，超时重试不把密钥写入离线队列或本地缓存',async()=>{
  const {createStore}=await import('../src/store.js');
  const {createMockData}=await import('../src/mock.js');
  const backing={};
@@ -152,6 +174,9 @@ test('live 目录写入需要个人授权码，超时重试带同一密钥且绝
  const saved=await store.saveLot(payload,secret,'REQ-LOT-3');
  assert.equal(saved.ok,true); assert.equal(calls.length,1); assert.equal(store.state.queue.length,0);
  assert.equal(store.state.lastError,''); assert.ok(!JSON.stringify(backing).includes(secret));
+ calls.length=0;
+ const open=await store.saveLot(payload,'','REQ-LOT-OPEN');
+ assert.equal(open.ok,true); assert.equal(calls.length,1); assert.equal(calls[0].body.Lot_Key,'');
 });
 
 test('5.3 迁移一次批量创建五张受保护表，重复运行零写入',()=>{
