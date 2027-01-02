@@ -1,5 +1,6 @@
+import {stockLabel} from '../stockDimensions.js?v=reserve56';
 import {helpDot} from './helpDot.js?v=drawer61';
-import {loans,loanKey,loanToday} from '../loans.js';
+import {loans,loanKey,loanToday} from '../loans.js?v=reserve56';
 
 export function bindLoanForm(form,data,prefill,readItems){
   const q=s=>form.querySelector(s),f=form.elements,from=f.From_Location,to=f.To_Location;
@@ -37,7 +38,7 @@ export function bindLoanForm(form,data,prefill,readItems){
     if(borrowing){
       const overdue=due.value&&due.value<loanToday();
       q('[data-loan-preview]').textContent=[p.Holder_Person,to.value,type.selectedOptions[0]?.textContent,due.value,
-        overdue?'已过还期，提交后将立即提醒':'',...rows.map(r=>[items.get(r.Item_ID),r.Lot_Spec_Tag,'× '+(r.Qty||'待填')].filter(Boolean).join(' '))].filter(Boolean).join(' · ');
+        overdue?'已过还期，提交后将立即提醒':'',...rows.map(r=>[items.get(r.Item_ID),stockLabel(data,r.Lot_Spec_Tag),'× '+(r.Qty||'待填')].filter(Boolean).join(' '))].filter(Boolean).join(' · ');
     }
     if(!returning)return;
     const keys=rows.map(r=>loanKey({...r,Holder_Person:p.Holder_Person}));
@@ -109,7 +110,7 @@ export function bindLoanForm(form,data,prefill,readItems){
     change(from,'个人借用仓');change(to,'主仓库');
     change(q('[data-return-holder] select'),prefill.Holder_Person);
     const batch=q('[data-return-lot] select');
-    const opt=[...batch.options].find(o=>o.textContent.startsWith((prefill.Lot_Spec_Tag||'常规无批次')+' · '));
+    const opt=[...batch.options].find(o=>o.textContent.startsWith(stockLabel(data,prefill.Lot_Spec_Tag)+' · '));
     if(opt)change(batch,opt.value);
     const source=f.Loan_Source_Ledger_ID;
     if(source)change(source,prefill.Loan_Source_Ledger_ID);

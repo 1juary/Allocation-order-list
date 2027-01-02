@@ -1,4 +1,4 @@
-import {personalAllocations} from './shipping.js?v=loan38';
+import {personalAllocations} from './shipping.js?v=reserve56';
 function validLoanDate(v){
   return /^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 }
@@ -11,7 +11,7 @@ function loanFields(p){
   return {Loan_Type:type,Expected_Return_Date:due,Loan_Purpose:purpose};
 }
 function loanKey(r){
-  const lot=String(r.Lot_Spec_Tag||'').trim();
+  const lot=String((r.Stock_Key??r.Lot_Spec_Tag)||'').trim();
   return JSON.stringify([r.Item_ID,String(r.Holder_Person||'').trim(),lot==='标准版'?'':lot]);
 }
 function loanRows(data,today){

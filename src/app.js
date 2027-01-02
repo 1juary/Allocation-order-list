@@ -1,68 +1,70 @@
+import {requirementLabel} from './reservations.js?v=reserve56';
+import {stockLabel} from './stockDimensions.js?v=reserve56';
 import {openLotCatalog} from './components/lotCatalog.js?v=lot62';
 import {helpDot} from './components/helpDot.js?v=drawer61';
-import {installLoans} from './components/loanView.js';
-import {bindLoanForm} from './components/loanForm.js?v=drawer61';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=scrap52';
+import {installLoans} from './components/loanView.js?v=reserve56';
+import {bindLoanForm} from './components/loanForm.js?v=reserve56';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=reserve56';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=drawer61';
 import './components/drawerHelp.js?v=drawer61';
-import {bindDestination,bindReturn} from './routing.js?v=drawer62';
+import {bindDestination,bindReturn} from './routing.js?v=reserve56';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {rememberOutboundRows, composeOutboundRows} from './outboundDraft.js';
-import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=lot62';
+import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=reserve56';
 import {listDrafts, saveDraft, removeDraft} from './formDrafts.js?v=r3fix1';
 import {bindReceiptLinks} from './components/receiptLinks.js?v=lot62';
-import {bindInboundAttributes,readInboundAttributes} from './inboundAttributes.js?v=lot62';
-import {syncStockLotSelect} from './stockLots.js?v=lot62';
-import {holderStock} from './shipping.js';
+import {bindInboundAttributes,readInboundAttributes} from './inboundAttributes.js?v=reserve56';
+import {syncStockLotSelect} from './stockLots.js?v=reserve56';
+import {holderStock} from './shipping.js?v=reserve56';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=sort36';
 import {bindOrderSequence,reorder} from './orderSequence.js?v=sort36';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
 import {beginWrite,rememberForm,writeSource} from './writeFeedback.js?v=lot62';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
-import {installAssist,copyDraft,remember,glossary} from './assist.js?v=prep4';
-import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=drawer62';
-import {openIssueNote,issueEligibility} from './components/issueNote.js?v=20261227p';
-import {openProduction} from './components/productionModal.js?v=drawer61';
-import {itemText, matches, resolveDeductLotTag, validateBatchDeductions, inStockLots} from './search.js?v=prep1';
+import {installAssist,copyDraft,remember,glossary} from './assist.js?v=reserve56';
+import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=reserve56';
+import {openIssueNote,issueEligibility} from './components/issueNote.js?v=reserve56';
+import {openProduction} from './components/productionModal.js?v=reserve56';
+import {itemText, matches, resolveDeductLotTag, validateBatchDeductions, availableLots, inStockLots} from './search.js?v=reserve56';
 import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=drawer61';
 import {pending,openReminder} from './components/reminder.js?v=prep1';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=scrap52';
-import { businessDate, eligibleLine } from './dispatch.js';
-import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=prep5';
+import { businessDate, eligibleLine } from './dispatch.js?v=reserve56';
+import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=reserve56';
 import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer56';
 import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
-import { bindSubcontract } from './components/subcontractModal.js';
+import { bindSubcontract } from './components/subcontractModal.js?v=reserve56';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName, scrapRemaining } from './warehouse.js?v=scrap52';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=lot62';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=reserve56';
 import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=lot62';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=reserve56';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=lot62';
+} from './components/orderModal.js?v=reserve56';
 import {
   cleanLotTag,
   computeDashboardMetrics,
   escapeHtml,
   extractProjectScopes,
   parseNum
-} from './model.js?v=scrap52';
+} from './model.js?v=reserve56';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=lot62';
+import { createStore, queueMatches } from './store.js?v=reserve56';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
-import { renderDashboardView } from './views/dashboardView.js?v=scrap52';
-import { renderLedgerView } from './views/ledgerView.js?v=scrap52';
+import { renderDashboardView } from './views/dashboardView.js?v=reserve56';
+import { renderLedgerView } from './views/ledgerView.js?v=reserve56';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
 import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot62';
-import { renderOrdersView } from './views/ordersView.js?v=scrap52';
+import { renderOrdersView } from './views/ordersView.js?v=reserve56';
 import { exportReport } from './shipmentReport.js?v=prep1';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
@@ -833,7 +835,7 @@ function bindActionDrawerForm(tab, container, dlg) {
         pill.hidden=false;pill.dataset.tone='in';pill.textContent=`现有 ${current} → ${current+qty} ${unit}`;continue;
       }
       if(tab==='outbound'||tab==='assembly'){
-        const lots=inStockLots(data,id,loc),tag=String(row.querySelector('.pi-tag,.comp-tag')?.value||'').trim();
+        const lots=availableLots(data,id,loc,row.dataset.refLine),tag=String(row.querySelector('.pi-tag,.comp-tag')?.value||'').trim();
         if(tab==='outbound' && form.elements.Auto_Zero_In?.checked){
           pill.hidden=false;pill.dataset.tone='in';pill.textContent='先补入库 · 再发货';continue;
         }
@@ -853,7 +855,8 @@ function bindActionDrawerForm(tab, container, dlg) {
     if(tab==='transfer'){
       const type=form.querySelector('#tr-type')?.value||'202_INTERNAL_MOVE';
       const adjustment=type==='401_ADJUST';
-      const loc=adjustment?String(form.elements.Location_Holder?.value||'').trim():String(form.elements.From_Location?.value||'').trim();
+      const converting=type==='403_CONFIG_CONVERT';
+      const loc=adjustment?String(form.elements.Location_Holder?.value||'').trim():converting?String(form.elements.Convert_Location?.value||'').trim():String(form.elements.From_Location?.value||'').trim();
       const holder=String(form.elements.Holder_Person?.value||'').trim();
       const source=!adjustment&&loc==='个人借用仓'?holderStock(store.state.data,holder):store.state.data;
       const label=placeName(loc)||loc;
@@ -864,14 +867,14 @@ function bindActionDrawerForm(tab, container, dlg) {
         const id=field.selectedOptions[0]?.dataset.itemId||field.value;
         if(row.hidden||pending(pill,id,loc))continue;
         const item=(store.state.data.Item_Master||[]).find(x=>x.Item_ID===id),unit=item?.Unit||'';
-        const lots=inStockLots(source,id,loc);
+        const lots=adjustment?inStockLots(source,id,loc):availableLots(source,id,loc);
         const tag=String(row.querySelector('#tr-tag')?.value||row.querySelector('.tr-lot')?.selectedOptions?.[0]?.dataset.tag||'').trim();
         const qty=parseNum(qtyIn.value||0);
         const preview=adjustment?null:deduct(id,lots,tag,qty);
         if(!adjustment&&!preview){requireLot(pill);continue;}
         const current=adjustment
           ? (source.Inventory_Ledger||[]).filter(r=>r.Item_ID===id&&!r.Custodian_Partner_ID&&
-              (r.Location_Holder||'主仓库')===loc&&cleanLotTag(r.Lot_Spec_Tag)===cleanLotTag(tag))
+              (r.Location_Holder||'主仓库')===loc&&cleanLotTag(r.Stock_Key??r.Lot_Spec_Tag)===cleanLotTag(tag))
               .reduce((n,r)=>n+parseNum(r.Qty_Delta),0)
           : preview.current;
         const after=adjustment?current+qty:preview.after,risk=after<0;
@@ -915,12 +918,12 @@ function bindActionDrawerForm(tab, container, dlg) {
     if (!tagInput) return;
     const loc = currentDeductLoc();
     if(tagInput.tagName==='SELECT'){
-      syncStockLotSelect(tagInput,stockData(),itemId,loc,preferred||tagInput.value||'');
+      syncStockLotSelect(tagInput,stockData(),itemId,loc,preferred||tagInput.value||'',{lineId:tagInput.closest('.parcel-item-row')?.dataset.refLine});
       return;
     }
     tagInput.placeholder = deductTagPlaceholder(stockData(), itemId, loc);
     if (tab === 'outbound' && form.querySelector('[name="Auto_Zero_In"]')?.checked) return;
-    if (tab === 'transfer' && form.querySelector('#tr-type')?.value === '401_ADJUST') {tagInput.placeholder='变体 / 批次（选填）';return;}
+    if (tab === 'transfer' && form.querySelector('#tr-type')?.value === '401_ADJUST') return;
     tagInput.value = loc ? resolveDeductLotTag(stockData(), itemId, loc, preferred) : cleanLotTag(preferred);
   };
 
@@ -953,6 +956,23 @@ function bindActionDrawerForm(tab, container, dlg) {
       parcelWrap?.insertAdjacentHTML('beforeend', renderParcelItemRow(store.state.data, {}, null, rowOpts()));
     });
     parcelWrap?.addEventListener('click', e => {
+      if(tab==='outbound'&&e.target.closest('[data-split-stock]')){
+        const row=e.target.closest('.parcel-item-row'),qty=row.querySelector('.pi-qty');
+        const n=Number(qty.value);
+        if(!Number.isSafeInteger(n)||n<2)return toast('本行数量至少为 2 才能拆分','info');
+        const id=row.querySelector('.pi-item').value;
+        const choices=availableLots(store.state.data,id,'主仓库',row.dataset.refLine);
+        if(choices.length<2)return toast('没有其他符合要求的批次','info');
+        const first=choices.find(l=>l.tag===row.querySelector('.pi-tag').value);
+        const take=Math.min(n-1,first?.qty||1);
+        qty.value=String(take);
+        row.insertAdjacentHTML('afterend',renderParcelItemRow(store.state.data,{
+          Item_ID:id,Qty:n-take,Ref_Order_ID:row.dataset.refOrder,Ref_Order_Line_ID:row.dataset.refLine,
+          Lot_Spec_Tag:choices.find(l=>l!==first)?.tag||''
+        },null,rowOpts()));
+        qty.dispatchEvent(new Event('input',{bubbles:true}));
+        return;
+      }
       if (e.target.closest('.btn-del-parcel-row') && parcelWrap.querySelectorAll('.parcel-item-row').length > 1) {
         e.target.closest('.parcel-item-row').remove();
       }
@@ -1076,7 +1096,7 @@ function bindActionDrawerForm(tab, container, dlg) {
       .filter(l => l.Order_ID === oid && l.Line_Status !== 'Done' && l.Line_Status !== 'Cancelled' && Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)) > 0)
       .map(l => ({
         Item_ID: l.Item_ID,
-        Lot_Spec_Tag: l.Spec_Variant || '',
+        Lot_Spec_Tag:'',
         Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
         Ref_Order_ID: oid,
         Ref_Order_Line_ID: l.Order_Line_ID
@@ -1116,7 +1136,7 @@ function bindActionDrawerForm(tab, container, dlg) {
         if(lines.length&&parcelWrap){
           if(previous!==oid&&!form.dataset.restoringDraft)clearParcelReferences();
           parcelWrap.innerHTML=lines.map(l=>renderParcelItemRow(store.state.data,{
-            Item_ID:l.Item_ID,Lot_Spec_Tag:l.Spec_Variant||'',
+            Item_ID:l.Item_ID,Lot_Spec_Tag:'',
             Qty:Math.max(1,parseNum(l.Requested_Qty)-parseNum(l.Fulfilled_Qty)),
             Ref_Order_ID:oid,Ref_Order_Line_ID:l.Order_Line_ID
           },null,rowOpts())).join('');
@@ -1384,13 +1404,23 @@ function bindActionDrawerForm(tab, container, dlg) {
 
     typeSel?.addEventListener('change', () => {
       const isMove = typeSel.value === '202_INTERNAL_MOVE';
+      const isAdjust = typeSel.value === '401_ADJUST';
+      const isConvert = typeSel.value === '403_CONFIG_CONVERT';
       qtyIn.value='';
-      qtyIn.min=isMove?'1':'';
+      qtyIn.min=isAdjust?'':'1';
       form.querySelector('#tr-move-fields').hidden = !isMove;
-      form.querySelector('#tr-adj-field').hidden = isMove;
+      form.querySelector('#tr-adj-field').hidden = !isAdjust;
+      const convBox = form.querySelector('#tr-convert-fields');
+      if (convBox) {
+        convBox.hidden = !isConvert;
+        for (const el of convBox.querySelectorAll('select, input')) {
+          el.disabled = !isConvert;
+          if (el.id !== 'tr-conv-target') el.required = isConvert;
+        }
+      }
       const adjustment=form.elements.Location_Holder;
-      adjustment.disabled=isMove;
-      adjustment.required=!isMove;
+      adjustment.disabled=!isAdjust;
+      adjustment.required=isAdjust;
       adjustment.value='';
       for(const field of [fromLocIn,toLocIn]){
         field.disabled=!isMove;
@@ -1401,10 +1431,10 @@ function bindActionDrawerForm(tab, container, dlg) {
       if(ordSel)ordSel.value='';
       // Only unlinking an order should remove the order's material.
       if(wasLinked){form._populateTransferOrder('');syncOrderNotes()}
-      else if(!isMove&&tagIn){tagIn.value='';tagIn.placeholder='变体 / 批次（选填）';}
+      else if(!isMove&&tagIn)tagIn.value='';
       restrictRoute(true);
       ordSel.disabled=!isMove;
-      ordSel.options[0].textContent=isMove?'— 不关联内部领用单（自由调拨 / 盘点）—':'— 盘点不关联领用单 —';
+      ordSel.options[0].textContent=isMove?'— 不关联内部领用单（自由调拨 / 盘点）—':isConvert?'— 配置转换不关联领用单 —':'— 盘点不关联领用单 —';
       if (!isMove) {
         if (refOrdInput) refOrdInput.value = '';
         if (refLineInput) refLineInput.value = '';
@@ -1462,7 +1492,7 @@ function bindActionDrawerForm(tab, container, dlg) {
         Item_ID: row.querySelector('.pi-item').value,
         Lot_Spec_Tag: isStrictOut
           ? row.querySelector('.pi-tag').value.trim()
-          : action === 'recordInbound' ? '' : cleanLotTag(row.querySelector('.pi-tag').value),
+          : '',
         Qty: Math.max(1, parseNum(row.querySelector('.pi-qty').value)),
         Location_Holder: payload.Location_Holder || '主仓库',
         Ref_Order_ID: row.dataset.refOrder || '',
@@ -1549,6 +1579,12 @@ function bindActionDrawerForm(tab, container, dlg) {
         if(payload.To_Location==='报废仓'&&!confirm('确认从'+payload.From_Location+'调入报废仓，共 '+items.length+' 行？物料将退出正常使用。'))return false;
         if(payload.From_Location==='个人借用仓'&&payload.To_Location!=='主仓库'&&!confirm('转至其他仓位将核销所选借用余额，记录为其他出库。确认继续？'))return false;
         if(payload.Expected_Return_Date&&payload.Expected_Return_Date<businessDate()&&!confirm('预计归还日已过，借出后将立即产生逾期提醒。确认继续？'))return false;
+      } else if (payload.Movement_Type === '403_CONFIG_CONVERT') {
+        payload.Stock_Key = String(payload.Lot_Spec_Tag || '').trim();
+        payload.Location_Holder = String(payload.Convert_Location || '主仓库').trim();
+        payload.Operator_Person = String(payload.Convert_Operator || '').trim();
+        payload.Reviewer_Person = String(payload.Reviewer_Person || '').trim();
+        payload.Reason = String(payload.Notes || '').trim();
       } else {
         if(!Number.isSafeInteger(Number(payload.Qty))||Number(payload.Qty)===0){
           toast('请填写非零整数数量','error');
@@ -1560,7 +1596,10 @@ function bindActionDrawerForm(tab, container, dlg) {
     }
 
     try {
-      const res = await store.mutate(action==='recordTransferOrAdjust'&&payload.Items?'recordTransferBatch':action, payload, dlgTitleFor(action), { requestId: sessionReqId });
+      const effectiveAction = action === 'recordTransferOrAdjust'
+        ? (payload.Movement_Type === '403_CONFIG_CONVERT' ? 'recordConfigConvert' : (payload.Items ? 'recordTransferBatch' : action))
+        : action;
+      const res = await store.mutate(effectiveAction, payload, dlgTitleFor(effectiveAction), { requestId: sessionReqId });
       dlg._draft?.commit();
       dlg.close();
       if (res.queued) toast('网络异常，已加入待同步队列并在本地生效', 'error');
@@ -1579,7 +1618,8 @@ function dlgTitleFor(action) {
     recordOutbound: '发货出库',
     recordAssembly: '组装完工',
     recordTransferOrAdjust: '调拨/盘点',
-    recordTransferBatch: '批量调拨'
+    recordTransferBatch: '批量调拨',
+    recordConfigConvert: '配置转换'
   }[action] || action;
 }
 
@@ -1717,8 +1757,8 @@ function openNewOrderModal(initialCat = 'RD_SAMPLE', options = {}) {
             const items=new Map((store.state.data.Item_Master||[]).map(item=>[item.Item_ID,item]));
             const overflow=Array.isArray(proposal.overflowLines)&&proposal.overflowLines.length?proposal.overflowLines:[{Item_ID:proposal.itemId,Requested_Qty:proposal.qty,Planned_Date:proposal.plannedDate}];
             const within=Array.isArray(proposal.withinLines)?proposal.withinLines:[];
-            const fmt=lines=>lines.map(line=>[line.Item_ID,items.get(line.Item_ID)?.Item_Name||line.Item_ID,line.Spec_Variant?'批次 '+line.Spec_Variant:'',`× ${line.Requested_Qty} ${items.get(line.Item_ID)?.Unit||'件'}`,line.Planned_Date||''].filter(Boolean).join(' · ')).join('\n  ');
-            const signature=lines=>{const map=new Map();for(const line of lines||[]){const key=JSON.stringify([line.Item_ID,line.Spec_Variant||'',line.Planned_Date||'']);map.set(key,(map.get(key)||0)+parseNum(line.Requested_Qty));}return map};
+            const fmt=lines=>lines.map(line=>[line.Item_ID,items.get(line.Item_ID)?.Item_Name||line.Item_ID,requirementLabel(store.state.data,line)||line.Spec_Variant||'',`× ${line.Requested_Qty} ${items.get(line.Item_ID)?.Unit||'件'}`,line.Planned_Date||''].filter(Boolean).join(' · ')).join('\n  ');
+            const signature=lines=>{const map=new Map();for(const line of lines||[]){const key=JSON.stringify([line.Item_ID,line.Config_Mode,line.Required_Variant_ID,line.Spec_Variant||'',line.Planned_Date||'']);map.set(key,(map.get(key)||0)+parseNum(line.Requested_Qty));}return map};
             const source=signature(proposal.originalLines||[]),split=signature([...within,...overflow]);
             const balanced=source.size>0&&source.size===split.size&&[...source].every(([key,qty])=>split.get(key)===qty);
             if(!balanced){alert('拆分前后逐行数量或物料不一致，已取消转单，请返回核对。');return false}
@@ -1766,7 +1806,7 @@ function keepOnlyWithinQuotaInOriginalDraft(options){
     const within=Array.isArray(options.withinLines)?options.withinLines:[];
     if(!within.length){removeDraft(storage,state,draft.id);return}
     const snapshot=structuredClone(draft.snapshot);
-    snapshot.orderLines=within.map(line=>({Item_ID:line.Item_ID,Spec_Variant:line.Spec_Variant||'',Requested_Qty:String(line.Requested_Qty),Planned_Date:line.Planned_Date||''}));
+    snapshot.orderLines=within.map(line=>({Item_ID:line.Item_ID,configuration:line.Required_Variant_ID?'V:'+line.Required_Variant_ID:line.Config_Mode,Spec_Variant:line.Spec_Variant||'',Requested_Qty:String(line.Requested_Qty),Planned_Date:line.Planned_Date||''}));
     const planned=snapshot.scalars?.find(record=>record.key==='i:ord-planned-date');
     if(planned&&within[0].Planned_Date)planned.value=within[0].Planned_Date;
     const kind=String(draft.title||'').split('·')[0].trim()||'客户订单';
@@ -2062,7 +2102,7 @@ function openScrapDisposal(row){
   const item=store.state.data.Item_Master.find(i=>i.Item_ID===row.Item_ID);
   openCenterModal('报废仓 · '+row.Ledger_ID,'登记实物处置',`
     <form class="form-stack">
-      <strong>${escapeHtml(item?.Item_Name||row.Item_ID)} · ${escapeHtml(row.Lot_Spec_Tag||'常规')}</strong>
+      <strong>${escapeHtml(item?.Item_Name||row.Item_ID)} · ${escapeHtml(stockLabel(store.state.data,row.Stock_Key??row.Lot_Spec_Tag))}</strong>
       <p class="callout warn">仅在实物已销毁或交付回收后登记。处置将扣减报废仓及实物总数，原报废调拨不可再冲销。</p>
       <label class="field">处置数量（剩余 ${left}）<input name="Qty" type="number" min="1" max="${left}" step="1" required></label>
       <label class="field">处置方式及经办人<input name="Reason" required maxlength="300" placeholder="例如：交回收商，经办人及回收单号"></label>
@@ -2610,7 +2650,7 @@ function init() {
         openActionDrawer('outbound',{
           PO_ID:poId,Ref_Order_ID:order.Order_ID,Partner_ID:order.Partner_ID||'',
           Shipping_Address_Snapshot:contact?.Shipping_Address||'',
-          Items:lines.map(line=>({Item_ID:line.Item_ID,Lot_Spec_Tag:line.Spec_Variant||'',Qty:Math.max(1,parseNum(line.Requested_Qty)-parseNum(line.Fulfilled_Qty)),Ref_Order_ID:order.Order_ID,Ref_Order_Line_ID:line.Order_Line_ID}))
+          Items:lines.map(line=>({Item_ID:line.Item_ID,Lot_Spec_Tag:'',Qty:Math.max(1,parseNum(line.Requested_Qty)-parseNum(line.Fulfilled_Qty)),Ref_Order_ID:order.Order_ID,Ref_Order_Line_ID:line.Order_Line_ID}))
         });
       }else{
         openActionDrawer('outbound',{PO_ID:poId});
@@ -3113,7 +3153,7 @@ function init() {
         Shipping_Address_Snapshot: cnt?.Shipping_Address || '',
         Items: openLines.map(l => ({
           Item_ID: l.Item_ID,
-          Lot_Spec_Tag: l.Spec_Variant || '',
+          Lot_Spec_Tag:'',
           Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
           Ref_Order_ID: oid,
           Ref_Order_Line_ID: l.Order_Line_ID
@@ -3133,7 +3173,7 @@ function init() {
         Partner_ID: ord?.Partner_ID || '',
         Items: openLines.map(l => ({
           Item_ID: l.Item_ID,
-          Lot_Spec_Tag: l.Spec_Variant || '',
+          Lot_Spec_Tag:'',
           Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
           Ref_Order_ID: oid,
           Ref_Order_Line_ID: l.Order_Line_ID
@@ -3198,7 +3238,7 @@ function init() {
         Ref_Order_Line_ID: line?.Order_Line_ID || '',
         Ref_Order_ID: line?.Order_ID || '',
         Item_ID: line?.Item_ID || '',
-        Lot_Spec_Tag: line?.Spec_Variant || '',
+        Lot_Spec_Tag:'',
         Qty: line ? Math.max(1, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) : 1,
         Partner_ID: ord?.Partner_ID || '',
         Shipping_Address_Snapshot: cnt?.Shipping_Address || ''
@@ -3215,7 +3255,7 @@ function init() {
         Ref_Order_Line_ID: line?.Order_Line_ID || '',
         Ref_Order_ID: line?.Order_ID || '',
         Item_ID: line?.Item_ID || '',
-        Lot_Spec_Tag: line?.Spec_Variant || '',
+        Lot_Spec_Tag:'',
         Qty: line ? Math.max(1, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) : 1,
         Partner_ID: ord?.Partner_ID || ''
       });
@@ -3248,7 +3288,7 @@ function init() {
         Ref_Order_ID: line?.Order_ID || '',
         Ref_Order_Line_ID: line?.Order_Line_ID || '',
         Item_ID: line?.Item_ID || '',
-        Lot_Spec_Tag: line?.Spec_Variant || '',
+        Lot_Spec_Tag:'',
         Qty: line ? Math.max(1, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty)) : 1,
         To_Location: toLoc,
         Holder_Person: ord?.Our_DRI || ''

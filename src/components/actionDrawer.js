@@ -1,12 +1,13 @@
+import {requirementLabel} from '../reservations.js?v=reserve56';
 import {helpDot} from './helpDot.js?v=drawer61';
 import {materialLine,stepper} from './materialLine.js?v=drawer62';
 import { icon } from '../icons.js';
-import { businessDate } from '../dispatch.js';
-import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=prep1';
-import { inStockLots, resolveDeductLotTag } from '../search.js?v=prep1';
+import { businessDate } from '../dispatch.js?v=reserve56';
+import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=reserve56';
+import { inStockLots, resolveDeductLotTag } from '../search.js?v=reserve56';
 import { fixedLocations, resolveFixedLocation, scrapEnabled } from '../warehouse.js?v=scrap52';
-import {renderInboundAttributes} from '../inboundAttributes.js?v=lot62';
-import {stockLotOptions} from '../stockLots.js?v=lot62';
+import {renderInboundAttributes} from '../inboundAttributes.js?v=reserve56';
+import {stockLotOptions} from '../stockLots.js?v=reserve56';
 
 function todayStr() {
   return businessDate();
@@ -23,7 +24,7 @@ export function deductTagPlaceholder(data, itemId, location = '主仓库') {
   }
   if (lots.length === 1) {
     return lots[0].tag
-      ? `在库: ${lots[0].tag}`
+      ? `在库: ${lots[0].label||lots[0].tag}`
       : `常规可用 ${lots[0].qty} ${lots[0].unit}`;
   }
   return `变体 / 批次（选填）`;
@@ -32,6 +33,7 @@ export function deductTagPlaceholder(data, itemId, location = '主仓库') {
 export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   const hasItem = Boolean(row.Item_ID);
   const isDeduct = Boolean(opts.deduct);
+  const linkedLine=isDeduct&&row.Ref_Order_Line_ID&&data.Order_Line?.find(l=>l.Order_Line_ID===row.Ref_Order_Line_ID);
   const loc = opts.location ?? '主仓库';
   const resolvedTag = isDeduct && hasItem && loc
     ? resolveDeductLotTag(data, row.Item_ID, loc, row.Lot_Spec_Tag || '')
@@ -51,11 +53,13 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
       ${materialLine({
         item: `<select aria-label="物料" data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}" required>${itemOpts}</select>`,
         lot: isDeduct
-          ? `<select aria-label="扣减库存记录" class="pi-tag">${stockLotOptions(data,row.Item_ID,loc,row.Lot_Spec_Tag||'')}</select>`
+          ? `<select aria-label="扣减库存记录" class="pi-tag">${stockLotOptions(data,row.Item_ID,loc,row.Lot_Spec_Tag||'',{lineId:row.Ref_Order_Line_ID})}</select>`
           : `<input aria-label="入库备注" class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(row.Receipt_Note||row.Lot_Spec_Tag||'')}">`,
         quantity: `<input aria-label="数量" class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty ?? 1)}" required title="数量">`,
         remove: `<button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>`
       })}
+      ${linkedLine?`<div class="parcel-config muted" style="grid-column:1/-1">${escapeHtml(requirementLabel(data,linkedLine)||'历史订单 · 不限配置')}
+        ${linkedLine.Config_Mode==='PENDING'?'':`<button type="button" class="ghost-btn sm" data-split-stock>拆分批次</button>`}</div>`:''}
       ${!isDeduct?`<div class="inbound-attrs" ${hasItem?'':'hidden'}>${renderInboundAttributes(data,row)}</div>`:''}
     </div>
   `;
@@ -423,7 +427,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
     : (selectedOrderEntry && !prefill.Ref_Order_Line_ID
         ? selectedOrderEntry.lines.map(l => ({
             Item_ID: l.Item_ID,
-            Lot_Spec_Tag: l.Spec_Variant || '',
+            Lot_Spec_Tag:'',
             Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
             Max_Qty: Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty)),
             Requested_Qty: parseNum(l.Requested_Qty),
@@ -436,7 +440,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
                 const hit = openInternalLines.find(x => x.l.Order_Line_ID === prefill.Ref_Order_Line_ID);
                 return hit ? [{
                   Item_ID: hit.l.Item_ID,
-                  Lot_Spec_Tag: hit.l.Spec_Variant || '',
+                  Lot_Spec_Tag:'',
                   Qty: hit.rem,
                   Max_Qty: hit.rem,
                   Requested_Qty: parseNum(hit.l.Requested_Qty),
@@ -482,6 +486,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <select name="Movement_Type" required id="tr-type">
               <option value="202_INTERNAL_MOVE">202 内部领用 / 仓位调拨</option>
               <option value="401_ADJUST">401 盘点盈亏修正</option>
+              <option value="403_CONFIG_CONVERT">403 同料同批配置转换</option>
             </select>
           </label>
           <div class="field tr-date">
@@ -535,6 +540,29 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <span>盘点修正目标仓位 *</span>
         <select name="Location_Holder" disabled>${renderLocOpts('')}</select>
       </label>
+      <div class="form-grid" id="tr-convert-fields" hidden>
+        <label class="field">
+          <span>转换所在仓位 *</span>
+          <select name="Convert_Location" id="tr-conv-loc" disabled>
+            <option value="主仓库">主仓库</option>
+            <option value="实验室">实验室</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>目标配置 *</span>
+          <select name="Target_Variant_ID" id="tr-conv-target" disabled>
+            <option value="">无配置（标准）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>操作人 *</span>
+          <input data-suggest="dri" name="Convert_Operator" id="tr-conv-op" placeholder="实际执行配置调整人员" disabled>
+        </label>
+        <label class="field">
+          <span>复核人 *</span>
+          <input data-suggest="dri" name="Reviewer_Person" id="tr-conv-rev" placeholder="独立复核人员（不能与操作人相同）" disabled>
+        </label>
+      </div>
         <label class="field wide">
         <span data-transfer-notes>调拨用途 / 盘点原因<small class="optional">（选填）</small></span>
         <span data-scrap-info class="callout warn" hidden>退出正常使用，保留原批次及实物数量。实物销毁或回收后再从流水登记处置。</span>

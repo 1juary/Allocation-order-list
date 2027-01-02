@@ -7,14 +7,20 @@ const source = readFileSync('gas/Code.gs', 'utf8');
 test('GAS 保持单一源码文件，只保留当前数据库维护入口', () => {
   assert.equal(existsSync('gas/ops/DatabaseOps.gs'), false);
   assert.equal(existsSync('docs/GAS_RUNTIME_AND_OPS.md'), false);
-  for (const name of ['migrateAllocation50', 'migrateAllocation51', 'setupSheetsManually', 'initSchema_', 'configureAllocationPhotos']) {
+  for (const name of ['migrateAllocation56', 'auditAllocation55', 'setupSheetsManually', 'initSchema_', 'configureAllocationPhotos']) {
     assert.match(source, new RegExp(`function\\s+${name}\\s*\\(`), name);
   }
 });
 
-test('过时的 3.1–4.2 migration 链已经删除', () => {
-  for (const name of ['migrateAllocation31', 'migrateAllocation34', 'migrateAllocation35', 'migrateAllocation36', 'migrateAllocation38', 'migrateAllocation42']) {
-    assert.doesNotMatch(source, new RegExp(`migrateAllocation${name.slice(-2)}\\b`), name);
+test('过时的 3.1–5.4 migration 链与一次性 V1 维护脚本已经删除', () => {
+  for (const name of [
+    'migrateAllocation31', 'migrateAllocation34', 'migrateAllocation35', 'migrateAllocation36',
+    'migrateAllocation38', 'migrateAllocation42', 'migrateAllocation50', 'migrateAllocation51',
+    'migrateAllocation52', 'migrateAllocation53', 'migrateAllocation54',
+    'previewApprovedOrderRemovalV1', 'removeApprovedOrdersV1',
+    'previewFulfillmentReconciliationV1', 'applyFulfillmentReconciliationV1'
+  ]) {
+    assert.doesNotMatch(source, new RegExp(`\\b${name}\\b`), name);
   }
 });
 

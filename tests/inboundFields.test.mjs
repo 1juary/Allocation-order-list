@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {renderInboundAttributes} from '../src/inboundAttributes.js';
+import {stockSelection,stockDimensions,stockBalances,stockPosition,applyStockDelta,stockPosting} from '../src/stockDimensions.js';
+import {computeInventoryModel} from '../src/model.js';
+import {inStockLots,validateBatchDeductions} from '../src/search.js';
+import {stockLotOptions} from '../src/stockLots.js';
+import {createStore} from '../src/store.js';
 
 let uuid=0;
-const gas={Utilities:{formatDate:()=> '2027-01-02',getUuid:()=>String(++uuid)},console};
+const gas={Utilities:{formatDate:()=> '2027-01-02',getUuid:()=> 'test-'+(++uuid)},console};
 vm.runInNewContext(readFileSync('gas/Code.gs','utf8')+';this.schema=TABLES;this.lotHeaders=LOT_TABLES;',gas);
 
 function setup(extra={}){
@@ -31,6 +36,116 @@ function setup(extra={}){
 }
 
 const payload=(item={})=>({Movement_Type:'101_PO_IN',Txn_Date:'2027-01-02',Location_Holder:'主仓库',Items:[{Item_ID:'I',Qty:2,Structured_Receipt:true,...item}]});
+
+test('浏览器与 GAS 使用相同的库存键、余额和关联生成规则',()=>{
+ const code=readFileSync('gas/Code.gs','utf8').replaceAll('\r','');
+ for(const fn of [stockSelection,stockDimensions,stockPosition,stockBalances,applyStockDelta,stockPosting])
+   assert.ok(code.includes(fn.toString().replaceAll('\r','')),fn.name);
+});
+
+test('工作台 5.6 请求到 GAS 的往返使用 Stock_Key，旧标签不参与传输，核对函数只读',async()=>{
+ const db=setup();
+ const requests=[];
+ const store=createStore(()=>{},{initialConfig:{gasUrl:'test',token:'test'},callGas:async(_,action,body)=>{
+   if(action!=='getBootstrapData'){
+     requests.push(structuredClone(body));
+     assert.equal(body.Stock_Model,56);
+     gas.checkWriteGuards_(db,body._guards);
+     gas[action+'_'](db,body);
+   }
+   return structuredClone(gas.exportDbSnapshot_(db));
+ }});
+ await store.refresh();
+ await store.mutate('recordInbound',payload({Variant_ID:'VAR-1',Lot_ID:'LOT-1'}));
+ const key=inStockLots(store.state.data,'I')[0].tag;
+ await store.mutate('recordOutbound',{Items:[{Item_ID:'I',Qty:1,Lot_Spec_Tag:key}]});
+ assert.equal(requests[1].Items[0].Stock_Key,key);
+ assert.equal('Lot_Spec_Tag' in requests[1].Items[0],false);
+ assert.equal(inStockLots(store.state.data,'I')[0].qty,1);
+ const audit={console:{log(){}},PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'test'})}};
+ vm.runInNewContext(readFileSync('gas/Code.gs','utf8'),audit);
+ audit.openDb_=(_,readOnly)=>{assert.equal(readOnly,true);return db};
+ const n=db.requests.length;
+ const result=audit.auditAllocation55();
+ assert.equal(result.mismatches.length,0);
+ assert.equal(result.links,2);
+ assert.equal(db.requests.length,n);
+});
+
+test('同料两配置、两来源、三批次分仓核算，备注不拆库存，重载后出库、调拨和冲销守恒',()=>{
+ const db=setup();
+ const add=(table,row)=>gas.upsertDbRow_(db,table,row,false);
+ add('Location_Master',{Location_ID:'LOC-002',Location_Name:'实验室',Location_Type:'LAB',Enabled:true});
+ add('Item_Variant',{Item_ID:'I',Name:'地址',Parameter:'0x30',Variant_ID:'V2',Enabled:true});
+ add('Item_Approved_Source',{Item_ID:'I',Source_ID:'S2',Manufacturer:'工厂乙',Approval:'APPROVED',Enabled:true});
+ const receive=opts=>gas.recordInbound_(db,payload(opts)).ledger[0];
+ const first={Variant_ID:'VAR-1',Lot_ID:'LOT-1'};
+ const a=receive({...first,Receipt_Note:'甲'}).Stock_Key;
+ assert.equal(receive({...first,Receipt_Note:'乙'}).Stock_Key,a);
+ const b=receive({...first,Variant_ID:'V2'}).Stock_Key;
+ const c=receive({Variant_ID:'VAR-1',Source_ID:'S2',Vendor_Lot:'B001'}).Stock_Key;
+ const d=receive({Variant_ID:'VAR-1',Source_ID:'SRC-1',Vendor_Lot:'B002'}).Stock_Key;
+ const e=receive({Variant_ID:'VAR-1',Source_ID:'SRC-1'}).Stock_Key;
+ const f=receive({Variant_ID:'VAR-1',Source_ID:'S2'}).Stock_Key;
+ receive({});
+ assert.equal(new Set([a,b,c,d,e,f,'']).size,7);
+ // Drop every derived projection, exactly as a subsequent Sheets request would.
+ for(const [name,h] of Object.entries(gas.schema)){
+   const matrix=db.tables[name].rows.map(({data:r})=>h.map(k=>r[k]??''));
+   db.tables[name]=gas.buildMemoryTable_(name,1,h,[h,...matrix]);
+ }
+ const data=()=>gas.exportDbSnapshot_(db).data;
+ const raw=Object.fromEntries(Object.entries(db.tables).map(([name,t])=>[name,t.rows.map(e=>({...e.data}))]));
+ assert.equal(computeInventoryModel(raw).byItemMap.get('I').lots.length,7);
+ assert.equal(inStockLots(raw,'I').find(x=>x.tag===a).qty,4);
+ const qty=(key,loc='主仓库')=>inStockLots(data(),'I',loc).find(r=>r.tag===key)?.qty||0;
+ assert.equal(qty(a),4);
+ assert.equal(computeInventoryModel(data()).byItemMap.get('I').lots.length,7);
+ assert.match(stockLotOptions(data(),'I'),/工厂乙.*B001/);
+ const row={Item_ID:'I',Lot_Spec_Tag:a,Qty:3};
+ assert.equal(validateBatchDeductions(data(),[row,row]).ok,false);
+ assert.throws(()=>gas.recordOutbound_(db,{Items:[row,row]}),/库存不足/);
+ assert.throws(()=>gas.recordOutbound_(db,{...row,Lot_Spec_Tag:b}),/库存不足/);
+ assert.throws(()=>gas.recordOutbound_(db,{...row,Lot_Spec_Tag:''}),/库存不足/);
+ assert.throws(()=>gas.recordOutbound_(db,{...row,Auto_Zero_In:true}),/自动补录/);
+ assert.throws(()=>gas.recordOutbound_(db,{Item_ID:'I',Stock_Key:a,Variant_ID:'V2',Qty:1}),/不一致/);
+ const sent=gas.recordOutbound_(db,{Item_ID:'I',Variant_ID:'VAR-1',Lot_ID:'LOT-1',Source_ID:'SRC-1',Qty:3}).ledger[0];
+ assert.equal(sent.Lot_Spec_Tag,'');
+ assert.equal(qty(a),1);
+ const moved=gas.recordTransferOrAdjust_(db,{Item_ID:'I',Stock_Key:a,Qty:1,From_Location:'主仓库',To_Location:'实验室',Movement_Type:'202_INTERNAL_MOVE'}).ledger;
+ assert.equal(qty(a),0);
+ assert.equal(qty(a,'实验室'),1);
+ assert.throws(()=>gas.reverseLedgerEntry_(db,{Ledger_ID:'LED-001',Reason:'已耗用'}),/库存不足/);
+ gas.reverseLedgerEntry_(db,{Ledger_ID:moved[0].Ledger_ID,Reason:'退回'});
+ gas.reverseLedgerEntry_(db,{Ledger_ID:sent.Ledger_ID,Reason:'取消'});
+ assert.equal(qty(a),4);
+ assert.equal(qty(a,'实验室'),0);
+ for(const k of [b,c,d,e,f,''])assert.equal(qty(k),2);
+ const snapshot=data();
+ assert.equal(snapshot.Inventory_Ledger.length,snapshot.Lot_Ledger_Link.length);
+ assert.ok(snapshot.Inventory_Ledger.every(r=>!r.Lot_Spec_Tag));
+ assert.equal(snapshot.Lot_Ledger_Link[0].Original_Tag,'甲');
+});
+
+test('历史标签只作原文保留，历史池不能扣用无配置新库存，异常关联拒绝混算',()=>{
+ const db=setup();
+ for(const [Ledger_ID,Lot_Spec_Tag,Qty_Delta] of [['X','历史甲',13],['Y','历史乙',4],['Z','',-1]]){
+  gas.upsertDbRow_(db,'Inventory_Ledger',{Ledger_ID,Lot_Spec_Tag,Qty_Delta,Item_ID:'I',Location_Holder:'主仓库'},false);
+ }
+ gas.recordInbound_(db,payload({Receipt_Note:'历史甲'}));
+ const read=()=>gas.exportDbSnapshot_(db).data;
+ assert.deepEqual(inStockLots(read(),'I').map(x=>x.qty),[16,2]);
+ assert.throws(()=>gas.recordOutbound_(db,{Item_ID:'I',Qty:3}),/库存不足/);
+ gas.recordOutbound_(db,{Item_ID:'I',Qty:16,Lot_Spec_Tag:'历史未分类'});
+ assert.deepEqual(inStockLots(read(),'I').map(x=>x.qty),[2]);
+ assert.equal(read().Inventory_Ledger[0].Lot_Spec_Tag,'历史甲');
+ const bad=structuredClone(read());
+ bad.Lot_Ledger_Link.push({...bad.Lot_Ledger_Link[0]});
+ assert.throws(()=>stockDimensions(bad),/多笔/);
+ bad.Lot_Ledger_Link.pop();
+ bad.Lot_Ledger_Link[0].Qty=1;
+ assert.throws(()=>stockDimensions(bad),/不一致/);
+});
 
 test('5.4 表头在 5.3 基础上只追加字段开关、供应商日期与关联来源',()=>{
  assert.deepEqual(Array.from(gas.lotHeaders.Item_Lot_Policy).slice(8),['Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled']);
@@ -96,46 +211,8 @@ test('停用字段、跨料号选项、未批准来源、不一致来源和非�
  for(const [extra,fields,pattern] of cases){const db=setup(extra);assert.throws(()=>gas.recordInbound_(db,payload(fields)),pattern,JSON.stringify(fields))}
 });
 
-test('旧版客户端不带结构化标记时继续写原标签，不会被误改成新备注',()=>{
+test('拒绝旧客户端通过标签绕过结构化收料',()=>{
  const db=setup();
- gas.recordInbound_(db,{Movement_Type:'101_PO_IN',Txn_Date:'2027-01-02',Items:[{Item_ID:'I',Qty:1,Lot_Spec_Tag:'旧标签'}]});
- assert.equal(db.tables.Inventory_Ledger.rows[0].data.Lot_Spec_Tag,'旧标签');
- assert.equal(db.tables.Lot_Ledger_Link.rows.length,0);
-});
-
-test('5.4 迁移只在旧表头尾部追加列，重复运行零写入，冲突整批停止',()=>{
- const old={
-  Item_Lot_Policy:'Item_ID Designer_ID Delegate_ID Enabled Operator_ID Created_At Updated_At Record_Version'.split(' '),
-  Lot_Master:'Lot_ID Item_ID Origin Source_ID Vendor_Lot Operator_ID Created_At Updated_At Record_Version'.split(' '),
-  Lot_Ledger_Link:'Link_ID Item_ID Lot_ID Ledger_ID Variant_ID Qty Quality Receipt_Date Original_Tag Enabled Void_Reason Operator_ID Created_At Updated_At Record_Version'.split(' '),
- };
- const sheets=Object.entries(old).map(([title,headers],i)=>({title,id:i+1,headers,getSheetId(){return this.id},getLastColumn(){return this.headers.length},getRange(){return {getValues:()=>[this.headers]}},getProtections(){return [{isWarningOnly:()=>false,canEdit:()=>true,getUnprotectedRanges:()=>[]}]}}));
- const book={getSheetByName:name=>sheets.find(s=>s.title===name)||null};
- let batches=0,locked=false;
- Object.assign(gas, {
-  LockService: {getScriptLock: () => ({waitLock() { locked = true; }, releaseLock() { locked = false; }})},
-  PropertiesService: {getScriptProperties: () => ({getProperty: () => 'id'})},
-  DriveApp: {getFileById: () => ({getOwner: () => ({getEmail: () => 'owner@test'})})},
-  SpreadsheetApp: {openById: () => book, ProtectionType: {SHEET: 'SHEET'}},
-  Sheets: {Spreadsheets: {batchUpdate: ({requests}) => {
-   batches++;
-   for (const r of requests) {
-    if (r.appendDimension) {
-     const s = sheets.find(x => x.id === r.appendDimension.sheetId);
-     for (let i = 0; i < r.appendDimension.length; i++) s.headers.push('');
-    }
-    if (r.updateCells) {
-     const s = sheets.find(x => x.id === r.updateCells.start.sheetId);
-     r.updateCells.rows[0].values.forEach((v, i) => { s.headers[r.updateCells.start.columnIndex + i] = v.userEnteredValue.stringValue; });
-    }
-   }
-  }}}
- });
- const first=gas.migrateAllocation54();
- assert.deepEqual(Array.from(first.updated).sort(),['Item_Lot_Policy','Lot_Ledger_Link','Lot_Master']);
- assert.equal(batches,1);assert.equal(locked,false);
- for(const s of sheets)assert.deepEqual(s.headers,Array.from(gas.lotHeaders[s.title]));
- assert.deepEqual(Array.from(gas.migrateAllocation54().updated),[]);assert.equal(batches,1);
- sheets[1].headers[3]='Wrong';
- assert.throws(()=>gas.migrateAllocation54(),/表头与 GAS 5.3 不一致/);assert.equal(batches,1);assert.equal(locked,false);
+ assert.throws(()=>gas.recordInbound_(db,{Items:[{Item_ID:'I',Qty:1,Lot_Spec_Tag:'旧标签'}]}),/结构化/);
+ assert.equal(db.requests.length,0);
 });

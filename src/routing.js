@@ -1,4 +1,5 @@
-import {cleanLotTag,escapeHtml} from './model.js';
+import {stockLabel} from './stockDimensions.js?v=reserve56';
+import {cleanLotTag,escapeHtml} from './model.js?v=reserve56';
 
 export function bindDestination(form,data,enabled){
   const q=s=>form.querySelector(s), box=q('#ship-to'), order=q('#out-order-select');
@@ -115,7 +116,7 @@ export function returnBalances(data,item){
   const people=new Map();
   for(const r of data.Inventory_Ledger){
     if(r.Item_ID!==item||r.Location_Holder!=='个人借用仓'||r.Custodian_Partner_ID)continue;
-    const who=String(r.Holder_Person||'').trim(), lot=cleanLotTag(r.Lot_Spec_Tag);
+    const who=String(r.Holder_Person||'').trim(), lot=cleanLotTag(r.Stock_Key??r.Lot_Spec_Tag);
     if(!who)continue;
     if(!people.has(who))people.set(who,new Map());
     const lots=people.get(who);
@@ -139,7 +140,7 @@ export function bindReturn(form,data){
   function lots(){
     holder.value=person.value;
     const entries=[...(people.get(person.value)||[])];
-    select(batch,entries.map(([key,n],i)=>new Option(`${key||'常规无批次'} · 可归还 ${n}`,String(i+1))),'请选择批次');
+    select(batch,entries.map(([key,n],i)=>new Option(`${stockLabel(data,key)} · 可归还 ${n}`,String(i+1))),'请选择批次');
     batch.onchange=()=>{tag.value=entries[batch.selectedIndex-1]?.[0]||''};
     batch.onchange();
   }

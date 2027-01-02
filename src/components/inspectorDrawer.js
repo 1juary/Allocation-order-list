@@ -1,15 +1,17 @@
+import {requirementLabel} from '../reservations.js?v=reserve56';
+import {stockLabel,stockDescription} from '../stockDimensions.js?v=reserve56';
 import {helpDot} from './helpDot.js?v=drawer61';
 import {senderText} from './employees.js?v=drawer61';
 import {grip,sortedRows} from '../rowMove.js?v=sort36';
 import {sortBomChildren} from '../bomOrder.js?v=sort36';
 import {canCancelDelivery} from '../cancellation.js';
 import {orderProgress} from '../orderProgress.js';
-import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=prep1';
+import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=reserve56';
 import {thumb} from '../photos.js';
-import {nextStep} from '../assist.js';
+import {nextStep} from '../assist.js?v=reserve56';
 import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js?v=scrap52';
 import { icon } from '../icons.js';
-import { warehouseBalance } from '../dispatch.js';
+import { warehouseBalance } from '../dispatch.js?v=reserve56';
 import {
   classifyStockSeverity,
   buildProvenance,
@@ -19,7 +21,7 @@ import {
   MOVEMENT_META,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=prep1';
+} from '../model.js?v=reserve56';
 
 export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null) {
   const prov = buildProvenance(data, kind, id);
@@ -83,20 +85,22 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
 
     const stockTabHtml = `
       <div class="insp-section">
-        <span class="micro-label muted">库位与入库备注（历史）</span>
+        ${[...(inv?.allocation?.pools||[])].filter(([,p])=>p.demand).map(([v,p])=>
+          `<div class="callout"><strong>${escapeHtml(requirementLabel(data,{Config_Mode:v?'VARIANT':'STANDARD',Required_Variant_ID:v}))}</strong> · 主仓 ${p.physical} · 预留 ${p.reserved} · 可用 ${Math.max(0,p.physical-p.reserved)} · 缺 ${p.demand-p.reserved}</div>`).join('')}
+        <span class="micro-label muted">库位与库存明细</span>
         ${lots.length ? (() => {
           const holderMap = new Map();
           for (const r of allLedger) {
             if (r.Location_Holder !== '个人借用仓') continue;
             const hp = String(r.Holder_Person || '').trim();
             if (!hp) continue;
-            const locKey = `${String(r.Location_Holder || '主仓库').trim() || '主仓库'}\0${cleanLotTag(r.Lot_Spec_Tag)}`;
+            const locKey = `${String(r.Location_Holder || '主仓库').trim() || '主仓库'}\0${cleanLotTag(r.Stock_Key??r.Lot_Spec_Tag)}`;
             const sub = holderMap.get(locKey) || new Map();
             sub.set(hp, (sub.get(hp) || 0) + parseNum(r.Qty_Delta));
             holderMap.set(locKey, sub);
           }
           const sortedLots = sortedRows(lots, 'item-lots:' + item.Item_ID, l => JSON.stringify([l.loc,cleanLotTag(l.tag)]), cfg);
-          return drawerTable('库位与入库备注',['库位','入库备注（历史）','现存数量'],sortedLots.map(l=>{
+          return drawerTable('库位与库存明细',['库位','配置 / 来源 / 批次','现存数量'],sortedLots.map(l=>{
             const sub = holderMap.get(`${l.loc}\0${cleanLotTag(l.tag)}`);
             const activeHolders = sub ? [...sub.entries()].filter(([, q]) => q > 0) : [];
             const holderNote = activeHolders.length
@@ -104,13 +108,13 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               : '';
             return [
               `<div>${escapeHtml(l.loc)}</div>${holderNote}`,
-              escapeHtml(l.tag||'未填写备注'),
+              escapeHtml(stockLabel(data,l.tag)),
               `<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`
             ];
           }), {
             moveKey: 'item-lots:' + item.Item_ID,
             moveIds: sortedLots.map(l => JSON.stringify([l.loc,cleanLotTag(l.tag)])),
-            gripLabel: '移动库位备注展示顺序'
+            gripLabel: '移动库存记录展示顺序'
           });
         })() : `<p class="insp-empty-note muted">当前各库位均无结余</p>`}
       </div>
@@ -206,7 +210,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
             return `
               <li class="trace-node" data-dir="${d >= 0 ? 'in' : 'out'}" style="${isRev ? 'opacity:0.65;' : ''}">
                 <div>
-                  <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(mv.short)}${cleanLotTag(r.Lot_Spec_Tag) ? ` <span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}</div>
+                  <div class="mono"><strong>${escapeHtml(ledgerStamp(r))}</strong> · ${escapeHtml(mv.short)}${stockDescription(r) ? ` <span class="spec-inline mono">${escapeHtml(stockDescription(r))}</span>` : ''}</div>
                   <div class="muted" style="font-size:11.5px;display:flex;align-items:center;gap:0.32rem;flex-wrap:wrap;margin-top:0.12rem;">
                     <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                     <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
@@ -247,7 +251,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
           </div>
 
           <div class="insp-place-bar">${placePicker(data,'drawer',place)}</div>
-          ${deficits.length?`<div class="callout">请核对以下库存记录的入库和扣料流水${deficits.map(l=>`<div><strong>${escapeHtml(l.loc)} · ${escapeHtml(l.tag||'未填写备注')}　${l.qty} ${escapeHtml(unit)}</strong></div>`).join('')}</div>`:''}
+          ${deficits.length?`<div class="callout">请核对以下库存记录的入库和扣料流水${deficits.map(l=>`<div><strong>${escapeHtml(l.loc)} · ${escapeHtml(stockLabel(data,l.tag))}　${l.qty} ${escapeHtml(unit)}</strong></div>`).join('')}</div>`:''}
           <div class="insp-stock-hero">
             <div class="insp-stock-primary">
               <span class="insp-stock-kicker">${escapeHtml(placeName(place))}库存</span>
@@ -263,7 +267,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                 <small>${safetyStock <= 0 ? '未设置安全库存标准' : (localQty < 0 ? `库存异常 · 负库存 ${Math.abs(localQty)} ${escapeHtml(unit)}` : (localQty < safetyStock ? `低于安全库存 ${safetyStock-localQty} ${escapeHtml(unit)}` : (localQty === safetyStock ? '达到安全库存' : `高于安全库存 +${localQty-safetyStock} ${escapeHtml(unit)}`)))}</small>
               </div>
               <div class="insp-stat-cell">
-                <span>主仓可自由分配</span>
+                <span>主仓扣除待发后结余</span>
                 <strong class="mono" style="color:${atpColor}">${atpQty} ${escapeHtml(unit)}</strong>
                 <small title="${escapeHtml(allocSubText)}">${escapeHtml(allocSubText)}</small>
               </div>
@@ -408,9 +412,12 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                         const rem = Math.max(0, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty));
                         const metrics = progress.metrics(l, invMap.get(l.Item_ID));
                         const invEntry = invMap.get(l.Item_ID);
-                        const onHand = invEntry ? invEntry.localQty : 0;
+                        const allocation=invEntry?.allocation?.lines.get(l.Order_Line_ID);
+                        const onHand=allocation?.available??invEntry?.allocation?.free??invEntry?.localQty??0;
                         const readiness = place !== '主仓库' || !isOutbound
                           ? `<span>${escapeHtml(placeName(place))} ${placeQty(invEntry, place)}</span>`
+                          : allocation?.mode==='PENDING'?'待确认 · 暂停发货'
+                          : allocation?.variant!==undefined?`预留 ${allocation.reserved} · 缺 ${allocation.need-allocation.reserved}`
                           : (!done && isOutbound)
                             ? (onHand >= rem
                                 ? `<span style="color:var(--sage)">现货 ${onHand}</span>`
@@ -418,7 +425,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                                     ? `<button type="button" class="title-link" style="font-size:11px;color:var(--amber);" data-quick-assy-item="${escapeHtml(l.Item_ID)}">现存${onHand}·可组${invEntry.assemblableQty}</button>`
                                     : `<span style="color:var(--terracotta)">缺 ${Math.max(0, rem - onHand)}</span>`))
                             : '';
-                        const actionBtn = !done && cm.dir === 'INTERNAL'
+                        const actionBtn = allocation?.mode==='PENDING'?'待确认':!done && cm.dir === 'INTERNAL'
                           ? (order.Order_Category === 'PRODUCTION' ? '' : `<button type="button" class="sm" data-exec-move="${escapeHtml(l.Order_Line_ID)}">调拨</button>`)
                           : !done
                             ? (isInbound
@@ -433,6 +440,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                                 <div class="item-cell-text">
                                   <div class="ol-name">
                                     <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(l.Item_ID)}">${escapeHtml(it?.Item_Name || l.Item_ID)}</button>
+                                    ${l.Config_Mode?`<span class="spec-inline">${escapeHtml(requirementLabel(data,l))}</span>`:''}
                                     ${cleanLotTag(l.Spec_Variant) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(l.Spec_Variant))}</span>` : ''}
                                   </div>
                                   <div class="ol-meta mono muted">
@@ -650,7 +658,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
         </dl>
       </div>
       ${balances.length?`<section class="insp-section"><h3>委外代管库存 · 全部项目</h3>
-      ${balances.map(v=>`<div class="callout" data-movable="partner-custody:${escapeHtml(partner.Partner_ID)}" data-move-id="${escapeHtml(JSON.stringify([v.item,v.tag]))}">${grip('移动代管库存')}<strong>${escapeHtml(idx.itemsById[v.item]?.Item_Name||v.item)} · ${escapeHtml(v.tag)}</strong>
+      ${balances.map(v=>`<div class="callout" data-movable="partner-custody:${escapeHtml(partner.Partner_ID)}" data-move-id="${escapeHtml(JSON.stringify([v.item,v.tag]))}">${grip('移动代管库存')}<strong>${escapeHtml(idx.itemsById[v.item]?.Item_Name||v.item)} · ${escapeHtml(stockLabel(data,v.tag))}</strong>
         <p>代管 ${v.balance} ${escapeHtml(idx.itemsById[v.item]?.Unit)} · 发料 ${v.sent} · 消耗 ${v.used} · 损耗 ${v.lost} · 退料 ${v.returned}</p>
         ${[...v.orders].map(oid=>`<button type="button" class="sm" data-inspect-kind="order" data-inspect-id="${escapeHtml(oid)}">${escapeHtml(oid)}</button>`).join(' ')}
       </div>`).join('')}</section>`:''}
@@ -721,7 +729,7 @@ function movementTable(rows,items,label,unit,moveOpts=null){
     const it=items[r.Item_ID],qty=parseNum(r.Qty_Delta);
     return [
       `<button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">${escapeHtml(it?.Item_Name||r.Item_ID)}</button>`,
-      escapeHtml(cleanLotTag(r.Lot_Spec_Tag)||'—'),escapeHtml(r.Location_Holder||'主仓库'),
+      escapeHtml(stockDescription(r)||'—'),escapeHtml(r.Location_Holder||'主仓库'),
       `<strong style="color:var(--${qty<0?'terracotta':'sage'})">${qty>0?'+':''}${qty} ${escapeHtml(it?.Unit||unit)}</strong>`
     ];
   }),moveOpts?{...moveOpts,moveIds:rows.map(r=>r.Ledger_ID)}:null);

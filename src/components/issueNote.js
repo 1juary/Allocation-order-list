@@ -1,8 +1,8 @@
 import {grip} from '../rowMove.js';
 import {printCovers} from '../photos.js';
-import {cleanLotTag, escapeHtml as h} from '../model.js';
-import {businessDate,dispatchTotals} from '../dispatch.js';
-import {printSheet} from './deliveryNoteModal.js';
+import {cleanLotTag, escapeHtml as h} from '../model.js?v=reserve56';
+import {businessDate,dispatchTotals} from '../dispatch.js?v=reserve56';
+import {printSheet} from './deliveryNoteModal.js?v=reserve56';
 
 export function issueNotes(data,o,selected){
   const items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
@@ -18,7 +18,7 @@ export function issueNotes(data,o,selected){
     const key=r.Movement_Group_ID||r.Ledger_ID;
     if(!groups.has(key))groups.set(key,[]);
     if(selected&&!selected.has(r.Ref_Order_Line_ID))continue;
-    const line=row(r.Item_ID,r.Lot_Spec_Tag,r.Qty_Delta,r.Txn_Date);
+    const line=row(r.Item_ID,r.Stock_Label||r.Lot_Spec_Tag,r.Qty_Delta,r.Txn_Date);
     groups.get(key).push(line);actual.push(line);
   }
   if(actual.length){

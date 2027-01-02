@@ -1,16 +1,20 @@
+import {configRequirement,checkReservations} from './reservations.js?v=reserve56';
+import {planConfigConvert} from './configConvert.js?v=reserve56';
+import {stockSelection,stockDimensions,stockPosting,stockBalances,applyStockDelta} from './stockDimensions.js?v=reserve56';
+const stockActions=new Set(['recordInbound','recordOutbound','recordTransferOrAdjust','recordTransferBatch','recordConfigConvert','recordAssembly','recordProduction','recordSubcontract','disposeScrap','reverseLedgerEntry']);
 import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scrap52';
-import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
+import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js?v=reserve56';
 import {checkReceipt} from './receiving.js';
-import {checkShipment,personalAllocations} from './shipping.js?v=po52';
+import {checkShipment,personalAllocations} from './shipping.js?v=reserve56';
 import {createWriteLane} from './writeLane.js?v=lot62';
-import {planLotCatalog} from './lotRules.js?v=lot62';
-import {planProduction} from './production.js?v=prod31';
+import {planLotCatalog} from './lotRules.js?v=reserve56';
+import {planProduction} from './production.js?v=reserve56';
 import {validateRecipe, recipeLines} from './bom.js';
-import { businessDate } from './dispatch.js';
-import { planSubcontract } from './subcontract.js';
+import { businessDate } from './dispatch.js?v=reserve56';
+import { planSubcontract } from './subcontract.js?v=reserve56';
 import { callGas, loadConfig, saveConfig } from './api.js';
 import { createMockData } from './mock.js?v=scrap52';
-import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
+import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js?v=reserve56';
 import { createRequestId } from './submitLock.js';
 import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js?v=po52';
 import { orderPolicy, partnerRoleAllowed } from './orderPolicies.js?v=r7cpo1';
@@ -19,6 +23,7 @@ import { subcontractEligibility } from './subcontractEligibility.js?v=r7cpo1';
 const QUEUE_KEY = 'allocation_workbench_offline_queue_v2';
 // Normalize old server responses and local snapshots once at the boundary.
 export function normalizeCatalog(data){
+  if(data?.Lot_Ledger_Link)stockDimensions(data);
   for(const item of data?.Item_Master||[]){
     if(!('Drawing_Number' in item))item.Drawing_Number=item.Part_Number??'';
     delete item.Part_Number;
@@ -149,7 +154,7 @@ export function createStore(onChange, options = {}) {
     inspected: null,
     config: initialCfg,
     queue: readStorageJson(localStore, QUEUE_KEY, []),
-    data: hasGasConfig ? (normalizeCatalog(cachedSnap?.data) || structuredClone(EMPTY_DATA)) : createMockData(),
+    data: hasGasConfig ? (normalizeCatalog(cachedSnap?.data) || structuredClone(EMPTY_DATA)) : normalizeCatalog({...createMockData(),Lot_Ledger_Link:[]}),
     filters: initialFilters
   };
 
@@ -529,9 +534,6 @@ export function createStore(onChange, options = {}) {
           const lid = line.Order_Line_ID || nextLocalSeqId(state.data.Order_Line, 'Order_Line_ID', 'OL');
           const lIdx = state.data.Order_Line.findIndex(l => l.Order_Line_ID === lid);
           const originalLine=lIdx>=0?state.data.Order_Line[lIdx]:null;
-          const legacySpec=String(originalLine?.Spec_Variant||'').trim(),proposedSpec=String(line.Spec_Variant||'').trim();
-          if(originalLine?proposedSpec&&proposedSpec!==legacySpec:Boolean(proposedSpec))
-            throw Error('旧规格微变体已停用：新订单不能填写，历史明细只能保留原只读备注');
           const req = line.Line_Status==='Cancelled' && line.Requested_Qty===0 ? 0 : Math.max(1, parseNum(line.Requested_Qty || 1));
           const ful = parseNum(line.Fulfilled_Qty ?? (lIdx >= 0 ? state.data.Order_Line[lIdx].Fulfilled_Qty : 0));
           const computedStatus = line.Line_Status === 'Cancelled'
@@ -544,7 +546,8 @@ export function createStore(onChange, options = {}) {
             Order_ID: oid,
             Requested_Qty: req,
             Fulfilled_Qty: ful,
-            Spec_Variant: legacySpec,
+            Spec_Variant: originalLine?.Spec_Variant||'',
+            ...configRequirement(state.data,savedOrder.Order_Category,line,originalLine),
             Line_Status: computedStatus
           };
           if (savedOrder.PO_ID) {
@@ -615,7 +618,7 @@ export function createStore(onChange, options = {}) {
         const rec = {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today,
           Movement_Type: payload.Movement_Type || '101_PO_IN',
-          Item_ID: it.Item_ID, Lot_Spec_Tag: it.Structured_Receipt ? '' : cleanLotTag(it.Lot_Spec_Tag),
+          Item_ID: it.Item_ID, Lot_Spec_Tag: '',
           Qty_Delta: it.Qty, Location_Holder: it.Location_Holder || payload.Location_Holder || '主仓库',
           Ref_Order_ID: it.Ref_Order_ID || '', Ref_Order_Line_ID: it.Ref_Order_Line_ID || '',
           Shipment_ID: shpId, Source_Channel: payload.Source_Channel || '', Notes: payload.Notes || ''
@@ -641,7 +644,8 @@ export function createStore(onChange, options = {}) {
             lot={Lot_ID:createRequestId('LOT'),Item_ID:it.Item_ID,Origin:'BUY',Source_ID:effectiveSource,Vendor_Lot:it.Vendor_Lot,Vendor_Date:it.Vendor_Date||'',Vendor_Date_Type:it.Vendor_Date?it.Vendor_Date_Type:'',Operator_ID:'WebWorkbench',Record_Version:1};d.Lot_Master.push(lot);
           }
           if(it.Vendor_Date&&!it.Vendor_Lot&&!it.Lot_ID)throw Error('供应商日期必须随供应商批次填写');
-          if(variant||effectiveSource||lot||note){(d.Lot_Ledger_Link??=[]).push({Link_ID:createRequestId('LL'),Item_ID:it.Item_ID,Lot_ID:lot?.Lot_ID||'',Ledger_ID:rec.Ledger_ID,Variant_ID:variant?.Variant_ID||'',Source_ID:effectiveSource||'',Qty:it.Qty,Quality:'',Receipt_Date:rec.Txn_Date,Original_Tag:note,Enabled:true,Void_Reason:'',Operator_ID:'WebWorkbench',Record_Version:1})}
+          if(effectiveSource&&!d.Item_Approved_Source?.some(r=>r.Item_ID===it.Item_ID&&r.Source_ID===effectiveSource&&r.Enabled!==false&&r.Approval==='APPROVED'))throw Error('所选批次来源未获批准或已停用');
+          (d.Lot_Ledger_Link??=[]).push({Link_ID:createRequestId('LL'),Item_ID:it.Item_ID,Lot_ID:lot?.Lot_ID||'',Ledger_ID:rec.Ledger_ID,Variant_ID:variant?.Variant_ID||'',Source_ID:effectiveSource||'',Qty:it.Qty,Quality:'',Receipt_Date:rec.Txn_Date,Original_Tag:note,Enabled:true,Void_Reason:'',Operator_ID:'WebWorkbench',Record_Version:1})
         }
         bumpLocalOrderLine(state.data, it.Ref_Order_Line_ID, it.Qty);
       }
@@ -725,7 +729,7 @@ export function createStore(onChange, options = {}) {
       if(src?.Business_Type!=='SCRAP_MOVE'||src.Location_Holder!=='报废仓'||!Number.isSafeInteger(qty)||qty<=0||
         qty>scrapRemaining(ledger,src)||!String(payload.Reason||'').trim())throw Error('请核对报废凭证、处置数量和原因');
       ledger.push({Ledger_ID:nextLocalSeqId(ledger,'Ledger_ID','LED'),Txn_Date:today,Item_ID:src.Item_ID,
-        Lot_Spec_Tag:src.Lot_Spec_Tag,Movement_Type:'402_SCRAP_DISPOSAL',Location_Holder:'报废仓',
+        Lot_Spec_Tag:src.Stock_Key,Movement_Type:'402_SCRAP_DISPOSAL',Location_Holder:'报废仓',
         Qty_Delta:-qty,Business_Type:'SCRAP_DISPOSAL',Related_Ledger_ID:src.Ledger_ID,
         Source_Channel:'报废处置',Notes:src.Ledger_ID+' | '+payload.Reason});
       return;
@@ -764,15 +768,41 @@ export function createStore(onChange, options = {}) {
         });
         bumpLocalOrderLine(state.data, payload.Ref_Order_Line_ID, abs);
       } else {
+        const location=String(payload.Location_Holder||'').trim();
+        if(payload.Movement_Type!=='401_ADJUST'||!location||location==='个人借用仓'||!Number.isSafeInteger(qty)||!qty)
+          throw Error('请核对盘点凭证、仓位和非零整数数量');
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '401_ADJUST',
           Item_ID: payload.Item_ID, Lot_Spec_Tag: cleanLotTag(payload.Lot_Spec_Tag),
-          Qty_Delta: qty, Location_Holder: payload.Location_Holder || '主仓库',
+          Qty_Delta: qty, Location_Holder: location,
           Holder_Person: holderPerson,
           Source_Channel: '盘点修正', Notes: payload.Notes || '盘点盈亏修正'
         });
       }
       return { ok: true };
+    }
+
+    if (action === 'recordConfigConvert') {
+      const now = new Date().toISOString();
+      const groupId = 'CONV-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+      const plan = planConfigConvert(state.data, { ...payload, Txn_Date: payload.Txn_Date || today }, groupId);
+      const ledger = [];
+      for (const row of plan.rows) {
+        const lid = nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED');
+        const { _link, ...rest } = row;
+        const rec = { ...rest, Ledger_ID: lid, Created_At: now, Created_By: 'Demo' };
+        state.data.Inventory_Ledger.push(rec);
+        state.data.Lot_Ledger_Link = state.data.Lot_Ledger_Link || [];
+        state.data.Lot_Ledger_Link.push({
+          Link_ID: 'LL-' + lid, Ledger_ID: lid, Item_ID: rec.Item_ID,
+          Variant_ID: _link.Variant_ID || '', Source_ID: _link.Source_ID || '', Lot_ID: _link.Lot_ID || '',
+          Qty: Math.abs(Number(rec.Qty_Delta)), Quality: '', Receipt_Date: '', Original_Tag: '',
+          Enabled: true, Void_Reason: '', Operator_ID: 'Demo', Created_At: now, Updated_At: now, Record_Version: 1
+        });
+        ledger.push(rec);
+      }
+      stockDimensions(state.data);
+      return { ledger, groupId };
     }
 
     if (action === 'updateLedgerMeta') {
@@ -803,12 +833,22 @@ export function createStore(onChange, options = {}) {
           : [all[tIdx - 1], all[tIdx + 1]].filter(Boolean);
         const mate = mates.find(c =>
           c.Movement_Type === '202_INTERNAL_MOVE' &&
-          c.Item_ID === target.Item_ID &&
+          c.Item_ID === target.Item_ID && c.Stock_Key===target.Stock_Key &&
           c.Txn_Date === target.Txn_Date &&
           parseNum(c.Qty_Delta) === -parseNum(target.Qty_Delta) &&
           !String(c.Notes || '').includes('[已冲销]')
         );
         if(!mate)throw Error('未找到调拨配对流水，请核对记录');
+        group = [target, mate];
+      } else if (target.Movement_Type === '403_CONFIG_CONVERT') {
+        const mate = target.Movement_Group_ID
+          ? all.find(c => c !== target && c.Movement_Group_ID === target.Movement_Group_ID &&
+              c.Movement_Type === '403_CONFIG_CONVERT' && c.Item_ID === target.Item_ID &&
+              c.Location_Holder === target.Location_Holder &&
+              parseNum(c.Qty_Delta) === -parseNum(target.Qty_Delta) &&
+              !String(c.Notes || '').includes('[已冲销]'))
+          : null;
+        if (!mate) throw Error('未找到配置转换配对流水，请核对记录');
         group = [target, mate];
       }
       const reasonText = payload.Reason ? ` · 原因: ${String(payload.Reason).trim()}` : '';
@@ -820,7 +860,7 @@ export function createStore(onChange, options = {}) {
           Txn_Date: today,
           Movement_Type: orig.Movement_Type,
           Item_ID: orig.Item_ID,
-          Lot_Spec_Tag: cleanLotTag(orig.Lot_Spec_Tag),
+          Lot_Spec_Tag: orig.Stock_Key,
           Qty_Delta: -parseNum(orig.Qty_Delta),
           Location_Holder: orig.Location_Holder || '主仓库',
           Holder_Person: orig.Holder_Person || '',
@@ -940,6 +980,18 @@ export function createStore(onChange, options = {}) {
       return inFlightMutations.get(payloadLockKey);
     }
 
+    if(['recordOutbound','recordTransferOrAdjust','recordTransferBatch','recordAssembly'].includes(action)){
+      const select=r=>({...r,Lot_Spec_Tag:stockSelection(r)});
+      if(payload.Items)payload={...payload,Items:payload.Items.map(select)};
+      else if(payload.Components)payload={...payload,Components:payload.Components.map(select)};
+      else payload=select(payload);
+    }
+    if(action==='saveOrder'&&state.mode==='live'&&payload.lines?.some(l=>l.Config_Mode||l.Required_Variant_ID)&&!(Number(state.schemaVersion)>=5.6))
+      throw Error('订单配置需要 GAS 5.6，请先迁移并刷新工作台');
+    if(stockActions.has(action)&&state.mode==='live'){
+      if(!(Number(state.schemaVersion)>=5.6))throw Error('库存核算需要 GAS 5.6，请更新部署并刷新工作台');
+      payload={...payload,Stock_Model:56};
+    }
     const ledgerRows=state.data.Inventory_Ledger||[];
     const original=payload.Ledger_ID&&ledgerRows.find(r=>r.Ledger_ID===payload.Ledger_ID);
     const scrapRecord=original&&(original.Business_Type==='SCRAP_MOVE'||original.Business_Type==='SCRAP_DISPOSAL'||original.Location_Holder==='报废仓');
@@ -972,9 +1024,6 @@ export function createStore(onChange, options = {}) {
         mutOpts={...mutOpts,optimistic:false};
       }
     }
-    if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.4)&&
-       ((action==='recordOutbound'&&payload.Ship_To_Company)||(action==='recordTransferOrAdjust'&&payload.Operator_Person)))
-      throw Error('保存收货快照和调拨经办人需要 GAS 3.4，请升级并刷新');
     if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.5)&&
       (action==='saveEmployee'||['recordOutbound','archiveNote'].includes(action)&&
         ['Sender_Company','Sender_Name','Sender_Address','Sender_Phone'].some(k=>(payload.doc||payload)[k])))
@@ -982,8 +1031,6 @@ export function createStore(onChange, options = {}) {
     if(state.mode==='live'&&!(Number(state.schemaVersion)>=3.8)&&(action==='changeLoanTerms'||payload.Loan_Type||payload.Loan_Source_Ledger_ID))throw Error('请先部署 GAS 3.8 并刷新');
     if(action==='saveOrder'&&payload.order&&Object.prototype.hasOwnProperty.call(payload.order,'Default_Sender_Employee_ID')&&state.mode==='live'&&!(Number(state.schemaVersion)>=4.2))throw Error('保存订单默认发货人需要 GAS 4.2，请先完成表头迁移并部署新版本');
     if((action==='saveCustomerPO'||action==='convertCustomerPO'||(action==='saveOrder'&&payload.order?.PO_ID))&&state.mode==='live'&&!(Number(state.schemaVersion)>=5.1))throw Error('契约公司与交付对象分离需要 GAS 5.1，请先完成表结构迁移并部署新版本');
-    if(action==='recordTransferBatch'&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.7))
-      throw Error('多物料调拨需先部署 GAS 3.7 并刷新');
     if(action==='reverseLedgerEntry'){
       const ledger=state.data.Inventory_Ledger;
       const batch=ledger.find(r=>r.Ledger_ID===payload.Ledger_ID)?.Assembly_Batch_ID;
@@ -991,13 +1038,13 @@ export function createStore(onChange, options = {}) {
         throw Error('同一组装批号包含多笔产出，已阻止整批冲销，请核对历史流水');
     }
     if(action==='recordInbound'){
-      if(state.mode==='live'&&!(Number(state.schemaVersion)>=5.4)&&(payload.Structured_Receipt||payload.Items?.some(i=>i.Structured_Receipt)))
-        throw Error('来料配置字段需要先发布 GAS 5.4 并刷新页面');
+      if((payload.Items||[payload]).some(i=>!i.Structured_Receipt&&i.Lot_Spec_Tag))throw Error('请将旧标签填写到入库备注');
+      payload={...payload,Structured_Receipt:true,...(payload.Items?{Items:payload.Items.map(i=>({...i,Structured_Receipt:true}))}:{})};
       checkReceipt(state.data,payload);
     }
     if(action==='recordOutbound'){
-      const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));
-      if(holder&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.1))throw Error('个人直发需要 GAS 3.1，请升级后刷新');
+      if(payload.Auto_Zero_In&&(payload.Items||[payload]).some(i=>i.Lot_Spec_Tag))throw Error('自动补录不能指定库存记录');
+      checkShipment(state.data,payload,normalizeLocalParcelItems(payload));
     }
     if(state.mode==='live' && !(Number(state.schemaVersion)>=2.9) &&
       (payload.Holder_Person || payload.From_Location==='个人借用仓' || payload.To_Location==='个人借用仓' ||
@@ -1010,7 +1057,7 @@ export function createStore(onChange, options = {}) {
       if(payload.From_Location==='个人借用仓'){
         const available=state.data.Inventory_Ledger.reduce((n,r)=>n+(
           r.Location_Holder==='个人借用仓' && String(r.Holder_Person||'').trim()===person &&
-          r.Item_ID===payload.Item_ID && cleanLotTag(r.Lot_Spec_Tag)===cleanLotTag(payload.Lot_Spec_Tag)
+          r.Item_ID===payload.Item_ID && r.Stock_Key===cleanLotTag(payload.Lot_Spec_Tag)
           ? parseNum(r.Qty_Delta):0),0);
         if(available<Math.abs(Number(payload.Qty)))throw Error(person+' 在该批次可归还 '+available+'，请核对领用人和数量');
       }
@@ -1020,10 +1067,6 @@ export function createStore(onChange, options = {}) {
       (payload.order?.Order_Category==='PRODUCTION'||prev?.Order_Category==='PRODUCTION'));
     if(production){
       if(state.mode==='live'&&!(Number(state.schemaVersion)>=2.4))throw Error('请先部署 GAS 2.4 并刷新');
-      if(state.mode==='live'&&action==='recordProduction'&&payload.op==='finishReturn'&&!(Number(state.schemaVersion)>=2.5))throw Error('合并完工退料需要 GAS 2.5，请更新后刷新');
-      if(state.mode==='live'&&action==='recordProduction'&&['supplement','undoReturn'].includes(payload.op)&&!(Number(state.schemaVersion)>=3)){
-        throw Error('生产补料与撤销退料需要 GAS 3.0，请部署后刷新');
-      }
       if(action==='recordProduction')planProduction(state.data,payload,'preview');
       else{
         if(prev&&(!['INTERNAL','PRODUCTION'].includes(prev.Order_Category)||prev.Status!=='Open'||payload.order.Order_Category!=='PRODUCTION'))throw Error('仅待执行内部单可转产线单，领料后请使用生产管理');
@@ -1062,7 +1105,13 @@ export function createStore(onChange, options = {}) {
       if(flushingQueue)throw Error('正在核对历史补传，请稍后保存');
       if(Number(state.schemaVersion)>=2.7){
         const source=options.writeSource?.()||state.data;
-        return lane.run(action,payload,reqId,source,()=>{
+        if(stockActions.has(action)&&action!=='recordInbound'){
+          const wire=({Lot_Spec_Tag,...r})=>Lot_Spec_Tag===undefined?r:{...r,Stock_Key:Lot_Spec_Tag};
+          payload=wire(payload);
+          if(payload.Items)payload.Items=payload.Items.map(wire);
+          if(payload.Components)payload.Components=payload.Components.map(wire);
+        }
+        const completed=await lane.run(action,payload,reqId,source,()=>{
           const finish=options.beginWrite?.(label,action);
           epoch++;
           pendingBgSyncCount++;
@@ -1081,6 +1130,8 @@ export function createStore(onChange, options = {}) {
             finish?.(error);
           };
         });
+        if(completed.requestId===reqId)rememberCompletedRequest(dedupKey,completed);
+        return completed;
       }
       const useOptimistic = mutOpts.optimistic !== false;
       const rollbackData = useOptimistic ? structuredClone(state.data) : null;
@@ -1182,14 +1233,34 @@ export function createStore(onChange, options = {}) {
       return await syncPromise;
     }
 
+    if(action==='saveOrder'){
+      for(const line of payload.lines||[]){
+        const prior=state.data.Order_Line.find(l=>l.Order_Line_ID===line.Order_Line_ID);
+        if(line.Spec_Variant?.trim()&&line.Spec_Variant.trim()!==String(prior?.Spec_Variant||'').trim())
+          throw Error('旧规格微变体已停用：新订单不能填写，历史明细只能保留原只读备注');
+        configRequirement(state.data,(payload.order||payload).Order_Category,line,prior);
+      }
+    }
     const before=state.data.Inventory_Ledger.length;
-    const guarded=['recordInbound','recordOutbound','recordTransferBatch','recordTransferOrAdjust','reverseLedgerEntry'].includes(action);
-    const backup=guarded?structuredClone(state.data):null;
+    const guarded=stockActions.has(action);
+    const backup=guarded||action==='saveOrder'?structuredClone(state.data):null;
+    const dimensions=guarded?stockDimensions(state.data):null;
     let localRes;
     try{
       localRes=applyLocalMutation(action,payload);
       if(guarded){
         const ledger=state.data.Inventory_Ledger;
+        if(action!=='recordInbound'&&action!=='recordConfigConvert'){
+          checkReservations(backup,ledger.slice(before));
+          const balance=stockBalances(ledger.slice(0,before));
+          for(const row of ledger.slice(before)){
+            applyStockDelta(balance,row);
+            const link=stockPosting(row,dimensions);
+            if(link)(state.data.Lot_Ledger_Link??=[]).push({...link,Operator_ID:'WebWorkbench',Record_Version:1});
+            row.Lot_Spec_Tag='';
+          }
+        }
+        stockDimensions(state.data);
         for(const link of personalAllocations(ledger,ledger.slice(before))){
           const list=state.data.Inventory_Allocation??=[];
           list.push({...link,Allocation_ID:nextLocalSeqId(list,'Allocation_ID','AL')});
@@ -1252,7 +1323,7 @@ export function createStore(onChange, options = {}) {
       writeStorageJson(localStore, SNAPSHOT_KEY, null);
       state.mode = 'demo';
       state.initialLoading = false;
-      state.data = createMockData();
+      state.data = normalizeCatalog({...createMockData(),Lot_Ledger_Link:[]});
       lastDataSig = JSON.stringify(state.data);
       state.scope = 'ALL';
       state.lastError = '';
@@ -1274,6 +1345,8 @@ export function createStore(onChange, options = {}) {
     // requires the operator's reason in applyLocalMutation/mutate.
     const previewPayload=action==='reverseLedgerEntry'&&!String(payload.Reason||'').trim()?{...payload,Reason:'预览'}:payload;
     applyLocalMutation(action,previewPayload,{data});
+    if(action==='recordTransferOrAdjust'&&payload.Movement_Type==='401_ADJUST'&&payload.Lot_Spec_Tag)
+      applyStockDelta(stockBalances(data.Inventory_Ledger.slice(0,start)),data.Inventory_Ledger[start]);
     return data.Inventory_Ledger.slice(start);
   }
   async function saveLot(payload,key,requestId){

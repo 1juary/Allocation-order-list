@@ -35,7 +35,7 @@ function backend() {
   ctx.freeze();
   return ctx;
 }
-const job = (op,qty,batch,extra={})=>({op,qty,batch,line:'L',item:'A',date:'2026-01-01',...extra});
+const job = (op,qty,batch,extra={})=>({op,qty,batch,tag:'历史未分类',line:'L',item:'A',date:'2026-01-01',...extra});
 test('GAS and UI use identical subcontract rules',()=>{
   assert.ok(gas.replaceAll('\r','').includes(planSubcontract.toString().replaceAll('\r','')));
 });
@@ -63,7 +63,7 @@ test('GAS dispatches, FIFO settlement, loss, return, local assembly and sale',()
   assert.equal(stock('A').externalQty,18);
   assert.throws(()=>c.run(job('receive',20,'bad')),/不足/);
   c.run(job('return',18,'t'));
-  c.assemble({Parent_Item_ID:'C',Produce_Qty:80,Components:[{Item_ID:'B',Qty:80},{Item_ID:'b',Qty:80}]});
+  c.assemble({Parent_Item_ID:'C',Produce_Qty:80,Components:[{Item_ID:'B',Qty:80},{Item_ID:'b',Qty:80,Lot_Spec_Tag:'历史未分类'}]});
   c.ship({Item_ID:'C',Qty:80});
   assert.equal(stock('C').totalQty,0);
   assert.equal(stock('A').localQty,18);
@@ -82,10 +82,11 @@ test('live mode waits for GAS and never queues uncertain subcontract writes',asy
     calls++;throw Error('offline');
   }});
   st.state.data=fixture();
-  await assert.rejects(st.mutate('recordSubcontract',job('send',10,'a')),/2.2/);
-  st.state.schemaVersion='2.2';
+  for(const r of st.state.data.Inventory_Ledger)r.Stock_Key='历史未分类';
+  await assert.rejects(st.mutate('recordSubcontract',job('send',10,'a')),/5.6/);
+  st.state.schemaVersion='5.6';
   await assert.rejects(st.mutate('recordSubcontract',job('send',10,'b')),/offline/);
-  assert.equal(calls,1);
+  assert.equal(calls,2); // 同一请求重试一次，不进离线队列
   assert.equal(st.state.queue.length,0);
   assert.equal(st.state.data.Inventory_Ledger.length,2);
 });

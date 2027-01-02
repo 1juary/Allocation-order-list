@@ -2,8 +2,8 @@ import {senderFields,bindSender} from './employees.js?v=drawer61';
 import {defaultSenderForOrders} from '../senderInfo.js?v=sender52';
 import {formalDraft,shipmentDraft,formalEditor,formalSheet,formalText} from './formalDelivery.js?v=dnhead1';
 import { icon } from '../icons.js';
-import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js?v=prep1';
-import {businessDate,dispatchRows,dispatchTotals,groupDispatch,dispatchPO} from '../dispatch.js?v=po40';
+import {cleanLotTag, escapeHtml as h,computeInventoryModel} from '../model.js?v=reserve56';
+import {businessDate,dispatchRows,dispatchTotals,groupDispatch,dispatchPO} from '../dispatch.js?v=reserve56';
 import {createRequestId} from '../submitLock.js';
 
 const copies = {white:'存根联',pink:'客户联',yellow:'回单联'};
@@ -45,7 +45,7 @@ export function reprintShipment(data,id) {
     Number(r.Qty_Delta)<0 && !String(r.Notes).includes('[已冲销]')).map(r=>{
     const it=data.Item_Master.find(i=>i.Item_ID===r.Item_ID);
     return {id:r.Ledger_ID,item:r.Item_ID,order:r.Ref_Order_ID||'',date:r.Txn_Date,name:it?.Item_Name||r.Item_ID,
-      part:[r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '),unit:it?.Unit||'pcs',spec:cleanLotTag(r.Lot_Spec_Tag),qty:-Number(r.Qty_Delta)};
+      part:[r.Item_ID,it?.Drawing_Number].filter(Boolean).join(' · '),unit:it?.Unit||'pcs',spec:(r.Stock_Label||cleanLotTag(r.Lot_Spec_Tag)),qty:-Number(r.Qty_Delta)};
   });
   if(!rows.length) throw Error('没有未冲销的实际出库明细');
   return {Sender_Company:s.Sender_Company,Sender_Name:s.Sender_Name,Sender_Phone:s.Sender_Phone,Sender_Address:s.Sender_Address,rows,noteNo:id,date:s.Ship_Date,title:'实际出库记录',actual:true,company:s.Ship_To_Company||data.Partner_Master.find(p=>p.Partner_ID===s.Partner_ID)?.Partner_Name||s.Partner_ID,

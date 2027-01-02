@@ -1,5 +1,5 @@
-import {escapeHtml as h} from './model.js';
-import {productionLines} from './production.js';
+import {escapeHtml as h} from './model.js?v=reserve56';
+import {productionLines} from './production.js?v=reserve56';
 
 export const topics=[
  ['物料图册 · 上传图片和设置封面','master','打开物料详情，进入物料图册|选择或粘贴图片，首张默认作为封面|保存图片，打印领料单时可勾选「包含物料图片」'],
@@ -40,7 +40,7 @@ export function copyDraft(o,lines){
   const keys=['Project_ID','Partner_ID','Contact_ID','Our_DRI','Default_Sender_Employee_ID','Stage','Purpose_Background','Production_Location','Output_Item_ID'];
   return {order:Object.fromEntries(keys.map(k=>[k,o[k]])),
     lines:lines.filter(l=>l.Order_ID===o.Order_ID&&l.Line_Status!=='Cancelled')
-      .map(({Item_ID,Requested_Qty,Spec_Variant})=>({Item_ID,Requested_Qty,Spec_Variant}))};
+      .map(({Item_ID,Requested_Qty,Config_Mode,Required_Variant_ID})=>({Item_ID,Requested_Qty,...(Config_Mode?{Config_Mode,Required_Variant_ID}:{})}))};
 }
 export function nextStep(data,o,open){
   const id=h(o.Order_ID),cat=o.Order_Category;

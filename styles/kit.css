@@ -1319,3 +1319,16 @@ dialog .dialog-actions .photo-after {
     margin-bottom:var(--section-space,12px);
   }
 }
+
+#new-order-form .ol-requirement:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(135px, 1fr) minmax(130px, 1fr);
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 12px;
+}
+#new-order-form .ol-requirement select { min-width: 0; width: 100%; }
+@media (max-width: 560px) {
+  #new-order-form .ol-requirement:not([hidden]) { grid-template-columns: auto minmax(0,1fr); }
+  #new-order-form .ol-requirement small { grid-column: 1 / -1; }
+}

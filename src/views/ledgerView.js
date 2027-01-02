@@ -1,9 +1,10 @@
-import {loanList} from '../components/loanView.js';
-import {ledgerStamp} from '../model.js?v=scrap52';
-import {businessDate} from '../dispatch.js';
+import {stockDescription} from '../stockDimensions.js?v=reserve56';
+import {loanList} from '../components/loanView.js?v=reserve56';
+import {ledgerStamp} from '../model.js?v=reserve56';
+import {businessDate} from '../dispatch.js?v=reserve56';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {matchesPlace,placePicker,scrapRemaining} from '../warehouse.js?v=scrap52';
-import {matches} from '../search.js';
+import {matches} from '../search.js?v=reserve56';
 import {filterPopover} from '../components/filterPopover.js?v=drawer61';
 import {
   buildIndex,
@@ -12,7 +13,7 @@ import {
   filterLedgerByScope,
   MOVEMENT_META,
   parseNum
-} from '../model.js?v=scrap52';
+} from '../model.js?v=reserve56';
 
 function movementStateKey(group) {
   if (group === 'in') return 'done';
@@ -42,7 +43,7 @@ export function renderLedgerView(data, state) {
     if (q) {
       const it = itemsById[r.Item_ID];
       const shp = shipmentsById[r.Shipment_ID];
-      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${(allocations.get(r.Ledger_ID)||[]).map(a=>a.Source_Ledger_ID).join(' ')} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Operator_Person||''} ${r.Holder_Person || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
+      const hay = `${r.Item_ID} ${it?.Project_Code || ''} ${r.Ledger_ID} ${r.Movement_Group_ID||''} ${r.Related_Ledger_ID || ''} ${(allocations.get(r.Ledger_ID)||[]).map(a=>a.Source_Ledger_ID).join(' ')} ${ledgerStamp(r)} ${r.Movement_Type} ${it?.Item_Name || ''} ${it?.Drawing_Number || ''} ${it?.Alias_Names || ''} ${r.Stock_Label||''} ${r.Receipt_Note||''} ${r.Lot_Spec_Tag || ''} ${r.Location_Holder || ''} ${r.Operator_Person||''} ${r.Holder_Person || ''} ${r.Ref_Order_ID || ''} ${r.Shipment_ID || ''} ${shp?.Tracking_No || ''} ${r.Assembly_Batch_ID || ''} ${r.Source_Channel || ''} ${r.Notes || ''}`.toLowerCase();
       if (!matches(hay,q)) return false;
     }
     return true;
@@ -133,7 +134,7 @@ export function renderLedgerView(data, state) {
               <div class="item-meta-codes mono muted">
                 <span class="item-code-slot">料号：${escapeHtml(r.Item_ID)}</span>
                 <span class="item-draw-slot">图号：${escapeHtml(it?.Drawing_Number || '—')}</span>
-                ${cleanLotTag(r.Lot_Spec_Tag) ? `<span class="spec-inline mono">${escapeHtml(cleanLotTag(r.Lot_Spec_Tag))}</span>` : ''}
+                ${stockDescription(r) ? `<span class="spec-inline mono">${escapeHtml(stockDescription(r))}</span>` : ''}
               </div>
               ${it?.Alias_Names ? `<div class="item-meta-alias muted" title="别名：${escapeHtml(it.Alias_Names)}">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
             </div>

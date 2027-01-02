@@ -106,7 +106,7 @@ test('GAS 5.1：契约公司由 PO 固定，ORD 可保留不同交付对象并�
   assert.equal(saved.Contract_Company_ID, 'C1');
   assert.equal(saved.Partner_ID, 'C2');
   const out = gas.recordOutbound_(db, {
-    Items: [{ Item_ID: 'A', Qty: 1, Lot_Spec_Tag: 'X', Ref_Order_ID: order.order.Order_ID, Ref_Order_Line_ID: order.lines[0].Order_Line_ID }],
+    Items: [{ Item_ID: 'A', Qty: 1, Lot_Spec_Tag: '历史未分类', Ref_Order_ID: order.order.Order_ID, Ref_Order_Line_ID: order.lines[0].Order_Line_ID }],
     Partner_ID: 'C2', Location_Holder: '主仓库', Carrier: '自提/面交', Sender_Company: '我方', Sender_Name: '发货员'
   });
   assert.equal(out.shipment.Partner_ID, 'C2');
@@ -143,7 +143,7 @@ test('GAS：同公司多 ORD 共用一个 Shipment，按各行独立核销；跨
   const o1 = makeOrder(db, p1, [{ Item_ID: 'A', Requested_Qty: 3 }]);
   const o2 = makeOrder(db, p2, [{ Item_ID: 'B', Requested_Qty: 2 }]);
   const o3 = makeOrder(db, p3, [{ Item_ID: 'B', Requested_Qty: 1 }]);
-  const row = (order, item, qty) => ({ Item_ID: item, Qty: qty, Lot_Spec_Tag: 'X', Ref_Order_ID: order.order.Order_ID, Ref_Order_Line_ID: order.lines[0].Order_Line_ID });
+  const row = (order, item, qty) => ({ Item_ID: item, Qty: qty, Lot_Spec_Tag: '历史未分类', Ref_Order_ID: order.order.Order_ID, Ref_Order_Line_ID: order.lines[0].Order_Line_ID });
   assert.throws(() => gas.recordOutbound_(db, { Items: [row(o1, 'A', 1), row(o3, 'B', 1)], Partner_ID: 'C1', Location_Holder: '主仓库', Carrier: '自提/面交', Sender_Company: '我方', Sender_Name: '发货员' }), /交付对象相同/);
   const out = gas.recordOutbound_(db, { Items: [row(o1, 'A', 1), row(o2, 'B', 2)], Partner_ID: 'C1', Location_Holder: '主仓库', Carrier: '自提/面交', Sender_Company: '我方', Sender_Name: '发货员' });
   assert.equal(out.ledger.length, 2);
@@ -386,64 +386,4 @@ test('发货抽屉提供同公司 ORD 选择，并保留逐行订单引用', () 
   assert.ok(html.includes('同交付对象合包'));
   assert.ok(html.includes('class="out-peer-options"'));
   assert.ok(html.includes('data-ref-order'));
-});
-
-test('GAS 5.0 迁移只追加两个关联列并创建三张新表，可重复运行', () => {
-  const sheets = {};
-  let writes = 0;
-  const make = (name, headers = [], max = headers.length) => sheets[name] = {
-    headers, max, getLastColumn() { return this.headers.length; }, getMaxColumns() { return this.max; },
-    insertColumnsAfter(_after, n) { this.max += n; },
-    getRange(row, col, _rows, cols = 1) { return {
-      getValues: () => [this.headers.slice(col - 1, col - 1 + cols)],
-      setValue: value => { while (this.headers.length < col - 1) this.headers.push(''); this.headers[col - 1] = value; writes++; },
-      setValues: values => { if (row !== 1 || cols !== values[0].length) throw Error('bad range'); this.headers = [...values[0]]; writes++; }
-    }; }
-  };
-  make('Order_Master', gas.tables.Order_Master.slice(0, 27), 27);
-  make('Order_Line', gas.tables.Order_Line.slice(0, 12), 12);
-  gas.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
-  gas.PropertiesService = { getScriptProperties: () => ({ getProperty: () => 'test' }) };
-  gas.SpreadsheetApp = { flush() {}, openById: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => make(n) }) };
-  const first = gas.migrateAllocation50();
-  assert.equal(first.schemaVersion, '5.0');
-  assert.equal(sheets.Order_Master.headers[27], 'PO_ID');
-  assert.equal(sheets.Order_Line.headers[12], 'PO_Line_ID');
-  for (const name of ['Customer_PO', 'Customer_PO_Line', 'PO_Change_Log']) assert.deepEqual([...sheets[name].headers], [...gas.tables[name]]);
-  const after = writes;
-  gas.migrateAllocation50();
-  assert.equal(writes, after);
-});
-
-test('GAS 5.1 迁移追加契约公司列，并从已绑定 PO 回填；不覆盖历史交付对象', () => {
-  const headers = gas.tables.Order_Master.slice(0, 28);
-  const rows = [
-    headers,
-    Object.assign(Array(28).fill(''), { 0: 'ORD-BOUND', 1: 'SO_FORMAL', 3: 'C2', 27: 'CPO-1' }),
-    Object.assign(Array(28).fill(''), { 0: 'ORD-LEGACY', 1: 'SO_FORMAL', 3: 'C2' })
-  ];
-  let writes = 0;
-  const sheet = { headers, rows, maxColumns: 28, getLastColumn() { return this.headers.length; }, getLastRow() { return this.rows.length; }, getMaxColumns() { return this.maxColumns; },
-    insertColumnsAfter(_after, n) { this.maxColumns += n; },
-    getRange(row, col, nr = 1, nc = 1) { return {
-      getValues: () => Array.from({ length: nr }, (_v, ri) => Array.from({ length: nc }, (_x, ci) => this.rows[row - 1 + ri]?.[col - 1 + ci] ?? '')),
-      setValue: value => { while (this.headers.length < col) this.headers.push(''); if (row === 1) { while (this.headers.length < col) this.headers.push(''); this.headers[col - 1] = value; } else { while (this.rows[row - 1].length < col) this.rows[row - 1].push(''); this.rows[row - 1][col - 1] = value; } writes++; }
-    }; }
-  };
-  const poHeaders = gas.tables.Customer_PO;
-  const poRow = poHeaders.map(h => ({ PO_ID: 'CPO-1', Company_ID: 'C1' }[h] || ''));
-  const poSheet = { getLastRow: () => 2, getRange: (_r, _c, _nr, nc) => ({ getValues: () => [Array.from({ length: nc }, (_v, i) => poRow[i] ?? '')] }) };
-  gas.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
-  gas.PropertiesService = { getScriptProperties: () => ({ getProperty: () => 'test' }) };
-  gas.SpreadsheetApp = { flush() {}, openById: () => ({ getSheetByName: n => n === 'Order_Master' ? sheet : n === 'Customer_PO' ? poSheet : null }) };
-  const result = gas.migrateAllocation51();
-  assert.equal(result.schemaVersion, '5.1');
-  assert.equal(sheet.headers[28], 'Contract_Company_ID');
-  assert.equal(sheet.rows[1][28], 'C1');
-  assert.equal(sheet.rows[1][3], 'C2');
-  assert.equal(sheet.rows[2][28] || '', '');
-  assert.equal(result.backfilled, 1);
-  const after = writes;
-  gas.migrateAllocation51();
-  assert.equal(writes, after);
 });

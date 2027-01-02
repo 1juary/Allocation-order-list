@@ -29,8 +29,8 @@ export function planSubcontract(data, p, batch) {
         r.Custodian_Partner_ID && r.Related_Ledger_ID === src.Ledger_ID));
       const n = Math.min(amount, left);
       if (n <= 0) continue;
-      add(type,item,-n,clean(src.Lot_Spec_Tag),true,src.Ledger_ID);
-      if (type === '504_SUB_RETURN') add(type,item,n,clean(src.Lot_Spec_Tag),false,src.Ledger_ID);
+      add(type,item,-n,clean(src.Stock_Key??src.Lot_Spec_Tag),true,src.Ledger_ID);
+      if (type === '504_SUB_RETURN') add(type,item,n,clean(src.Stock_Key??src.Lot_Spec_Tag),false,src.Ledger_ID);
       amount -= n;
     }
     check(!amount, item + ' 本单委外余料不足，缺少 ' + amount);
@@ -49,7 +49,7 @@ export function planSubcontract(data, p, batch) {
       check(parts.some(r => r.Child_Item_ID === p.item), '只能发出本单我司必选子件');
       const tag = clean(p.tag);
       const balance = sum(ledger.filter(r => !r.Custodian_Partner_ID && r.Item_ID === p.item &&
-        (r.Location_Holder || '主仓库') === location && clean(r.Lot_Spec_Tag) === tag));
+        (r.Location_Holder || '主仓库') === location && clean(r.Stock_Key??r.Lot_Spec_Tag) === tag));
       check(balance >= qty, '本地所选规格库存不足，可用 ' + balance);
       add('501_SUB_SEND',p.item,-qty,tag,false);
       add('501_SUB_SEND',p.item,qty,tag,true);
@@ -60,7 +60,7 @@ export function planSubcontract(data, p, batch) {
         check(Number.isSafeInteger(n) && n > 0, 'BOM 用量异常');
         use(r.Child_Item_ID,n,'502_SUB_CONSUME');
       }
-      add('503_SUB_RECEIVE',line.Item_ID,qty,clean(line.Spec_Variant),false);
+      add('503_SUB_RECEIVE',line.Item_ID,qty,'',false);
     }
   }
   return rows;

@@ -490,7 +490,7 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   assert.ok(defaultPlannedDateFor('SO_FORMAL') > defaultPlannedDateFor('RD_SAMPLE'));
 
   const newModalHtml = renderOrderModalHtml(data, 'RD_SAMPLE');
-  assert.ok(newModalHtml.includes('在库 7 / 可分 4 pcs')); // ITM-004 live stock + ATP
+  assert.ok(newModalHtml.includes('在库 7 / 待发后结余 4 pcs')); // ITM-004 live stock + ATP
   assert.ok(newModalHtml.includes('id="inline-contact-box"'));
 
   // O1: Edit mode & RD_SAMPLE -> SO_FORMAL conversion mode in modal and inspector
@@ -584,6 +584,8 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
   });
   assert.equal((drawerHtml.match(/class="bom-edit-row parcel-item-row"/g) || []).length, 2);
 
+  // 测试订单的需求超过原演示余额，先按实际发货量收料。
+  await store.mutate('recordInbound',{Items:[{Item_ID:'ITM-001',Qty:5},{Item_ID:'ITM-003',Qty:10}]});
   const prevShipCount = data.Shipment_Header.length;
   const prevLedgerCount = data.Inventory_Ledger.length;
   await store.mutate('recordOutbound', {
@@ -592,8 +594,8 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
     Tracking_No: 'TRK-MULTI-888',
     Location_Holder: '主仓库',
     Items: [
-      { Item_ID: 'ITM-001', Lot_Spec_Tag: '标准版', Qty: 5, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-1' },
-      { Item_ID: 'ITM-003', Lot_Spec_Tag: '标准固件', Qty: 10, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-2' }
+      { Item_ID: 'ITM-001', Lot_Spec_Tag: '', Qty: 5, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-1' },
+      { Item_ID: 'ITM-003', Lot_Spec_Tag: '', Qty: 10, Ref_Order_ID: 'ORD-TEST-MULTI', Ref_Order_Line_ID: 'OL-TM-2' }
     ]
   });
 
@@ -665,7 +667,7 @@ test('UI Polish 1-5: grouped filter trays, aligned stock card bands, hero stock 
   assert.ok(itemInspHtml.includes('class="insp-stock-hero"'));
   assert.ok(itemInspHtml.includes('class="insp-stock-big mono"'));
   assert.ok(itemInspHtml.includes('齐套可组装'));
-  assert.ok(itemInspHtml.includes('可自由分配'));
+  assert.ok(itemInspHtml.includes('主仓扣除待发后结余'));
 });
 
 test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment tracking backfill, contact default exclusivity, internal move fulfillment, and ledger red-ink reversal', async () => {
@@ -740,7 +742,7 @@ test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment trac
   // 3) Shipment without tracking starts Pending -> backfilling Tracking_No promotes to In_Transit -> Delivered
   const outRes = await store.mutate('recordOutbound', {
     Item_ID: 'ITM-005',
-    Lot_Spec_Tag: '标准端子',
+    Lot_Spec_Tag: '历史未分类',
     Qty: 2,
     Partner_ID: 'PRT-001',
     Carrier: '顺丰',
@@ -765,7 +767,7 @@ test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment trac
   await store.mutate('recordTransferOrAdjust', {
     Movement_Type: '202_INTERNAL_MOVE',
     Item_ID: 'ITM-005',
-    Lot_Spec_Tag: '标准端子',
+    Lot_Spec_Tag: '历史未分类',
     Qty: 2,
     From_Location: '主仓库',
     To_Location: '实验室(孙工)',
@@ -786,6 +788,9 @@ test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment trac
   await assert.rejects(() => store.mutate('reverseLedgerEntry', { Ledger_ID: 'LED-015' }), /请勿重复操作/);
 
   // Assembly batch reversal reverses all 5 rows of ASSY-20261209-01 atomically
+  // 已发货及调出成品不能凭空冲销，先恢复成品库存。
+  await assert.rejects(store.mutate('reverseLedgerEntry',{Ledger_ID:'LED-010',Reason:'拆机'}),/库存不足/);
+  await store.mutate('reverseLedgerEntry',{Ledger_ID:'LED-011',Reason:'撤销发货'});
   const assyRev = await store.mutate('reverseLedgerEntry', { Ledger_ID: 'LED-010', Reason: '拆机退回散料' });
   assert.equal(assyRev.result.reversedCount, 5);
 
@@ -888,7 +893,8 @@ test('Anti-double-submit & Idempotency: lockFormOnce, withButtonLock, store in-f
     }
   });
 
-  const outboundPayload = { Item_ID: 'ITM-005', Lot_Spec_Tag: '标准端子', Qty: 5, Partner_ID: 'PRT-001' };
+  liveStore.state.schemaVersion='5.6';
+  const outboundPayload = { Item_ID: 'ITM-005', Lot_Spec_Tag: '历史未分类', Qty: 5, Partner_ID: 'PRT-001' };
   await Promise.all([
     liveStore.mutate('recordOutbound', outboundPayload, '发货出库', { requestId: 'FRM-OUT-1' }),
     liveStore.mutate('recordOutbound', outboundPayload, '发货出库', { requestId: 'FRM-OUT-1' }),
@@ -946,7 +952,7 @@ test('item inspector exposes all 4 stock movement buttons and secondary drawers/
   assert.match(itemHtml, /class="insp-action-label">库存操作/);
   assert.match(itemHtml, /class="insp-action-label">主数据/);
   assert.match(itemHtml, /预设；实际配置、来源、供应商批次和备注在收料入库时选择或登记/);
-  assert.match(itemHtml, /库位与入库备注（历史）/);
+  assert.match(itemHtml, /库位与库存明细/);
 
   const inHtml = renderActionDrawer('inbound', data, { Item_ID: 'ITM-004' });
   assert.match(inHtml, /value="ITM-004" selected/);

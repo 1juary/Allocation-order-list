@@ -1,11 +1,12 @@
+import {stockLabel} from '../stockDimensions.js?v=reserve56';
 import {watchImpact} from '../impact.js';
-import { businessDate } from '../dispatch.js';
-import {cleanLotTag, escapeHtml as h} from '../model.js';
-import { resolveDeductLotTag } from '../search.js';
+import { businessDate } from '../dispatch.js?v=reserve56';
+import {cleanLotTag, escapeHtml as h} from '../model.js?v=reserve56';
+import { resolveDeductLotTag } from '../search.js?v=reserve56';
 import { fixedLocations } from '../warehouse.js';
 import {lockFormOnce} from '../submitLock.js';
-import {planSubcontract} from '../subcontract.js';
-import {syncStockLotSelect} from '../stockLots.js?v=lot62';
+import {planSubcontract} from '../subcontract.js?v=reserve56';
+import {syncStockLotSelect} from '../stockLots.js?v=reserve56';
 
 export function bindSubcontract(store, open, toast) {
   document.addEventListener('click', e => {
@@ -50,7 +51,7 @@ export function bindSubcontract(store, open, toast) {
         if (!f.qty.value || (!f.location.disabled && !f.location.value)) return;
         try {
           out.textContent = planSubcontract(data,payload(),'preview').map(r =>
-            name(r.Item_ID)+' · '+r.Location_Holder+(cleanLotTag(r.Lot_Spec_Tag)?' · '+cleanLotTag(r.Lot_Spec_Tag):'')+' '+(r.Qty_Delta>0?'+':'')+r.Qty_Delta).join('\n');
+            name(r.Item_ID)+' · '+r.Location_Holder+(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)?' · '+stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag):'')+' '+(r.Qty_Delta>0?'+':'')+r.Qty_Delta).join('\n');
         } catch(err) { out.textContent = err.message; }
       }
       function sync() {

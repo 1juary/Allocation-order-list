@@ -1,4 +1,6 @@
-import { businessDate } from './dispatch.js';
+import {reservationPlan,requirementLabel} from './reservations.js?v=reserve56';
+import {ensureStockDimensions} from './stockDimensions.js?v=reserve56';
+import { businessDate } from './dispatch.js?v=reserve56';
 export const MOVEMENT_META = {
   '501_SUB_SEND': {label:'501 委外发料',short:'委外发料',tone:'amber',group:'move'},
   '502_SUB_CONSUME': {label:'502 委外耗料',short:'委外耗料',tone:'signal',group:'assy'},
@@ -18,7 +20,8 @@ export const MOVEMENT_META = {
   '301_ASSY_CONSUME': { label: '301 组装耗料', short: '组装耗料', tone: 'signal', group: 'assy' },
   '302_ASSY_PRODUCE': { label: '302 组装产出', short: '组装产出', tone: 'signal', group: 'assy' },
   '402_SCRAP_DISPOSAL': { label: '402 报废处置', short: '报废处置', tone: 'terracotta', group: 'adjust' },
-  '401_ADJUST': { label: '401 盘点修正', short: '盘点修正', tone: 'terracotta', group: 'adjust' }
+  '401_ADJUST': { label: '401 盘点修正', short: '盘点修正', tone: 'terracotta', group: 'adjust' },
+  '403_CONFIG_CONVERT': { label: '403 配置转换', short: '配置转换', tone: 'cobalt', group: 'adjust' }
 };
 
 export const ORDER_CATEGORY_META = {
@@ -178,7 +181,7 @@ function dataCacheStamp(data,includeBalances=false) {
   // inventory, reservations and names. Include every participating row; the
   // ledger can be large, so its full contents are only needed by balance models.
   return JSON.stringify({
-    im, om, ol, bm, pm, cm, sh,
+    im, om, ol, bm, pm, cm, sh, variants:data.Item_Variant,
     lg: includeBalances ? lg : lg.length
   });
 }
@@ -203,7 +206,7 @@ export function buildIndex(data) {
     (bomByParent[b.Parent_Item_ID] ||= []).push(b);
   }
   const customerPOsById=Object.fromEntries((data?.Customer_PO||[]).map(po=>[po.PO_ID,po]));
-  const res = { itemsById, partnersById, contactsById, shipmentsById, ordersById, linesByOrder, bomByParent, customerPOsById };
+  const res = { Item_Variant:data.Item_Variant, itemsById, partnersById, contactsById, shipmentsById, ordersById, linesByOrder, bomByParent, customerPOsById };
   if (data && typeof data === 'object') INDEX_CACHE.set(data, { stamp, value: res });
   return res;
 }
@@ -309,10 +312,11 @@ export function classifyOrderAlert(order, lines = [], todayStr = businessDate())
 
 /**
  * 聚合库存：
- * 1) slices: 按 Item_ID + Lot_Spec_Tag + Location_Holder 切片
+ * 1) slices: 按 Item_ID + Stock_Key + Location_Holder 切片
  * 2) byItem: 按 Item_ID 汇总总库存、批次分布、库位分布与安全库存预警状态
  */
 export function computeInventoryModel(data, scope = 'ALL') {
+  ensureStockDimensions(data);
   const stamp = dataCacheStamp(data,true);
   if (data && typeof data === 'object') {
     const cached = INV_MODEL_CACHE.get(data);
@@ -333,13 +337,14 @@ export function computeInventoryModel(data, scope = 'ALL') {
 
     const item = itemsById[row.Item_ID];
     if (scope !== 'ALL' && item && !matchesScope(item.Project_Code, scope)) continue;
-    const tag = cleanLotTag(row.Lot_Spec_Tag);
+    const tag = cleanLotTag(row.Stock_Key??row.Lot_Spec_Tag);
     const loc = String(row.Location_Holder || '主仓库').trim() || '主仓库';
-    const key = `${row.Item_ID}__${tag}__${loc}`;
+    const key = JSON.stringify([row.Item_ID,tag,loc]);
     const entry = sliceMap.get(key) || {
       Item_ID: row.Item_ID,
       item: item || { Item_ID: row.Item_ID, Item_Name: row.Item_ID, Drawing_Number: '', Unit: 'pcs', Project_Code: '', Is_Key_Focus: false, Safety_Stock: 0 },
-      Lot_Spec_Tag: tag,
+      Stock_Key: tag,
+      Stock_Label: row.Stock_Label||tag,
       Location_Holder: loc,
       Qty: 0,
       Last_Txn_Date: ''
@@ -353,7 +358,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
 
   // D2: 统计未完结单据的在途待收(inboundQty)与待发占用(reservedQty)
   const inboundByItem = new Map();
-  const reservedByItem = new Map();
+  const reservations=reservationPlan(data);
   for (const line of (data?.Order_Line || [])) {
     if (line.Line_Status === 'Done' || line.Line_Status === 'Cancelled') continue;
     const ord = ordersById[line.Order_ID];
@@ -362,8 +367,6 @@ export function computeInventoryModel(data, scope = 'ALL') {
     if (rem <= 0) continue;
     if (ord.Order_Category === 'SUBCONTRACT' || ord.Order_Category === 'PO_SUPPLIER' || ord.Order_Category === 'PO_ADHOC') {
       inboundByItem.set(line.Item_ID, (inboundByItem.get(line.Item_ID) || 0) + rem);
-    } else if (ord.Order_Category === 'SO_FORMAL' || ord.Order_Category === 'RD_SAMPLE') {
-      reservedByItem.set(line.Item_ID, (reservedByItem.get(line.Item_ID) || 0) + rem);
     }
   }
 
@@ -399,7 +402,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
     }
     group.totalQty += s.Qty;
     if (s.Qty !== 0) {
-      group.lots.push({ tag: s.Lot_Spec_Tag, loc: s.Location_Holder, qty: s.Qty });
+      group.lots.push({ tag: s.Stock_Key, loc: s.Location_Holder, qty: s.Qty });
     }
     if (s.Last_Txn_Date > group.lastTxnDate) group.lastTxnDate = s.Last_Txn_Date;
   }
@@ -407,7 +410,8 @@ export function computeInventoryModel(data, scope = 'ALL') {
   const items = Array.from(byItemMap.values()).map(g => {
     const ledgerCount = ledgerCounts.get(g.Item_ID) || 0;
     const inboundQty = inboundByItem.get(g.Item_ID) || 0;
-    const reservedQty = reservedByItem.get(g.Item_ID) || 0;
+    const allocation=reservations.items.get(g.Item_ID);
+    const reservedQty=allocation?.demand||0;
     const localQty = globalTotals.get(g.Item_ID) || 0;
     const externalQty = g.lots.filter(l=>l.loc.startsWith('委外仓·')).reduce((n,l)=>n+l.qty,0);
     const atpQty = localQty - reservedQty;
@@ -418,7 +422,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
     let assemblableQty = 0;
     if (reqRecipes.length > 0) {
       assemblableQty = Math.min(...reqRecipes.map(r => {
-        const childStock = Math.max(0, globalTotals.get(r.Child_Item_ID) || 0);
+        const childStock = Math.max(0, (globalTotals.get(r.Child_Item_ID)||0)-(reservations.items.get(r.Child_Item_ID)?.reserved||0));
         const perUnit = Math.max(1, parseNum(r.Qty_Per_Unit));
         return Math.floor(childStock / perUnit);
       }));
@@ -431,7 +435,7 @@ export function computeInventoryModel(data, scope = 'ALL') {
       inboundQty
     });
     const enriched = {
-      ...g, localQty, externalQty,
+      ...g, localQty, externalQty, allocation,
       ledgerCount,
       inboundQty,
       reservedQty,
@@ -483,6 +487,7 @@ export function filterLedgerByScope(data, scope = 'ALL') {
 }
 
 export function computeDashboardMetrics(data, scope = 'ALL') {
+  ensureStockDimensions(data);
   const stamp = dataCacheStamp(data,true);
   if (data && typeof data === 'object') {
     const cached = METRICS_CACHE.get(data);
@@ -572,7 +577,7 @@ export function buildPendingActionQueue(data, scope = 'ALL') {
         itemId: line.Item_ID,
         itemName: it?.Item_Name || line.Item_ID,
         unit: it?.Unit || 'pcs',
-        specVariant: line.Spec_Variant || '',
+        specVariant: requirementLabel(data,line)||line.Spec_Variant||'',
         remainingQty: rem,
         plannedDate: line.Planned_Date || ''
       });
@@ -597,6 +602,7 @@ export function findDuplicateActiveItemName(items, candidateName, excludeItemId 
 
 const SAME_DAY_CAUSAL_STAGE = {
   '401_ADJUST': 1,
+  '403_CONFIG_CONVERT': 2,
   '101_PO_IN': 1,
   '102_FREE_IN': 1,
   '301_ASSY_CONSUME': 2,

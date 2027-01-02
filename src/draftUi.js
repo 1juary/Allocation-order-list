@@ -67,6 +67,7 @@ export function captureDraftSnapshot(form, kind) {
       Item_ID: row.querySelector('.ol-item')?.value || '',
       generated: Boolean(row.dataset.planSignature),
       manualQty: row.dataset.planEdited==='1',
+      configuration: row.querySelector('.ol-config')?.value||'',
       Requested_Qty: row.querySelector('.ol-qty')?.value ?? '',
       Planned_Date: row.querySelector('.ol-date')?.value || ''
     }));
@@ -143,6 +144,8 @@ function restoreParcel(form, records) {
   const rows = ensureRows(form, '#parcel-lines-wrap', '.parcel-item-row', '#btn-add-parcel-row', Math.max(1, records.length));
   rows.forEach((row, i) => {
     const rec = records[i] || { Item_ID: '', Lot_Spec_Tag: '', Qty: '', Ref_Order_ID: '', Ref_Order_Line_ID: '' };
+    row.dataset.refOrder = rec.Ref_Order_ID || '';
+    row.dataset.refLine = rec.Ref_Order_Line_ID || '';
     const item = row.querySelector('.pi-item'), tag = row.querySelector('.pi-tag'), qty = row.querySelector('.pi-qty');
     if (item) { item.value = rec.Item_ID || ''; item.classList.toggle('is-placeholder', !item.value); fire(item); }
     if (tag) tag.value = rec.Lot_Spec_Tag ?? '';
@@ -153,8 +156,6 @@ function restoreParcel(form, records) {
       set('.ia-variant',rec.Variant_ID);set('.ia-source',rec.Source_ID);set('.ia-lot',rec.Vendor_Lot?'__new':rec.Lot_ID);
       if(rec.Vendor_Lot){set('.ia-vendor-lot',rec.Vendor_Lot);set('.ia-date-type',rec.Vendor_Date_Type);set('.ia-vendor-date',rec.Vendor_Date);const wrap=box.querySelector('.ia-new-lot');if(wrap)wrap.hidden=false}
     }
-    row.dataset.refOrder = rec.Ref_Order_ID || '';
-    row.dataset.refLine = rec.Ref_Order_Line_ID || '';
   });
 }
 
@@ -175,6 +176,12 @@ function restoreOrderLines(form, records) {
     const rec = records[i] || { Item_ID: '', Requested_Qty: '', Planned_Date: form.querySelector('#ord-planned-date')?.value || '' };
     const item = row.querySelector('.ol-item');
     if (item) { item.value = rec.Item_ID || ''; item.classList.toggle('is-placeholder', !item.value); fire(item); }
+    const config=row.querySelector('.ol-config');
+    if(config&&rec.configuration&&!config.disabled){
+      config.value=rec.configuration;
+      if(!config.value)config.value='PENDING';
+      fire(config);
+    }
     const qty = row.querySelector('.ol-qty'); if (qty) qty.value = rec.Requested_Qty ?? '';
     const date = row.querySelector('.ol-date'); if (date) { date.value = rec.Planned_Date || ''; if (date.value !== (form.querySelector('#ord-planned-date')?.value || '')) date.dataset.individual = '1'; }
   });

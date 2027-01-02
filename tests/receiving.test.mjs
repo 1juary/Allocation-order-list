@@ -31,7 +31,7 @@ function backend(){
       db.receipts.push(row.slice(0,3));stored=row[3];
     }}}
   });
-  return {submit:(requestId,payload=receipt)=>ctx.dispatch_({token:'test',action:'recordInbound',payload,requestId}),batches:()=>batches};
+  return {submit:(requestId,payload=receipt)=>ctx.dispatch_({token:'test',action:'recordInbound',payload:{...payload,Stock_Model:56,Items:payload.Items.map(i=>({...i,Structured_Receipt:true}))},requestId}),batches:()=>batches};
 }
 test('25 件分批收 10 + 15，重试同请求只记一次，收齐后不再推荐',()=>{
   const {submit,batches}=backend();

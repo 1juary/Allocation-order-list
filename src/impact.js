@@ -1,4 +1,4 @@
-import {inStockLots} from './search.js';
+import {inStockLots,availableLots} from './search.js?v=reserve56';
 import {cleanLotTag, escapeHtml as h} from './model.js';
 import {icon} from './icons.js?v=drawer56';
 
@@ -143,7 +143,8 @@ export function fillRemaining(form,data,toast){
           : row.querySelector('.pi-tag').value);
         const key=JSON.stringify([item,tag]);
         const qty=available.get(key)??(inStockLots(data,item,move?(p.From_Location||'主仓库'):p.Location_Holder).find(l=>l.tag===tag)?.qty||0);
-        n=Math.min(n,qty);
+        const limit=availableLots(data,item,move?(p.From_Location||'主仓库'):p.Location_Holder,line.Order_Line_ID).find(l=>l.tag===tag)?.qty||0;
+        n=Math.min(n,qty,limit);
         available.set(key,qty-n);
       }
       if(!(n>0))return toast('存在无可执行数量的行，请核对批次和余量。未修改数量');

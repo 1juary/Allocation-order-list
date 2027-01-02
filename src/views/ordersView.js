@@ -1,19 +1,20 @@
+import {requirementLabel} from '../reservations.js?v=reserve56';
 import {shipmentData,orderIds,shippingFilters,shippingFilterCount,reportView} from '../shipmentReport.js?v=prep1';
 import {sortCaption} from '../sharedSort.js';
 import {grip} from '../rowMove.js?v=sort36';
-import {dispatchPO} from '../dispatch.js?v=po40';
+import {dispatchPO} from '../dispatch.js?v=reserve56';
 import {readSequence} from '../orderSequence.js?v=sort36';
 import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
-import {issueEligibility} from '../components/issueNote.js';
+import {issueEligibility} from '../components/issueNote.js?v=reserve56';
 import {placePicker,placeQty,placeName} from '../warehouse.js?v=scrap52';
-import {matches,orderText} from '../search.js?v=prep1';
+import {matches,orderText} from '../search.js?v=reserve56';
 import { icon } from '../icons.js';
 import { renderCustomerPOView } from './customerPOView.js?v=prep1';
-import { orderReadiness } from '../orderReadiness.js';
+import { orderReadiness } from '../orderReadiness.js?v=reserve56';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js?v=prep1';
-import { businessDate, eligibleLine } from '../dispatch.js';
+import { businessDate, eligibleLine } from '../dispatch.js?v=reserve56';
 import { orderPolicy } from '../orderPolicies.js?v=r7cpo1';
 import { isUsableFrozenRecipe } from '../subcontractEligibility.js?v=r7cpo1';
 import {
@@ -26,7 +27,7 @@ import {
   ORDER_CATEGORY_META,
   orderStampInfo,
   parseNum
-} from '../model.js?v=prep1';
+} from '../model.js?v=reserve56';
 
 const STATUS_CN = {
   Open: '待执行',
@@ -81,7 +82,10 @@ function renderLineReadinessHint(line, isOutbound, invMap) {
   const rem = Math.max(0, parseNum(line.Requested_Qty) - parseNum(line.Fulfilled_Qty));
   if (rem <= 0) return '';
   const invEntry = invMap.get(line.Item_ID);
-  const onHand = invEntry ? invEntry.localQty : 0;
+  const allocation=invEntry?.allocation?.lines.get(line.Order_Line_ID);
+  if(allocation?.mode==='PENDING')return '<span class="mono stock-gap">待确认 · 暂停发货</span>';
+  const onHand=allocation?.available??invEntry?.allocation?.free??invEntry?.localQty??0;
+  if(allocation?.variant!==undefined)return `<span class="mono ${onHand<rem?'stock-gap':''}">已预留 ${allocation.reserved} · 缺 ${Math.max(0,rem-onHand)}</span>`;
   if (onHand >= rem) {
     return `<span class="mono" style="font-size:11px;color:var(--sage);">现货充足(${onHand})</span>`;
   }
@@ -298,7 +302,7 @@ export function renderOrdersView(data, state) {
         const cardPct = cardReq > 0 ? Math.min(100, Math.round((cardFul / cardReq) * 100)) : 0;
         const cardLines=active.map(l=>{
           const item=itemsById[l.Item_ID];
-          return `<div class="order-card-line"><span><strong>${escapeHtml(item?.Item_Name||l.Item_ID)}</strong>${cleanLotTag(l.Spec_Variant)?`<small>${escapeHtml(cleanLotTag(l.Spec_Variant))}</small>`:''}</span><span class="mono">${parseNum(l.Fulfilled_Qty)} / ${parseNum(l.Requested_Qty)} ${escapeHtml(item?.Unit||'件')}</span></div>`;
+          return `<div class="order-card-line"><span><strong>${escapeHtml(item?.Item_Name||l.Item_ID)}</strong>${(requirementLabel(data,l)||cleanLotTag(l.Spec_Variant))?`<small>${escapeHtml((requirementLabel(data,l)||cleanLotTag(l.Spec_Variant)))}</small>`:''}</span><span class="mono">${parseNum(l.Fulfilled_Qty)} / ${parseNum(l.Requested_Qty)} ${escapeHtml(item?.Unit||'件')}</span></div>`;
         }).join('');
         return `<div class="order-card-wrap" data-inspect-id="${escapeHtml(o.Order_ID)}"><button type="button" draggable="true" data-order-grip="${escapeHtml(o.Order_ID)}" class="order-grip" title="同一状态内移动订单" aria-label="调整卡片顺序">${icon('grip')}</button><button type="button" class="order-card" data-inspect-kind="order" data-inspect-id="${escapeHtml(o.Order_ID)}"
           data-selected="${state.inspected?.kind==='order' && state.inspected.id===o.Order_ID}">
@@ -415,7 +419,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               }
               const skuList=[...skuMap].map(([id,qty])=>({id,name:itemsById[id]?.Item_Name||id,qty}));
               const skuFull=skuList.map(x=>`${x.name} × ${x.qty}`).join('、');
-              const detailFull=(contentLines.length?contentLines:displayLines).map(l=>`${itemsById[l.Item_ID]?.Item_Name||l.Item_ID}${l.Spec_Variant?' · '+l.Spec_Variant:''} × ${parseNum(l.Requested_Qty)||parseNum(l.Original_Requested_Qty)}`).join('；');
+              const detailFull=(contentLines.length?contentLines:displayLines).map(l=>`${itemsById[l.Item_ID]?.Item_Name||l.Item_ID}${l.Config_Mode||l.Spec_Variant?' · '+(requirementLabel(data,l)||l.Spec_Variant):''} × ${parseNum(l.Requested_Qty)||parseNum(l.Original_Requested_Qty)}`).join('；');
               const skuLead=skuList.slice(0,2).map(x=>`${x.name} × ${x.qty}`).join('、');
               const progressLines=displayLines.filter(l=>l.Line_Status!=='Cancelled');
               const progressUnits=new Set(progressLines.map(l=>itemsById[l.Item_ID]?.Unit||'件'));
@@ -434,7 +438,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
               const isTempReference=linkedPo?.PO_Type==='TEMP';
               const referenceLabel=linkedPo?(isTempReference?'临时 TMP':'正式 PO'):'外部单号';
               const referenceClass=linkedPo?(isTempReference?'is-tmp':'is-po'):'is-external';
-              const readiness=orderReadiness(o,displayLines,id=>invMap.get(id)?.localQty||0,itemsById);
+              const readiness=orderReadiness(o,displayLines,id=>invMap.get(id)?.allocation?.free??invMap.get(id)?.localQty??0,itemsById,l=>invMap.get(l.Item_ID)?.allocation?.lines.get(l.Order_Line_ID));
               const visibleCount=(contentLines.length?contentLines:displayLines).length;
               const contentHeadline=!skuList.length?'暂无物料':visibleCount<=1?skuList[0].name:`${skuList[0].name} 等 ${visibleCount} 项`;
               // Any order with more than one visible line gets an explicit disclosure.
@@ -480,8 +484,8 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                     </div>
                     <div class="line-spec">
                       ${progress.prod&&(l.Line_Type==='SUPPLEMENT'||(!l.Line_Type&&String(l.Notes||'').startsWith('【生产补料】')))?'<b class="prod-extra">补料</b> ':''}
-                      ${cleanLotTag(l.Spec_Variant)?`<strong>${escapeHtml(cleanLotTag(l.Spec_Variant))}</strong>`:''}
-                      ${!sameItem||!cleanLotTag(l.Spec_Variant)?`<span>${escapeHtml(it?.Item_Name||l.Item_ID)}</span>`:''}
+                      ${(requirementLabel(data,l)||cleanLotTag(l.Spec_Variant))?`<strong>${escapeHtml((requirementLabel(data,l)||cleanLotTag(l.Spec_Variant)))}</strong>`:''}
+                      ${!sameItem||!(requirementLabel(data,l)||cleanLotTag(l.Spec_Variant))?`<span>${escapeHtml(it?.Item_Name||l.Item_ID)}</span>`:''}
                     </div>
                     <div class="line-stock">${readinessHtml}</div>
                     <div class="fulfill-meter">
@@ -490,7 +494,7 @@ ${visibleEntries.length ? visibleEntries.map(({ o, lines, alert, stamp, progress
                     </div>
                     ${inheritedTiming ? '' : `<div class="line-batch-schedule"><span class="line-date mono">${escapeHtml(lineDate||'—')}</span><span class="line-timing" data-level="${escapeHtml(lineDateLevel)}">${escapeHtml(timing)}</span></div>`}
                     <div class="line-action">
-                      ${lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
+                      ${lineOpen&&l.Config_Mode==='PENDING'?'待确认':lineOpen && !isInternal && o.Order_Category!=='SUBCONTRACT' ?
                         `<button type="button" class="line-exec" data-exec-${isInbound?'in':'out'}="${escapeHtml(l.Order_Line_ID)}">${isInbound?'到货':'发货'}</button>`:
                         (lineOpen && o.Order_Category==='INTERNAL' ?
                           `<button type="button" class="line-exec" data-exec-move="${escapeHtml(l.Order_Line_ID)}">调拨</button>` :

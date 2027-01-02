@@ -1,15 +1,16 @@
+import {stockLabel} from '../stockDimensions.js?v=reserve56';
 import {helpDot} from './helpDot.js?v=drawer61';
 import {icon} from '../icons.js';
-import {inStockLots} from '../search.js';
+import {availableLots} from '../search.js?v=reserve56';
 import {grip} from '../rowMove.js';
-import {cleanLotTag, ledgerStamp} from '../model.js';
+import {cleanLotTag, ledgerStamp} from '../model.js?v=reserve56';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {watchImpact} from '../impact.js';
 import {suggestFinish,allocateFinish} from '../finish.js';
-import {escapeHtml as h} from '../model.js';
-import {businessDate} from '../dispatch.js';
-import {productionLines,planProduction} from '../production.js?v=prod31';
-import {printSheet} from './deliveryNoteModal.js';
+import {escapeHtml as h} from '../model.js?v=reserve56';
+import {businessDate} from '../dispatch.js?v=reserve56';
+import {productionLines,planProduction} from '../production.js?v=reserve56';
+import {printSheet} from './deliveryNoteModal.js?v=reserve56';
 import {lockFormOnce} from '../submitLock.js';
 
 const labels={issue:'登记领料',supplement:'生产补料',undoReturn:'撤销退料',finish:'生产完工',return:'余料退仓',loss:'登记损耗',close:'生产结案'};
@@ -29,6 +30,7 @@ export async function openProduction(store,open,toast,id){
   const data=store.state.data, order=data.Order_Master.find(o=>o.Order_ID===id);
   if(order?.Order_Category!=='PRODUCTION')return toast('生产单已变化，请重新选择','info');
   const lines=productionLines(data,order), loc=order.Production_Location||'产线仓';
+  for(const x of lines)x.stock=new Map(availableLots(data,x.line.Item_ID).map(l=>[l.tag,l.qty]));
   const readOnly=['Done','Cancelled'].includes(order.Status);
   const items=new Map(data.Item_Master.map(i=>[i.Item_ID,i]));
   const name=id=>h(items.get(id)?.Item_Name||id);
@@ -61,7 +63,7 @@ export async function openProduction(store,open,toast,id){
         <button type="button" data-print>打印草稿 / PDF</button><button class="primary" type="submit">确认登记</button></div>
     </form>`}
     <details><summary>生产流水与单据补打（${history.length} 条流水）</summary>
-    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(ledgerStamp(r))} · ${h(r.Source_Channel)} ${h(r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)}${cleanLotTag(r.Lot_Spec_Tag)?' · '+h(cleanLotTag(r.Lot_Spec_Tag)):''} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
+    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(ledgerStamp(r))} · ${h(r.Source_Channel)} ${h(r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)}${stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)?' · '+h(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)):''} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
       ${r.Location_Holder===loc&&!r.Related_Ledger_ID&&/^60[12]_/.test(r.Movement_Type)?`<button type="button" data-reprint="${i}">补打本批${r.Source_Channel==='生产补料'?'补料':r.Qty_Delta>0?'领料':'退料'}单</button>`:''}${reversed.has(r.Ledger_ID)?' · 已撤销':''}
       ${!readOnly&&upgraded&&groups.includes(r.Movement_Group_ID)&&returns.find(t=>t.Movement_Group_ID===r.Movement_Group_ID)===r?`<button type="button" data-undo="${h(r.Movement_Group_ID)}">撤销本批退料</button>`:''}</p>`).join('')}</details>
     </div>`,(body,dlg)=>{
@@ -72,7 +74,7 @@ export async function openProduction(store,open,toast,id){
       stage.innerHTML=`<section class="dn-sheet"><h2>${title}${draft?' · 草稿':''}</h2>
         <p>${h(id)} · ${h(date)} · ${h(order.Our_DRI)} · ${issue?'主仓库 → '+h(loc):h(loc)+' → 主仓库'}</p>
         <table class="dn-table" style="width:100%"><thead><tr><th>料号 / 图号</th><th>名称</th><th>批次</th><th>数量</th><th>单位</th></tr></thead>
-        <tbody>${rows.map(r=>`<tr><td>${h([r.Item_ID,items.get(r.Item_ID)?.Drawing_Number].filter(Boolean).join(' · '))}</td><td>${name(r.Item_ID)}</td><td>${h(cleanLotTag(r.Lot_Spec_Tag)||'—')}</td><td>${Math.abs(r.Qty_Delta)}</td><td>${h(items.get(r.Item_ID)?.Unit||'pcs')}</td></tr>`).join('')}</tbody></table>
+        <tbody>${rows.map(r=>`<tr><td>${h([r.Item_ID,items.get(r.Item_ID)?.Drawing_Number].filter(Boolean).join(' · '))}</td><td>${name(r.Item_ID)}</td><td>${h(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)||'—')}</td><td>${Math.abs(r.Qty_Delta)}</td><td>${h(items.get(r.Item_ID)?.Unit||'pcs')}</td></tr>`).join('')}</tbody></table>
         <footer>仓库签字 ______________　产线签字 ______________</footer></section>`;
       printSheet(stage);
     }
@@ -113,12 +115,12 @@ export async function openProduction(store,open,toast,id){
       const [material,lot,amount,remove]=row.children;
       material.onchange=()=>{
         material.classList.toggle('is-placeholder',!material.value);
-        const lots=inStockLots(data,material.value);
+        const lots=availableLots(data,material.value);
         lot.disabled=!lots.length;
         amount.disabled=!lots.length;
         lot.innerHTML=!material.value?'<option value="">请先选择物料</option>':!lots.length?'<option value="">主仓无库存</option>':
           (lots.length>1?'<option value="">选择批次</option>':'')+lots.map((l,i)=>
-            `<option value="${i+1}" data-tag="${h(l.tag)}" data-max="${l.qty}">${h(l.tag||'常规无批次')} · 可领 ${l.qty} ${h(l.unit)}</option>`).join('');
+            `<option value="${i+1}" data-tag="${h(l.tag)}" data-max="${l.qty}">${h(stockLabel(data,l.tag))} · 可领 ${l.qty} ${h(l.unit)}</option>`).join('');
         lot.onchange();
       };
       lot.onchange=()=>{
@@ -170,7 +172,7 @@ export async function openProduction(store,open,toast,id){
         }).join('')}</select></label><div data-undo-list></div>`;
         f.sourceGroup.onchange=()=>{
           q('[data-undo-list]').innerHTML=returns.filter(r=>r.Movement_Group_ID===f.sourceGroup.value)
-            .map(r=>`<p>${name(r.Item_ID)} · ${h(r.Lot_Spec_Tag||'常规无批次')} × ${-r.Qty_Delta}</p>`).join('');
+            .map(r=>`<p>${name(r.Item_ID)} · ${h(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag))} × ${-r.Qty_Delta}</p>`).join('');
         };
         return;
       }
@@ -179,10 +181,11 @@ export async function openProduction(store,open,toast,id){
         if(issue?!remaining:!x.left)return '';
         const lots=[...(issue?x.stock:x.lots)].filter(([,qty])=>qty>0);
         if(!lots.length)return `<p>${name(x.line.Item_ID)} · 主仓暂无可领批次</p>`;
-        return lots.map(([tag,n])=>`<label class="prod-row" data-movable="">${grip("移动领退料明细")}<span>${name(x.line.Item_ID)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}<small>${tag?'批次 '+h(tag):'常规无批次'} · ${issue?'主仓 '+n+' / 待领 '+remaining:'产线剩余 '+n} ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></span>
+        return lots.map(([tag,n])=>`<label class="prod-row" data-movable="">${grip("移动领退料明细")}<span>${name(x.line.Item_ID)}${cleanLotTag(x.line.Spec_Variant)?' · '+h(cleanLotTag(x.line.Spec_Variant)):''}<small>${h(stockLabel(data,tag))} · ${issue?'主仓 '+n+' / 待领 '+remaining:'产线剩余 '+n} ${h(items.get(x.line.Item_ID)?.Unit||'')}</small></span>
           <input type="number" data-take="${i}" data-tag="${h(tag)}" min="0" step="1" max="${issue?Math.min(remaining,n):n}" placeholder="本次数量"></label>`).join('');
       }).join('')||'<p>暂无可操作的物料</p>';
-      if(issue)fillAvailable();
+      // Never silently split a production issue across different configurations.
+      if(issue&&lines.every(x=>[...x.stock.values()].filter(n=>n>0).length<=1))fillAvailable();
       if(finish){
         const cells=lines.map((x,i)=>{
           const lots=[...x.lots].filter(([,n])=>n>0);
@@ -191,7 +194,7 @@ export async function openProduction(store,open,toast,id){
           const title=`<td>${lineName(x)}<small>${h(x.line.Item_ID)} · ${h(x.line.Spec_Variant||'')}</small></td>`;
           if(!lots.length)return `<tr>${title}${historyCells}<td>0</td><td colspan="4">本单暂无余料</td></tr>`;
           return lots.map(([tag,n],j)=>`<tr><td>${lineName(x)}
-            <small>${h(x.line.Item_ID)} · ${h(tag||'常规无批次')} · ${h(items.get(x.line.Item_ID)?.Unit||'pcs')}</small></td>
+            <small>${h(x.line.Item_ID)} · ${h(stockLabel(data,tag))} · ${h(items.get(x.line.Item_ID)?.Unit||'pcs')}</small></td>
             ${j===0?historyCells:''}<td>${n}</td>
             <td><input type="number" data-take="${i}" data-tag="${h(tag)}" min="0" max="${n}" step="1" aria-label="生产耗用"></td>
             <td data-limit></td><td><input type="number" aria-label="本次退回主仓" data-back-qty min="0" step="1" required></td>
@@ -355,7 +358,7 @@ export async function openProduction(store,open,toast,id){
         if(transfers.length){
           const undo=p.op==='undoReturn';
           const action=undo?'撤销整批退料，主仓 → 本单产线':'确认实物已退回，产线 → 主仓';
-          const details=transfers.map(r=>`${items.get(r.Item_ID)?.Item_Name||r.Item_ID} · ${r.Lot_Spec_Tag||'常规无批次'} × ${Math.abs(r.Qty_Delta)} ${items.get(r.Item_ID)?.Unit||''}`);
+          const details=transfers.map(r=>`${items.get(r.Item_ID)?.Item_Name||r.Item_ID} · ${stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)} × ${Math.abs(r.Qty_Delta)} ${items.get(r.Item_ID)?.Unit||''}`);
           const produced=p.op==='finishReturn'?`完工入库：${items.get(p.output)?.Item_Name} × ${p.qty}\n`:'';
           if(!window.confirm(`${id} · ${action}？\n${produced}${details.join('\n')}`))return false;
         }

@@ -22,7 +22,7 @@ function fixture(){
  const db={tables:{},requests:[],useApi:true};
  for(const [name,h] of Object.entries(ctx.schema))
    db.tables[name]=ctx.buildMemoryTable_(name,1,h,[h,...(seed[name]||[]).map(r=>h.map(k=>r[k]??''))]);
- const item=(line,qty,tag='X')=>({line,qty,tag});
+ const item=(line,qty,tag='历史未分类')=>({line,qty,tag});
  const run=(op,version,items=[],more={})=>ctx.recordProduction_(db,{order:'O',date:'2026-12-22',op,version,items,group:'G'+version,...more});
  const remaining=()=>Array.from(productionLines(ctx.exportDbSnapshot_(db).data,db.tables.Order_Master.rows[0].data),x=>x.left);
  const snapshot=()=>JSON.stringify({data:ctx.exportDbSnapshot_(db).data,requests:db.requests});
@@ -84,10 +84,10 @@ test('additional lots on the same order preserve the initial plan and commit onc
   run('issue',1,[item('A',5),item('B',2)]);
   run('return',2,[item('A',2)]);
   const notes={notes:'临时追加'};
-  const extra=[{item:'A',qty:2,tag:'X'},{item:'D',qty:3,tag:'X'}];
+  const extra=[{item:'A',qty:2,tag:'历史未分类'},{item:'D',qty:3,tag:'历史未分类'}];
   const before=snapshot();
   assert.throws(()=>run('supplement',3,extra),/原因/);
-  assert.throws(()=>run('supplement',3,[{item:'B',qty:1,tag:'X'}],notes),/未领/);
+  assert.throws(()=>run('supplement',3,[{item:'B',qty:1,tag:'历史未分类'}],notes),/未领/);
   assert.throws(()=>run('supplement',3,[extra[0],{...extra[1],qty:6}],notes),/不足/);
   assert.equal(snapshot(),before);
   run('supplement',3,extra,notes);

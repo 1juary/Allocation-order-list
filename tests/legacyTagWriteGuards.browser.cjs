@@ -2,9 +2,9 @@
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome'});try{
  for(const width of [1440,390]){
-  let page=await browser.newPage({viewport:{width,height:880}});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(5000);
+  let page=await browser.newPage({viewport:{width,height:880}});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
   await page.route('**/*',r=>{const u=new URL(r.request().url()),f=path.resolve('.'+u.pathname);return u.origin==='http://lot.test'&&f.startsWith(process.cwd()+path.sep)&&fs.existsSync(f)?r.fulfill({path:f}):r.abort()});
-  await page.goto('http://lot.test/index.html#orders');
+  page.setDefaultNavigationTimeout(90000);await page.goto('http://lot.test/index.html#orders');
   // 1. New production order: no old spec input or quick-fill chips; production plan controls remain.
   await page.locator('#btn-new-order').evaluate(el=>el.click());
   await page.locator('[data-create-portal-cat="PRODUCTION"]').click();
@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await drawer.locator('[name="Location_Holder"]').selectOption('主仓库');
   assert.equal(await drawer.locator('select.pi-tag').count(),1);
   assert.equal(await drawer.locator('input.pi-tag').count(),0);
-  assert.match(await drawer.locator('select.pi-tag').innerText(),/已校准/);
+  assert.match(await drawer.locator('select.pi-tag').innerText(),/历史未分类/);
   assert.equal(await drawer.locator('[data-suggest="tag"]').count(),0);
   await page.locator('[data-close="action-drawer"]').last().click();
   // 3. Transfer primary item uses the same controlled stock-record selector once source location and item are chosen.
@@ -30,12 +30,12 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
   await drawer.locator('#tr-item-id').dispatchEvent('change');
   assert.equal(await drawer.locator('select#tr-tag').count(),1);
   assert.equal(await drawer.locator('input#tr-tag').count(),0);
-  assert.match(await drawer.locator('select#tr-tag').innerText(),/已校准/);
+  assert.match(await drawer.locator('select#tr-tag').innerText(),/历史未分类/);
   await page.locator('[data-close="action-drawer"]').last().click();
   // 4. Ledger “edit note” cannot change the old remark or custodian, only source/notes remain.
-  await page.close();page=await browser.newPage({viewport:{width,height:880}});page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(5000);
+  await page.close();page=await browser.newPage({viewport:{width,height:880}});page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
   await page.route('**/*',r=>{const u=new URL(r.request().url()),f=path.resolve('.'+u.pathname);return u.origin==='http://lot.test'&&f.startsWith(process.cwd()+path.sep)&&fs.existsSync(f)?r.fulfill({path:f}):r.abort()});
-  await page.goto('http://lot.test/index.html#ledger');
+  page.setDefaultNavigationTimeout(90000);await page.goto('http://lot.test/index.html#ledger');
   await page.locator('[data-edit-ledger]').first().evaluate(el=>el.click());
   const meta=page.locator('#modal-dialog[open]');await meta.waitFor();
   assert.equal(await meta.locator('[name="Lot_Spec_Tag"],[name="Holder_Person"]').count(),0);

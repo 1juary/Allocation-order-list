@@ -27,7 +27,8 @@ test('simulated postings are isolated and preserve both sides of a transfer',()=
   const p={Item_ID,Qty:2,Movement_Type:'202_INTERNAL_MOVE',From_Location:'主仓库',To_Location:'实验室'};
   const preview=(a,b)=>s.previewLedger(a,b).map(x=>x.Qty_Delta);
   assert.deepEqual(preview('recordTransferOrAdjust',p),[-2,2]);
-  assert.deepEqual(preview('recordTransferOrAdjust',{...p,Movement_Type:'401_ADJUST',Qty:-2}),[-2]);
+  assert.deepEqual(preview('recordTransferOrAdjust',{...p,Movement_Type:'401_ADJUST',Location_Holder:'主仓库',Qty:-2}),[-2]);
+  assert.throws(()=>preview('recordTransferOrAdjust',{...p,Movement_Type:'401_ADJUST',Location_Holder:'主仓库',Lot_Spec_Tag:'新造标签'}),/有余额/);
   assert.deepEqual(preview('recordInbound',p),[2]);
   assert.deepEqual(preview('recordOutbound',{...p,Auto_Zero_In:true}),[2,-2]);
   assert.deepEqual(preview('recordAssembly',{Parent_Item_ID:Item_ID,Components:[p]}),[-2,1]);

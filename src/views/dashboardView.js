@@ -1,8 +1,9 @@
-import {loanBanner} from '../components/loanView.js';
+import {stockLabel} from '../stockDimensions.js?v=reserve56';
+import {loanBanner} from '../components/loanView.js?v=reserve56';
 import {grip,sortedRows} from '../rowMove.js';
 import {thumb} from '../photos.js';
 import {matchesPlace as lotMatchesLocation} from '../warehouse.js?v=scrap52';
-import {matches} from '../search.js';
+import {matches} from '../search.js?v=reserve56';
 import { icon } from '../icons.js';
 import {
   cleanLotTag, parseNum,
@@ -11,7 +12,7 @@ import {
   computeDashboardMetrics,
   escapeHtml,
   ITEM_TYPE_META
-} from '../model.js';
+} from '../model.js?v=reserve56';
 
 function renderSeverityBadge(sev) {
   if (!sev || sev.level === 'normal') return '';
@@ -41,11 +42,14 @@ function stockQtyColor(sev) {
 function renderAllocationStrip(entry) {
   if (!entry.inboundQty && !entry.reservedQty) return '';
   const pills = [];
+  if(entry.allocation?.reserved)pills.push(`<span class="supply-pill is-reserved mono">配置预留 ${entry.allocation.reserved}</span>`);
+  if(entry.allocation?.shortage)pills.push(`<span class="supply-pill is-shortage mono">配置缺口 ${entry.allocation.shortage}</span>`);
+  if(entry.allocation?.pending)pills.push(`<span class="supply-pill mono">待确认 ${entry.allocation.pending}</span>`);
   if (entry.reservedQty > 0) {
     if (entry.atpQty < 0) {
       pills.push(`<span class="supply-pill is-shortage mono">${icon('warn')} 缺口 ${entry.atpQty} · 待发占用 ${entry.reservedQty}</span>`);
     } else {
-      pills.push(`<span class="supply-pill is-reserved mono">可分配 ${entry.atpQty} · 待发 -${entry.reservedQty}</span>`);
+      pills.push(`<span class="supply-pill is-reserved mono">总量结余 ${entry.atpQty} · 待发 -${entry.reservedQty}</span>`);
     }
   }
   if (entry.inboundQty > 0) {
@@ -75,8 +79,10 @@ function renderPendingQueuePanel(queue, byItemMap, cfg) {
           const due = item.plannedDate;
           const late = due && due < today;
           const invEntry = byItemMap.get(item.itemId);
-          const onHand = invEntry ? invEntry.localQty : 0;
-          const stockHint = isOut
+          const allocation=invEntry?.allocation?.lines.get(item.orderLineId);
+          const onHand=allocation?.available??invEntry?.localQty??0;
+          const stockHint = allocation?.mode==='PENDING'?'<span>配置待确认</span>':
+            allocation?.variant!==undefined?`<span>预留 ${onHand} · 缺 ${Math.max(0,item.remainingQty-onHand)}</span>`:isOut
             ? (onHand >= item.remainingQty
                 ? `<span style="color:var(--sage)">现货 ${onHand} 充足</span>`
                 : (invEntry?.hasBom && invEntry.assemblableQty > 0
@@ -102,7 +108,7 @@ function renderPendingQueuePanel(queue, byItemMap, cfg) {
               </div>
               <div class="pq-foot">
                 <button type="button" class="title-link mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(item.orderId)}">${escapeHtml(item.orderId)}</button>
-                ${isOut
+                ${allocation?.mode==='PENDING'?'待确认':isOut
                   ? `<button type="button" class="row-action-btn" data-exec-out="${escapeHtml(item.orderLineId)}">${icon('outbound')} 发货</button>`
                   : `<button type="button" class="row-action-btn" data-exec-in="${escapeHtml(item.orderLineId)}">${icon('plus')} 收货</button>`}
               </div>
@@ -135,7 +141,7 @@ export function renderDashboardView(data, state) {
     if (!person) continue;
     const byItem = personItemBalances.get(person) || new Map();
     const batches = byItem.get(r.Item_ID) || new Map();
-    const tag = cleanLotTag(r.Lot_Spec_Tag);
+    const tag = cleanLotTag(r.Stock_Key??r.Lot_Spec_Tag);
     batches.set(tag,(batches.get(tag)||0)+parseNum(r.Qty_Delta));
     byItem.set(r.Item_ID,batches);
     personItemBalances.set(person, byItem);
@@ -175,7 +181,7 @@ export function renderDashboardView(data, state) {
     if(!q&&stockScope==='focus'&&!entry.isKey&&!entry.severity.isAlert)return false;
     if(!q)return true;
     const hay=[entry.item.Project_Code,entry.item.Item_ID,entry.item.Drawing_Number,entry.item.Item_Name,entry.item.Alias_Names,
-      ...entry.lots.map(l=>[l.tag,locationName(l.loc),l.loc].join(' '))].join(' ');
+      ...entry.lots.map(l=>[stockLabel(data,l.tag),locationName(l.loc),l.loc].join(' '))].join(' ');
     return matches(hay,q);
   });
   const stockScopePills = [
@@ -286,7 +292,7 @@ export function renderDashboardView(data, state) {
                                 <span class="loc-ledger-left">
                                   <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                                   <span class="loc-holder">${escapeHtml(locationName(lot.loc))}</span>
-                                  <span class="loc-tag-inline mono">备注：${escapeHtml(lot.tag)}</span>
+                                  <span class="loc-tag-inline mono">${escapeHtml(stockLabel(data,lot.tag))}</span>
                                 </span>
                                 <span class="loc-qty mono">${lot.qty}</span>
                               </div>
@@ -305,7 +311,7 @@ export function renderDashboardView(data, state) {
                       <div style="display:flex;gap:0.28rem;">
                         ${entry.hasBom ? `<button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-assy-item="${escapeHtml(entry.Item_ID)}">${icon('assy')}组装</button>` : ''}
                         <button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-in-item="${escapeHtml(entry.Item_ID)}">${icon('plus')}收料</button>
-                        <button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}" data-quick-out-tag="${escapeHtml(entry.lots.find(l=>l.loc==='主仓库')?.tag || '')}">${icon('outbound')}发货</button>
+                        <button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}" data-quick-out-tag="${escapeHtml(entry.lots.filter(l=>l.loc==='主仓库').length===1?entry.lots.find(l=>l.loc==='主仓库').tag:'')}">${icon('outbound')}发货</button>
                       </div>
                     </div>
                   </article>
@@ -361,7 +367,7 @@ export function renderDashboardView(data, state) {
                                 <span class="loc-ledger-left">
                                   <i class="${isMain ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
                                   <span class="loc-holder">${escapeHtml(locationName(l.loc))}</span>
-                                  <span class="loc-tag-inline mono">批次：${escapeHtml(l.tag)}</span>
+                                  <span class="loc-tag-inline mono">${escapeHtml(stockLabel(data,l.tag))}</span>
                                 </span>
                                 <span class="loc-qty mono">${l.qty}</span>
                               </div>

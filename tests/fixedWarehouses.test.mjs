@@ -35,7 +35,7 @@ test('同料同批分人显示',()=>{
 });
 test('借用归还分人校验且成对记账',()=>{
   const db=database({Inventory_Ledger:[row('甲',2),row('乙',7)]});
-  const move=(Holder_Person,Qty)=>gas.recordTransferOrAdjust_(db,{Movement_Type:'202_INTERNAL_MOVE',Item_ID:'I',Lot_Spec_Tag:'X',Txn_Date:'2026-12-26',From_Location:'个人借用仓',To_Location:'主仓库',Holder_Person,Qty,Operator_Person:'代办',Notes:'本次归还'});
+  const move=(Holder_Person,Qty)=>gas.recordTransferOrAdjust_(db,{Movement_Type:'202_INTERNAL_MOVE',Item_ID:'I',Lot_Spec_Tag:'历史未分类',Txn_Date:'2026-12-26',From_Location:'个人借用仓',To_Location:'主仓库',Holder_Person,Qty,Operator_Person:'代办',Notes:'本次归还'});
   assert.throws(()=>move('',1),/领用人/);
   assert.throws(()=>move('甲',3),/不足/);
   assert.equal(db.requests.length,0);
@@ -49,7 +49,7 @@ test('订单发货仅主仓，合并校验待发数量并禁止自动补录',()=
   const db=database({Order_Master:[{Order_ID:'O',Partner_ID:'A',Order_Category:'SO_FORMAL',Status:'Open'}],
     Order_Line:[{Order_ID:'O',Order_Line_ID:'L',Item_ID:'I',Requested_Qty:2,Fulfilled_Qty:0}],
     Inventory_Ledger:[{...row('',4),Location_Holder:'主仓库'}]});
-  const item={Item_ID:'I',Qty:2,Lot_Spec_Tag:'X',Ref_Order_ID:'O',Ref_Order_Line_ID:'L'};
+  const item={Item_ID:'I',Qty:2,Lot_Spec_Tag:'历史未分类',Ref_Order_ID:'O',Ref_Order_Line_ID:'L'};
   for(const Location_Holder of ['实验室','个人借用仓']){
     assert.throws(()=>gas.recordOutbound_(db,{...item,Location_Holder,Holder_Person:'甲'}),/主仓库/);
   }
@@ -75,11 +75,11 @@ test('自提面交只需实际发货公司和发货人，直发仍可登记实�
   const seed=()=>({Order_Master:[{Order_ID:'O',Partner_ID:'A',Order_Category:'SO_FORMAL',Status:'Open'}],
     Order_Line:[{Order_ID:'O',Order_Line_ID:'L',Item_ID:'I',Requested_Qty:1,Fulfilled_Qty:0}],
     Inventory_Ledger:[{...row('',4),Item_ID:'I',Location_Holder:'主仓库'}]});
-  const linked={Item_ID:'I',Qty:1,Lot_Spec_Tag:'X',Location_Holder:'主仓库',Ref_Order_ID:'O',Ref_Order_Line_ID:'L',Partner_ID:'A'};
+  const linked={Item_ID:'I',Qty:1,Lot_Spec_Tag:'历史未分类',Location_Holder:'主仓库',Ref_Order_ID:'O',Ref_Order_Line_ID:'L',Partner_ID:'A'};
   const self=gas.recordOutbound_(database(seed()),{...linked,Carrier:'自提/面交',Sender_Company:'我方公司',Sender_Name:'赵工'}).shipment;
   assert.equal(self.Carrier,'自提/面交');
   assert.equal(self.Sender_Phone,'');
-  const direct=gas.recordOutbound_(database(seed()),{Item_ID:'I',Qty:1,Lot_Spec_Tag:'X',Location_Holder:'主仓库',Carrier:'自提/面交',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123',Shipping_Address_Snapshot:'第三方地址'}).shipment;
+  const direct=gas.recordOutbound_(database(seed()),{Item_ID:'I',Qty:1,Lot_Spec_Tag:'历史未分类',Location_Holder:'主仓库',Carrier:'自提/面交',Ship_To_Company:'代收公司',Ship_To_Name:'李工',Ship_To_Phone:'00123',Shipping_Address_Snapshot:'第三方地址'}).shipment;
   assert.equal(direct.Sender_Name,'');
   assert.equal(direct.Ship_To_Company,'代收公司');
   assert.equal(direct.Ship_To_Name,'李工');
@@ -100,7 +100,7 @@ test('新建出货类订单必须保存独立于 Our_DRI 的有效默认发货�
 
 test('个人直发按保管人核销多笔领用，冲销恢复原来源',()=>{
   const db=database({Item_Master:[{Item_ID:'I',Item_Type:'FG'}],Inventory_Ledger:[row('甲',2),row('乙',7),row('甲',3)]});
-  const p={Item_ID:'I',Qty:4,Lot_Spec_Tag:'X',Location_Holder:'个人借用仓',Holder_Person:'甲'};
+  const p={Item_ID:'I',Qty:4,Lot_Spec_Tag:'历史未分类',Location_Holder:'个人借用仓',Holder_Person:'甲'};
   for(const patch of [{Holder_Person:''},{Auto_Zero_In:true},{Qty:6},{Lot_Spec_Tag:'Y'}]){
     assert.throws(()=>gas.recordOutbound_(db,{...p,...patch}));
   }
@@ -169,7 +169,7 @@ test('多物料调拨合并校验库存、分行配对，重复领用行与超�
     Order_Line:['A','B'].map(Item_ID=>({Item_ID,Order_ID:'O',Order_Line_ID:'L'+Item_ID,Requested_Qty:2,Fulfilled_Qty:0,Line_Status:'Open'}))};
   const db=database(seed);
   const p={Movement_Type:'202_INTERNAL_MOVE',From_Location:'主仓库',To_Location:'实验室',Txn_Date:'2026-12-29'};
-  const a={Item_ID:'A',Lot_Spec_Tag:'X',Qty:2},b={...a,Item_ID:'B'};
+  const a={Item_ID:'A',Lot_Spec_Tag:'历史未分类',Qty:2},b={...a,Item_ID:'B'};
   const batch=(Items,Ref_Order_ID='')=>gas.recordTransferBatch_(db,{...p,Items,Ref_Order_ID});
   assert.throws(()=>batch([a,a]),/不足/);
   const x={...a,Ref_Order_ID:'O',Ref_Order_Line_ID:'LA'},y={...b,Ref_Order_ID:'O',Ref_Order_Line_ID:'LB'};
@@ -193,7 +193,7 @@ test('借出、延期、部分代还、全部归还与冲销均按借出流水�
   let seq=0;const prev=gas.Utilities.getUuid;
   gas.Utilities.getUuid=()=>String(++seq);
   try{
-    const issue={Movement_Type:'202_INTERNAL_MOVE',Item_ID:'I',Lot_Spec_Tag:'X',Qty:10,Txn_Date:'2026-12-27',From_Location:'主仓库',To_Location:'个人借用仓',Holder_Person:'甲'};
+    const issue={Movement_Type:'202_INTERNAL_MOVE',Item_ID:'I',Lot_Spec_Tag:'历史未分类',Qty:10,Txn_Date:'2026-12-27',From_Location:'主仓库',To_Location:'个人借用仓',Holder_Person:'甲'};
     const move=p=>gas.recordTransferOrAdjust_(db,p).ledger;
     assert.throws(()=>move(issue),/临时借用/);
     const loan={...issue,Loan_Type:'TEMPORARY',Expected_Return_Date:'2026-12-28'};
@@ -225,7 +225,7 @@ test('连续组装批次不重号，冲销只影响对应批次并拦截无效�
   const db=database({Item_Master:[{Item_ID:'A'},{Item_ID:'B'},{Item_ID:'K',Item_Type:'KIT'}],
     Inventory_Ledger:[{...row('',10,'A'),Location_Holder:'主仓库'}]});
   const build=(item='A',qty=1)=>gas.recordAssembly_(db,{Parent_Item_ID:'B',Produce_Qty:1,
-    Components:[{Item_ID:item,Qty:qty,Lot_Spec_Tag:'X'}]});
+    Components:[{Item_ID:item,Qty:qty,Lot_Spec_Tag:'历史未分类'}]});
   for(const invalid of [['B',1],['K',1],['',1],['A',0],['A',-2],['A',1.2]])
     assert.throws(()=>build(...invalid));
   assert.equal(db.requests.length,0);
@@ -245,6 +245,16 @@ test('虚拟包不能直接登记库存，盘点要求明确仓位、非零整�
     assert.throws(()=>adjust(patch));
   assert.equal(db.requests.length,0);
   assert.equal(adjust({}).ledger[0].Qty_Delta,2);
+});
+
+test('盘点不能创建旧标签、跨仓借用或恢复零余额记录',()=>{
+  const db=database({Inventory_Ledger:[{Ledger_ID:'L',Item_ID:'I',Location_Holder:'主仓库',Lot_Spec_Tag:'历史未分类',Qty_Delta:1}]});
+  const adjust=(Qty,Location_Holder='主仓库',Lot_Spec_Tag='历史未分类')=>gas.recordTransferOrAdjust_(db,{Movement_Type:'401_ADJUST',Item_ID:'I',Qty,Location_Holder,Lot_Spec_Tag});
+  assert.throws(()=>adjust(1,'实验室'),/有余额/);
+  assert.throws(()=>adjust(1,'主仓库','B'),/有余额/);
+  adjust(1);
+  adjust(-2);
+  assert.throws(()=>adjust(1),/有余额/);
 });
 
 test('旧组装批号存在多笔产出时不允许整批冲销',()=>{

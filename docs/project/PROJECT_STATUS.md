@@ -1,5 +1,8 @@
 # Allocation Workbench 项目进度与上线状态
 
+> **本地 5.5 / 5.6 更新**　见 [统一库存核算与部署说明](STOCK_MODEL_55.md) 与 [订单配置要求与预留 5.6](ORDER_RESERVATIONS_56.md)。已按配置、来源和批次分仓核算，并完成订单配置要求与动态预留。GAS 和前端尚未发布，以下早期进度及操作记录按当时版本保留。
+
+
 核对时点：**2027-01-01（Asia/Shanghai）**。本页区分仓库源码、静态前端、Apps Script 部署与真实工作簿；业务余额和订单是否结案，始终以实际工作簿和原始凭证为准。
 
 [打开线上工作台](https://1juary.github.io/Allocation-order-list/) · [日常操作](../guides/DAILY_OPERATIONS.md) · [数据库结构](../reference/SHEET_SCHEMA.md) · [返回首页](../../README.md)

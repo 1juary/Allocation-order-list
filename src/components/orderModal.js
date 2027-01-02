@@ -1,3 +1,4 @@
+import {requirementLabel,reservationPlan} from '../reservations.js?v=reserve56';
 import {helpDot} from './helpDot.js?v=drawer61';
 import {grip} from '../rowMove.js?v=sort36';
 const scenario={
@@ -13,7 +14,7 @@ const explain=(k,m)=>[scenario[k],m.hint,'建单仅登记需求，执行收发�
 import { icon } from '../icons.js';
 import { sortBomChildren } from '../bomOrder.js?v=sort36';
 import { internalTargetLocations, fixedLocations } from '../warehouse.js';
-import { businessDate } from '../dispatch.js';
+import { businessDate } from '../dispatch.js?v=reserve56';
 import {
   computeInventoryModel,
   escapeHtml,
@@ -21,7 +22,7 @@ import {
   findDuplicateActiveItemName,
   ORDER_CATEGORY_META,
   parseNum
-} from '../model.js?v=prep1';
+} from '../model.js?v=reserve56';
 import { lockFormOnce, withButtonLock } from '../submitLock.js';
 import { bindItemFuzzySuggest } from './formEnhancers.js';
 import { activePoLines, poAvailableForOrder, validateOrderAgainstPO, planQuotaTransfer } from '../customerPO.js?v=po53';
@@ -89,6 +90,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
   const policy = orderPolicy(activeCat);
   const stageStatus = stageStatusVisibility(activeCat, { hasStatus: Boolean(editOrder), production: activeCat === 'PRODUCTION' });
   const newCategoryChoices=options.preregister?['PO_ADHOC']:Object.values(ORDER_CATEGORY_META).filter(m=>orderPolicy(m.code).portal||m.code===activeCat).map(m=>m.code);
+  const legacyFormal=Boolean(editOrder&&srcOrd.Order_Category==='SO_FORMAL'&&!srcOrd.PO_ID);
   const selectedPoId = String(options.poId || srcOrd?.PO_ID || '').trim();
   const poChoices = (data.Customer_PO || []).filter(p => p.Status === 'Active' && String(p.Is_Archived).toLowerCase() !== 'true');
   const selectedPo = poChoices.find(p => p.PO_ID === selectedPoId) || null;
@@ -131,7 +133,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
   const hideContact = activeCat === 'PO_ADHOC' || ['INTERNAL','PRODUCTION'].includes(activeCat);
   const activeSenderEmployees=(data.Employee_Master||[]).filter(e=>e.Status==='Active'&&String(e.Is_Archived).toLowerCase()!=='true');
   const storedSenderId=policy.showDefaultSender?String(srcOrd?.Default_Sender_Employee_ID||'').trim():'';
-  const defaultSenderId=activeSenderEmployees.some(e=>e.Employee_ID===storedSenderId)?storedSenderId:(activeSenderEmployees.length===1?activeSenderEmployees[0].Employee_ID:'');
+  const defaultSenderId=activeSenderEmployees.some(e=>e.Employee_ID===storedSenderId)?storedSenderId:(!editOrder&&activeSenderEmployees.length===1?activeSenderEmployees[0].Employee_ID:'');
   const defaultSender=activeSenderEmployees.find(e=>e.Employee_ID===defaultSenderId)||null;
 
   return `
@@ -271,9 +273,9 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
       </div>
 
       <div class="form-grid" id="ord-po-wrap" ${activeCat !== 'SO_FORMAL' ? 'hidden' : ''}>
-        <label class="field"><span>客户 PO / 临时订单 *</span>
-          <select name="PO_ID" id="ord-po-select" ${activeCat === 'SO_FORMAL' ? 'required' : ''}>
-            <option value="">选择已经建立的正式 PO 或 TMP</option>
+        <label class="field"><span>客户 PO / 临时订单 ${legacyFormal?'（历史单选填）':'*'}</span>
+          <select name="PO_ID" id="ord-po-select" ${activeCat === 'SO_FORMAL'&&!legacyFormal ? 'required' : ''}>
+            <option value="">${legacyFormal?'保留历史单据原有归属':'选择已经建立的正式 PO 或 TMP'}</option>
             ${poChoices.map(p => `<option value="${escapeHtml(p.PO_ID)}" ${p.PO_ID === selectedPoId ? 'selected' : ''}>${p.PO_Type === 'TEMP' ? '[TMP 待补签] ' : '[正式 PO] '}${escapeHtml(p.PO_No)} · ${escapeHtml((data.Partner_Master || []).find(c => c.Partner_ID === p.Company_ID)?.Partner_Name || p.Company_ID)}</option>`).join('')}
           </select><small id="ord-po-hint">选定后只可发白名单物料，并自动按已发和其他出货单占用计算可用量。</small>
         </label>
@@ -375,7 +377,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
         </div>
         <div id="ord-lines-wrap" style="display:grid;gap:0.45rem;margin-top:0.35rem;">
           ${(srcLines && srcLines.length ? srcLines : [{}]).map(line =>
-            renderOrderLineInputRow(data, editOrder ? line : options.prefillLines ? { ...line, Order_Line_ID: '', Fulfilled_Qty: 0 } : { ...line, Planned_Date:'', Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
+            renderOrderLineInputRow(data, editOrder ? line : { ...line, Spec_Variant:'', Planned_Date:options.prefillLines?line.Planned_Date:'', Order_Line_ID: '', Fulfilled_Qty: 0 }, invMap, defaultPlanned)
           ).join('')}
         </div>
         <small id="ord-item-policy-hint" class="callout" hidden></small>
@@ -403,7 +405,7 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
     const onHand = entry ? entry.localQty : 0;
     const atp = entry ? entry.atpQty : 0;
     const stockTag = entry && entry.reservedQty > 0
-      ? `在库 ${onHand} / 可分 ${atp} ${i.Unit || 'pcs'}`
+      ? `在库 ${onHand} / 待发后结余 ${atp} ${i.Unit || 'pcs'}`
       : `在库 ${onHand} ${i.Unit || 'pcs'}`;
     return `<option value="${escapeHtml(i.Item_ID)}" ${line.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_Name)} (${escapeHtml([i.Item_ID,i.Drawing_Number].filter(Boolean).join(' · '))}) · ${escapeHtml(stockTag)}</option>`;
   }).join('');
@@ -421,6 +423,11 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
       <input class="ol-qty" type="number" min="${Math.max(1,parseNum(line.Fulfilled_Qty)||0)}" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量${hasFulfilled?'（已履约 '+parseNum(line.Fulfilled_Qty)+'，不可低于该数量）':''}">
       <input class="ol-date" type="date" required autocomplete="off" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
       <button type="button" class="ghost-btn sm btn-del-ol-row" ${removeLocked ? `disabled title="${persisted ? '已保存明细不可直接删除，请在订单详情使用“取消未交数量”' : '已有收发流水，不可移除'}"` : 'title="移除未保存的新增行"'}>${icon('close')}</button>
+      <label class="ol-requirement" hidden style="grid-column:1/-1;min-width:0">
+        <span>配置要求</span>
+        <select class="ol-config" aria-label="配置要求" style="max-width:100%" data-initial="${escapeHtml(line.Required_Variant_ID?'V:'+line.Required_Variant_ID:line.Config_Mode||(persisted?'LEGACY':'ANY'))}"></select>
+        <small class="muted"></small>
+      </label>
       ${line.Spec_Variant?`<small class="ol-legacy-note muted" style="grid-column:1/-1">历史规格备注只读：${escapeHtml(line.Spec_Variant)}。新订单不再填写或匹配旧备注。</small>`:''}
       ${hasFulfilled?`<small style="grid-column:1/-1" class="muted">已履约 ${parseNum(line.Fulfilled_Qty)}，需求请填含已履约数量的总数，不能更换物料。</small>`:''}
     </div>
@@ -436,6 +443,9 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
 
   const isEdit = Boolean(form.dataset.editOrderId);
+  const originalOrder=isEdit&&(data.Order_Master||[]).find(o=>o.Order_ID===form.dataset.editOrderId);
+  const legacyFormal=originalOrder?.Order_Category==='SO_FORMAL'&&!originalOrder.PO_ID;
+  const keepBlankSender=originalOrder&&!originalOrder.Default_Sender_Employee_ID;
   const catSel = form.querySelector('#ord-cat-select');
   const ptnSel = form.querySelector('#ord-partner-select');
   const hintEl = catSel.closest('label').querySelector('.help-dot');
@@ -461,8 +471,8 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const allow=Boolean(orderPolicy(catSel.value).showDefaultSender);
     if(defaultSenderBox)defaultSenderBox.hidden=!allow;
     if(defaultSenderSel)defaultSenderSel.disabled=!allow;
-    if(defaultSenderSel)defaultSenderSel.required=allow;
-    if(defaultSenderStar)defaultSenderStar.textContent=allow?'*':'';
+    if(defaultSenderSel)defaultSenderSel.required=allow&&!keepBlankSender;
+    if(defaultSenderStar)defaultSenderStar.textContent=allow&&!keepBlankSender?'*':'';
     if(!allow)return;
     const employee=activeSenderEmployees.find(e=>e.Employee_ID===defaultSenderSel.value);
     if(defaultSenderSummary)defaultSenderSummary.textContent=employee?[employee.Employee_Name,employee.Company].filter(Boolean).join(' · '):'请选择默认发货人';
@@ -812,7 +822,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
               }
             });
             const lastSel = linesWrap.lastElementChild?.querySelector('select.ol-item');
-            if (lastSel) lastSel.value = created.Item_ID;
+            if (lastSel) {lastSel.value=created.Item_ID;syncConfigRows()}
             iiName.value = '';
             iiPart.value = '';
             if (iiProject) iiProject.value = '';
@@ -874,7 +884,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
 
     const customerPoMode = catSel.value === 'SO_FORMAL';
     poWrap.hidden = !customerPoMode;
-    poSel.required = customerPoMode;
+    poSel.required = customerPoMode&&!legacyFormal;
     extWrap.hidden = customerPoMode || !m.requireExtNo;
     extInput.required = !customerPoMode && m.requireExtNo;
     commWrap.hidden = !m.showCommercial;
@@ -989,11 +999,47 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     hint.hidden=false;
     hint.textContent=descriptions.join(' ｜ ')||'仅可选择有效 BOM 且含我司供料必选件的成品。';
   }
+  function syncConfigRows(){
+    const sales=['SO_FORMAL','RD_SAMPLE'].includes(catSel.value);
+    const allocations=reservationPlan(data);
+    for(const row of linesWrap.querySelectorAll('.order-line-row')){
+      const field=row.querySelector('.ol-config');
+      if(!field)continue;
+      const id=row.querySelector('.ol-item').value,wrap=field.closest('label');
+      wrap.hidden=!sales||!id;
+      field.disabled=wrap.hidden||Number(row.dataset.fulfilled)>0;
+      if(wrap.hidden)continue;
+      if(field.dataset.item!==id){
+        const old=(data.Order_Line||[]).find(l=>l.Order_Line_ID===row.dataset.lineId);
+        const useSaved=old?.Item_ID===id;
+        const desired=useSaved||!field.dataset.item?field.dataset.initial:'ANY';
+        field.dataset.item=id;
+        field.replaceChildren();
+        if(useSaved&&!old.Config_Mode)field.add(new Option('历史订单 · 不限配置','LEGACY'));
+        for(const [value,text] of [['ANY','不限配置'],['STANDARD','指定标准（无配置）'],['PENDING','待确认（暂停发货）']])
+          field.add(new Option(text,value));
+        const policy=data.Item_Lot_Policy?.find(p=>p.Item_ID===id);
+        if(policy?.Enabled!==false&&policy?.Variant_Enabled!==false)
+          for(const v of data.Item_Variant||[])if(v.Item_ID===id&&v.Enabled===true)
+            field.add(new Option([v.Name,v.Parameter].filter(Boolean).join(' · '),'V:'+v.Variant_ID));
+        if(useSaved&&old.Required_Variant_ID&&![...field.options].some(o=>o.value===desired))
+          field.add(new Option(requirementLabel(data,old)+'（已停用）',desired));
+        field.value=desired;
+        if(!field.value)field.value='PENDING';
+      }
+      const key=field.value,x=allocations.items.get(id),own=allocations.lines.get(row.dataset.lineId);
+      const variant=key==='STANDARD'?'':key.startsWith('V:')?key.slice(2):undefined;
+      const p=x?.pools.get(variant);
+      const n=variant===undefined?(x?.free||0):Math.max(0,(p?.physical||0)-(p?.reserved||0)+(own?.variant===variant?own.reserved:0));
+      wrap.querySelector('small').textContent=key==='PENDING'?'确认配置后才能发货':variant===undefined?
+        '主仓未锁定 '+n+'，不指定库存':'主仓可用 '+n+'，保存后按明细编号预留';
+    }
+  }
   form._refreshOrderHints=()=>{
     syncPoWhitelist();
     if(catSel.value==='PRODUCTION')productionPlanHint();
     if(catSel.value==='SUBCONTRACT')syncLineItemPolicy();
-    updateSpecTarget();
+    syncConfigRows();
   };
   function syncLineItemPolicy(){
     const hint=form.querySelector('#ord-item-policy-hint'); if(!hint)return;
@@ -1024,6 +1070,9 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   syncLineItemPolicy();
   if(isEdit&&form.dataset.editOrderId){const bound=(data.Order_Master||[]).find(o=>o.Order_ID===form.dataset.editOrderId)?.PO_ID;if(bound)poSel.disabled=true;}
   syncPoWhitelist();
+  syncConfigRows();
+  catSel.addEventListener('change',syncConfigRows);
+  linesWrap.addEventListener('change',e=>{if(e.target.matches('.ol-item,.ol-config'))syncConfigRows()});
   form.elements.Output_Item_ID?.addEventListener('change',()=>{if(catSel.value==='PRODUCTION')updateProductionPlan();});
   form.querySelector('#ord-production-plan-qty')?.addEventListener('input',()=>{if(catSel.value==='PRODUCTION')updateProductionPlan();});
   linesWrap.addEventListener('change',e=>{
@@ -1045,7 +1094,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const delBtn = e.target.closest('.btn-del-ol-row');
     if (delBtn && !delBtn.disabled) {
       const row = delBtn.closest('.order-line-row');
-      row.remove(); updateSpecTarget();
+      row.remove(); syncConfigRows();
       if (!linesWrap.querySelector('.order-line-row')) {
         linesWrap.innerHTML = renderOrderLineInputRow(data, {}, null, plannedInput?.value || '');
       }
@@ -1078,6 +1127,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   });
 
   lockFormOnce(form, async (_e, sessionReqId) => {
+    syncConfigRows();
     if(!form.reportValidity())return false;
     const fd = new FormData(form);
     const d = Object.fromEntries(fd.entries());
@@ -1091,6 +1141,11 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         return {
           ...(row.dataset.lineId ? { Order_Line_ID: row.dataset.lineId } : {}),
           Item_ID: row.querySelector('.ol-item').value,
+          ...(['SO_FORMAL','RD_SAMPLE'].includes(catSel.value)?(()=>{
+            const selected=row.querySelector('.ol-config')?.value||'PENDING';
+            return {Config_Mode:selected==='LEGACY'?'':selected.startsWith('V:')?'VARIANT':selected,
+              Required_Variant_ID:selected.startsWith('V:')?selected.slice(2):''};
+          })():{}),
           Spec_Variant: row.dataset.legacySpec || '',
           Requested_Qty: req,
           Fulfilled_Qty: ful,
@@ -1115,7 +1170,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       if(!check.balanced&&!window.confirm('当前计划与产出配方的我司必选件存在偏差（缺项、超量或计划外物料）。可保存为部分计划，后续在生产管理补料；手工调整的物料也会保留。确定仍然创建吗？'))return false;
     }
     const chosenPo = catSel.value === 'SO_FORMAL' ? (data.Customer_PO || []).find(p => p.PO_ID === poSel.value) : null;
-    if (catSel.value === 'SO_FORMAL') {
+    if (catSel.value === 'SO_FORMAL'&&(!legacyFormal||poSel.value)) {
       if (!chosenPo) { poSel.focus(); return false; }
       const checked = validateOrderAgainstPO(data, { poId: chosenPo.PO_ID, companyId: chosenPo.Company_ID, orderId: form.dataset.editOrderId || '', lines });
       if (!checked.ok) {
@@ -1170,7 +1225,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         Record_Version: parseNum(form.dataset.recordVersion || 1)
       } : {}),
       Order_Category: d.Order_Category,
-      ...(catSel.value === 'SO_FORMAL' ? { PO_ID: chosenPo.PO_ID } : {}),
+      ...(catSel.value === 'SO_FORMAL' ? { PO_ID: chosenPo?.PO_ID||'' } : {}),
       ...(d.Order_Category==='PRODUCTION'?{Production_Location:d.Production_Location,Output_Item_ID:d.Output_Item_ID,Production_Status:'待领料'}:{}),
       Project_ID: projId,
       Partner_ID: d.Order_Category === 'INTERNAL' ? d.Internal_Location : (d.Partner_ID || ''),
@@ -1178,7 +1233,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       Our_DRI: d.Our_DRI.trim(),
       Default_Sender_Employee_ID: orderPolicy(d.Order_Category).showDefaultSender?(d.Default_Sender_Employee_ID||'').trim():'',
       Stage: orderPolicy(d.Order_Category).showStage?(d.Stage||''):'',
-      External_Order_No: catSel.value === 'SO_FORMAL' ? chosenPo.PO_No : (extWrap.hidden ? '' : (d.External_Order_No || '').trim()),
+      External_Order_No: catSel.value === 'SO_FORMAL' ? (chosenPo?.PO_No||originalOrder?.External_Order_No||'') : (extWrap.hidden ? '' : (d.External_Order_No || '').trim()),
       Attachment_URL: catSel.value === 'SO_FORMAL' ? String(poWrap.querySelector('[name="Attachment_URL"]')?.value || '').trim() : (extWrap.hidden ? '' : (d.Attachment_URL || '').trim()),
       Purpose_Background: d.Purpose_Background.trim(),
       Status: d.Status || 'Open',
@@ -1500,6 +1555,7 @@ export function bindItemModalForm(modalBody, data, options = {}, onSave) {
   });
 
   lockFormOnce(form, async (_e, sessionReqId) => {
+    syncConfigRows();
     const d = Object.fromEntries(new FormData(form).entries());
     const bomRows = Array.from(bomWrap.querySelectorAll('.item-bom-row')).map(row => ({
       ...(row.dataset.recipeId ? { Recipe_ID: row.dataset.recipeId } : {}),

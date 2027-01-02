@@ -40,15 +40,6 @@ function planLotCatalog(data,p,actor,newId){
       Variant_Enabled:flag('Variant_Enabled'),Source_Enabled:flag('Source_Enabled'),Lot_Enabled:flag('Lot_Enabled'),Note_Enabled:flag('Note_Enabled')});
     return plans;
   }
-  // Revoking a mistaken registration remains available while new maintenance is paused.
-  if(p.op==='voidLink'){
-    requireOk(actor.warehouse,'仅仓库登记员可撤销批次关联');
-    const link=own('Lot_Ledger_Link').find(r=>r.Link_ID===p.Link_ID&&r.Enabled);
-    requireOk(link,'批次关联已撤销或不存在');
-    version(link);
-    emit('Lot_Ledger_Link',{...link,Enabled:false,Void_Reason:field('Void_Reason',true)});
-    return plans;
-  }
   requireOk(policy?.Enabled,'请先由管理员指定设计者并开启批次管理');
   if(p.op==='variants'){
     requireOk(designer,'仅设计者或指定代理可维护配置选项');
@@ -77,8 +68,8 @@ function planLotCatalog(data,p,actor,newId){
       const name=field('Name',true),parameter=field('Parameter',true);
       requireOk(!rows.some(r=>r!==old&&r.Enabled!==false&&canonical(r.Name)!==canonical(name)),'同一料号只支持一个配置字段名称；请继续使用现有字段，或先停用旧字段下的选项');
       requireOk(!rows.some(r=>r!==old&&canonical(r.Name)===canonical(name)&&canonical(r.Parameter)===canonical(parameter)),'该配置字段下已有相同参数，请检查停用记录');
-      if(old&&own('Lot_Ledger_Link').some(r=>r.Variant_ID===old.Variant_ID))
-        requireOk(parameter===old.Parameter&&name===old.Name,'已登记批次的配置字段和参数不可改写，请新增选项');
+      if(old&&(own('Lot_Ledger_Link').some(r=>r.Variant_ID===old.Variant_ID)||own('Order_Line').some(r=>r.Required_Variant_ID===old.Variant_ID)))
+        requireOk(parameter===old.Parameter&&name===old.Name,'已登记批次或已被订单引用的配置字段和参数不可改写，请新增选项');
       emit(table,{...fields,Name:name,Parameter:parameter,Is_Default:false});
     }else{
       // Approval may omit the identity and keep it unchanged; any supplied change is rejected below.
@@ -94,35 +85,6 @@ function planLotCatalog(data,p,actor,newId){
     }
     return plans;
   }
-  requireOk(actor.warehouse,'仅仓库登记员可登记批次');
-  const links=own('Lot_Ledger_Link');
-  requireOk(p.op==='lot','未知批次操作');
-  const variant=own('Item_Variant').find(r=>r.Variant_ID===p.Variant_ID&&r.Enabled);
-  requireOk(variant,'请选择本料号启用的规格');
-  const src=data.Inventory_Ledger.find(r=>r.Ledger_ID===p.Ledger_ID&&r.Item_ID===id);
-  const production=['302_ASSY_PRODUCE','604_PROD_IN'].includes(src?.Movement_Type);
-  requireOk(src&&src.Qty_Delta>0&&src.Location_Holder!=='报废仓'&&!src.Custodian_Partner_ID&&
-    (production||['101_PO_IN','102_FREE_IN','503_SUB_RECEIVE'].includes(src.Movement_Type))&&
-    src.Business_Type!=='REVERSAL'&&!String(src.Notes||'').includes('[已冲销]')&&
-    !data.Inventory_Ledger.some(r=>r.Business_Type==='REVERSAL'&&r.Related_Ledger_ID===src.Ledger_ID),'只能登记本料号未冲销的实收入库凭证');
-  const source=production?'':field('Source_ID',true);
-  if(!production){
-    const s=own('Item_Approved_Source').find(r=>r.Source_ID===source&&r.Enabled&&r.Approval==='APPROVED');
-    requireOk(s,'请选择本料号已批准的来源');
-    const order=data.Order_Master.find(r=>r.Order_ID===src.Ref_Order_ID);
-    if(order?.Partner_ID&&['PO_SUPPLIER','PO_ADHOC','SUBCONTRACT'].includes(order.Order_Category))
-      requireOk(order.Partner_ID===s.Partner_ID,'来源与采购或委外订单不符');
-  }
-  const qty=Number(p.Qty),batch=field('Vendor_Lot',true),quality=field('Quality',true);
-  requireOk(['PENDING','PASS','HOLD'].includes(quality),'请选择初检状态');
-  const used=links.filter(r=>r.Enabled&&r.Ledger_ID===src.Ledger_ID);
-  requireOk(Number.isSafeInteger(qty)&&qty>0&&qty+used.reduce((n,r)=>n+Number(r.Qty),0)<=src.Qty_Delta,'数量超出原凭证未登记余额');
-  const lot=own('Lot_Master').find(r=>r.Origin===(production?'MAKE':'BUY')&&r.Source_ID===source&&canonical(r.Vendor_Lot)===canonical(batch));
-  const lotId=lot?.Lot_ID||newId('LOT');
-  requireOk(!used.some(r=>r.Lot_ID===lotId&&r.Variant_ID===variant.Variant_ID),'同凭证、批次、配置已登记，请先撤销错误关联');
-  if(!lot)emit('Lot_Master',{Lot_ID:lotId,Origin:production?'MAKE':'BUY',Source_ID:source,Vendor_Lot:batch});
-  emit('Lot_Ledger_Link',{Link_ID:newId('LL'),Lot_ID:lotId,Ledger_ID:src.Ledger_ID,Variant_ID:variant.Variant_ID,Source_ID:source,
-    Qty:qty,Quality:quality,Receipt_Date:src.Txn_Date||'',Original_Tag:src.Lot_Spec_Tag||'',Enabled:true,Void_Reason:''});
-  return plans;
+  throw Error('未知批次操作，批次关联只能随入库创建');
 }
 export {planLotCatalog};

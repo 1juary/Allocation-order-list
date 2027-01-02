@@ -73,10 +73,10 @@ Order_ID	Order_Category	Project_ID	Partner_ID	Contact_ID	Our_DRI	Stage	External_
 
 ## Order_Line
 
-逐行需求、交期与执行数量 · 13 列 · 从 A1 粘贴表头（5.0 只追加 M=`PO_Line_ID`）
+逐行需求、交期、配置要求与执行数量 · 15 列。旧表运行 `migrateAllocation56()`，只追加 N、O 两列。历史 `Spec_Variant` 保持只读。配置要求与预留见 [5.6 部署说明](../project/ORDER_RESERVATIONS_56.md)。
 
 ```text
-Order_Line_ID	Order_ID	Item_ID	Spec_Variant	Requested_Qty	Fulfilled_Qty	Planned_Date	Line_Status	Notes	Original_Requested_Qty	Line_Type	Parent_Order_Line_ID	PO_Line_ID
+Order_Line_ID	Order_ID	Item_ID	Spec_Variant	Requested_Qty	Fulfilled_Qty	Planned_Date	Line_Status	Notes	Original_Requested_Qty	Line_Type	Parent_Order_Line_ID	PO_Line_ID	Config_Mode	Required_Variant_ID
 ```
 
 ## Shipment_Header

@@ -1,3 +1,4 @@
+import {requirementLabel} from './reservations.js?v=reserve56';
 // Pure validation is also embedded in Code.gs. Keep both paths covered by the parity test.
 export function dispatchRows(data, ids, quantities = {}) {
   const orders = new Map(data.Order_Master.map(o=>[o.Order_ID,o]));
@@ -16,6 +17,7 @@ export function dispatchRows(data, ids, quantities = {}) {
         [o.Status,l.Line_Status].some(s=>['Cancelled','Done'].includes(s)) ||
         (o.Contact_ID && (!contact || contact.Partner_ID !== o.Partner_ID)))
       throw Error('明细 '+id+' 已关闭、非出货类型或收货资料异常，请刷新核对');
+    if(l.Config_Mode==='PENDING')throw Error('配置待确认，不能生成出货单');
     const remaining = Number(l.Requested_Qty)-Number(l.Fulfilled_Qty||0);
     const qty = Number(quantities[id] ?? remaining);
     if (!Number.isSafeInteger(remaining) || !Number.isSafeInteger(qty) || qty<1 || qty>remaining)
@@ -23,7 +25,7 @@ export function dispatchRows(data, ids, quantities = {}) {
     return {id,order:o.Order_ID,partner:o.Partner_ID,contact:o.Contact_ID||'',company:partner.Partner_Name,
       recipient:[contact?.Contact_Name,contact?.Phone].filter(Boolean).join(' '),address:contact?.Shipping_Address||'',
       po:o.External_Order_No||'',project:o.Project_ID||'',dri:o.Our_DRI||'',date:l.Planned_Date||'',
-      item:l.Item_ID,name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Spec_Variant||'',unit:item.Unit||'pcs',remaining,qty};
+      item:l.Item_ID,name:item.Item_Name,part:[l.Item_ID,item.Drawing_Number].filter(Boolean).join(' · '),spec:l.Config_Mode==='ANY'?'':requirementLabel(data,l)||l.Spec_Variant||'',unit:item.Unit||'pcs',remaining,qty};
   }).sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999')) || a.id.localeCompare(b.id));
 }
 
@@ -50,7 +52,7 @@ export function dispatchTotals(rows) {
 }
 
 export function eligibleLine(order,line) {
-  return ['SO_FORMAL','RD_SAMPLE'].includes(order?.Order_Category) &&
+  return line.Config_Mode!=='PENDING'&&['SO_FORMAL','RD_SAMPLE'].includes(order?.Order_Category) &&
     ![order.Status,line.Line_Status].some(s=>['Done','Cancelled'].includes(s)) &&
     Number(line.Requested_Qty)>Number(line.Fulfilled_Qty||0);
 }
@@ -63,8 +65,8 @@ export function warehouseBalance(data,partner) {
   const result=new Map();
   for(const row of data.Inventory_Ledger||[]){
     if(row.Custodian_Partner_ID!==partner) continue;
-    const key=JSON.stringify([row.Item_ID,row.Lot_Spec_Tag]);
-    if(!result.has(key)) result.set(key,{item:row.Item_ID,tag:row.Lot_Spec_Tag,sent:0,used:0,lost:0,returned:0,balance:0,orders:new Set()});
+    const key=JSON.stringify([row.Item_ID,row.Stock_Key??row.Lot_Spec_Tag]);
+    if(!result.has(key)) result.set(key,{item:row.Item_ID,tag:row.Stock_Key??row.Lot_Spec_Tag,sent:0,used:0,lost:0,returned:0,balance:0,orders:new Set()});
     const v=result.get(key), n=Number(row.Qty_Delta);
     v.balance+=n;
     if(row.Ref_Order_ID) v.orders.add(row.Ref_Order_ID);

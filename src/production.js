@@ -9,10 +9,10 @@ export function productionLines(data,order){
     const issued=sum('601'),returned=-sum('602'),used=-sum('603'),lost=-sum('605');
     const clean=v=>{const s=String(v??'').trim();return s==='标准版'?'':s};
     const lots=new Map();
-    for(const r of history){const t=clean(r.Lot_Spec_Tag);lots.set(t,(lots.get(t)||0)+Number(r.Qty_Delta));}
+    for(const r of history){const t=clean(r.Stock_Key??r.Lot_Spec_Tag);lots.set(t,(lots.get(t)||0)+Number(r.Qty_Delta));}
     const stock=new Map();
     for(const r of ledger)if(r.Item_ID===l.Item_ID&&(r.Location_Holder||'主仓库')==='主仓库'&&!r.Custodian_Partner_ID){
-      const tag=clean(r.Lot_Spec_Tag);
+      const tag=clean(r.Stock_Key??r.Lot_Spec_Tag);
       stock.set(tag,(stock.get(tag)||0)+Number(r.Qty_Delta));
     }
     return {line:l,stock,lots,issued,returned,used,lost,left:issued-returned-used-lost};
@@ -78,18 +78,18 @@ export function planProduction(data,p,group){
       check(r.Ledger_ID&&!r.Related_Ledger_ID&&!linked.has(r.Ledger_ID),'该退料已撤销或存在关联流水');
     }
     for(const r of debits){
-      const qty=-Number(r.Qty_Delta),tag=String(r.Lot_Spec_Tag||'').trim();
+      const qty=-Number(r.Qty_Delta),tag=String((r.Stock_Key??r.Lot_Spec_Tag)||'').trim();
       const x=lines.find(x=>x.line.Order_Line_ID===r.Ref_Order_Line_ID&&x.line.Item_ID===r.Item_ID);
       const pair=original.find(t=>!matched.has(t)&&t.Location_Holder==='主仓库'&&
         t.Item_ID===r.Item_ID&&t.Ref_Order_Line_ID===r.Ref_Order_Line_ID&&
-        String(t.Lot_Spec_Tag||'').trim()===tag&&Number(t.Qty_Delta)===qty);
+        String((t.Stock_Key??t.Lot_Spec_Tag)||'').trim()===tag&&Number(t.Qty_Delta)===qty);
       check(pair&&x&&valid(qty),'无法匹配原退料明细');
       matched.add(pair);
       const key=JSON.stringify([r.Item_ID,tag]);
       taken.set(key,(taken.get(key)||0)+qty);
       check(taken.get(key)<=(x.stock.get(tag)||0),r.Item_ID+' 主仓原批次不足，无法撤销整批退料');
     }
-    const rows=original.map(r=>({Movement_Type:r.Movement_Type,Item_ID:r.Item_ID,Lot_Spec_Tag:r.Lot_Spec_Tag,
+    const rows=original.map(r=>({Movement_Type:r.Movement_Type,Item_ID:r.Item_ID,Lot_Spec_Tag:r.Stock_Key??r.Lot_Spec_Tag,
       Qty_Delta:-Number(r.Qty_Delta),Location_Holder:r.Location_Holder,Ref_Order_ID:o.Order_ID,
       Ref_Order_Line_ID:r.Ref_Order_Line_ID,Movement_Group_ID:group,Related_Ledger_ID:r.Ledger_ID,
       Business_Type:'PRODUCTION_RETURN_REVERSAL',Reason_Code:'CORRECTION',Source_Channel:'撤销生产退料',Txn_Date:p.date,Notes:String(p.notes).trim()}));

@@ -38,7 +38,7 @@ export function checkShipment(data,p,items){
       const lot=v=>String(v||'').trim()==='标准版'?'':String(v||'').trim();
       const key=JSON.stringify([i.Item_ID,lot(i.Lot_Spec_Tag)]);
       const available=data.Inventory_Ledger.filter(r=>r.Item_ID===i.Item_ID&&r.Location_Holder===place&&
-        String(r.Holder_Person||'').trim()===person&&lot(r.Lot_Spec_Tag)===lot(i.Lot_Spec_Tag)&&!r.Custodian_Partner_ID)
+        String(r.Holder_Person||'').trim()===person&&lot(r.Stock_Key??r.Lot_Spec_Tag)===lot(i.Lot_Spec_Tag)&&!r.Custodian_Partner_ID)
         .reduce((sum,r)=>sum+Number(r.Qty_Delta),0);
       const n=(requested.get(key)||0)+Number(i.Qty);
       if(n>available)throw Error(person+' 名下该物料批次库存不足，可发 '+available);
@@ -52,7 +52,7 @@ export function checkShipment(data,p,items){
 export function personalAllocations(ledger,added){
   const result=[];
   const key=r=>JSON.stringify([r.Item_ID,String(r.Holder_Person||'').trim(),
-    String(r.Lot_Spec_Tag||'').trim()==='标准版'?'':String(r.Lot_Spec_Tag||'').trim()]);
+    String((r.Stock_Key??r.Lot_Spec_Tag)||'').trim()==='标准版'?'':String((r.Stock_Key??r.Lot_Spec_Tag)||'').trim()]);
   const personal=r=>r.Location_Holder==='个人借用仓'&&!r.Custodian_Partner_ID;
   const targets=new Set(added.filter(personal).map(r=>r.Ledger_ID));
   if(!targets.size)return result;

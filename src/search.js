@@ -1,4 +1,6 @@
-import {buildIndex, cleanLotTag, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js?v=prep1';
+import {reservationPlan,checkReservations,requirementLabel} from './reservations.js?v=reserve56';
+import {stockLabel,ensureStockDimensions} from './stockDimensions.js?v=reserve56';
+import {buildIndex, cleanLotTag, extractProjectScopes, filterLedgerByScope, filterOrdersByScope, matchesScope, parseNum} from './model.js?v=reserve56';
 import {fixedLocations} from './warehouse.js';
 
 const norm = s => String(s ?? '').normalize('NFKC').toLowerCase().trim();
@@ -14,7 +16,7 @@ export function orderText(o, idx) {
   const c=idx.contactsById[o.Contact_ID];
   return [o.Order_ID,idx.customerPOsById?.[o.PO_ID]?.PO_No,o.External_Order_No,o.Project_ID,o.Our_DRI,o.Purpose_Background,
     idx.partnersById[o.Partner_ID]?.Partner_Name,c?.Contact_Name,c?.Phone,
-    ...(idx.linesByOrder[o.Order_ID]||[]).map(l=>[l.Item_ID,itemText(idx.itemsById[l.Item_ID]),l.Spec_Variant].join(' '))
+    ...(idx.linesByOrder[o.Order_ID]||[]).map(l=>[l.Item_ID,itemText(idx.itemsById[l.Item_ID]),requirementLabel(idx,l),l.Spec_Variant].join(' '))
   ].filter(Boolean).join(' ');
 }
 
@@ -49,6 +51,7 @@ export function optionRows(kind, options, data) {
 
 export function inStockLots(data, itemId, location = '主仓库') {
   if (!itemId) return [];
+  ensureStockDimensions(data);
   const loc = String(location || '').trim() || '主仓库';
   const unit = (data?.Item_Master || []).find(i => i.Item_ID === itemId)?.Unit || 'pcs';
   const map = new Map();
@@ -56,13 +59,21 @@ export function inStockLots(data, itemId, location = '主仓库') {
     if (r.Custodian_Partner_ID || r.Item_ID !== itemId) continue;
     const rLoc = String(r.Location_Holder || '').trim() || '主仓库';
     if (rLoc !== loc) continue;
-    const tag = cleanLotTag(r.Lot_Spec_Tag);
+    const tag = cleanLotTag(r.Stock_Key??r.Lot_Spec_Tag);
     map.set(tag, (map.get(tag) || 0) + parseNum(r.Qty_Delta));
   }
   return [...map.entries()]
     .filter(([, qty]) => qty > 0)
     .sort((a, b) => b[1] - a[1])
-    .map(([tag, qty]) => ({ tag, qty, unit }));
+    .map(([tag, qty]) => ({ tag, qty, unit, ...(tag.startsWith('["')?{label:stockLabel(data,tag)}:{}) }));
+}
+
+export function availableLots(data,itemId,location='主仓库',lineId=''){
+  const lots=inStockLots(data,itemId,location);
+  if(location!=='主仓库'||!lots.length)return lots;
+  const plan=reservationPlan(data);
+  if(!plan.lines.has(lineId)&&!plan.items.get(itemId)?.reserved)return lots;
+  return lots.map(l=>({...l,qty:Math.min(l.qty,plan.allowance(itemId,l.tag,lineId))})).filter(l=>l.qty>0);
 }
 
 export function resolveDeductLotTag(data, itemId, location = '主仓库', preferredTag = '') {
@@ -78,10 +89,12 @@ export function resolveDeductLotTag(data, itemId, location = '主仓库', prefer
 export function validateBatchDeductions(data, items = [], defaultLocation = '主仓库') {
   const active = items.map((it, index) => ({ it, index })).filter(({ it }) => Boolean(it?.Item_ID));
   const totals = new Map();
-  const fmtLot = l => `${l.tag || '常规无批次'} ×${l.qty}`;
+  const fmtLot = l => `${l.label || l.tag || '无配置'} ×${l.qty}`;
   for (const { it, index } of active) {
     const loc = String(it.Location_Holder || defaultLocation || '').trim() || '主仓库';
-    const lots = inStockLots(data, it.Item_ID, loc);
+    const lots = availableLots(data,it.Item_ID,loc,it.Ref_Order_Line_ID);
+    if(it.Ref_Order_Line_ID&&data.Order_Line?.some(l=>l.Order_Line_ID===it.Ref_Order_Line_ID&&l.Config_Mode==='PENDING'))
+      return {ok:false,index,message:'订单配置待确认，暂不能发货'};
     const itemName = (data?.Item_Master || []).find(x => x.Item_ID === it.Item_ID)?.Item_Name || it.Item_ID;
     const rawTag = String(it.Lot_Spec_Tag ?? '').trim();
     let tag = rawTag;
@@ -121,10 +134,14 @@ export function validateBatchDeductions(data, items = [], defaultLocation = '主
       return {
         ok: false,
         index,
-        message: `「${itemName}」在 ${loc} 的${tag ? `批次「${tag}」` : '常规库存'}可用为 ${avail}，不足扣减 ${needed} ${hint}`
+        message: `「${itemName}」在 ${loc} 的${tag ? `批次「${stockLabel(data,tag)}」` : '常规库存'}可用为 ${avail}，不足扣减 ${needed} ${hint}`
       };
     }
   }
+  try{
+    checkReservations(data,active.map(({it})=>({...it,Location_Holder:it.Location_Holder||defaultLocation,
+      Movement_Type:'201_DIRECT_OUT',Qty_Delta:-Math.abs(Number(it.Qty))})));
+  }catch(e){return {ok:false,index:active[0]?.index||0,message:e.message}}
   return { ok: true };
 }
 
@@ -176,14 +193,14 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
         const locTotals=new Map();
         for(const r of ledger){
           if(r.Item_ID!==itemId||r.Custodian_Partner_ID)continue;
-          const t=cleanLotTag(r.Lot_Spec_Tag);
+          const t=cleanLotTag(r.Stock_Key??r.Lot_Spec_Tag);
           if(t)locTotals.set(t,(locTotals.get(t)||0)+parseNum(r.Qty_Delta));
         }
         ledger.filter(r=>r.Item_ID===itemId).forEach(r=>{
-          const t=cleanLotTag(r.Lot_Spec_Tag);
+          const t=cleanLotTag(r.Stock_Key??r.Lot_Spec_Tag);
           if(!t)return;
           const q=locTotals.get(t)||0;
-          add(t,kind==='tag'&&q>0?`当前在库 ${q}`:'');
+          add(stockLabel(data,t),kind==='tag'&&q>0?`当前在库 ${q}`:'');
         });
         if(kind==='spec')data.Order_Line.filter(l=>l.Item_ID===itemId).forEach(l=>add(cleanLotTag(l.Spec_Variant)));
       }
@@ -204,7 +221,7 @@ export function suggestions(kind,data,itemId='',scope='ALL',partnerId='',opts={}
       const idx=buildIndex(data);
       for(const r of filterLedgerByScope(data,scope)){
         add(idx.itemsById[r.Item_ID]?.Item_Name,r.Item_ID,itemText(idx.itemsById[r.Item_ID]));
-        add(cleanLotTag(r.Lot_Spec_Tag),'批次');add(r.Location_Holder,'库位');add(r.Holder_Person,'领用人');add(r.Ref_Order_ID,'关联单据');
+        add(r.Stock_Label,'库存记录');add(r.Receipt_Note,'入库备注');add(r.Lot_Spec_Tag,'历史备注');add(r.Location_Holder,'库位');add(r.Holder_Person,'领用人');add(r.Ref_Order_ID,'关联单据');
         add(idx.shipmentsById[r.Shipment_ID]?.Tracking_No,'运单');add(r.Assembly_Batch_ID,'组装批次');
       }
       break;
