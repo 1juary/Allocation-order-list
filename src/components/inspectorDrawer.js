@@ -287,6 +287,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               <button type="button" class="sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">${icon('assy')} 一键组装</button>
               <button type="button" class="sm" data-quick-move-item="${escapeHtml(item.Item_ID)}">${icon('ledger')} 调拨 / 盘点</button>
             ` : ''}
+            ${item.Item_Type!=='KIT'&&item.Status!=='Deprecated'?`<button type="button" class="sm" data-lot-item="${escapeHtml(item.Item_ID)}">规格与批次</button>`:''}
             <button type="button" class="sm" data-edit-item="${escapeHtml(item.Item_ID)}">${icon('edit')} 编辑物料 / BOM</button>
           </div>
         </div>

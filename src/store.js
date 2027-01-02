@@ -2,7 +2,8 @@ import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scra
 import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js?v=po52';
-import {createWriteLane} from './writeLane.js?v=scrap52';
+import {createWriteLane} from './writeLane.js?v=lot53';
+import {planLotCatalog} from './lotRules.js?v=lot53';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
@@ -171,7 +172,10 @@ export function createStore(onChange, options = {}) {
   }
 
   let epoch=0;
-  const lane=createWriteLane((...args)=>gasCaller(state.config,...args));
+  // Keep personal credentials outside queued requests, persisted drafts and retries.
+  const lotKeys=new Map();
+  const lane=createWriteLane((action,body,id)=>gasCaller(state.config,action,
+    action==='saveLotCatalog'?{...body,Lot_Key:lotKeys.get(id)}:body,id));
   let pendingRefresh;
   function refresh(options={}){
     const current=fetchSnapshot(options);
@@ -1090,6 +1094,12 @@ export function createStore(onChange, options = {}) {
           pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
           state.syncing = pendingBgSyncCount > 0;
           const msg = err?.message || String(err || '同步失败');
+          // Credentialed catalog writes are never persisted or replayed offline.
+          if (mutOpts.noQueue) {
+            state.lastError = msg;
+            notify({ syncStatusOnly: true });
+            throw err;
+          }
           if (scrapWrite || production || (batchBom && payload.item?.Item_ID) || action === 'recordSubcontract' || subOrder || action==='archiveNote') {
             notify();
             throw err; // Never enqueue uncertain inventory mutations against a different database.
@@ -1102,7 +1112,7 @@ export function createStore(onChange, options = {}) {
             state.lastError = msg;
             saveCachedSnapshot(state.config, state.data, state.lastSyncAt, localStore);
             notify();
-            if (typeof opts.onSyncError === 'function') opts.onSyncError(err, label, true);
+            if (typeof mutOpts.onSyncError === 'function') mutOpts.onSyncError(err, label, true);
             const rejectedOut = { ok: false, rejected: true, requestId: reqId, error: msg };
             rememberCompletedRequest(dedupKey, rejectedOut);
             return rejectedOut;
@@ -1130,7 +1140,7 @@ export function createStore(onChange, options = {}) {
           }
           state.lastError = msg;
           notify();
-          if (typeof opts.onSyncError === 'function') opts.onSyncError(err, label, false);
+          if (typeof mutOpts.onSyncError === 'function') mutOpts.onSyncError(err, label, false);
           const queuedOut = { ok: false, queued: true, requestId: reqId, error: msg, result: localRes };
           rememberCompletedRequest(dedupKey, queuedOut);
           return queuedOut;
@@ -1243,7 +1253,28 @@ export function createStore(onChange, options = {}) {
     applyLocalMutation(action,previewPayload,{data});
     return data.Inventory_Ledger.slice(start);
   }
-  return { state, previewLedger, refresh, ensureProductionVersion, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
+  async function saveLot(payload,key,requestId){
+    if(state.mode==='live'){
+      if(!(Number(state.schemaVersion)>=5.3))throw Error('请先执行 migrateAllocation53 并部署 GAS 5.3');
+      if(typeof key!=='string'||!key)throw Error('请输入个人授权码');
+      requestId=requestId||createRequestId('LOT');
+      lotKeys.set(requestId,key);
+      try{return await mutate('saveLotCatalog',payload,'规格与批次',{requestId,optimistic:false,noQueue:true})}
+      finally{lotKeys.delete(requestId)}
+    }
+    const d=state.data;
+    const plans=planLotCatalog(d,payload,{id:payload.Employee_ID,admin:true,warehouse:true},prefix=>createRequestId(prefix));
+    for(const {table,row} of plans){
+      const list=d[table]??=[];
+      const field=Object.keys(row)[0];
+      const existing=list.find(r=>r[field]===row[field]);
+      if(existing)Object.assign(existing,row,{Record_Version:Number(existing.Record_Version)+1});
+      else list.push({...row,Record_Version:1});
+    }
+    notify();
+    return {ok:true};
+  }
+  return { state, saveLot, previewLedger, refresh, ensureProductionVersion, mutate, flushQueue, clearQueueItem, updateConfig, persistUiState, notify };
 }
 
 function normalizeLocalParcelItems(p) {

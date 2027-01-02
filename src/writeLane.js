@@ -45,7 +45,7 @@ export function createWriteLane(send){
   let tail=Promise.resolve();
   const pending=new Map(),uncertain=new Map();
   function run(action,payload,id,source,start){
-    const key=action+JSON.stringify(payload);
+    const key=action+JSON.stringify(payload)+(action==='saveLotCatalog'?id:'');
     if(pending.has(key))return pending.get(key);
     const prior=uncertain.get(key);
     const request=prior||{id,body:{...structuredClone(payload),_guards:guardsFor(source,action,payload)}};

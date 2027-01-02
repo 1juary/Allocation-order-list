@@ -18,7 +18,7 @@ window.addEventListener('beforeunload',e=>{
 export function beginWrite(label,action){
   const dlg=editor();
   const photo=dlg?.matches('.photo-window');
-  const leaveOpen=action==='archiveNote'||label==='建单快捷新增料号';
+  const leaveOpen=action==='archiveNote'||action==='saveLotCatalog'||label==='建单快捷新增料号';
   const detach=dlg&&!leaveOpen;
   if(detach){
     dlg.dataset.saving='1';
