@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {renderInboundAttributes} from '../src/inboundAttributes.js';
 
 let uuid=0;
 const gas={Utilities:{formatDate:()=> '2027-01-02',getUuid:()=>String(++uuid)},console};
@@ -35,6 +36,16 @@ test('5.4 表头在 5.3 基础上只追加字段开关、供应商日期与关�
  assert.deepEqual(Array.from(gas.lotHeaders.Item_Lot_Policy).slice(8),['Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled']);
  assert.deepEqual(Array.from(gas.lotHeaders.Lot_Master).slice(9),['Vendor_Date','Vendor_Date_Type']);
  assert.deepEqual(Array.from(gas.lotHeaders.Lot_Ledger_Link).slice(15),['Source_ID']);
+});
+
+test('收料来源下拉优先显示供应商档案名称，可选制造商和供方料号留空时绝不暴露内部 Source_ID',()=>{
+ const source={Source_ID:'SRC-internal-only',Item_ID:'I',Partner_ID:'P',Manufacturer:'',Vendor_Part:'',Approval:'APPROVED',Enabled:true};
+ const data={Item_Master:[],Partner_Master:[{Partner_ID:'P',Partner_Name:'备选供应商甲'}],Item_Approved_Source:[source],Item_Variant:[],Lot_Master:[]};
+ const plain=renderInboundAttributes(data,{Item_ID:'I'});
+ assert.match(plain,/<option value="SRC-internal-only"[^>]*>备选供应商甲<\/option>/);
+ assert.equal(plain.includes('>SRC-internal-only<'),false);
+ const detailed=renderInboundAttributes({...data,Item_Approved_Source:[{...source,Manufacturer:'实际工厂乙',Vendor_Part:'VP-01'}]},{Item_ID:'I'});
+ assert.match(detailed,/>备选供应商甲 · 实际工厂乙 · VP-01<\/option>/);
 });
 
 test('结构化入库原子记录配置、批准来源、既有批次和自由备注，备注不进入旧标签扣库键',()=>{

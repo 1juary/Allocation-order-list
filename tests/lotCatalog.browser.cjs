@@ -55,8 +55,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.match(await panel.locator('.lot-guide').innerText(),/才会出现在收料入库下拉中/);
   await shot('source');
   await field('Partner_ID').selectOption('PRT-002');
-  await field('Manufacturer').fill('示例工厂');
-  await save('示例工厂');
+  await save('供应商 Y（精密电子）');
   assert.equal(await panel.locator('[data-lot-tab="lot"]').count(),0,'post-receipt registration is retired');
   await page.locator('[data-close="modal-dialog"]').click();
 
@@ -81,7 +80,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.equal(await attrs.isVisible(),true);
   assert.equal(await attrs.locator('.ia-field').first().innerText().then(x=>x.split('\n')[0]),'设备地址');
   assert.match(await attrs.locator('.ia-variant').innerText(),/0x20\(方案甲\)[\s\S]*0x6c\(方案乙\)/);
-  assert.match(await attrs.locator('.ia-source').innerText(),/示例工厂/);
+  assert.match(await attrs.locator('.ia-source').innerText(),/供应商 Y（精密电子）/);
+  assert.equal((await attrs.locator('.ia-source').innerText()).includes('SRC-'),false,'可选字段为空时不能显示内部来源ID');
   await attrs.locator('.ia-variant').selectOption({index:1});
   await attrs.locator('.ia-source').selectOption({index:1});
   await attrs.locator('.ia-lot').selectOption('__new');
