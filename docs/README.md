@@ -4,7 +4,7 @@
 
 | 分类 | 用途 | 文档 |
 | --- | --- | --- |
-| `project/` | 当前实现状态、已确认问题、评估结论与待办 | [项目进度与上线状态](project/PROJECT_STATUS.md) · [单据方向与默认发货人评估](project/ORDER_DEFAULT_SENDER_AUDIT.md) |
+| `project/` | 当前实现状态、已确认问题、评估结论与待办 | [项目进度与上线状态](project/PROJECT_STATUS.md) · [料号版本、规格与批次管理台账](project/LOT_SPEC_AUDIT.md) · [单据方向与默认发货人评估](project/ORDER_DEFAULT_SENDER_AUDIT.md) |
 | `guides/` | 日常使用、快速上手、交接与图片资料 | [快速上手](guides/QUICK_START.md) · [日常业务操作手册](guides/DAILY_OPERATIONS.md) · [维护与交接](guides/HANDOVER.md) · [图片资料与交接](guides/PHOTOS.md) |
 | `reference/` | 业务规则、数据库原则与当前表结构 | [客户 PO / TMP 履约](reference/CUSTOMER_PO.md) · [建表核对清单](reference/SHEET_SCHEMA.md) · [数据库设计与字段字典](reference/DATABASE_DESIGN.md) |
 | `ui/` | 界面规范、控件约定与在线预览源码 | [侧边抽屉统一设计规范](ui/DRAWER_DESIGN_SYSTEM.md) · [工作台控件规范](ui/ui-guidelines.md) · [控件预览页](ui/ui.html) |
