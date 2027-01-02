@@ -5,7 +5,7 @@ import {openRevisionModal} from './components/revisionModal.js?v=rev57';
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js?v=reserve56';
 import {bindLoanForm} from './components/loanForm.js?v=reserve56';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=conv56';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=rev58';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=drawer61';
 import './components/drawerHelp.js?v=drawer61';
@@ -1383,13 +1383,29 @@ function bindActionDrawerForm(tab, container, dlg) {
         scrapOption.disabled=!!ordSel?.value||fromLocIn.value==='个人借用仓';
         if(scrapOption.disabled&&toLocIn.value==='报废仓')toLocIn.value='';
       }
-      const scrap=toLocIn.value==='报废仓';
-      form.querySelector('[data-scrap-info]').hidden=!scrap;
-      form.querySelector('[data-transfer-notes]').innerHTML=scrap?'报废原因 *':normalNotesLabel;
-      notesIn.required=scrap;
-      notesIn.placeholder=scrap?'例如：测试时接口断裂，确认不可修复':normalPlaceholder;
-      form.querySelector('[type=submit]').textContent=scrap?'确认报废调拨':'确认调拨 / 盘点';
       const isMove = typeSel?.value === '202_INTERNAL_MOVE';
+      const isConvert = typeSel?.value === '403_CONFIG_CONVERT';
+      const isAdjust = typeSel?.value === '401_ADJUST';
+      const scrap=isMove && toLocIn.value==='报废仓';
+      form.querySelector('[data-scrap-info]').hidden=!scrap;
+      form.querySelector('[data-transfer-notes]').innerHTML=scrap
+        ?'报废原因 <span class="req-star" aria-hidden="true">*</span>'
+        :isConvert
+          ?'转换原因 <span class="req-star" aria-hidden="true">*</span>'
+          :normalNotesLabel;
+      notesIn.required=scrap||isConvert;
+      notesIn.placeholder=scrap
+        ?'例如：测试时接口断裂，确认不可修复'
+        :isConvert
+          ?'例如：客户要求拨码改 MIPI 地址至 0x20 / 历史未分类库存补录配置'
+          :normalPlaceholder;
+      form.querySelector('[type=submit]').textContent=scrap
+        ?'确认报废调拨'
+        :isConvert
+          ?'确认配置转换'
+          :isAdjust
+            ?'确认盘点修正'
+            :'确认调拨 / 盘点';
       const need = isMove && (fromLocIn?.value === '个人借用仓' || toLocIn?.value === '个人借用仓');
       form.elements.Operator_Person.disabled=!isMove||!upgraded;
       if (holderIn) { holderIn.required = Boolean(need&&fromLocIn.value!=='个人借用仓'); holderIn.disabled = !isMove; }

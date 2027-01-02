@@ -191,7 +191,7 @@ export function bindTransfer(form,store,toast,open){
     const kit=q('#tr-more .aux-kit-bar');
     if(kit)kit.hidden=linkedOrder||!isMove;
     if(qtyLabel)qtyLabel.innerHTML=(isMove?'数量':'变动数量')+' <span class="req-star" aria-hidden="true">*</span>';
-    if(qtyNote)qtyNote.hidden=isMove;
+    if(qtyNote)qtyNote.hidden=type.value!=='401_ADJUST';
     if(removePrimaryBtn)removePrimaryBtn.hidden=!isMove;
     if(linkedOrder){
       add.textContent=remainingLines.length?`＋ 添加同单明细 (${remainingLines.length})`:'同单明细已全部载入';
