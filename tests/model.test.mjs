@@ -941,6 +941,12 @@ test('item inspector exposes all 4 stock movement buttons and secondary drawers/
   assert.match(itemHtml, /data-quick-out-item="ITM-004"/);
   assert.match(itemHtml, /data-quick-assy-item="ITM-004"/);
   assert.match(itemHtml, /data-quick-move-item="ITM-004"/);
+  assert.doesNotMatch(itemHtml, /data-lot-item/, '单项物料不再提供独立来料配置操作');
+  assert.match(itemHtml, /class="insp-action-groups"/);
+  assert.match(itemHtml, /class="insp-action-label">库存操作/);
+  assert.match(itemHtml, /class="insp-action-label">主数据/);
+  assert.match(itemHtml, /预设；实际配置、来源、供应商批次和备注在收料入库时选择或登记/);
+  assert.match(itemHtml, /库位与入库备注（历史）/);
 
   const inHtml = renderActionDrawer('inbound', data, { Item_ID: 'ITM-004' });
   assert.match(inHtml, /value="ITM-004" selected/);

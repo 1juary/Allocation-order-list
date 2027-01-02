@@ -154,12 +154,12 @@ test('live 目录写入允许提交空授权码供开放测试，超时重试不
  const secret='personal-lot-code-0123456789abcdef';
  const calls=[]; let behaviour='timeout';
  const store=createStore(()=>{},{initialConfig:{gasUrl:'https://example.test/exec',token:'api-token'},localStorage:storage,sessionStorage:storage,
-  callGas:async(_cfg,action,body,id)=>{calls.push({action,body,id});if(behaviour==='timeout')throw Error('network down');if(behaviour==='denied')throw Object.assign(Error('员工身份或个人授权码无效'),{code:'UNAUTHORIZED'});return {schemaVersion:'5.3',data:createMockData()}}});
+  callGas:async(_cfg,action,body,id)=>{calls.push({action,body,id});if(behaviour==='timeout')throw Error('network down');if(behaviour==='denied')throw Object.assign(Error('员工身份或个人授权码无效'),{code:'UNAUTHORIZED'});return {schemaVersion:'5.4',data:createMockData()}}});
  store.state.data=createMockData(); store.state.schemaVersion='5.2';
  const payload={op:'policy',Item_ID:'ITM-002',Employee_ID:'EMP-001',Designer_ID:'EMP-001',Enabled:true,Record_Version:0};
- await assert.rejects(store.saveLot(payload,secret,'REQ-LOT-OLD'),/5\.3/);
+ await assert.rejects(store.saveLot(payload,secret,'REQ-LOT-OLD'),/5\.4/);
  assert.equal(calls.length,0);
- store.state.schemaVersion='5.3';
+ store.state.schemaVersion='5.4';
  await assert.rejects(store.saveLot(payload,secret,'REQ-LOT-1'),/network down/);
  assert.equal(calls.length,2);
  assert.ok(calls.every(c=>c.action==='saveLotCatalog'&&c.id==='REQ-LOT-1'&&c.body.Lot_Key===secret));

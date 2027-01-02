@@ -2,8 +2,8 @@ import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scra
 import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js?v=po52';
-import {createWriteLane} from './writeLane.js?v=lot55';
-import {planLotCatalog} from './lotRules.js?v=lot55';
+import {createWriteLane} from './writeLane.js?v=lot56';
+import {planLotCatalog} from './lotRules.js?v=lot56';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
@@ -1280,7 +1280,7 @@ export function createStore(onChange, options = {}) {
   }
   async function saveLot(payload,key,requestId){
     if(state.mode==='live'){
-      if(!(Number(state.schemaVersion)>=5.3))throw Error('请先执行 migrateAllocation53 并部署 GAS 5.3');
+      if(!(Number(state.schemaVersion)>=5.4))throw Error('请先执行 migrateAllocation54 并部署 GAS 5.4');
       if(key===undefined||key===null)key='';
       if(typeof key!=='string')throw Error('个人授权码格式无效');
       requestId=requestId||createRequestId('LOT');

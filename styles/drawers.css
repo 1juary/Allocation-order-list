@@ -422,6 +422,13 @@ dialog#inspector-drawer > .inspector-drawer-head {
   box-shadow:none!important;
 }
 #inspector-body .insp-quick-actions button:hover {border-color:#b9d2f1!important;background:#eef4fb!important;color:var(--drawer-accent)!important}
+#inspector-body .insp-action-groups {display:grid;gap:12px}
+#inspector-body .insp-action-group {display:grid;gap:6px;min-width:0}
+#inspector-body .insp-action-label {font-size:calc(11.5px + var(--reading-step,0px));font-weight:650;color:#6a7d91;letter-spacing:.02em}
+#inspector-body .insp-action-group .insp-quick-actions {padding-top:0}
+#inspector-body .insp-action-maintenance {padding-top:11px;border-top:1px solid var(--drawer-line-soft,#e7edf5)}
+#inspector-body .insp-action-maintenance .insp-quick-actions button {width:100%;justify-content:center;background:#f5f9ff!important;border-color:#c9dcef!important;color:#254e79!important}
+#inspector-body .insp-action-help {margin:0;color:#687b90;font-size:calc(12px + var(--reading-step,0px));line-height:1.65}
 
 /* Content tabs reuse the action drawer's white bar + blue underline language. */
 #inspector-body .dossier-tabs {

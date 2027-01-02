@@ -14,7 +14,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     return u.origin==='http://lot.test'&&f.startsWith(process.cwd()+path.sep)&&fs.existsSync(f)?r.fulfill({path:f}):r.abort();
   });
   await page.goto('http://lot.test/index.html#master');
-  const b=page.locator('[data-lot-item="ITM-002"]').first();
+  assert.equal(await page.locator('[data-lot-item]').count(),0,'standalone lot-config row action is removed');
+  await page.locator('[data-edit-item="ITM-002"]').first().click();
+  const editModal=page.locator('#modal-dialog[open]');
+  assert.equal(await editModal.locator('#item-inbound-section').isVisible(),true);
+  const b=editModal.locator('#item-inbound-section [data-lot-item="ITM-002"]');
+  assert.equal(await b.count(),1,'configuration is available only inside item edit');
   await b.click();
   const panel=page.locator('.lot-panel');
   const field=name=>panel.locator('[name="'+name+'"]');
@@ -30,7 +35,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await tab('variant');
   await field('Name').fill('拨码 A');
   await field('Parameter').fill('0x6c');
-  await field('Is_Default').check();
   await save('拨码 A');
   await tab('source');
   await field('Partner_ID').selectOption('PRT-002');
@@ -38,6 +42,19 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await save('示例工厂');
   assert.equal(await panel.locator('[data-lot-tab="lot"]').count(),0,'post-receipt registration is retired');
   await page.locator('[data-close="modal-dialog"]').click();
+
+  // Single-item inspector: no standalone configuration shortcut; work and master-data actions are separated.
+  await page.locator('button.title-link[data-inspect-kind="item"][data-inspect-id="ITM-002"]').first().click();
+  const inspector=page.locator('#inspector-drawer[open]');
+  await inspector.locator('.insp-action-groups').waitFor();
+  assert.equal(await inspector.locator('[data-lot-item]').count(),0);
+  assert.equal(await inspector.locator('.insp-action-group').count(),2);
+  assert.equal(await inspector.locator('.insp-quick-actions button').count(),5);
+  assert.match(await inspector.locator('.insp-action-label').allInnerTexts().then(x=>x.join(' ')),/库存操作.*主数据/);
+  assert.match(await inspector.locator('.insp-action-help').innerText(),/预设.*收料入库时选择或登记/);
+  assert.match(await inspector.innerText(),/库位与入库备注/);
+  if(process.env.LOT_SCREENSHOT_DIR){await page.waitForTimeout(700);await page.screenshot({path:path.join(process.env.LOT_SCREENSHOT_DIR,`item-inspector-${width}.png`)})}
+  await inspector.locator('[data-close="inspector-drawer"]').click();
 
   // Structured fields appear in the real receiving drawer and are selected from the item's prepared options.
   await page.locator('#btn-quick-in').evaluate(el=>el.click());

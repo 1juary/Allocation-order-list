@@ -1363,7 +1363,7 @@ export function renderNewItemFormHtml(data, options = {}) {
       ${activeType==='KIT'?'':`<div class="contact-box" id="item-inbound-section" style="background:#F8FAFC;border-color:#DCE5EF;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div><span class="micro-label">INBOUND FIELDS · 随物料入库的来料字段</span><div style="font-size:12px;color:#52657b;margin-top:3px;">默认全部启用；配置、来源、供应商批次在收料入库时只能从该料号的预设选项中选择。入库备注为本次入库的自由文本。</div></div>
-          ${editItem?`<button type="button" class="sm" data-lot-item="${escapeHtml(editItem.Item_ID)}">来料配置与选项</button>`:'<small class="muted">保存物料后可在编辑页配置具体选项</small>'}
+          ${editItem?`<button type="button" class="sm" data-lot-item="${escapeHtml(editItem.Item_ID)}">设置来料字段与选项</button>`:'<small class="muted">保存物料后再次进入编辑即可设置具体选项</small>'}
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
           <span class="badge">配置 ${inboundOn('Variant_Enabled')?'启用':'停用'}${editItem?' · '+inboundCounts.variants+' 项':''}</span>

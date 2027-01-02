@@ -83,7 +83,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
 
     const stockTabHtml = `
       <div class="insp-section">
-        <span class="micro-label muted">批次与库位</span>
+        <span class="micro-label muted">库位与入库备注（历史）</span>
         ${lots.length ? (() => {
           const holderMap = new Map();
           for (const r of allLedger) {
@@ -96,7 +96,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
             holderMap.set(locKey, sub);
           }
           const sortedLots = sortedRows(lots, 'item-lots:' + item.Item_ID, l => JSON.stringify([l.loc,cleanLotTag(l.tag)]), cfg);
-          return drawerTable('批次与库位',['库位','批次','现存数量'],sortedLots.map(l=>{
+          return drawerTable('库位与入库备注',['库位','入库备注（历史）','现存数量'],sortedLots.map(l=>{
             const sub = holderMap.get(`${l.loc}\0${cleanLotTag(l.tag)}`);
             const activeHolders = sub ? [...sub.entries()].filter(([, q]) => q > 0) : [];
             const holderNote = activeHolders.length
@@ -104,13 +104,13 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               : '';
             return [
               `<div>${escapeHtml(l.loc)}</div>${holderNote}`,
-              escapeHtml(l.tag||'常规无批次'),
+              escapeHtml(l.tag||'未填写备注'),
               `<strong class="${l.qty<0?'late':''}">${l.qty} ${escapeHtml(unit)}</strong>`
             ];
           }), {
             moveKey: 'item-lots:' + item.Item_ID,
             moveIds: sortedLots.map(l => JSON.stringify([l.loc,cleanLotTag(l.tag)])),
-            gripLabel: '移动批次库位'
+            gripLabel: '移动库位备注展示顺序'
           });
         })() : `<p class="insp-empty-note muted">当前各库位均无结余</p>`}
       </div>
@@ -247,7 +247,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
           </div>
 
           <div class="insp-place-bar">${placePicker(data,'drawer',place)}</div>
-          ${deficits.length?`<div class="callout">请核对以下批次的入库和扣料记录${deficits.map(l=>`<div><strong>${escapeHtml(l.loc)} · ${escapeHtml(l.tag||'常规无批次')}　${l.qty} ${escapeHtml(unit)}</strong></div>`).join('')}</div>`:''}
+          ${deficits.length?`<div class="callout">请核对以下库存记录的入库和扣料流水${deficits.map(l=>`<div><strong>${escapeHtml(l.loc)} · ${escapeHtml(l.tag||'未填写备注')}　${l.qty} ${escapeHtml(unit)}</strong></div>`).join('')}</div>`:''}
           <div class="insp-stock-hero">
             <div class="insp-stock-primary">
               <span class="insp-stock-kicker">${escapeHtml(placeName(place))}库存</span>
@@ -272,24 +272,34 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                   <span>主仓齐套可组装 ${helpDot('按在库子件测算')}</span>
                   <strong class="mono" style="color:${(inv?.assemblableQty || 0) > 0 ? 'var(--sage)' : 'var(--ink-muted)'}">${inv?.assemblableQty ?? 0} ${escapeHtml(unit)}</strong>
                 ` : `
-                  <span>批次 / 最近异动</span>
-                  <strong class="mono">${lots.length || 0} 个批次</strong>
+                  <span>库存记录 / 最近异动</span>
+                  <strong class="mono">${lots.length || 0} 条</strong>
                   <small>${escapeHtml(itemLedger[0]?.Txn_Date || '尚无流水')}</small>
                 `}
               </div>
             </div>
           </div>
 
-          <div class="insp-quick-actions">
-            ${place==='报废仓'?'<span class="muted">报废仓实物不可领用，请在库存流水登记处置。</span>':item.Item_Type !== 'KIT' ? `
-              <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">${icon('plus')} 收料入库</button>
-              <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">${icon('outbound')} 发货出库</button>
-              <button type="button" class="sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">${icon('assy')} 一键组装</button>
-              <button type="button" class="sm" data-quick-move-item="${escapeHtml(item.Item_ID)}">${icon('ledger')} 调拨 / 盘点</button>
+          <div class="insp-action-groups">
+            ${place==='报废仓'?'<p class="insp-action-help">报废仓实物不可领用，请在库存流水中登记实物处置。</p>':item.Item_Type !== 'KIT' ? `
+              <div class="insp-action-group">
+                <span class="insp-action-label">库存操作</span>
+                <div class="insp-quick-actions">
+                  <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">${icon('plus')} 收料入库</button>
+                  <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">${icon('outbound')} 发货出库</button>
+                  <button type="button" class="sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">${icon('assy')} 一键组装</button>
+                  <button type="button" class="sm" data-quick-move-item="${escapeHtml(item.Item_ID)}">${icon('ledger')} 调拨 / 盘点</button>
+                </div>
+              </div>
             ` : ''}
-            ${item.Item_Type!=='KIT'&&item.Status!=='Deprecated'?`<button type="button" class="sm" data-lot-item="${escapeHtml(item.Item_ID)}">来料配置</button>`:''}
-            <button type="button" class="sm" data-edit-item="${escapeHtml(item.Item_ID)}">${icon('edit')} 编辑物料 / BOM</button>
+            <div class="insp-action-group insp-action-maintenance">
+              <span class="insp-action-label">主数据</span>
+              <div class="insp-quick-actions">
+                <button type="button" class="sm" data-edit-item="${escapeHtml(item.Item_ID)}">${icon('edit')} 编辑物料 / BOM</button>
+              </div>
+            </div>
           </div>
+          ${place==='报废仓'||item.Item_Type==='KIT'?'':`<p class="insp-action-help">来料字段开关、可选配置和批准来源在「编辑物料 / BOM」中预设；实际配置、来源、供应商批次和备注在收料入库时选择或登记。</p>`}
         </div>
 
         <div class="dossier-tabs" role="tablist" aria-label="物料数字档案页签">

@@ -228,7 +228,7 @@ export function classifyStockSeverity({
 }) {
   const hasNegLot = lots.some(l => parseNum(l.qty) < 0);
   if (totalQty < 0 || hasNegLot) {
-    return { level: 'negative', label: totalQty < 0 ? '库存为负，需对账' : '批次余额异常', rank: 0, isAlert: true, isCritical: true };
+    return { level: 'negative', label: totalQty < 0 ? '库存为负，需对账' : '库存记录余额异常', rank: 0, isAlert: true, isCritical: true };
   }
   if ((isKey || reservedQty > 0) && totalQty <= 0) {
     if (ledgerCount === 0 && reservedQty === 0) {
