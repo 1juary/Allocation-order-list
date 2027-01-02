@@ -245,12 +245,12 @@ test('客户 PO 多物料白名单提供内联展开箭头，单项不显示，�
   assert.equal(collapsed.includes('data-toggle-po-items="CPO-003"'), false);
   assert.equal(collapsed.includes('data-po-lines="CPO-002"'), false);
   const expanded = renderCustomerPOView(data, { scope: 'ALL', filters: { ...base, expandedPoRows: ['CPO-002'] } });
-  assert.match(expanded, /class="po-items-toggle" data-toggle-po-items="CPO-002" aria-expanded="true"/);
+  assert.match(expanded, /class="po-items-toggle is-expanded" data-toggle-po-items="CPO-002" aria-expanded="true"/);
   const panel = expanded.match(/<div class="po-expand-panel" id="po-lines-CPO-002"[\s\S]*?<\/div><\/div>/)?.[0] || '';
   assert.equal((panel.match(/class="po-expand-line"/g) || []).length, 2);
   assert.ok(panel.includes('物料 A · 智能终端整机（组装成品）'));
   assert.ok(panel.includes('物料 C · 接口主控板 V2'));
-  assert.ok(panel.includes('12 套') && panel.includes('6 pcs'));
+  assert.ok(panel.includes('12 <span class="po-unit">套</span>') && panel.includes('6 <span class="po-unit">pcs</span>'));
 });
 
 test('公司视图可独立滚动浏览多公司，白名单明细为带完整提示的紧凑单行', () => {
@@ -267,7 +267,7 @@ test('公司视图可独立滚动浏览多公司，白名单明细为带完整�
   const expanded = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'], expandedPoRows: ['CPO-002'] } });
   const panel = expanded.match(/<div class="po-expand-panel" id="po-lines-CPO-002"[\s\S]*?<\/div><\/div>/)?.[0] || '';
   assert.ok(panel.includes('<strong title="物料 A · 智能终端整机（组装成品）">物料 A · 智能终端整机（组装成品）</strong>'));
-  assert.ok(panel.includes('<small title="ITM-001 · 计划 2027-01-15">ITM-001 · 计划 2027-01-15</small>'));
+  assert.ok(panel.includes('<em class="po-code-chip mono">ITM-001</em>') && panel.includes('<small class="" title="ITM-001 · 计划 2027-01-15">2027-01-15</small>'));
   assert.equal((panel.match(/ title="/g) || []).length, 4, '两项物料的名称与料号日期均保留完整悬停提示');
 });
 

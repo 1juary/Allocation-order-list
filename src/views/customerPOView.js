@@ -55,11 +55,13 @@ function renderPoRow(data, p, opts = {}) {
       ].filter(Boolean).join('')
     : `<button type="button" class="row-action-btn" data-show-po-history="1">查看历史</button>`;
   const ref = p.po.Reference_PO_ID ? (data.Customer_PO || []).find(x => x.PO_ID === p.po.Reference_PO_ID) : null;
+  const itemsMap = new Map((data.Item_Master || []).map(i => [i.Item_ID, i]));
   const names = rowItems(data, p.po.PO_ID);
+  const firstItemName = m.lines.length ? (itemsMap.get(m.lines[0].Item_ID)?.Item_Name || m.lines[0].Item_Name || m.lines[0].Item_ID) : '';
+  const extraCount = Math.max(0, m.lines.length - 1);
   const expandable = m.lines.length >= 2;
   const expanded = expandable && Boolean(opts.expandedPoRows?.has?.(p.po.PO_ID));
   const isTemp = p.po.PO_Type === 'TEMP';
-  const itemText = names.length > 2 ? `${names.slice(0, 2).join('、')} 等 ${names.length} 项` : names.join('、');
   const earliest = m.lines.map(l => l.Planned_Date).filter(Boolean).sort()[0] || '';
   const dateText = earliest ? `${earliest}${m.overdueCount ? ` · 逾期 ${m.overdue.length} 项` : ''}` : '未定交期';
   const units = [...new Set(m.lines.map(l => l.Unit || '件'))];
@@ -79,14 +81,16 @@ function renderPoRow(data, p, opts = {}) {
     ? `<span class="po-type-badge is-temp">临时</span>`
     : `<span class="po-type-badge is-formal">正式</span>`;
   const itemsSummary = expandable
-    ? `<button type="button" class="po-items-toggle" data-toggle-po-items="${escapeHtml(p.po.PO_ID)}" aria-expanded="${expanded}" aria-controls="po-lines-${escapeHtml(p.po.PO_ID)}" aria-label="${expanded?'收起':'展开'} ${escapeHtml(p.po.PO_No)} 的 ${m.lines.length} 项白名单物料" title="${expanded?'收起':'展开'}全部白名单物料"><span>${escapeHtml(itemText || '无有效物料')}</span><i aria-hidden="true"></i></button>`
-    : `<span>${escapeHtml(itemText || '无有效物料')}</span>`;
-  const main = `<div class="po-row ${isTemp ? 'is-temp' : ''} ${m.overdueCount ? 'is-risk' : ''}" data-cpo-row="${escapeHtml(p.po.PO_ID)}">
+    ? (expanded
+      ? `<button type="button" class="po-items-toggle is-expanded" data-toggle-po-items="${escapeHtml(p.po.PO_ID)}" aria-expanded="true" aria-controls="po-lines-${escapeHtml(p.po.PO_ID)}" aria-label="收起 ${escapeHtml(p.po.PO_No)} 的 ${m.lines.length} 项白名单物料" title="收起全部白名单物料"><span>收起 ${m.lines.length} 项物料</span><i aria-hidden="true"></i></button>`
+      : `<button type="button" class="po-items-toggle" data-toggle-po-items="${escapeHtml(p.po.PO_ID)}" aria-expanded="false" aria-controls="po-lines-${escapeHtml(p.po.PO_ID)}" aria-label="展开 ${escapeHtml(p.po.PO_No)} 的 ${m.lines.length} 项白名单物料" title="${escapeHtml(names.join('；'))}"><span class="po-first-item">${escapeHtml(firstItemName || '无有效物料')}</span><em class="po-count-pill">+${extraCount}<i aria-hidden="true"></i></em></button>`)
+    : `<span class="po-first-item">${escapeHtml(firstItemName || '无有效物料')}</span>`;
+  const main = `<div class="po-row ${isTemp ? 'is-temp' : ''} ${m.overdueCount ? 'is-risk' : ''} ${expanded ? 'is-expanded' : ''}" data-cpo-row="${escapeHtml(p.po.PO_ID)}">
     <div class="po-cell-po">
       <div class="po-id-line">${typeTag}<strong class="mono" title="${escapeHtml(poTooltip)}">${escapeHtml(p.po.PO_No)}</strong></div>
       ${poSubMeta ? `<small class="po-sub-meta" title="${escapeHtml(poSubMeta)}">${escapeHtml(poSubMeta)}</small>` : ''}
     </div>
-    <div class="po-cell-items" title="${escapeHtml(names.join('；'))}">${itemsSummary}<small>${m.lines.length} 项物料</small></div>
+    <div class="po-cell-items">${itemsSummary}</div>
     <div class="po-cell-progress" title="${escapeHtml(progressMain + ' · ' + progressNote)}"><strong>${escapeHtml(progressMain)}</strong>${meterPct > 0 && meterPct < 100 ? `<div class="po-meter"><i style="width:${meterPct}%"></i></div>` : ''}<small>${escapeHtml(progressNote)}</small></div>
     <div class="po-cell-date mono${m.overdueCount ? ' is-overdue' : ''}">${m.overdueCount ? icon('warn') : ''}<span>${escapeHtml(dateText)}</span></div>
     <div class="po-cell-status"><span class="po-status ${status.tone}">${status.label}</span></div>
@@ -95,9 +99,17 @@ function renderPoRow(data, p, opts = {}) {
     </div>
   </div>`;
   if (!expanded) return main;
+  const overdueSet = new Set((m.overdue || []).map(x => `${x.Item_ID}|${x.Planned_Date || ''}`));
   const details = `<div class="po-expand-panel" id="po-lines-${escapeHtml(p.po.PO_ID)}" data-po-lines="${escapeHtml(p.po.PO_ID)}">
-    <div class="po-expand-head"><strong>白名单物料明细</strong><span>${m.lines.length} 项 · ${escapeHtml(p.po.PO_No)}</span></div>
-    <div class="po-expand-lines">${m.lines.map(l => { const meta = `${l.Item_ID}${l.Planned_Date ? ` · 计划 ${l.Planned_Date}` : ' · 未定交期'}`; return `<div class="po-expand-line"><span><strong title="${escapeHtml(l.Item_Name)}">${escapeHtml(l.Item_Name)}</strong><small title="${escapeHtml(meta)}">${escapeHtml(meta)}</small></span><b class="mono">${l.Ordered_Qty} ${escapeHtml(l.Unit || '件')}</b></div>`; }).join('')}</div>
+    <div class="po-expand-head"><strong>白名单物料明细</strong><span>共 ${m.lines.length} 项 · ${escapeHtml(p.po.PO_No)}</span></div>
+    <div class="po-subtable">
+      <div class="po-subtable-head" aria-hidden="true"><span>物料名称</span><span>物料编码</span><span>计划交期</span><span class="is-num">计划数量</span></div>
+      <div class="po-expand-lines">${m.lines.map(l => {
+        const meta = `${l.Item_ID}${l.Planned_Date ? ` · 计划 ${l.Planned_Date}` : ' · 未定交期'}`;
+        const isLineOverdue = !l.complete && l.Planned_Date && overdueSet.has(`${l.Item_ID}|${l.Planned_Date}`);
+        return `<div class="po-expand-line"><span><strong title="${escapeHtml(l.Item_Name)}">${escapeHtml(l.Item_Name)}</strong><em class="po-code-chip mono">${escapeHtml(l.Item_ID)}</em><small class="${isLineOverdue ? 'is-overdue' : ''}" title="${escapeHtml(meta)}">${isLineOverdue ? `<i class="po-due-dot" aria-hidden="true"></i>${escapeHtml(l.Planned_Date)}<span class="po-overdue-mini">逾期</span>` : escapeHtml(l.Planned_Date || '未定交期')}</small></span><b class="mono">${l.Ordered_Qty} <span class="po-unit">${escapeHtml(l.Unit || '件')}</span></b></div>`;
+      }).join('')}</div>
+    </div>
   </div>`;
   return main + details;
 }

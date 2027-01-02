@@ -10,7 +10,7 @@ import {issueEligibility} from '../components/issueNote.js?v=reserve56';
 import {placePicker,placeQty,placeName} from '../warehouse.js?v=scrap52';
 import {matches,orderText} from '../search.js?v=reserve56';
 import { icon } from '../icons.js';
-import { renderCustomerPOView } from './customerPOView.js?v=ux69';
+import { renderCustomerPOView } from './customerPOView.js?v=ux70';
 import { orderReadiness } from '../orderReadiness.js?v=reserve56';
 import { eligibleHandoverLine } from '../components/handoverNote.js';
 import {purchases,remindable} from '../components/reminder.js?v=prep1';
