@@ -1,5 +1,5 @@
 /**
- * Allocation Workbench — Google Apps Script Backend (GAS 4.2 High-Performance Batch Engine)
+ * Allocation Workbench — Google Apps Script Backend (GAS 5.2 High-Performance Batch Engine)
  * 轻量化 SAP MM/SD/PP 模型：库存、订单与借用管理
  *
  * 脚本属性（项目设置 -> 脚本属性）：
@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '5.1';
+const SCHEMA_VERSION = '5.2';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -185,6 +185,7 @@ function dispatch_(req) {
     recordTransferOrAdjust: recordTransferOrAdjust_,
     changeLoanTerms:changeLoanTerms_,
     recordTransferBatch: recordTransferBatch_,
+    disposeScrap: disposeScrap_,
     updateLedgerMeta: updateLedgerMeta_,
     reverseLedgerEntry: reverseLedgerEntry_
   };
@@ -607,11 +608,12 @@ function initSchema_(sheetId) {
       sheet.setFrozenRows(1);
       sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#eef2f7');
       if (name === 'Location_Master') {
-        sheet.getRange(2, 1, 4, 5).setValues([
+        sheet.getRange(2, 1, 5, 5).setValues([
           ['LOC-001', '主仓库', 'MAIN', true, true],
           ['LOC-002', '实验室', 'LAB', false, true],
           ['LOC-003', '产线仓', 'PRODUCTION', false, true],
-          ['LOC-004', '个人借用仓', 'PERSONAL', false, true]
+          ['LOC-004', '个人借用仓', 'PERSONAL', false, true],
+          ['LOC-005', '报废仓', 'SCRAP', false, true]
         ]);
       }
     }
@@ -1008,7 +1010,68 @@ function internalDestination_(db,id) {
   return target;
 }
 
-function appendDbLedgerRows_(db, rows, production=false) {
+// Run once in the Apps Script editor, before deploying 5.2. Never moves stock.
+function migrateAllocation52(){
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try{
+    const id=PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+    const book=SpreadsheetApp.openById(id);
+    const loc=book.getSheetByName('Location_Master'),view=book.getSheetByName('View_Stock_Summary');
+    if(!loc||!view)throw Error('缺少仓位或库存看板');
+    const rows=loc.getDataRange().getValues();
+    if(rows[0].join('|')!==TABLES.Location_Master.join('|'))throw Error('仓位表头不符');
+    const expected=['LOC-005','报废仓','SCRAP',false,true];
+    const existing=rows.filter(r=>r[0]===expected[0]||r[1]===expected[1]||r[2]===expected[2]);
+    if(existing.length>1||existing.some(r=>r.join('|')!==expected.join('|')))throw Error('报废仓编号或配置冲突');
+    const requests=[];
+    const write=(sheet,row,col,values)=>requests.push({updateCells:{
+      start:{sheetId:sheet.getSheetId(),rowIndex:row-1,columnIndex:col-1},
+      rows:[{values:values.map(v=>({userEnteredValue:typeof v==='boolean'?{boolValue:v}:
+        v.startsWith('=')?{formulaValue:v}:{stringValue:v}}))}],fields:'userEnteredValue'
+    }});
+    const headers=view.getRange('G3:Q3').getValues()[0];
+    const before='=ARRAYFORMULA(IF(A4:A="","",G4:G-H4:H))';
+    const after='=ARRAYFORMULA(IF(A4:A="","",G4:G-H4:H-Q4:Q))';
+    const formula='=MAP(A4:A,LAMBDA(id,IF(id="","",SUMIFS(Inventory_Ledger!F$2:F,Inventory_Ledger!D$2:D,id,Inventory_Ledger!G$2:G,"报废仓"))))';
+    const current=view.getRange('I4').getFormula();
+    if(headers[0]!=='Total_Stock'||headers[1]!=='Main_Warehouse_Stock'||headers[2]!=='External_Or_Lab_Stock'||
+       headers[9]!=='Personal_Stock'||![before,after].includes(current))throw Error('看板表头或 I4 公式已变化，未写入');
+    if(headers[10]==='Scrap_Stock'){
+      if(view.getRange('Q4').getFormula()!==formula)throw Error('Q4 公式已变化，未写入');
+    }else{
+      if(!view.getRange('Q3:Q').isBlank())throw Error('看板 Q 列已占用，未写入');
+      write(view,3,17,['Scrap_Stock']);
+      write(view,4,17,[formula]);
+    }
+    if(current!==after)write(view,4,9,[after]);
+    if(!existing.length)write(loc,rows.length+1,1,expected);
+    if(requests.length)Sheets.Spreadsheets.batchUpdate({requests},id);
+    return {schemaVersion:'5.2',changes:requests.length};
+  }finally{lock.releaseLock()}
+}
+
+function scrapEnabled_(db){
+  return db.tables.Location_Master.rows.some(({data:r})=>r.Location_Name==='报废仓'&&r.Location_Type==='SCRAP'&&
+    String(r.Enabled).toLowerCase()==='true'&&String(r.Is_Available).toLowerCase()==='false');
+}
+
+function disposeScrap_(db,p){
+  const src=db.tables.Inventory_Ledger.byId.get(p.Ledger_ID)?.data;
+  const reason=String(p.Reason||'').trim(),qty=Number(p.Qty);
+  if(!src||src.Business_Type!=='SCRAP_MOVE'||src.Location_Holder!=='报废仓'||!reason||!Number.isSafeInteger(qty)||qty<=0)
+    fail_('INVALID_INPUT','请核对报废入仓凭证、处置数量和原因');
+  const remaining=db.tables.Inventory_Ledger.rows.reduce((n,{data:r})=>
+    r.Related_Ledger_ID===src.Ledger_ID&&['SCRAP_DISPOSAL','REVERSAL'].includes(r.Business_Type)?n+Number(r.Qty_Delta):n,Number(src.Qty_Delta));
+  if(qty>remaining)fail_('INVALID_INPUT','超出该报废凭证可处置数量');
+  return {ledger:appendDbLedgerRows_(db,[{
+    Movement_Type:'402_SCRAP_DISPOSAL',Business_Type:'SCRAP_DISPOSAL',Related_Ledger_ID:src.Ledger_ID,
+    Item_ID:src.Item_ID,Lot_Spec_Tag:src.Lot_Spec_Tag,Location_Holder:'报废仓',Qty_Delta:-qty,
+    Source_Channel:'报废处置',Notes:src.Ledger_ID+' | '+reason
+  }],false,'dispose')};
+}
+
+function appendDbLedgerRows_(db, rows, production=false, scrapAction='') {
   const tbl = db.tables.Inventory_Ledger;
   if (!tbl || (db.useApi && tbl.sheetId === undefined)) {
     fail_('MISSING_SHEET', '缺少 Inventory_Ledger 工作表');
@@ -1029,12 +1092,18 @@ function appendDbLedgerRows_(db, rows, production=false) {
         db.tables.Order_Master?.byId.get(r.Ref_Order_ID)?.data.Order_Category==='PRODUCTION' ||
         db.tables.Order_Master?.byId.get(db.tables.Order_Line?.byId.get(r.Ref_Order_Line_ID)?.data.Order_ID)?.data.Order_Category==='PRODUCTION'))
       fail_('INVALID_INPUT','请通过生产管理操作产线库存');
+    const scrap=String(r.Location_Holder||'').trim()==='报废仓';
+    if(scrap&&(!scrapEnabled_(db)||r.Custodian_Partner_ID||!(
+      (scrapAction==='move'&&r.Business_Type==='SCRAP_MOVE'&&r.Qty_Delta>0)||
+      (scrapAction==='reverse'&&r.Business_Type==='REVERSAL'&&r.Qty_Delta<0)||
+      (scrapAction==='dispose'&&r.Business_Type==='SCRAP_DISPOSAL'&&r.Qty_Delta<0)
+    )))fail_('INVALID_INPUT','报废仓仅支持报废调入、原组冲销和专用处置');
     if (r.Custodian_Partner_ID) continue;
     if (String(r.Location_Holder||'').startsWith('委外仓·')) fail_('INVALID_INPUT','请通过委外管理操作代管仓');
     const locName = String(r.Location_Holder || '主仓库').trim() || '主仓库';
     r.Location_Holder=locName;
     if(locName==='个人借用仓' && !String(r.Holder_Person||'').trim()) fail_('INVALID_INPUT','个人借用仓必须填写领用人');
-    if (!production && !allowedLocs.includes(locName)) {
+    if (!production && !scrap && !allowedLocs.includes(locName)) {
       fail_('INVALID_INPUT', '请选择固定标准仓位（' + allowedLocs.join(' / ') + '），领用人请填写在领用人栏');
     }
     const key=stockKey(r);
@@ -2504,7 +2573,7 @@ function recordTransferBatch_(db,p){
     recordTransferOrAdjust_(db,{...p,Items:undefined,Loan_Source_Ledger_ID:r.Loan_Source_Ledger_ID,Item_ID:r.Item_ID,Qty:r.Qty,
       Lot_Spec_Tag:r.Lot_Spec_Tag,Ref_Order_Line_ID:r.Ref_Order_Line_ID||''},rows);
   }
-  const ledger=appendDbLedgerRows_(db,rows);
+  const ledger=appendDbLedgerRows_(db,rows,false,'move');
   if(order)for(const r of p.Items)updateOrderLineFulfilledDb_(db,r.Ref_Order_Line_ID,Number(r.Qty));
   return {ledger};
 }
@@ -2519,6 +2588,12 @@ function recordTransferOrAdjust_(db, p, staged) {
     if(!Number.isSafeInteger(qty)||qty<=0)fail_('INVALID_INPUT','调拨数量必须为正整数');
     const absQty = qty;
     const from=String(p.From_Location||'主仓库').trim(),to=String(p.To_Location||'实验室').trim();
+    if(from==='报废仓')fail_('INVALID_INPUT','禁止从报废仓调出');
+    if(to==='报废仓'){
+      if(!['主仓库','实验室'].includes(from)||p.Ref_Order_ID||p.Ref_Order_Line_ID||!String(p.From_Location||'').trim())
+        fail_('INVALID_INPUT','报废只支持主仓库或实验室自由调拨');
+      if(!String(p.Notes||'').trim())fail_('INVALID_INPUT','请填写报废原因');
+    }
     const balance=db.tables.Inventory_Ledger.rows.reduce((n,{data:r})=>n+(
       r.Item_ID===p.Item_ID && (r.Location_Holder||'主仓库')===from && cleanLotTag_(r.Lot_Spec_Tag)===cleanLotTag_(p.Lot_Spec_Tag)?Number(r.Qty_Delta):0),0);
     if(!from||!to||from===to||!Number.isSafeInteger(absQty)||balance<absQty)fail_('INVALID_INPUT','请核对调拨仓位和批次可用量');
@@ -2549,8 +2624,8 @@ function recordTransferOrAdjust_(db, p, staged) {
       Holder_Person: holderPerson, Operator_Person:p.Operator_Person,
       Ref_Order_ID: p.Ref_Order_ID || '',
       Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
-      Business_Type:from==='个人借用仓'?'PERSONAL_RETURN':to==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
-      Source_Channel: '内部调拨',
+      Business_Type:to==='报废仓'?'SCRAP_MOVE':from==='个人借用仓'?'PERSONAL_RETURN':to==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
+      Source_Channel: to==='报废仓'?'报废调入':'内部调拨',
       Notes: '调拨转出至 ' + (p.To_Location || '实验室') + (p.Notes ? ' | ' + p.Notes : '')
     });
     rows.push({
@@ -2563,12 +2638,12 @@ function recordTransferOrAdjust_(db, p, staged) {
       Holder_Person: holderPerson, Operator_Person:p.Operator_Person,
       Ref_Order_ID: p.Ref_Order_ID || '',
       Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
-      Business_Type:from==='个人借用仓'?'PERSONAL_RETURN':to==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
-      Source_Channel: '内部调拨',
+      Business_Type:to==='报废仓'?'SCRAP_MOVE':from==='个人借用仓'?'PERSONAL_RETURN':to==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
+      Source_Channel: to==='报废仓'?'报废调入':'内部调拨',
       Notes: '调拨接收自 ' + (p.From_Location || '主仓库') + (p.Notes ? ' | ' + p.Notes : '')
     });
     if(staged){staged.push(...rows);return}
-    const ledger = appendDbLedgerRows_(db, rows);
+    const ledger = appendDbLedgerRows_(db, rows,false,'move');
     if (p.Ref_Order_Line_ID) updateOrderLineFulfilledDb_(db, p.Ref_Order_Line_ID, absQty);
     return { ledger };
   }
@@ -2592,6 +2667,9 @@ function updateLedgerMeta_(db, p) {
   if (!p.Ledger_ID) fail_('INVALID_INPUT', '缺少 Ledger_ID');
   const entry = db.tables.Inventory_Ledger.byId.get(String(p.Ledger_ID));
   if (!entry) fail_('NOT_FOUND', '未找到流水凭证: ' + p.Ledger_ID);
+  if(['SCRAP_MOVE','SCRAP_DISPOSAL'].includes(entry.data.Business_Type)||entry.data.Location_Holder==='报废仓'||
+    entry.data.Business_Type==='REVERSAL'&&db.tables.Inventory_Ledger.byId.get(entry.data.Related_Ledger_ID)?.data.Business_Type==='SCRAP_MOVE')
+    fail_('INVALID_INPUT','报废凭证不可单独修改');
   if (/^60[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','生产凭证不可单独修改');
   if (/^50[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','委外流水不可单独修改');
   const patch = {};
@@ -2673,7 +2751,15 @@ function reverseLedgerEntry_(db, p) {
     };
   });
 
-  const savedReversals = appendDbLedgerRows_(db, revRows);
+  if(target.Business_Type==='SCRAP_DISPOSAL')fail_('INVALID_INPUT','实物处置不可冲销');
+  const scrapMove=target.Business_Type==='SCRAP_MOVE';
+  if(scrapMove){
+    const src=group.find(e=>e.data.Location_Holder==='报废仓')?.data;
+    if(!src||group.length!==2||!target.Movement_Group_ID||group.some(e=>e.data.Business_Type!=='SCRAP_MOVE')||
+       allEntries.some(e=>e.data.Business_Type==='SCRAP_DISPOSAL'&&e.data.Related_Ledger_ID===src.Ledger_ID))
+      fail_('INVALID_INPUT','凭证不完整或已处置，不能冲销报废调拨');
+  }
+  const savedReversals = appendDbLedgerRows_(db, revRows,false,scrapMove?'reverse':'');
 
   group.forEach(entry => {
     const nextNote = (String(entry.data.Notes || '').trim() + ' [已冲销]').trim();

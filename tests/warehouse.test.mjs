@@ -7,8 +7,8 @@ import {renderInspectorContent} from '../src/components/inspectorDrawer.js';
 import {renderMasterView} from '../src/views/masterView.js';
 
 test('warehouse buckets partition lots, including laboratory aliases and supplier custody',()=>{
-  const lots=['主仓库','内部实验室','实验室','产线仓二','委外仓·A','保管人'].map((loc,i)=>({loc,qty:i+1}));
-  assert.deepEqual(places.map(([k])=>placeQty({lots},k)),[1,5,4,5,6,21]);
+  const lots=['主仓库','内部实验室','实验室','产线仓二','委外仓·A','保管人','报废仓'].map((loc,i)=>({loc,qty:i+1}));
+  assert.deepEqual(places.map(([k])=>placeQty({lots},k)),[1,5,4,5,6,7,28]);
   assert.ok(matchesPlace('内部实验室','exact:内部实验室'));
   assert.ok(!matchesPlace('实验室','exact:内部实验室'));
   assert.ok(matchesPlace('','主仓库'));

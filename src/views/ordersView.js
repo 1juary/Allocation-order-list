@@ -6,7 +6,7 @@ import {readSequence} from '../orderSequence.js?v=sort36';
 import {orderProgress} from '../orderProgress.js';
 import {thumb} from '../photos.js';
 import {issueEligibility} from '../components/issueNote.js';
-import {placePicker,placeQty,placeName} from '../warehouse.js';
+import {placePicker,placeQty,placeName} from '../warehouse.js?v=scrap52';
 import {matches,orderText} from '../search.js?v=prep1';
 import { icon } from '../icons.js';
 import { renderCustomerPOView } from './customerPOView.js?v=prep1';

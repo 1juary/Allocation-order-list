@@ -7,7 +7,7 @@ import {orderProgress} from '../orderProgress.js';
 import {cleanLotTag,ledgerStamp,orderStampInfo,parseRecordStamp} from '../model.js?v=prep1';
 import {thumb} from '../photos.js';
 import {nextStep} from '../assist.js';
-import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js';
+import {matchesPlace,placePicker,placeName,placeQty} from '../warehouse.js?v=scrap52';
 import { icon } from '../icons.js';
 import { warehouseBalance } from '../dispatch.js';
 import {
@@ -281,7 +281,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
           </div>
 
           <div class="insp-quick-actions">
-            ${item.Item_Type !== 'KIT' ? `
+            ${place==='报废仓'?'<span class="muted">报废仓实物不可领用，请在库存流水登记处置。</span>':item.Item_Type !== 'KIT' ? `
               <button type="button" class="sage sm" data-quick-in-item="${escapeHtml(item.Item_ID)}">${icon('plus')} 收料入库</button>
               <button type="button" class="cobalt sm" data-quick-out-item="${escapeHtml(item.Item_ID)}">${icon('outbound')} 发货出库</button>
               <button type="button" class="sm" data-quick-assy-item="${escapeHtml(item.Item_ID)}">${icon('assy')} 一键组装</button>

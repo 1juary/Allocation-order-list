@@ -1,5 +1,5 @@
 import {productionLines} from './production.js';
-import {placeQty} from './warehouse.js';
+import {placeQty} from './warehouse.js?v=scrap52';
 
 export function orderProgress(data,order,lines,items){
   const prod=order.Order_Category==='PRODUCTION',move=order.Order_Category==='INTERNAL';

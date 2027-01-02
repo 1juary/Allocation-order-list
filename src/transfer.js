@@ -1,3 +1,4 @@
+import {checkScrapRoute} from './warehouse.js?v=scrap52';
 import {materialLine} from './components/materialLine.js?v=drawer62';
 import {loanFields,resolveLoan,loans} from './loans.js';
 import {cleanLotTag,escapeHtml,parseNum} from './model.js';
@@ -37,6 +38,7 @@ export function transferItems(form,p){
 }
 
 export function checkTransfer(data,p,items){
+  checkScrapRoute(data,p,items);
   if(!Array.isArray(items)||!items.length)throw Error('请至少保留或添加一项调拨物料');
   if(!p.From_Location||!p.To_Location||p.From_Location===p.To_Location)throw Error('请选择不同的调出和调入仓位');
   if([p.From_Location,p.To_Location].includes('个人借用仓')&&!p.Holder_Person?.trim())throw Error('请指定实际保管人');

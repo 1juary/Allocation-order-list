@@ -2,7 +2,7 @@ import {helpDot} from './helpDot.js?v=drawer61';
 import {confirmReset} from '../sharedSort.js';
 import {showChoices,materialChoice} from '../ui/choices.js';
 import {thumb} from '../photos.js';
-import {placePicker,placeQty,placeName} from '../warehouse.js';
+import {placePicker,placeQty,placeName} from '../warehouse.js?v=scrap52';
 import {bindListKeys} from './lookup.js?v=ui1';
 import {matches,itemText} from '../search.js';
 import { icon } from '../icons.js';

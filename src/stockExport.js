@@ -1,6 +1,6 @@
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import { masterSelection } from './views/masterView.js';
-import { placeName, placePicker, placeQty, places } from './warehouse.js';
+import { placeName, placePicker, placeQty, places } from './warehouse.js?v=scrap52';
 import { escapeHtml as h, ITEM_TYPE_META } from './model.js';
 import { stockWorkbook } from './stockWorkbook.js';
 

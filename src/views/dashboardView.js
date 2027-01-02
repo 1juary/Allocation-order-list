@@ -1,7 +1,7 @@
 import {loanBanner} from '../components/loanView.js';
 import {grip,sortedRows} from '../rowMove.js';
 import {thumb} from '../photos.js';
-import {matchesPlace as lotMatchesLocation} from '../warehouse.js';
+import {matchesPlace as lotMatchesLocation} from '../warehouse.js?v=scrap52';
 import {matches} from '../search.js';
 import { icon } from '../icons.js';
 import {
@@ -190,6 +190,7 @@ export function renderDashboardView(data, state) {
     ['实验室', '实验室'],
     ['PROD','产线仓'],
     ['SUB', '委外仓'],
+    ['报废仓','报废仓'],
     ['PERSONAL', personalHolders.length ? `个人借用仓 (${personalHolders.length}人)` : '个人借用仓']
   ].map(([val, label]) =>
     `<button type="button" data-loc-pill="${escapeHtml(val)}" aria-pressed="${val === 'PERSONAL' ? isPersonalActive : (locFilter === val)}">${escapeHtml(label)}</button>`
@@ -274,7 +275,7 @@ export function renderDashboardView(data, state) {
 
                     <div class="stock-tile-body">
                       ${entry.totalQty!==entry.localQty||locFilter!=='主仓库' ? `<div class="custody-summary">主仓 <b>${entry.localQty}</b> · 总持有 <b>${entry.totalQty}</b></div>` : ''}
-                      ${renderAllocationStrip(entry)}
+                      ${locFilter==='报废仓'?'<div class="muted">待处置 · 不可发货</div>':renderAllocationStrip(entry)}
                       ${entry.lots.length ? `
                         <div class="loc-ledger-list">
                           ${entry.lots.map(lot => {
@@ -302,9 +303,9 @@ export function renderDashboardView(data, state) {
                           : escapeHtml(entry.lastTxnDate || '—')}
                       </span>
                       <div style="display:flex;gap:0.28rem;">
-                        ${entry.hasBom ? `<button type="button" class="row-action-btn" data-quick-assy-item="${escapeHtml(entry.Item_ID)}">${icon('assy')}组装</button>` : ''}
-                        <button type="button" class="row-action-btn" data-quick-in-item="${escapeHtml(entry.Item_ID)}">${icon('plus')}收料</button>
-                        <button type="button" class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}" data-quick-out-tag="${escapeHtml(entry.lots.find(l=>l.loc==='主仓库')?.tag || '')}">${icon('outbound')}发货</button>
+                        ${entry.hasBom ? `<button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-assy-item="${escapeHtml(entry.Item_ID)}">${icon('assy')}组装</button>` : ''}
+                        <button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-in-item="${escapeHtml(entry.Item_ID)}">${icon('plus')}收料</button>
+                        <button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}" data-quick-out-tag="${escapeHtml(entry.lots.find(l=>l.loc==='主仓库')?.tag || '')}">${icon('outbound')}发货</button>
                       </div>
                     </div>
                   </article>
@@ -376,13 +377,13 @@ export function renderDashboardView(data, state) {
                       ${entry.safetyStock > 0 ? `<div class="stock-meter-track" title="当前库存 ${entry.displayed} / 安全阈值 ${entry.safetyStock}"><div class="stock-meter-fill" data-level="${entry.displayed < 0 || entry.displayed === 0 ? 'critical' : (entry.displayed < entry.safetyStock ? 'low' : 'ok')}" style="width:${Math.max(0, Math.min(100, Math.round((entry.displayed / (entry.safetyStock * 1.5)) * 100)))}%"></div></div>` : ''}
                       ${renderSeverityBadge(entry.severity)}
                       ${entry.totalQty!==entry.localQty||locFilter!=='主仓库' ? `<div class="custody-summary">主仓 <b>${entry.localQty}</b> · 总持有 <b>${entry.totalQty}</b></div>` : ''}
-                      ${renderAllocationStrip(entry)}
+                      ${locFilter==='报废仓'?'<div class="muted">待处置 · 不可发货</div>':renderAllocationStrip(entry)}
                     </td>
                     <td>
                       <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
-                        ${entry.hasBom ? `<button type="button" class="row-action-btn" data-quick-assy-item="${escapeHtml(entry.Item_ID)}">组装(${entry.assemblableQty})</button>` : ''}
-                        <button type="button" class="row-action-btn" data-quick-in-item="${escapeHtml(entry.Item_ID)}">收料</button>
-                        <button type="button" class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}">发货</button>
+                        ${entry.hasBom ? `<button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-assy-item="${escapeHtml(entry.Item_ID)}">组装(${entry.assemblableQty})</button>` : ''}
+                        <button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-in-item="${escapeHtml(entry.Item_ID)}">收料</button>
+                        <button type="button" ${locFilter==='报废仓'?'hidden disabled':''} class="row-action-btn" data-quick-out-item="${escapeHtml(entry.Item_ID)}">发货</button>
                       </div>
                     </td>
                   </tr>

@@ -1,13 +1,14 @@
+import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scrap52';
 import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js?v=po52';
-import {createWriteLane} from './writeLane.js?v=sort36';
+import {createWriteLane} from './writeLane.js?v=scrap52';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
 import { planSubcontract } from './subcontract.js';
 import { callGas, loadConfig, saveConfig } from './api.js';
-import { createMockData } from './mock.js?v=stage7';
+import { createMockData } from './mock.js?v=scrap52';
 import { cleanLotTag, findDuplicateActiveItemName, parseNum } from './model.js';
 import { createRequestId } from './submitLock.js';
 import { saveCustomerPOLocal, convertCustomerPOLocal, validateOrderAgainstPO } from './customerPO.js?v=po52';
@@ -685,6 +686,18 @@ export function createStore(onChange, options = {}) {
       list.push({...log,Created_At:new Date().toISOString(),Change_ID:'LC-'+(list.length+1)});
       return {change:log};
     }
+    if(action==='disposeScrap'){
+      const ledger=state.data.Inventory_Ledger;
+      const src=ledger.find(r=>r.Ledger_ID===payload.Ledger_ID);
+      const qty=Number(payload.Qty);
+      if(src?.Business_Type!=='SCRAP_MOVE'||src.Location_Holder!=='报废仓'||!Number.isSafeInteger(qty)||qty<=0||
+        qty>scrapRemaining(ledger,src)||!String(payload.Reason||'').trim())throw Error('请核对报废凭证、处置数量和原因');
+      ledger.push({Ledger_ID:nextLocalSeqId(ledger,'Ledger_ID','LED'),Txn_Date:today,Item_ID:src.Item_ID,
+        Lot_Spec_Tag:src.Lot_Spec_Tag,Movement_Type:'402_SCRAP_DISPOSAL',Location_Holder:'报废仓',
+        Qty_Delta:-qty,Business_Type:'SCRAP_DISPOSAL',Related_Ledger_ID:src.Ledger_ID,
+        Source_Channel:'报废处置',Notes:src.Ledger_ID+' | '+payload.Reason});
+      return;
+    }
     if(action==='recordTransferBatch'){
       for(const r of payload.Items)applyLocalMutation('recordTransferOrAdjust',{...payload,...r,Items:undefined},state);
       return {ok:true};
@@ -703,8 +716,8 @@ export function createStore(onChange, options = {}) {
           Qty_Delta: -abs, Location_Holder: payload.From_Location || '主仓库',
           Holder_Person: holderPerson, Operator_Person:String(payload.Operator_Person||"").trim(),
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
-          Business_Type:payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
-          Source_Channel: '内部调拨', Notes: '调拨转出至 ' + (payload.To_Location || '实验室') + (payload.Notes?' | '+payload.Notes:'')
+          Business_Type:payload.To_Location==='报废仓'?'SCRAP_MOVE':payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
+          Source_Channel: payload.To_Location==='报废仓'?'报废调入':'内部调拨', Notes: '调拨转出至 ' + (payload.To_Location || '实验室') + (payload.Notes?' | '+payload.Notes:'')
         });
         state.data.Inventory_Ledger.push({
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today, Movement_Type: '202_INTERNAL_MOVE',
@@ -714,8 +727,8 @@ export function createStore(onChange, options = {}) {
           Qty_Delta: abs, Location_Holder: payload.To_Location || '实验室',
           Holder_Person: holderPerson, Operator_Person:String(payload.Operator_Person||"").trim(),
           Ref_Order_ID: payload.Ref_Order_ID || '', Ref_Order_Line_ID: payload.Ref_Order_Line_ID || '',
-          Business_Type:payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
-          Source_Channel: '内部调拨', Notes: payload.Notes || '调拨接收'
+          Business_Type:payload.To_Location==='报废仓'?'SCRAP_MOVE':payload.From_Location==='个人借用仓'?'PERSONAL_RETURN':payload.To_Location==='个人借用仓'?'PERSONAL_BORROW':'INTERNAL_MOVE',
+          Source_Channel: payload.To_Location==='报废仓'?'报废调入':'内部调拨', Notes: payload.Notes || '调拨接收'
         });
         bumpLocalOrderLine(state.data, payload.Ref_Order_Line_ID, abs);
       } else {
@@ -904,6 +917,23 @@ export function createStore(onChange, options = {}) {
       return inFlightMutations.get(payloadLockKey);
     }
 
+    const ledgerRows=state.data.Inventory_Ledger||[];
+    const original=payload.Ledger_ID&&ledgerRows.find(r=>r.Ledger_ID===payload.Ledger_ID);
+    const scrapRecord=original&&(original.Business_Type==='SCRAP_MOVE'||original.Business_Type==='SCRAP_DISPOSAL'||original.Location_Holder==='报废仓');
+    const transfer=['recordTransferOrAdjust','recordTransferBatch'].includes(action);
+    if(transfer)checkScrapRoute(state.data,payload,payload.Items||[]);
+    if([payload.Location_Holder,payload.From_Location,payload.location,...[payload.Items,payload.Components].filter(Array.isArray).flat().map(r=>r?.Location_Holder)].some(v=>String(v||'').trim()==='报废仓')||
+       (payload.To_Location==='报废仓'&&(!transfer||payload.Movement_Type!=='202_INTERNAL_MOVE')))throw Error('报废仓不支持普通库存操作');
+    if(scrapRecord&&action==='updateLedgerMeta')throw Error('报废凭证不可单独修改');
+    if(scrapRecord&&action==='reverseLedgerEntry'){
+      const src=ledgerRows.find(r=>r.Movement_Group_ID===original.Movement_Group_ID&&r.Location_Holder==='报废仓'&&r.Business_Type==='SCRAP_MOVE');
+      if(!src||scrapRemaining(ledgerRows,src)!==Number(src.Qty_Delta))throw Error('已处置或已冲销，不能冲销报废调拨');
+    }
+    const scrapWrite=action==='disposeScrap'||payload.To_Location==='报废仓'||scrapRecord;
+    if(scrapWrite){
+      if(!scrapEnabled(state.data)||(state.mode==='live'&&!(Number(state.schemaVersion)>=5.2)))throw Error('请先完成报废仓迁移并部署 GAS 5.2 后刷新');
+      mutOpts={...mutOpts,optimistic:false};
+    }
     // 同步前置校验（不合法直接抛出，不进入乐观态）
     const batchBom = action==='saveItem' && payload.syncBom && !payload.item?.Is_Archived;
     if(batchBom) {
@@ -1060,7 +1090,7 @@ export function createStore(onChange, options = {}) {
           pendingBgSyncCount = Math.max(0, pendingBgSyncCount - 1);
           state.syncing = pendingBgSyncCount > 0;
           const msg = err?.message || String(err || '同步失败');
-          if (production || (batchBom && payload.item?.Item_ID) || action === 'recordSubcontract' || subOrder || action==='archiveNote') {
+          if (scrapWrite || production || (batchBom && payload.item?.Item_ID) || action === 'recordSubcontract' || subOrder || action==='archiveNote') {
             notify();
             throw err; // Never enqueue uncertain inventory mutations against a different database.
           }

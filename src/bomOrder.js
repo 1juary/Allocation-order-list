@@ -1,5 +1,5 @@
 import {sharedOrder,queueOrder} from './sharedSort.js';
-import { placeQty } from './warehouse.js';
+import { placeQty } from './warehouse.js?v=scrap52';
 
 export const BOM_CHILD_ORDER_KEY = 'allocation_bom_child_order_v1';
 

@@ -1,8 +1,8 @@
 import {loanList} from '../components/loanView.js';
-import {ledgerStamp} from '../model.js';
+import {ledgerStamp} from '../model.js?v=scrap52';
 import {businessDate} from '../dispatch.js';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
-import {matchesPlace,placePicker} from '../warehouse.js';
+import {matchesPlace,placePicker,scrapRemaining} from '../warehouse.js?v=scrap52';
 import {matches} from '../search.js';
 import {filterPopover} from '../components/filterPopover.js?v=drawer61';
 import {
@@ -12,7 +12,7 @@ import {
   filterLedgerByScope,
   MOVEMENT_META,
   parseNum
-} from '../model.js';
+} from '../model.js?v=scrap52';
 
 function movementStateKey(group) {
   if (group === 'in') return 'done';
@@ -101,6 +101,10 @@ export function renderLedgerView(data, state) {
     const mv = MOVEMENT_META[r.Movement_Type] || { label: r.Movement_Type, group: 'adjust' };
     const delta = parseNum(r.Qty_Delta);
     const isReversed = String(r.Notes || '').includes('[已冲销]') || String(r.Source_Channel || '').includes('红字冲销');
+    const scrap=r.Business_Type==='SCRAP_MOVE';
+    const scrapReversal=r.Business_Type==='REVERSAL'&&data.Inventory_Ledger.some(x=>x.Ledger_ID===r.Related_Ledger_ID&&x.Business_Type==='SCRAP_MOVE');
+    const receipt=scrap&&data.Inventory_Ledger.find(x=>x.Movement_Group_ID===r.Movement_Group_ID&&x.Location_Holder==='报废仓');
+    const left=receipt?scrapRemaining(data.Inventory_Ledger,receipt):0;
     const isSelected =
       (state.inspected?.kind === 'item' && state.inspected?.id === r.Item_ID) ||
       (r.Shipment_ID && state.inspected?.kind === 'shipment' && state.inspected?.id === r.Shipment_ID) ||
@@ -163,10 +167,13 @@ export function renderLedgerView(data, state) {
           <div style="display:flex;gap:0.25rem;flex-wrap:wrap;">
             ${photoButton(...ledgerAlbum(r))}
             ${/^60[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-production="${escapeHtml(r.Ref_Order_ID)}">生产管理</button>` : /^50[1-5]_/.test(r.Movement_Type) ? `<button type="button" class="row-action-btn" data-sub-order="${escapeHtml(r.Ref_Order_ID)}">委外管理</button>` : `
+            ${r.Business_Type==='SCRAP_DISPOSAL'?'已处置':scrap||r.Location_Holder==='报废仓'||scrapReversal?
+              `${receipt===r&&left>0&&!isReversed?`<button type="button" class="sm" data-dispose-scrap="${escapeHtml(r.Ledger_ID)}">处置（余 ${left}）</button>`:''}
+               ${!isReversed&&receipt&&left===Number(receipt.Qty_Delta)?`<button type="button" class="sm" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">整组冲销</button>`:isReversed?'已冲销':left===0?'已处置':'已部分处置'}`:`
             <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="修正备注、来源或批次标签">改备注</button>
             ${!isReversed
               ? `<button type="button" class="row-action-btn" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}" title="生成反向红字冲销凭证并回退单据进度">冲销</button>`
-              : `<span class="mono muted" style="font-size:11px;align-self:center;">已冲销</span>`}`}
+              : `<span class="mono muted" style="font-size:11px;align-self:center;">已冲销</span>`}`}`}
           </div>
         </td>
       </tr>

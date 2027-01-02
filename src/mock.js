@@ -156,6 +156,7 @@ export function createMockData() {
       { Location_ID: 'LOC-001', Location_Name: '主仓库', Location_Type: 'MAIN', Is_Available: true, Enabled: true },
       { Location_ID: 'LOC-002', Location_Name: '实验室', Location_Type: 'LAB', Is_Available: false, Enabled: true },
       { Location_ID: 'LOC-003', Location_Name: '产线仓', Location_Type: 'PRODUCTION', Is_Available: false, Enabled: true },
+      { Location_ID: 'LOC-005', Location_Name: '报废仓', Location_Type: 'SCRAP', Is_Available: false, Enabled: true },
       { Location_ID: 'LOC-004', Location_Name: '个人借用仓', Location_Type: 'PERSONAL', Is_Available: false, Enabled: true }
     ],
     Viewer_Access: []

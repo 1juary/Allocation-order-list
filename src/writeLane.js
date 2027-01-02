@@ -29,7 +29,7 @@ export function guardsFor(data,action,payload){
       guards.push([name,id,'Record_Version' in row?Number(row.Record_Version||1):row]);
     }
   }
-  if(action.startsWith('record')||action==='reverseLedgerEntry'){
+  if(action.startsWith('record')||action==='disposeScrap'||action==='reverseLedgerEntry'){
     const rows=data.Inventory_Ledger||[];
     for(const item of items){
       const matches=rows.filter(r=>r.Item_ID===item);

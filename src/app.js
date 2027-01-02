@@ -1,7 +1,7 @@
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=drawer61';
-import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=uxfix1';
+import {bindTransfer,transferItems,checkTransfer} from './transfer.js?v=scrap52';
 import {syncSortState,installSharedSort,confirmReset} from './sharedSort.js';
 import {employeeDirectory,senderFields,bindSender} from './components/employees.js?v=drawer61';
 import './components/drawerHelp.js?v=drawer61';
@@ -26,18 +26,18 @@ import { icon } from './icons.js';
 import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=drawer61';
 import {pending,openReminder} from './components/reminder.js?v=prep1';
 import { recipeLines } from './bom.js';
-import { openRecipeEditor } from './components/bomEditor.js?v=drawer61';
+import { openRecipeEditor } from './components/bomEditor.js?v=scrap52';
 import { businessDate, eligibleLine } from './dispatch.js';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=prep5';
 import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer56';
 import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
-import { resolveFixedLocation, placeName } from './warehouse.js';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=prep1';
+import { resolveFixedLocation, placeName, scrapRemaining } from './warehouse.js?v=scrap52';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=scrap52';
 import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=prep1';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=scrap52';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
@@ -51,15 +51,15 @@ import {
   escapeHtml,
   extractProjectScopes,
   parseNum
-} from './model.js?v=prep1';
+} from './model.js?v=scrap52';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=stage7';
+import { createStore, queueMatches } from './store.js?v=scrap52';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
-import { renderDashboardView } from './views/dashboardView.js?v=loan38';
-import { renderLedgerView } from './views/ledgerView.js?v=drawer61';
+import { renderDashboardView } from './views/dashboardView.js?v=scrap52';
+import { renderLedgerView } from './views/ledgerView.js?v=scrap52';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=photo42';
-import { renderOrdersView } from './views/ordersView.js?v=grid6';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=scrap52';
+import { renderOrdersView } from './views/ordersView.js?v=scrap52';
 import { exportReport } from './shipmentReport.js?v=prep1';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
 import { syncBadge } from './syncState.js?sync46';
@@ -679,6 +679,7 @@ function normalizeActionDrawerPrefill(tab, prefill = {}) {
     }
   }
 
+  if(next.Location_Holder==='报废仓'||next.From_Location==='报废仓')return {...prefill};
   const primaryId = next.Item_ID || next.Parent_Item_ID || next.Component_Item_ID || next.Items?.[0]?.Item_ID || '';
   if (primaryId) {
     activeItemContext = {
@@ -1335,7 +1336,20 @@ function bindActionDrawerForm(tab, container, dlg) {
       }
     };
     restrictRoute(false);
+    const normalNotesLabel=form.querySelector('[data-transfer-notes]').innerHTML;
+    const normalPlaceholder=notesIn.placeholder;
     const syncHolderRequired = () => {
+      const scrapOption=toLocIn.querySelector('option[value="报废仓"]');
+      if(scrapOption){
+        scrapOption.disabled=!!ordSel?.value||fromLocIn.value==='个人借用仓';
+        if(scrapOption.disabled&&toLocIn.value==='报废仓')toLocIn.value='';
+      }
+      const scrap=toLocIn.value==='报废仓';
+      form.querySelector('[data-scrap-info]').hidden=!scrap;
+      form.querySelector('[data-transfer-notes]').innerHTML=scrap?'报废原因 *':normalNotesLabel;
+      notesIn.required=scrap;
+      notesIn.placeholder=scrap?'例如：测试时接口断裂，确认不可修复':normalPlaceholder;
+      form.querySelector('[type=submit]').textContent=scrap?'确认报废调拨':'确认调拨 / 盘点';
       const isMove = typeSel?.value === '202_INTERNAL_MOVE';
       const need = isMove && (fromLocIn?.value === '个人借用仓' || toLocIn?.value === '个人借用仓');
       form.elements.Operator_Person.disabled=!isMove||!upgraded;
@@ -1523,6 +1537,7 @@ function bindActionDrawerForm(tab, container, dlg) {
         payload.Ref_Order_Line_ID=items[0].Ref_Order_Line_ID||'';
         if(items[0].Loan_Source_Ledger_ID)payload.Loan_Source_Ledger_ID=items[0].Loan_Source_Ledger_ID;
         if(items.length>1)payload.Items=items;
+        if(payload.To_Location==='报废仓'&&!confirm('确认从'+payload.From_Location+'调入报废仓，共 '+items.length+' 行？物料将退出正常使用。'))return false;
         if(payload.From_Location==='个人借用仓'&&payload.To_Location!=='主仓库'&&!confirm('转至其他仓位将核销所选借用余额，记录为其他出库。确认继续？'))return false;
         if(payload.Expected_Return_Date&&payload.Expected_Return_Date<businessDate()&&!confirm('预计归还日已过，借出后将立即产生逾期提醒。确认继续？'))return false;
       } else {
@@ -2042,6 +2057,30 @@ function openEditLedgerMetaModal(row) {
   );
 }
 
+function openScrapDisposal(row){
+  const left=scrapRemaining(store.state.data.Inventory_Ledger,row);
+  const item=store.state.data.Item_Master.find(i=>i.Item_ID===row.Item_ID);
+  openCenterModal('报废仓 · '+row.Ledger_ID,'登记实物处置',`
+    <form class="form-stack">
+      <strong>${escapeHtml(item?.Item_Name||row.Item_ID)} · ${escapeHtml(row.Lot_Spec_Tag||'常规')}</strong>
+      <p class="callout warn">仅在实物已销毁或交付回收后登记。处置将扣减报废仓及实物总数，原报废调拨不可再冲销。</p>
+      <label class="field">处置数量（剩余 ${left}）<input name="Qty" type="number" min="1" max="${left}" step="1" required></label>
+      <label class="field">处置方式及经办人<input name="Reason" required maxlength="300" placeholder="例如：交回收商，经办人及回收单号"></label>
+      <div class="dialog-actions"><button type="submit" class="primary">确认实物已处置</button></div>
+    </form>`,(body,dlg)=>{
+      const form=body.querySelector('form');
+      lockFormOnce(form,async(_e,requestId)=>{
+        const Reason=form.elements.Reason.value.trim(),Qty=Number(form.elements.Qty.value);
+        if(!Reason){toast('请填写处置说明','error');return false}
+        if(!confirm('确认已处置 '+Qty+' 件实物？此操作不可冲销。'))return false;
+        try{
+          await store.mutate('disposeScrap',{Ledger_ID:row.Ledger_ID,Qty,Reason},'报废处置',{requestId});
+          dlg.close();toast('已登记报废处置','success');return true;
+        }catch(err){toast(err.message,'error');return false}
+      });
+    });
+}
+
 function openReverseLedgerModal(row) {
   const it = (store.state.data.Item_Master || []).find(i => i.Item_ID === row.Item_ID);
   const delta = parseNum(row.Qty_Delta);
@@ -2052,7 +2091,7 @@ function openReverseLedgerModal(row) {
     `
     <form class="form-stack">
       <p class="callout warn">
-        ${isAssy
+        ${row.Business_Type==='SCRAP_MOVE'?'将成组冲销两笔报废调拨，恢复原仓位、原批次余额。':isAssy
           ? `该流水属于组装批次 <strong>${escapeHtml(row.Assembly_Batch_ID)}</strong>：确认后系统将<strong>整批成对冲销</strong>该批次的全部散料扣减与成品产出，确保子母件库存严格平衡。`
           : `系统将按 SAP 红字冲销规范自动追加一笔反向凭证（<strong>${delta > 0 ? -delta : '+' + Math.abs(delta)}</strong>），并在原凭证标注 <code>[已冲销]</code>${row.Ref_Order_Line_ID ? '，同时自动回退关联单据的已交付进度' : ''}。`}
       </p>
@@ -2530,7 +2569,7 @@ function init() {
     }
 
     if(e.target.closest('[data-stock-export]')){
-      import('./stockExport.js?v=drawer61').then(({openStockExport})=>openStockExport(store.state))
+      import('./stockExport.js?v=scrap52').then(({openStockExport})=>openStockExport(store.state))
         .catch(err=>toast('无法打开库存导出，请刷新后重试 · '+err.message,'error'));
       return;
     }
@@ -3286,6 +3325,12 @@ function init() {
       e.stopPropagation();
       const cnt = (store.state.data.Contact_Master || []).find(c => c.Contact_ID === editCntBtn.dataset.editContact);
       if (cnt) openContactModal(cnt.Partner_ID, cnt);
+      return;
+    }
+    const disposal=e.target.closest('[data-dispose-scrap]');
+    if(disposal){
+      const row=store.state.data.Inventory_Ledger.find(r=>r.Ledger_ID===disposal.dataset.disposeScrap);
+      if(row)openScrapDisposal(row);
       return;
     }
     const editLdgBtn = e.target.closest('[data-edit-ledger]');

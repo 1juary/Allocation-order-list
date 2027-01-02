@@ -2,8 +2,23 @@ import {escapeHtml as h} from './model.js';
 import {thumb} from './photos.js';
 
 export const DEFAULT_FIXED_LOCATIONS=['主仓库','实验室','个人借用仓'];
-export const places=[['主仓库','主仓库'],['实验室','实验室'],['PROD','产线仓'],['SUB','委外仓'],['PERSONAL','个人借用仓'],['ALL','全部仓位']];
+export const places=[['主仓库','主仓库'],['实验室','实验室'],['PROD','产线仓'],['SUB','委外仓'],['PERSONAL','个人借用仓'],['报废仓','报废仓'],['ALL','全部仓位']];
 
+export function scrapEnabled(data){
+  return data?.Location_Master?.some(r=>r.Location_Name==='报废仓'&&r.Location_Type==='SCRAP'&&
+    String(r.Enabled).toLowerCase()==='true'&&String(r.Is_Available).toLowerCase()==='false');
+}
+export function checkScrapRoute(data,p,items=[]){
+  if(p.From_Location==='报废仓'||p.Location_Holder==='报废仓')throw Error('报废仓禁止普通调出和盘点');
+  if(p.To_Location!=='报废仓')return;
+  if(!scrapEnabled(data)||!['主仓库','实验室'].includes(p.From_Location)||p.Ref_Order_ID||p.Ref_Order_Line_ID||
+    items.some(r=>r.Ref_Order_ID||r.Ref_Order_Line_ID))throw Error('报废仅支持主仓库或实验室自由调拨');
+  if(!String(p.Notes||'').trim())throw Error('请填写报废原因');
+}
+export function scrapRemaining(ledger,src){
+  return ledger.reduce((n,r)=>r.Related_Ledger_ID===src.Ledger_ID&&['SCRAP_DISPOSAL','REVERSAL'].includes(r.Business_Type)
+    ?n+Number(r.Qty_Delta):n,Number(src.Qty_Delta));
+}
 export function fixedLocations(data,{includeProduction=false}={}){
   const rows=(data?.Location_Master||[])
     .filter(r=>r.Location_Name&&String(r.Enabled).toLowerCase()==='true'&&(includeProduction||r.Location_Type!=='PRODUCTION'))
@@ -31,6 +46,7 @@ export function matchesPlace(value,place='主仓库'){
   const loc=String(value||'').trim()||'主仓库';
   if(place==='ALL')return true;
   if(place.startsWith('exact:'))return loc===place.slice(6);
+  if(loc==='报废仓')return place==='报废仓';
   const group=loc==='主仓库'?loc:loc.startsWith('委外仓·')?'SUB':loc.startsWith('产线仓')?'PROD':loc.includes('实验室')?'实验室':'PERSONAL';
   return group===place||(!places.some(([k])=>k===place)&&loc===place);
 }
@@ -48,5 +64,5 @@ export function stockMatrix(items,map){
   ${places.map(([k,n])=>{
     const qty=placeQty(map.get(i.Item_ID),k);
     return `<td class="num-col"><button type="button" class="title-link mono" style="padding:.35rem .45rem;color:${qty<0?'var(--terracotta)':qty?'var(--cobalt)':'var(--ink-muted)'}" title="${h(i.Item_Name)} · 查看${n}流水" data-inspect-kind="item" data-inspect-id="${h(i.Item_ID)}" data-stock-place="${k}">${qty}</button></td>`;
-  }).join('')}</tr>`).join('')||'<tr><td colspan="8">没有匹配的实物物料</td></tr>'}</tbody></table></div>`;
+  }).join('')}</tr>`).join('')||'<tr><td colspan="9">没有匹配的实物物料</td></tr>'}</tbody></table></div>`;
 }

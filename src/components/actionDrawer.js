@@ -4,7 +4,7 @@ import { icon } from '../icons.js';
 import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=prep1';
 import { inStockLots, resolveDeductLotTag } from '../search.js?v=prep1';
-import { fixedLocations, resolveFixedLocation } from '../warehouse.js';
+import { fixedLocations, resolveFixedLocation, scrapEnabled } from '../warehouse.js?v=scrap52';
 
 function todayStr() {
   return businessDate();
@@ -522,7 +522,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         </label>
         <label class="field">
           <span>调入仓位（接收库存） *</span>
-          <select name="To_Location" id="tr-to-loc" required>${renderLocOpts(initToLoc,true)}</select>
+          <select name="To_Location" id="tr-to-loc" required>${renderLocOpts(initToLoc,true)}${scrapEnabled(data)?'<option value="报废仓">报废仓（退出使用）</option>':''}</select>
         </label>
         <label class="field">
           <span id="tr-holder-label">领用人 / 保管责任人${needHolder ? ' <span class="req-star" aria-hidden="true">*</span>' : ' <small class="muted" style="font-weight:400;">（个人仓必填）</small>'}</span>
@@ -537,7 +537,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
         <select name="Location_Holder" disabled>${renderLocOpts('')}</select>
       </label>
         <label class="field wide">
-        <span>调拨用途 / 盘点原因<small class="optional">（选填）</small></span>
+        <span data-transfer-notes>调拨用途 / 盘点原因<small class="optional">（选填）</small></span>
+        <span data-scrap-info class="callout warn" hidden>退出正常使用，保留原批次及实物数量。实物销毁或回收后再从流水登记处置。</span>
         <textarea name="Notes" placeholder="如：移交实验室做可靠性测试 / 月末实物盘点对齐">${escapeHtml(initNotes)}</textarea>
         </label>
       </section>

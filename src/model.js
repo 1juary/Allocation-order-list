@@ -17,6 +17,7 @@ export const MOVEMENT_META = {
   '202_INTERNAL_MOVE': { label: '202 内部调拨', short: '内部调拨', tone: 'amber', group: 'move' },
   '301_ASSY_CONSUME': { label: '301 组装耗料', short: '组装耗料', tone: 'signal', group: 'assy' },
   '302_ASSY_PRODUCE': { label: '302 组装产出', short: '组装产出', tone: 'signal', group: 'assy' },
+  '402_SCRAP_DISPOSAL': { label: '402 报废处置', short: '报废处置', tone: 'terracotta', group: 'adjust' },
   '401_ADJUST': { label: '401 盘点修正', short: '盘点修正', tone: 'terracotta', group: 'adjust' }
 };
 

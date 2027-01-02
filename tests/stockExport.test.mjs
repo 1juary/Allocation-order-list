@@ -15,7 +15,7 @@ const selected=masterSelection(data,state);
 test('stock report respects scope, stock signs, numeric sorting and warehouse moves',()=>{
   assert.match(renderMasterView(data,state),/data-stock-export/);
   assert.deepEqual(stockReport(selected,'主仓库','全部库存').rows.map(r=>r[6]),[-1,0,4]);
-  assert.deepEqual(stockReport(selected,'matrix','有库存 (> 0)').rows[0].slice(6),[7,4,0,3,0,0]);
+  assert.deepEqual(stockReport(selected,'matrix','有库存 (> 0)').rows[0].slice(6),[7,4,0,3,0,0,0]);
   assert.equal(stockReport(selected,'PROD','非零库存').rows[0][6],3);
   assert.equal(stockReport(selected,'主仓库','负库存').rows[0][0],'B');
   assert.equal(stockReport(selected,'主仓库','零库存').rows.length,1);
