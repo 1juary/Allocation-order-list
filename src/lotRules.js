@@ -50,6 +50,19 @@ function planLotCatalog(data,p,actor,newId){
     return plans;
   }
   requireOk(policy?.Enabled,'请先由管理员指定设计者并开启批次管理');
+  if(p.op==='variants'){
+    requireOk(designer,'仅设计者或指定代理可维护配置选项');
+    requireOk(Array.isArray(p.Options)&&p.Options.length>0&&p.Options.length<=50,'请每行填写一个配置选项，最多 50 项');
+    const existing=own('Item_Variant'),seen=new Set();
+    for(const raw of p.Options){
+      requireOk(typeof raw==='string','配置选项必须是文字');
+      const name=clean(raw);requireOk(name&&name.length<=160,'配置选项名称不能为空且不能超过 160 字符');
+      const key=canonical(name);requireOk(!seen.has(key)&&!existing.some(r=>canonical(r.Name)===key),'配置选项重复：'+name);
+      seen.add(key);
+      emit('Item_Variant',{Variant_ID:newId('VAR'),Name:name,Parameter:'',Is_Default:false,Enabled:true});
+    }
+    return plans;
+  }
   if(p.op==='variant'||p.op==='source'){
     const variant=p.op==='variant';
     const table=variant?'Item_Variant':'Item_Approved_Source',key=variant?'Variant_ID':'Source_ID';

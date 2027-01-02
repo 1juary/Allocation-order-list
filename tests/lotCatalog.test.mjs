@@ -53,6 +53,25 @@ test('同料双供、来源审批、批次登记不增加库存，批次拆分�
  assert.ok(db.requests.every(x=>x.appendCells||x.updateCells));
 });
 
+test('配置选项可一次批量新增多条，只填名称且仍由后端校验权限与重复',()=>{
+ const {db,save}=setup();
+ save('policy',policy,admin);
+ const last=save('variants',{Options:['0x20(方案甲)','  0x6c(方案乙)  ']},designer);
+ const rows=db.tables.Item_Variant.rows.map(r=>r.data);
+ assert.equal(rows.length,2);
+ assert.deepEqual(Array.from(rows,r=>r.Name),['0x20(方案甲)','0x6c(方案乙)']);
+ assert.ok(rows.every(r=>r.Parameter===''&&r.Enabled===true&&r.Is_Default===false&&r.Item_ID==='I'));
+ assert.equal(last.Name,'0x6c(方案乙)');
+ const before=JSON.stringify(db.requests);
+ assert.throws(()=>save('variants',{Options:['新配置','新配置']},designer),/重复/);
+ assert.throws(()=>save('variants',{Options:['0X6C(方案乙)']},designer),/重复/);
+ assert.throws(()=>save('variants',{Options:[]},designer),/每行填写/);
+ assert.throws(()=>save('variants',{Options:['好配置']},warehouse),/设计者/);
+ assert.throws(()=>save('variants',{Options:['x'.repeat(161)]},designer),/160/);
+ assert.equal(db.tables.Item_Variant.rows.length,2);
+ assert.equal(JSON.stringify(db.requests),before,'失败批次不得产生部分选项');
+});
+
 test('个人授权码绑定经办员工，失败拒绝并清除请求中的密钥',()=>{
  const key='a-secure-personal-lot-key-2027';
  const values=new Map([['LOT_KEY_A',key],['LOT_KEY_W',key],['LOT_ADMIN_IDS','A, B'],['LOT_WAREHOUSE_IDS','W']]);

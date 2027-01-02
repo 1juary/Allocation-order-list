@@ -5,8 +5,8 @@ import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=prep1';
 import { inStockLots, resolveDeductLotTag } from '../search.js?v=prep1';
 import { fixedLocations, resolveFixedLocation, scrapEnabled } from '../warehouse.js?v=scrap52';
-import {renderInboundAttributes} from '../inboundAttributes.js?v=lot58';
-import {stockLotOptions} from '../stockLots.js?v=lot58';
+import {renderInboundAttributes} from '../inboundAttributes.js?v=lot59';
+import {stockLotOptions} from '../stockLots.js?v=lot59';
 
 function todayStr() {
   return businessDate();

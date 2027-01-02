@@ -5,7 +5,7 @@ import { resolveDeductLotTag } from '../search.js';
 import { fixedLocations } from '../warehouse.js';
 import {lockFormOnce} from '../submitLock.js';
 import {planSubcontract} from '../subcontract.js';
-import {syncStockLotSelect} from '../stockLots.js?v=lot58';
+import {syncStockLotSelect} from '../stockLots.js?v=lot59';
 
 export function bindSubcontract(store, open, toast) {
   document.addEventListener('click', e => {

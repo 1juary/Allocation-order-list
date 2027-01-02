@@ -40,6 +40,9 @@
 .lot-panel .lot-grid>*{min-width:0;max-width:100%}
 .lot-panel .lot-grid>label.field{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .lot-panel .lot-grid>label.field>span{font-size:12.5px!important;color:#40566d!important;font-weight:650!important}
+.lot-panel .lot-grid>label.lot-batch-field{grid-column:1/-1}
+.lot-panel .lot-batch-field textarea{width:100%;min-height:108px!important;height:108px;resize:vertical;line-height:1.6!important;font-family:var(--font-sans)}
+.lot-panel .lot-batch-field small{margin-top:1px;font-size:11.5px!important;line-height:1.55!important;color:#6a7d91!important}
 .lot-panel input:not([type=checkbox]),.lot-panel select{width:100%;min-width:0;max-width:100%}
 .lot-panel .lot-assign-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 .lot-panel .lot-switch-panel{grid-column:1/-1;display:grid;gap:9px;padding:12px;border:1px solid #d9e4ef;border-radius:12px;background:#fafcff}

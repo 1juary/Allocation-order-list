@@ -6,7 +6,7 @@ import {inStockLots,resolveDeductLotTag,validateBatchDeductions} from './search.
 import {holderStock} from './shipping.js';
 import {renderHandoverSheet} from './components/handoverNote.js?v=batch37';
 import {printSheet} from './components/deliveryNoteModal.js';
-import {syncStockLotSelect} from './stockLots.js?v=lot58';
+import {syncStockLotSelect} from './stockLots.js?v=lot59';
 
 export function transferItems(form,p){
   const rows=[];

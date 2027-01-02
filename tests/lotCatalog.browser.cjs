@@ -42,9 +42,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.equal(await panel.locator('.lot-flow-step.is-ready').count(),1,'saved policy step is shown as completed');
   assert.match(await panel.locator('.lot-guide').innerText(),/默认空白表示无变体/);
   await shot('variant');
-  await field('Name').fill('拨码 A');
-  await field('Parameter').fill('0x6c');
-  await save('拨码 A');
+  await field('Options').fill('0x20(方案甲)\n0x6c(方案乙)');
+  assert.equal(await field('Parameter').count(),0,'新增配置不再要求重复填写参数');
+  await save('0x20(方案甲)');
+  assert.match(await panel.locator('.lot-list').innerText(),/0x6c\(方案乙\)/);
   await tab('source');
   assert.match(await panel.locator('.lot-guide').innerText(),/才会出现在收料入库下拉中/);
   await shot('source');
@@ -73,7 +74,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await drawer.locator('.pi-item').selectOption('ITM-002');
   const attrs=drawer.locator('.inbound-attrs');
   assert.equal(await attrs.isVisible(),true);
-  assert.match(await attrs.locator('.ia-variant').innerText(),/拨码 A/);
+  assert.match(await attrs.locator('.ia-variant').innerText(),/0x20\(方案甲\)[\s\S]*0x6c\(方案乙\)/);
   assert.match(await attrs.locator('.ia-source').innerText(),/示例工厂/);
   await attrs.locator('.ia-variant').selectOption({index:1});
   await attrs.locator('.ia-source').selectOption({index:1});

@@ -3,7 +3,7 @@ import {lockFormOnce} from '../submitLock.js';
 
 const yes=v=>v?'启用':'停用';
 const tabs={policy:'来料字段',variant:'配置选项',source:'来源选项'};
-const label=(name,control)=>`<label class="field"><span>${name}</span>${control}</label>`;
+const label=(name,control,cls='')=>`<label class="field ${cls}"><span>${name}</span>${control}</label>`;
 const input=(name,value='',required=false)=>`<input name="${name}" maxlength="160" value="${h(value)}" ${required?'required':''}>`;
 const select=(name,options,value='',required=true)=>`<select name="${name}" ${required?'required':''}><option value="">${required?'请选择':'无'}</option>${options.map(([k,v])=>`<option value="${h(k)}" ${k===value?'selected':''}>${h(v)}</option>`).join('')}</select>`;
 const check=(key,title,v,detail='',cls='')=>`<label class="lot-check ${cls}"><input type="checkbox" name="${key}" ${v?'checked':''}><span><strong>${h(title)}</strong>${detail?`<small>${h(detail)}</small>`:''}</span></label>`;
@@ -32,7 +32,7 @@ export function openLotCatalog(store,id,open,toast){
       const current=(tab==='policy'?policy:records[tab][index])||{};
       const guides={
         policy:'先指定设计者和授权代理，再选择要启用的来料字段。填完下方经办员工后保存；如果启用了配置或来源，继续到「配置选项」「来源选项」预设可选项。',
-        variant:'确认「来料字段」已启用来料配置和“配置（微变体）”。在这里填写配置名称及可识别的参数后新增；收料入库时只能从已启用选项中选择，默认空白表示无变体。',
+        variant:'确认「来料字段」已启用来料配置和“配置（微变体）”。每个选项只需填写一个清楚的名称；可一次粘贴多行批量新增。收料入库时只能从已启用选项中选择，默认空白表示无变体。',
         source:'确认「来料字段」已启用来料来源。先选择已建档供应商，再按需填写实际制造商和供方料号后新增；来源批准并启用后，才会出现在收料入库下拉中。',
       };
       const steps=[['policy','责任与字段'],['variant','配置选项'],['source','来源选项']];
@@ -53,10 +53,13 @@ export function openLotCatalog(store,id,open,toast){
           </div>`;
         submit='保存来料字段';
       }else if(tab==='variant'){
-        list=variants.map((v,i)=>line(v.Name,[v.Parameter,yes(v.Enabled)].filter(Boolean).join(' · '),edit(i))).join('');
-        hint='不同设计请升级料号及 BOM，不要用配置选项代替新料号。';
-        fields=label('配置名称 *',input('Name',current.Name,true))+label('参数（选填，例如 EEPROM 地址）',input('Parameter',current.Parameter))+check('Enabled','启用该配置选项',current.Enabled!==false,'停用后，新收料入库下拉不再显示此项');
-        submit=index<0?'新增配置选项':'保存配置选项';
+        list=variants.map((v,i)=>line(v.Name,[yes(v.Enabled),v.Parameter?'历史参数：'+v.Parameter:''].filter(Boolean).join(' · '),edit(i))).join('');
+        hint='名称示例：0x20(方案甲)、0x6c(方案乙)。不同设计仍需升级料号及 BOM。';
+        fields=(index<0
+          ? label('配置选项名称 *','<textarea name="Options" rows="4" maxlength="4000" required placeholder="每行一个配置选项，例如：&#10;0x20(方案甲)&#10;0x6c(方案乙)"></textarea><small>每行填写一个名称，一次可新增多条；不需要重复填写字段名或参数。</small>','lot-batch-field')
+          : label('配置选项名称 *',input('Name',current.Name,true)+`<input type="hidden" name="Parameter" value="${h(current.Parameter||'')}">`))
+          +check('Enabled','启用该配置选项',current.Enabled!==false,'停用后，新收料入库下拉不再显示此项');
+        submit=index<0?'批量新增配置选项':'保存配置选项';
       }else if(tab==='source'){
         list=sources.map((s,i)=>line(sourceName(s),s.Approval==='PENDING'?'待设计者批准':yes(s.Enabled),edit(i,s.Approval==='PENDING'?'审核':'管理'))).join('');
         hint='实际制造商与采购供应商可以不同；新增来源保存后即可在收料入库中选择。';
@@ -94,6 +97,11 @@ export function openLotCatalog(store,id,open,toast){
         const values=Object.fromEntries(new FormData(form));
         actor=values.Employee_ID;
         const payload={op:tab,Item_ID:id,...values,Record_Version:current.Record_Version||0};
+        if(tab==='variant'&&index<0){
+          payload.Options=String(values.Options||'').split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+          delete payload.Name;delete payload.Parameter;
+          payload.op='variants';
+        }
         for(const name of ['Enabled','Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled','Is_Default'])if(form.elements[name])payload[name]=form.elements[name].checked;
         if(index>=0){
           for(const k of tab==='source'?['Source_ID','Partner_ID','Manufacturer','Vendor_Part']:tab==='variant'?['Variant_ID']:[])payload[k]=current[k];
