@@ -103,37 +103,74 @@ dialog.center-modal:has(#customer-po-form),dialog.center-modal:has(#customer-po-
   padding:10px 12px; margin-bottom:8px; border:1px solid var(--po-line);
   border-radius:10px; background:var(--paper,#fff);
 }
+.customer-po-register > .po-controls input,
+.customer-po-register .po-controls input { max-width:28rem; }
+.po-legacy-note {
+  margin:0 0 8px; padding:8px 12px; border:1px solid var(--po-line);
+  border-left:3px solid #d98a1c; border-radius:8px; background:#fffdf8;
+  color:var(--po-muted); font-size:12.5px;
+}
+.po-legacy-note strong { color:#8a560d; }
 .customer-po-register > .po-company-list { padding:0 0 18px; background:transparent; gap:10px; }
 .po-company {
-  border-radius:10px; border-color:var(--po-line); box-shadow:none; background:var(--paper,#fff);
+  border-radius:10px; border:1px solid var(--po-line); box-shadow:none; background:var(--paper,#fff);
 }
-.po-company.has-risk { border-color:var(--po-line); }
-.po-company.has-risk .po-company-head { box-shadow:inset 3px 0 0 #e05a52; }
-.po-company-summary > span { background:#f1f5f9; color:#526278; }
-.po-company-summary > span.temp { background:#fff5e3; color:#8a560d; }
-.po-company-summary > span.temp::before { background:#d98a1c; }
+/* One continuous left border across the entire risk card — no broken segments inside rows/headers */
+.po-company.has-risk { border-color:var(--po-line); border-left:3px solid #e05a52; }
+.po-company.has-risk .po-company-head { box-shadow:none; }
+.po-company-head {
+  grid-template-columns:minmax(220px,auto) minmax(240px,1fr) auto;
+  gap:12px 18px; padding:12px 16px; background:var(--paper,#fff);
+}
+/* Override base.css global `button { justify-content: center }` so company name anchors cleanly left */
+.po-company-toggle {
+  justify-content:flex-start !important; width:auto; text-align:left;
+}
+.po-company-summary { justify-content:flex-start; gap:6px 8px; }
+.po-company-summary > span { background:#f1f5f9; color:#526278; padding:3px 9px; }
+.po-company-summary > span.is-zero { background:transparent; color:#94a3b8; padding-inline:4px; }
+.po-company-summary > span.is-zero::before { display:none; }
+.po-company-summary > span.is-zero b { color:#94a3b8; font-weight:500; }
+.po-company-summary > span.temp:not(.is-zero) { background:#fff5e3; color:#8a560d; }
+.po-company-summary > span.temp:not(.is-zero)::before { background:#d98a1c; }
 .po-risk {
   padding:2px 8px; border-radius:6px; background:#fff1f0; color:#c5221f;
 }
-.po-company-body { background:#fff; border-top-color:#e4edf6; padding:0 12px 12px; }
-.po-section-title { padding:12px 4px 6px; }
+.po-company-body { background:#fff; border-top:1px solid #edf1f5; padding:0 0 8px; }
+.po-section-title {
+  padding:10px 16px 6px; border-bottom:1px solid #edf1f5; background:#fff;
+}
+.po-section-title strong { font-size:12.5px; font-weight:650; color:#475569; }
+.po-section-title.temp strong { color:#8a560d; }
+.po-section-title.temp strong::before { width:6px; height:6px; background:#d98a1c; }
+.po-row {
+  --po-cols:minmax(185px,1.25fr) minmax(80px,.45fr) minmax(200px,1.35fr) minmax(115px,.72fr) minmax(145px,.88fr) 78px minmax(116px,.62fr);
+  gap:14px; padding:11px 16px;
+}
 .po-row-head {
-  background:#f9fafb; border-bottom:1px solid #cbd5e1; color:var(--ink-secondary,#64748b);
-  margin:0 -12px; padding:8px 22px;
+  background:#f9fafb; border-top:0; border-bottom:1px solid #cbd5e1;
+  color:var(--ink-secondary,#64748b); padding:8px 16px;
 }
 .po-row:not(.po-row-head) {
-  border-top:0; border-bottom:1px solid #edf1f5; background:var(--paper,#fff);
-  margin:0 -12px; padding:10px 22px;
+  border-top:0; border-bottom:1px solid #edf1f5; background:#fff;
 }
 .po-row:not(.po-row-head):hover { background:#fbfdff; }
-.po-row.is-risk:not(.po-row-head) { box-shadow:inset 3px 0 #e05a52; }
-.po-row.is-risk .po-cell-date { color:#d93025; }
-.po-expand-panel {
-  margin:0 -12px 4px; padding:8px 22px 8px; border:0; border-radius:0;
-  border-top:1px solid #e4edf6; border-bottom:1px solid #dce7f2;
-  background:#f8fafc; box-shadow:inset 3px 0 #8eafd5;
+/* Keep risk emphasis on the due-date pill instead of stacking a second competing left bar inside the card */
+.po-row.is-risk:not(.po-row-head) { box-shadow:none; }
+.po-cell-items { padding-right:6px; }
+.po-cell-date.is-overdue {
+  display:inline-flex; align-items:center; width:fit-content;
+  padding:3px 8px; border-radius:6px; background:#fff1f0; color:#c5221f; font-weight:650;
 }
-.po-expand-line { border-top-color:#edf1f5; }
+.po-expand-panel {
+  position:relative; margin:0; padding:8px 16px 10px 38px; border:0; border-radius:0;
+  border-bottom:1px solid #e4edf6; background:#f8fafc; box-shadow:none;
+}
+.po-expand-panel::before {
+  content:''; position:absolute; left:22px; top:8px; bottom:8px;
+  width:2px; border-radius:2px; background:#cbd5e1;
+}
+.po-expand-line { border-top-color:#e9eef5; }
 .po-expand-line > b { color:#334155; }
 .po-status {
   padding:0; border-radius:0; background:transparent !important;
@@ -150,5 +187,37 @@ dialog.center-modal:has(#customer-po-form),dialog.center-modal:has(#customer-po-
 .po-status.temp::before { background:#d98a1c; }
 .po-meter i { background:var(--cobalt,#0b57d0); }
 .po-row.is-temp .po-meter i { background:#d98a1c; }
-.po-cell-actions .ghost-btn.sm { background:transparent; border-color:transparent; color:#3a68a6; }
-.po-cell-actions .ghost-btn.sm:hover { background:var(--cobalt-soft,#e8f0fe); color:var(--cobalt,#0b57d0); }
+.po-cell-actions { flex-wrap:nowrap; justify-content:flex-end; gap:4px; }
+.po-primary-link {
+  min-height:28px; padding:4px 8px; border:0; border-radius:6px;
+  background:transparent; color:#3a68a6; font-size:13px; font-weight:550;
+  white-space:nowrap; cursor:pointer;
+}
+.po-row:not(.po-row-head):hover .po-primary-link,
+.po-primary-link:hover,
+.po-primary-link:focus-visible {
+  background:var(--cobalt-soft,#e8f0fe); color:var(--cobalt,#0b57d0); font-weight:600;
+}
+.customer-po-register .order-more {
+  width:28px; height:28px; padding:0; border:0; border-radius:6px;
+  background:transparent; color:var(--ink-secondary,#64748b);
+  font-size:18px; line-height:1; cursor:pointer; flex:none;
+}
+.customer-po-register .order-more:hover { background:#e8eef6; color:var(--ink-primary,#111827); }
+.po-row-menu .row-action-btn {
+  opacity:1 !important; pointer-events:auto !important;
+  width:100%; justify-content:flex-start; text-align:left;
+  padding:7px 10px; border:0; border-radius:6px; background:transparent;
+  color:#244365; font-size:13px; font-weight:500;
+}
+.po-row-menu .row-action-btn:hover { background:#eff5ff; }
+.po-history-toggle { margin:10px 16px 4px; }
+.po-empty-line { padding:12px 16px; border-top:0; border-bottom:1px dashed #e2e8f0; }
+@media(max-width:900px) {
+  .po-company-head { grid-template-columns:minmax(0,1fr); }
+  .po-company-body { padding:0 12px 12px; }
+  .po-row { padding:12px; }
+  .po-cell-actions { justify-content:flex-start; }
+  .po-expand-panel { padding:8px 10px 8px 22px; }
+  .po-expand-panel::before { left:10px; }
+}
