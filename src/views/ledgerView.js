@@ -132,15 +132,13 @@ export function renderLedgerView(data, state) {
           <div class="item-cell">
             <span class="item-thumb-slot" aria-hidden="true">${thumb(r.Item_ID)}</span>
             <div class="item-cell-text">
-              <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}">
+              <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(r.Item_ID)}" title="${escapeHtml([it?.Item_Name || r.Item_ID, it?.Alias_Names ? '别名：' + it.Alias_Names : ''].filter(Boolean).join(' · '))}">
                 ${escapeHtml(it?.Item_Name || r.Item_ID)}
               </button>
               <div class="item-meta-codes mono muted">
-                <span class="item-code-slot">料号：${escapeHtml(r.Item_ID)}</span>
-                <span class="item-draw-slot">图号：${escapeHtml(it?.Drawing_Number || '—')}</span>
+                <span>${escapeHtml([r.Item_ID, it?.Drawing_Number].filter(Boolean).join(' · '))}</span>
                 ${stockDescription(r) ? `<span class="spec-inline mono">${escapeHtml(stockDescription(r))}</span>` : ''}
               </div>
-              ${it?.Alias_Names ? `<div class="item-meta-alias muted" title="别名：${escapeHtml(it.Alias_Names)}">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
             </div>
           </div>
         </td>
@@ -206,8 +204,8 @@ export function renderLedgerView(data, state) {
     const summaryTitle = isAssy
       ? `一键组装 · 产出 ${posItem?.Item_Name || posRow.Item_ID} ${posDelta > 0 ? '+' + posDelta : posDelta}（消耗 ${negRows.length} 项子料）`
       : `关联流转 · ${posItem?.Item_Name || posRow.Item_ID}（共 ${ev.rows.length} 笔凭证）`;
-    const fromLoc = negRows[0]?.Location_Holder || '';
-    const toLoc = posRow.Location_Holder || '';
+    const fromLoc = negRows[0]?.Location_Holder ? locationName(negRows[0].Location_Holder) : '';
+    const toLoc = posRow.Location_Holder ? locationName(posRow.Location_Holder) : '';
     const locSummary = !isAssy && fromLoc && toLoc && fromLoc !== toLoc ? `${fromLoc} → ${toLoc}` : (toLoc || '主仓库');
 
     const masterRow = `
@@ -234,10 +232,8 @@ export function renderLedgerView(data, state) {
         <td>
           ${head.Assembly_Batch_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="assembly" data-inspect-id="${escapeHtml(head.Assembly_Batch_ID)}">${escapeHtml(head.Assembly_Batch_ID)}</button>` : (head.Ref_Order_ID ? `<button type="button" class="row-action-btn mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(head.Ref_Order_ID)}">${escapeHtml(head.Ref_Order_ID)}</button>` : '<span class="muted">—</span>')}
         </td>
-        <td class="muted" style="font-size:12px;">${escapeHtml(head.Notes || head.Source_Channel || '点击展开查看底层凭证')}</td>
-        <td>
-          <button type="button" class="row-action-btn" data-toggle-ledger-group="${escapeHtml(ev.key)}">${isExpanded ? '收起明细' : `展开 (${ev.rows.length})`}</button>
-        </td>
+        <td class="muted" style="font-size:12px;">${escapeHtml(head.Notes || head.Source_Channel || '点击展开查看明细')}</td>
+        <td class="muted mono" style="font-size:11.5px;">${ev.rows.length} 笔</td>
       </tr>
     `;
     return prefix + masterRow + (isExpanded ? ev.rows.map(r => renderSingleRow(r, true)).join('') : '');
@@ -267,14 +263,14 @@ export function renderLedgerView(data, state) {
         <table>
           <thead>
             <tr>
-              <th>业务日期 · 录入时间 / 凭证号</th>
-              <th>移动类型</th>
+              <th>时间 / 凭证</th>
+              <th>类型</th>
               <th>物料与批次</th>
-              <th class="num-col">数量变动</th>
+              <th class="num-col">变动</th>
               <th>库位 / 保管人</th>
-              <th>关联记录</th>
-              <th>来源与备注</th>
-              <th>纠错 / 冲销</th>
+              <th>关联</th>
+              <th>备注</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>

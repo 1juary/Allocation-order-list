@@ -219,9 +219,9 @@ export function renderMasterView(data, state) {
           ${matrix?'':placePicker(data,'masterPlace',place)}
           <input data-suggest="" autocomplete="off" id="master-q" type="search" placeholder="料号、图号、名称、别名或项目" value="${escapeHtml(state.filters.masterQuery || '')}">
           ${q||place!=='主仓库'||(!matrix&&masterKind!=='ALL') ? '<button type="button" data-reset-page="master">重置筛选</button>' : ''}
-          <button type="button" data-stock-export ${realCount&&masterKind!=='KIT'?'':'disabled title="当前没有可导出的实物物料"'}>导出库存 Excel</button>
-          <button type="button" id="btn-add-bom">配置 BOM</button>
-          <button type="button" id="btn-add-kit">${icon('kit')} 新建材料包</button>
+          <button type="button" class="ghost-btn sm" data-stock-export ${realCount&&masterKind!=='KIT'?'':'disabled title="当前没有可导出的实物物料"'}>导出库存 Excel</button>
+          <button type="button" class="ghost-btn sm" id="btn-add-bom">配置 BOM</button>
+          <button type="button" class="ghost-btn sm" id="btn-add-kit">${icon('kit')} 新建材料包</button>
           <button type="button" id="btn-add-item" class="primary">${icon('plus')} 新建料号</button>
         </div>
       </header>
@@ -229,9 +229,8 @@ export function renderMasterView(data, state) {
         <table>
           <thead>
             <tr>
-              <th>物料名称 / 料号与图号</th>
-              <th>形态 / 单位</th>
-              <th>归属项目</th>
+              <th>物料名称 / 料号</th>
+              <th>分类 / 项目</th>
               <th class="num-col stock-status-head" style="width:220px;min-width:220px;">${place==='主仓库'?'库存概况':escapeHtml(placeName(place))+'库存'}</th>
               <th>BOM 结构</th>
               <th>状态 / 备注</th>
@@ -262,19 +261,19 @@ export function renderMasterView(data, state) {
                       <div class="item-cell-text">
                         <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
                           ${isKit ? `<span class="bom-type-pill mono" data-type="KIT">${icon('kit')} 材料包</span>` : ''}
-                          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}">${escapeHtml(it.Item_Name)}</button>
+                          <button type="button" class="title-link" data-inspect-kind="item" data-inspect-id="${escapeHtml(it.Item_ID)}" title="${escapeHtml([it.Item_Name, it.Alias_Names ? '别名：' + it.Alias_Names : ''].filter(Boolean).join(' · '))}">${escapeHtml(it.Item_Name)}</button>
                           ${isFocus ? `<span class="focus-item-pill">重点</span>` : ''}
                         </div>
                         <div class="item-meta-codes mono muted">
-                          <span class="item-code-slot">料号：${escapeHtml(it.Item_ID)}</span>
-                          <span class="item-draw-slot">图号：${escapeHtml(it.Drawing_Number || '—')}</span>
+                          <span>${escapeHtml(subMeta)}</span>
                         </div>
-                        ${it.Alias_Names ? `<div class="item-meta-alias muted" title="别名：${escapeHtml(it.Alias_Names)}">别名：${escapeHtml(it.Alias_Names)}</div>` : ''}
                       </div>
                     </div>
                   </td>
-                  <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
-                  <td class="mono muted">${escapeHtml(it.Project_Code || '通用')}</td>
+                  <td class="mono muted" style="font-size:12px;">
+                    <div>${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</div>
+                    <div style="font-size:11.2px;opacity:.8;">${escapeHtml(it.Project_Code || '通用')}</div>
+                  </td>
                   <td class="num-col stock-status-cell">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`

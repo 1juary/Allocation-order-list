@@ -365,7 +365,7 @@ export function renderOrdersView(data, state) {
 
 ${hasActiveFilter && !drillBanner ? `<button type="button" class="ghost-btn sm" data-reset-page="orders">重置筛选</button>` : ''}
           ${shippingFilters(filterSource,f)}
-          ${!board&&!dnMode&&visibleEntries.length?`<button class="sm" data-expand-visible="1">全部展开</button><button class="sm" data-expand-visible="0">全部收起</button>`:''}
+          ${!board&&!dnMode&&visibleEntries.length?`<button class="ghost-btn sm" data-expand-visible="1">全部展开</button><button class="ghost-btn sm" data-expand-visible="0">全部收起</button>`:''}
           <span class="muted result-count">共 ${visibleEntries.length} 笔单据</span>
         </div>
       </header>
