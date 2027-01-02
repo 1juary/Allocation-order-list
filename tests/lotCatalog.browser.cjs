@@ -25,7 +25,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'panel overflow');
   };
   await field('Designer_ID').selectOption('EMP-001');
-  await field('Enabled').check();
+  for(const n of ['Enabled','Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled'])assert.equal(await field(n).isChecked(),true,n+' should default on');
   await save('已开启');
   await tab('variant');
   await field('Name').fill('拨码 A');
@@ -36,21 +36,31 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   await field('Partner_ID').selectOption('PRT-002');
   await field('Manufacturer').fill('示例工厂');
   await save('示例工厂');
-  await tab('lot');
-  await field('Ledger_ID').selectOption('LED-002');
-  await field('Source_ID').selectOption({index:1});
-  await field('Variant_ID').selectOption({index:1});
-  await field('Vendor_Lot').fill('0001');
-  await field('Qty').fill('5');
-  await save('0001');
-  assert.match(await panel.innerText(),/待检/);
-  await panel.getByText('撤销关联',{exact:true}).click();
-  await field('Void_Reason').fill('误选凭证');
-  await save('已撤销');
-  await field('Ledger_ID').selectOption('LED-002');
-  assert.equal(await field('Qty').getAttribute('max'),'15');
+  assert.equal(await panel.locator('[data-lot-tab="lot"]').count(),0,'post-receipt registration is retired');
+  await page.locator('[data-close="modal-dialog"]').click();
+
+  // Structured fields appear in the real receiving drawer and are selected from the item's prepared options.
+  await page.locator('#btn-quick-in').evaluate(el=>el.click());
+  const drawer=page.locator('#action-drawer-form');
+  await drawer.locator('.pi-item').selectOption('ITM-002');
+  const attrs=drawer.locator('.inbound-attrs');
+  assert.equal(await attrs.isVisible(),true);
+  assert.match(await attrs.locator('.ia-variant').innerText(),/拨码 A/);
+  assert.match(await attrs.locator('.ia-source').innerText(),/示例工厂/);
+  await attrs.locator('.ia-variant').selectOption({index:1});
+  await attrs.locator('.ia-source').selectOption({index:1});
+  await attrs.locator('.ia-lot').selectOption('__new');
+  assert.equal(await attrs.locator('.ia-new-lot').isVisible(),true);
+  await attrs.locator('.ia-vendor-lot').fill('SUP-20270102-01');
+  await attrs.locator('.ia-date-type').selectOption('DELIVERY');
+  await attrs.locator('.ia-vendor-date').fill('2026-12-30');
+  await drawer.locator('.pi-tag').fill('人工测试：包装完好，自由备注');
+  await drawer.locator('[name="Location_Holder"]').selectOption('主仓库');
+  await drawer.locator('button[type=submit]').click();
+  await page.getByText('演示模式：台账流水已更新',{exact:false}).last().waitFor();
+  assert.equal(await page.locator('#action-drawer[open]').count(),0);
   assert.deepEqual(errors,[]);
-  console.log(width,'policy, variant, source, lot and void OK');
+  console.log(width,'inbound fields, item options and structured receiving OK');
   await page.close();
  }
  }finally{await browser.close()}

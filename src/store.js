@@ -2,8 +2,8 @@ import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scra
 import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js?v=po52';
-import {createWriteLane} from './writeLane.js?v=lot54';
-import {planLotCatalog} from './lotRules.js?v=lot54';
+import {createWriteLane} from './writeLane.js?v=lot55';
+import {planLotCatalog} from './lotRules.js?v=lot55';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
@@ -609,13 +609,34 @@ export function createStore(onChange, options = {}) {
         const rec = {
           Ledger_ID: nextLocalSeqId(state.data.Inventory_Ledger, 'Ledger_ID', 'LED'), Txn_Date: payload.Txn_Date || today,
           Movement_Type: payload.Movement_Type || '101_PO_IN',
-          Item_ID: it.Item_ID, Lot_Spec_Tag: cleanLotTag(it.Lot_Spec_Tag),
+          Item_ID: it.Item_ID, Lot_Spec_Tag: it.Structured_Receipt ? '' : cleanLotTag(it.Lot_Spec_Tag),
           Qty_Delta: it.Qty, Location_Holder: it.Location_Holder || payload.Location_Holder || '主仓库',
           Ref_Order_ID: it.Ref_Order_ID || '', Ref_Order_Line_ID: it.Ref_Order_Line_ID || '',
           Shipment_ID: shpId, Source_Channel: payload.Source_Channel || '', Notes: payload.Notes || ''
         };
         state.data.Inventory_Ledger.push(rec);
         written.push(rec);
+        if(it.Structured_Receipt){
+          const d=state.data,policy=(d.Item_Lot_Policy||[]).find(r=>r.Item_ID===it.Item_ID),open=!policy||policy.Enabled!==false,allowed=n=>open&&(!policy||policy[n]!==false);
+          const note=it.Receipt_Note||'';if(note.length>1000)throw Error('入库备注不能超过 1000 字符');
+          if(note&&!allowed('Note_Enabled'))throw Error(it.Item_ID+' 未启用来料备注字段');
+          if(it.Variant_ID&&!allowed('Variant_Enabled'))throw Error(it.Item_ID+' 未启用配置字段');
+          if(it.Source_ID&&!allowed('Source_Enabled'))throw Error(it.Item_ID+' 未启用来料来源字段');
+          if((it.Lot_ID||it.Vendor_Lot||it.Vendor_Date)&&!allowed('Lot_Enabled'))throw Error(it.Item_ID+' 未启用供应商批次字段');
+          const variant=(d.Item_Variant||[]).find(r=>r.Variant_ID===it.Variant_ID&&r.Item_ID===it.Item_ID&&r.Enabled!==false);if(it.Variant_ID&&!variant)throw Error(it.Item_ID+' 的配置不属于该料号或未启用');
+          const source=(d.Item_Approved_Source||[]).find(r=>r.Source_ID===it.Source_ID&&r.Item_ID===it.Item_ID&&r.Enabled!==false&&r.Approval==='APPROVED');if(it.Source_ID&&!source)throw Error(it.Item_ID+' 的来源不属于该料号或未获批准');
+          let lot=null,effectiveSource=it.Source_ID;
+          if(it.Lot_ID){lot=(d.Lot_Master||[]).find(r=>r.Lot_ID===it.Lot_ID&&r.Item_ID===it.Item_ID);if(!lot)throw Error(it.Item_ID+' 的批次不属于该料号');if(it.Source_ID&&lot.Source_ID&&it.Source_ID!==lot.Source_ID)throw Error('所选来源与批次来源不一致');effectiveSource=effectiveSource||lot.Source_ID||''}
+          else if(it.Vendor_Lot){
+            if(!it.Vendor_Date&&it.Vendor_Date_Type||it.Vendor_Date&&!['PRODUCTION','DELIVERY'].includes(it.Vendor_Date_Type))throw Error('请选择供应商日期类型');
+            if(it.Vendor_Date&&!/^\d{4}-\d{2}-\d{2}$/.test(it.Vendor_Date))throw Error('供应商日期格式无效');
+            const key=v=>String(v||'').trim().normalize('NFKC').toLowerCase().replace(/\s+/g,' ');(d.Lot_Master??=[]);
+            if(d.Lot_Master.some(r=>r.Item_ID===it.Item_ID&&r.Origin==='BUY'&&(r.Source_ID||'')===effectiveSource&&key(r.Vendor_Lot)===key(it.Vendor_Lot)))throw Error(it.Item_ID+' 的该来源批号已登记，请下拉选择');
+            lot={Lot_ID:createRequestId('LOT'),Item_ID:it.Item_ID,Origin:'BUY',Source_ID:effectiveSource,Vendor_Lot:it.Vendor_Lot,Vendor_Date:it.Vendor_Date||'',Vendor_Date_Type:it.Vendor_Date?it.Vendor_Date_Type:'',Operator_ID:'WebWorkbench',Record_Version:1};d.Lot_Master.push(lot);
+          }
+          if(it.Vendor_Date&&!it.Vendor_Lot&&!it.Lot_ID)throw Error('供应商日期必须随供应商批次填写');
+          if(variant||effectiveSource||lot||note){(d.Lot_Ledger_Link??=[]).push({Link_ID:createRequestId('LL'),Item_ID:it.Item_ID,Lot_ID:lot?.Lot_ID||'',Ledger_ID:rec.Ledger_ID,Variant_ID:variant?.Variant_ID||'',Source_ID:effectiveSource||'',Qty:it.Qty,Quality:'',Receipt_Date:rec.Txn_Date,Original_Tag:note,Enabled:true,Void_Reason:'',Operator_ID:'WebWorkbench',Record_Version:1})}
+        }
         bumpLocalOrderLine(state.data, it.Ref_Order_Line_ID, it.Qty);
       }
       return { ledger: written };
@@ -971,7 +992,11 @@ export function createStore(onChange, options = {}) {
       if(batch&&ledger.filter(r=>r.Assembly_Batch_ID===batch&&r.Movement_Type==='302_ASSY_PRODUCE').length>1)
         throw Error('同一组装批号包含多笔产出，已阻止整批冲销，请核对历史流水');
     }
-    if(action==='recordInbound')checkReceipt(state.data,payload);
+    if(action==='recordInbound'){
+      if(state.mode==='live'&&!(Number(state.schemaVersion)>=5.4)&&(payload.Structured_Receipt||payload.Items?.some(i=>i.Structured_Receipt)))
+        throw Error('来料配置字段需要先发布 GAS 5.4 并刷新页面');
+      checkReceipt(state.data,payload);
+    }
     if(action==='recordOutbound'){
       const holder=checkShipment(state.data,payload,normalizeLocalParcelItems(payload));
       if(holder&&state.mode==='live'&&!(Number(state.schemaVersion)>=3.1))throw Error('个人直发需要 GAS 3.1，请升级后刷新');
@@ -1160,7 +1185,7 @@ export function createStore(onChange, options = {}) {
     }
 
     const before=state.data.Inventory_Ledger.length;
-    const guarded=['recordOutbound','recordTransferBatch','recordTransferOrAdjust','reverseLedgerEntry'].includes(action);
+    const guarded=['recordInbound','recordOutbound','recordTransferBatch','recordTransferOrAdjust','reverseLedgerEntry'].includes(action);
     const backup=guarded?structuredClone(state.data):null;
     let localRes;
     try{
@@ -1260,7 +1285,7 @@ export function createStore(onChange, options = {}) {
       if(typeof key!=='string')throw Error('个人授权码格式无效');
       requestId=requestId||createRequestId('LOT');
       lotKeys.set(requestId,key);
-      try{return await mutate('saveLotCatalog',payload,'规格与批次',{requestId,optimistic:false,noQueue:true})}
+      try{return await mutate('saveLotCatalog',payload,'来料配置',{requestId,optimistic:false,noQueue:true})}
       finally{lotKeys.delete(requestId)}
     }
     const d=state.data;
@@ -1286,7 +1311,10 @@ function normalizeLocalParcelItems(p) {
       Qty: Math.abs(parseNum(it.Qty || 1)),
       Location_Holder: it.Location_Holder || p.Location_Holder || '主仓库',
       Ref_Order_ID: it.Ref_Order_ID || p.Ref_Order_ID || '',
-      Ref_Order_Line_ID: it.Ref_Order_Line_ID || p.Ref_Order_Line_ID || ''
+      Ref_Order_Line_ID: it.Ref_Order_Line_ID || p.Ref_Order_Line_ID || '',
+      Structured_Receipt: it.Structured_Receipt === true, Receipt_Note: String(it.Receipt_Note || '').trim(),
+      Variant_ID: String(it.Variant_ID || '').trim(), Source_ID: String(it.Source_ID || '').trim(), Lot_ID: String(it.Lot_ID || '').trim(),
+      Vendor_Lot: String(it.Vendor_Lot || '').trim(), Vendor_Date: String(it.Vendor_Date || '').trim(), Vendor_Date_Type: String(it.Vendor_Date_Type || '').trim()
     })).filter(it => it.Item_ID && it.Qty > 0);
   }
   return [{
@@ -1295,7 +1323,10 @@ function normalizeLocalParcelItems(p) {
     Qty: Math.abs(parseNum(p.Qty || 1)),
     Location_Holder: p.Location_Holder || '主仓库',
     Ref_Order_ID: p.Ref_Order_ID || '',
-    Ref_Order_Line_ID: p.Ref_Order_Line_ID || ''
+    Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
+    Structured_Receipt: p.Structured_Receipt === true, Receipt_Note: String(p.Receipt_Note || '').trim(),
+    Variant_ID: String(p.Variant_ID || '').trim(), Source_ID: String(p.Source_ID || '').trim(), Lot_ID: String(p.Lot_ID || '').trim(),
+    Vendor_Lot: String(p.Vendor_Lot || '').trim(), Vendor_Date: String(p.Vendor_Date || '').trim(), Vendor_Date_Type: String(p.Vendor_Date_Type || '').trim()
   }];
 }
 

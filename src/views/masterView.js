@@ -304,7 +304,7 @@ export function renderMasterView(data, state) {
                     ${it.Notes ? `<span class="muted" style="font-size:11.8px;margin-left:0.35rem;">${escapeHtml(it.Notes)}</span>` : ''}
                   </td>
                   <td>
-                    ${!isKit&&!isDeprecated?`<button type="button" class="sm" data-lot-item="${escapeHtml(it.Item_ID)}">规格与批次</button>`:''}
+                    ${!isKit&&!isDeprecated?`<button type="button" class="sm" data-lot-item="${escapeHtml(it.Item_ID)}">来料配置</button>`:''}
                     <button type="button" class="row-action-btn" data-edit-item="${escapeHtml(it.Item_ID)}">编辑资料</button>
                   </td>
                 </tr>

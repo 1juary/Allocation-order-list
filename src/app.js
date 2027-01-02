@@ -1,4 +1,4 @@
-import {openLotCatalog} from './components/lotCatalog.js?v=lot54';
+import {openLotCatalog} from './components/lotCatalog.js?v=lot55';
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=drawer61';
@@ -9,14 +9,15 @@ import './components/drawerHelp.js?v=drawer61';
 import {bindDestination,bindReturn} from './routing.js?v=drawer62';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {rememberOutboundRows, composeOutboundRows} from './outboundDraft.js';
-import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=prep1';
+import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=lot55';
 import {listDrafts, saveDraft, removeDraft} from './formDrafts.js?v=r3fix1';
-import {bindReceiptLinks} from './components/receiptLinks.js?v=prep1';
+import {bindReceiptLinks} from './components/receiptLinks.js?v=lot55';
+import {bindInboundAttributes,readInboundAttributes} from './inboundAttributes.js?v=lot55';
 import {holderStock} from './shipping.js';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=sort36';
 import {bindOrderSequence,reorder} from './orderSequence.js?v=sort36';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
-import {beginWrite,rememberForm,writeSource} from './writeFeedback.js?v=lot54';
+import {beginWrite,rememberForm,writeSource} from './writeFeedback.js?v=lot55';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js?v=prep4';
 import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=drawer62';
@@ -35,17 +36,17 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName, scrapRemaining } from './warehouse.js?v=scrap52';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=scrap52';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=lot55';
 import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=lot54';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=lot55';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=stage7';
+} from './components/orderModal.js?v=lot55';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -54,12 +55,12 @@ import {
   parseNum
 } from './model.js?v=scrap52';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=lot54';
+import { createStore, queueMatches } from './store.js?v=lot55';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=scrap52';
 import { renderLedgerView } from './views/ledgerView.js?v=scrap52';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot54';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot55';
 import { renderOrdersView } from './views/ordersView.js?v=scrap52';
 import { exportReport } from './shipmentReport.js?v=prep1';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
@@ -747,6 +748,7 @@ function openActionDrawer(tab = 'inbound', prefill = {}) {
     document.getElementById('action-info-btn')?.setAttribute('aria-expanded','false');
   }
   if(form)fillRemaining(form,store.state.data,toast);
+  if(form&&tab==='inbound')bindInboundAttributes(form,store.state.data);
   if(tab==='transfer'){
     bindTransfer(form,store,toast,openCenterModal);
     if(store.state.mode!=='live'||Number(store.state.schemaVersion)>=3.8)
@@ -1455,11 +1457,12 @@ function bindActionDrawerForm(tab, container, dlg) {
         Item_ID: row.querySelector('.pi-item').value,
         Lot_Spec_Tag: isStrictOut
           ? row.querySelector('.pi-tag').value.trim()
-          : cleanLotTag(row.querySelector('.pi-tag').value),
+          : action === 'recordInbound' ? '' : cleanLotTag(row.querySelector('.pi-tag').value),
         Qty: Math.max(1, parseNum(row.querySelector('.pi-qty').value)),
         Location_Holder: payload.Location_Holder || '主仓库',
         Ref_Order_ID: row.dataset.refOrder || '',
-        Ref_Order_Line_ID: row.dataset.refLine || ''
+        Ref_Order_Line_ID: row.dataset.refLine || '',
+        ...(action === 'recordInbound' ? readInboundAttributes(row) : {})
       }));
       if (action === 'recordInbound' && !String(payload.Source_Channel || '').trim() && payload.Partner_ID) {
         const ptn = (store.state.data.Partner_Master || []).find(p => p.Partner_ID === payload.Partner_ID);

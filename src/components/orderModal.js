@@ -1275,6 +1275,9 @@ export function renderNewItemFormHtml(data, options = {}) {
     ? (editItem.Is_Key_Focus === true || String(editItem.Is_Key_Focus).toUpperCase() === 'TRUE')
     : (activeType === 'KIT' ? false : true);
   const activeStatus = editItem?.Status || 'Active';
+  const inboundPolicy=(data.Item_Lot_Policy||[]).find(r=>r.Item_ID===editItem?.Item_ID);
+  const inboundOn=name=>!inboundPolicy||(inboundPolicy.Enabled!==false&&inboundPolicy[name]!==false);
+  const inboundCounts={variants:(data.Item_Variant||[]).filter(r=>r.Item_ID===editItem?.Item_ID).length,sources:(data.Item_Approved_Source||[]).filter(r=>r.Item_ID===editItem?.Item_ID).length,lots:(data.Lot_Master||[]).filter(r=>r.Item_ID===editItem?.Item_ID).length};
 
   let canArchive = false;
   if (editItem) {
@@ -1356,6 +1359,19 @@ export function renderNewItemFormHtml(data, options = {}) {
           <span style="font-size:12.5px;line-height:1.45;"><strong style="color:var(--ink-primary);">纳入重点物料实时看板</strong> ${helpDot('在首页驾驶舱监控库存水位与缺料预警')}</span>
         </label>
       </div>
+
+      ${activeType==='KIT'?'':`<div class="contact-box" id="item-inbound-section" style="background:#F8FAFC;border-color:#DCE5EF;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div><span class="micro-label">INBOUND FIELDS · 随物料入库的来料字段</span><div style="font-size:12px;color:#52657b;margin-top:3px;">默认全部启用；配置、来源、供应商批次在收料入库时只能从该料号的预设选项中选择。入库备注为本次入库的自由文本。</div></div>
+          ${editItem?`<button type="button" class="sm" data-lot-item="${escapeHtml(editItem.Item_ID)}">来料配置与选项</button>`:'<small class="muted">保存物料后可在编辑页配置具体选项</small>'}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <span class="badge">配置 ${inboundOn('Variant_Enabled')?'启用':'停用'}${editItem?' · '+inboundCounts.variants+' 项':''}</span>
+          <span class="badge">来源 ${inboundOn('Source_Enabled')?'启用':'停用'}${editItem?' · '+inboundCounts.sources+' 项':''}</span>
+          <span class="badge">供应商批次 ${inboundOn('Lot_Enabled')?'启用':'停用'}${editItem?' · '+inboundCounts.lots+' 项':''}</span>
+          <span class="badge">入库备注 ${inboundOn('Note_Enabled')?'启用':'停用'}</span>
+        </div>
+      </div>`}
 
       <!-- 一站式多物料组成配方 (BOM Builder) -->
       <div class="contact-box" id="item-bom-section" style="background:#FAFBFD;border-color:#E2E8F0;">

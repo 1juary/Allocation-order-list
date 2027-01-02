@@ -19,3 +19,11 @@
 .lot-panel .lot-auth {padding-top:12px;border-top:1px solid #dce3ec}
 dialog.center-modal .lot-panel .dialog-actions {bottom:auto!important;margin:4px 0 0!important;padding:12px 0 2px!important;background:transparent;box-shadow:none;justify-content:flex-end}
 @media(max-width:600px){.lot-panel .lot-grid{grid-template-columns:minmax(0,1fr)}.lot-panel nav button{flex-basis:42%}}
+
+/* Structured fields captured alongside receiving; blank always means no selection. */
+.parcel-item-row>.inbound-attrs {grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:8px;border-top:1px dashed #e5e7eb;min-width:0}
+.parcel-item-row>.inbound-attrs[hidden],.inbound-attrs .ia-new-lot[hidden]{display:none}
+.inbound-attrs .ia-field {min-width:0;gap:4px}
+.inbound-attrs .ia-field>span {font-size:12px!important;color:#52657b!important;font-weight:600!important}
+.inbound-attrs .ia-new-lot {grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb}
+@container drawer (max-width:540px){.parcel-item-row>.inbound-attrs,.inbound-attrs .ia-new-lot{grid-template-columns:minmax(0,1fr)}}

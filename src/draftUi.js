@@ -33,13 +33,11 @@ function topControls(form) {
 }
 
 function readParcelRows(form) {
-  return Array.from(form.querySelectorAll('#parcel-lines-wrap .parcel-item-row')).map(row => ({
-    Item_ID: row.querySelector('.pi-item')?.value || '',
-    Lot_Spec_Tag: row.querySelector('.pi-tag')?.value ?? '',
-    Qty: row.querySelector('.pi-qty')?.value ?? '',
-    Ref_Order_ID: row.dataset.refOrder || '',
-    Ref_Order_Line_ID: row.dataset.refLine || ''
-  }));
+  return Array.from(form.querySelectorAll('#parcel-lines-wrap .parcel-item-row')).map(row => {
+    const b=row.querySelector('.inbound-attrs'),lot=b?.querySelector('.ia-lot')?.value||'';
+    return {Item_ID:row.querySelector('.pi-item')?.value||'',Lot_Spec_Tag:row.querySelector('.pi-tag')?.value??'',Qty:row.querySelector('.pi-qty')?.value??'',Ref_Order_ID:row.dataset.refOrder||'',Ref_Order_Line_ID:row.dataset.refLine||'',
+      ...(b?{Structured_Receipt:true,Variant_ID:b.querySelector('.ia-variant')?.value||'',Source_ID:b.querySelector('.ia-source')?.value||'',Lot_ID:lot==='__new'?'':lot,Vendor_Lot:lot==='__new'?b.querySelector('.ia-vendor-lot')?.value||'':'',Vendor_Date_Type:lot==='__new'?b.querySelector('.ia-date-type')?.value||'':'',Vendor_Date:lot==='__new'?b.querySelector('.ia-vendor-date')?.value||'':''}:{})};
+  });
 }
 
 function readTransferExtras(form) {
@@ -150,6 +148,12 @@ function restoreParcel(form, records) {
     if (item) { item.value = rec.Item_ID || ''; item.classList.toggle('is-placeholder', !item.value); fire(item); }
     if (tag) tag.value = rec.Lot_Spec_Tag ?? '';
     if (qty) qty.value = rec.Qty ?? '';
+    const box=row.querySelector('.inbound-attrs');
+    if(box&&rec.Structured_Receipt){
+      const set=(sel,val)=>{const el=box.querySelector(sel);if(el)el.value=val||''};
+      set('.ia-variant',rec.Variant_ID);set('.ia-source',rec.Source_ID);set('.ia-lot',rec.Vendor_Lot?'__new':rec.Lot_ID);
+      if(rec.Vendor_Lot){set('.ia-vendor-lot',rec.Vendor_Lot);set('.ia-date-type',rec.Vendor_Date_Type);set('.ia-vendor-date',rec.Vendor_Date);const wrap=box.querySelector('.ia-new-lot');if(wrap)wrap.hidden=false}
+    }
     row.dataset.refOrder = rec.Ref_Order_ID || '';
     row.dataset.refLine = rec.Ref_Order_Line_ID || '';
   });

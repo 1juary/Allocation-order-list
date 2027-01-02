@@ -32,7 +32,12 @@ function planLotCatalog(data,p,actor,newId){
     version(policy);
     const owner=field('Designer_ID',true),delegate=field('Delegate_ID');
     requireOk(employee(owner)&&(!delegate||employee(delegate)&&delegate!==owner),'请选择有效且不同的设计者和代理');
-    emit('Item_Lot_Policy',{Designer_ID:owner,Delegate_ID:delegate,Enabled:enabled});
+    const flag=name=>{
+      if(p[name]!==undefined&&typeof p[name]!=='boolean')requireOk(false,name+' 必须为布尔值');
+      return p[name]===undefined?(policy&&policy[name]!==undefined?policy[name]!==false:true):p[name];
+    };
+    emit('Item_Lot_Policy',{Designer_ID:owner,Delegate_ID:delegate,Enabled:enabled,
+      Variant_Enabled:flag('Variant_Enabled'),Source_Enabled:flag('Source_Enabled'),Lot_Enabled:flag('Lot_Enabled'),Note_Enabled:flag('Note_Enabled')});
     return plans;
   }
   // Revoking a mistaken registration remains available while new maintenance is paused.
@@ -102,7 +107,7 @@ function planLotCatalog(data,p,actor,newId){
   const lotId=lot?.Lot_ID||newId('LOT');
   requireOk(!used.some(r=>r.Lot_ID===lotId&&r.Variant_ID===variant.Variant_ID),'同凭证、批次、配置已登记，请先撤销错误关联');
   if(!lot)emit('Lot_Master',{Lot_ID:lotId,Origin:production?'MAKE':'BUY',Source_ID:source,Vendor_Lot:batch});
-  emit('Lot_Ledger_Link',{Link_ID:newId('LL'),Lot_ID:lotId,Ledger_ID:src.Ledger_ID,Variant_ID:variant.Variant_ID,
+  emit('Lot_Ledger_Link',{Link_ID:newId('LL'),Lot_ID:lotId,Ledger_ID:src.Ledger_ID,Variant_ID:variant.Variant_ID,Source_ID:source,
     Qty:qty,Quality:quality,Receipt_Date:src.Txn_Date||'',Original_Tag:src.Lot_Spec_Tag||'',Enabled:true,Void_Reason:''});
   return plans;
 }

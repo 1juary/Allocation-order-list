@@ -12,7 +12,7 @@
  *   委外业务要求启用 Sheets API。普通业务可回退至 SpreadsheetApp。
  */
 
-const SCHEMA_VERSION = '5.3';
+const SCHEMA_VERSION = '5.4';
 const SERVICE_NAME = 'Allocation Workbench';
 const ACTOR = 'WebWorkbench';
 
@@ -25,6 +25,14 @@ const LOT_TABLES={
 };
 for(const name of Object.keys(LOT_TABLES))
   LOT_TABLES[name]=(LOT_TABLES[name]+' Operator_ID Created_At Updated_At Record_Version').split(' ');
+LOT_TABLES.Item_Lot_Policy.push('Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled');
+LOT_TABLES.Lot_Master.push('Vendor_Date','Vendor_Date_Type');
+LOT_TABLES.Lot_Ledger_Link.push('Source_ID');
+const LOT_HEADERS_5_3 = {
+  Item_Lot_Policy:'Item_ID Designer_ID Delegate_ID Enabled Operator_ID Created_At Updated_At Record_Version'.split(' '),
+  Lot_Master:'Lot_ID Item_ID Origin Source_ID Vendor_Lot Operator_ID Created_At Updated_At Record_Version'.split(' '),
+  Lot_Ledger_Link:'Link_ID Item_ID Lot_ID Ledger_ID Variant_ID Qty Quality Receipt_Date Original_Tag Enabled Void_Reason Operator_ID Created_At Updated_At Record_Version'.split(' ')
+};
 
 const TABLES = {
   ...LOT_TABLES,
@@ -107,7 +115,8 @@ const BOOL_FIELDS = {
   Is_Archived: true,
   Is_Default: true,
   Is_Optional: true,
-  Enabled: true
+  Enabled: true,
+  Variant_Enabled: true, Source_Enabled: true, Lot_Enabled: true, Note_Enabled: true
 };
 
 const NUM_FIELDS = {
@@ -658,6 +667,7 @@ function initSchema_(sheetId) {
 
   SpreadsheetApp.flush();
   created.push(...migrateAllocation53().created);
+  migrateAllocation54();
   return { initialized: true, createdSheets: created };
 }
 
@@ -2167,7 +2177,12 @@ function normalizeParcelItems_(p) {
       Location_Holder: it.Location_Holder || p.Location_Holder || '主仓库',
       Ref_Order_ID: it.Ref_Order_ID || p.Ref_Order_ID || '',
       Ref_Order_Line_ID: it.Ref_Order_Line_ID || p.Ref_Order_Line_ID || '',
-      Unit_Cost: it.Unit_Cost !== undefined ? it.Unit_Cost : (p.Unit_Cost || '')
+      Unit_Cost: it.Unit_Cost !== undefined ? it.Unit_Cost : (p.Unit_Cost || ''),
+      Structured_Receipt: it.Structured_Receipt === true,
+      Receipt_Note: String(it.Receipt_Note || '').trim(),
+      Variant_ID: String(it.Variant_ID || '').trim(), Source_ID: String(it.Source_ID || '').trim(),
+      Lot_ID: String(it.Lot_ID || '').trim(), Vendor_Lot: String(it.Vendor_Lot || '').trim(),
+      Vendor_Date: String(it.Vendor_Date || '').trim(), Vendor_Date_Type: String(it.Vendor_Date_Type || '').trim()
     })).filter(it => it.Item_ID && it.Qty > 0);
   }
   const singleQty = Math.abs(Number(p.Qty || 0));
@@ -2179,7 +2194,12 @@ function normalizeParcelItems_(p) {
     Location_Holder: p.Location_Holder || '主仓库',
     Ref_Order_ID: p.Ref_Order_ID || '',
     Ref_Order_Line_ID: p.Ref_Order_Line_ID || '',
-    Unit_Cost: p.Unit_Cost || ''
+    Unit_Cost: p.Unit_Cost || '',
+    Structured_Receipt: p.Structured_Receipt === true,
+    Receipt_Note: String(p.Receipt_Note || '').trim(),
+    Variant_ID: String(p.Variant_ID || '').trim(), Source_ID: String(p.Source_ID || '').trim(),
+    Lot_ID: String(p.Lot_ID || '').trim(), Vendor_Lot: String(p.Vendor_Lot || '').trim(),
+    Vendor_Date: String(p.Vendor_Date || '').trim(), Vendor_Date_Type: String(p.Vendor_Date_Type || '').trim()
   }];
 }
 
@@ -2236,7 +2256,7 @@ function recordInbound_(db, p) {
     Txn_Date: p.Txn_Date || todayStr_(),
     Movement_Type: p.Movement_Type || '101_PO_IN',
     Item_ID: it.Item_ID,
-    Lot_Spec_Tag: it.Lot_Spec_Tag,
+    Lot_Spec_Tag: it.Structured_Receipt ? '' : it.Lot_Spec_Tag,
     Qty_Delta: it.Qty,
     Location_Holder: it.Location_Holder,
     Ref_Order_ID: it.Ref_Order_ID,
@@ -2247,10 +2267,63 @@ function recordInbound_(db, p) {
     Notes: p.Notes || ''
   }));
   const ledger = appendDbLedgerRows_(db, ledgerRows);
+  const inboundLinks = appendInboundTraces_(db,items,ledger,p);
   items.forEach(it => {
     if (it.Ref_Order_Line_ID) updateOrderLineFulfilledDb_(db, it.Ref_Order_Line_ID, it.Qty);
   });
-  return { shipment, ledger };
+  return { shipment, ledger, ...(inboundLinks.length?{inboundLinks}:{}) };
+}
+
+// Structured receiving fields are captured only here, alongside the physical receipt row.
+function appendInboundTraces_(db,items,ledger,p){
+  const data=exportDbSnapshot_(db).data,links=[],now=nowIso_();
+  const clean=v=>String(v??'').trim();
+  const bad=message=>fail_('INVALID_INPUT',message);
+  for(let i=0;i<items.length;i++){
+    const it=items[i];
+    if(!it.Structured_Receipt)continue;
+    const item=data.Item_Master.find(r=>r.Item_ID===it.Item_ID);
+    if(!item||item.Item_Type==='KIT'||item.Is_Archived)bad('入库字段只能登记在有效实物料号上');
+    const policy=(data.Item_Lot_Policy||[]).find(r=>r.Item_ID===it.Item_ID);
+    const open=!policy||policy.Enabled!==false;
+    const allowed=name=>open&&(!policy||policy[name]!==false);
+    const note=clean(it.Receipt_Note);
+    if(note.length>1000)bad(it.Item_ID+' 入库备注不能超过 1000 字符');
+    if(note&&!allowed('Note_Enabled'))bad(it.Item_ID+' 当前料号未启用来料备注字段');
+    if(it.Variant_ID&&!allowed('Variant_Enabled'))bad(it.Item_ID+' 当前料号未启用配置字段');
+    if(it.Source_ID&&!allowed('Source_Enabled'))bad(it.Item_ID+' 当前料号未启用来料来源字段');
+    if((it.Vendor_Lot||it.Lot_ID||it.Vendor_Date)&&!allowed('Lot_Enabled'))bad(it.Item_ID+' 当前料号未启用供应商批次字段');
+    const variant=it.Variant_ID?(data.Item_Variant||[]).find(r=>r.Variant_ID===it.Variant_ID&&r.Item_ID===it.Item_ID&&r.Enabled):null;
+    if(it.Variant_ID&&!variant)bad(it.Item_ID+' 的入库配置不属于该料号或未启用');
+    const source=it.Source_ID?(data.Item_Approved_Source||[]).find(r=>r.Source_ID===it.Source_ID&&r.Item_ID===it.Item_ID&&r.Enabled&&r.Approval==='APPROVED'):null;
+    if(it.Source_ID&&!source)bad(it.Item_ID+' 的来料来源不属于该料号或未获批准');
+    let lot=null,effectiveSource=it.Source_ID;
+    if(it.Lot_ID){
+      lot=(data.Lot_Master||[]).find(r=>r.Lot_ID===it.Lot_ID&&r.Item_ID===it.Item_ID);
+      if(!lot)bad(it.Item_ID+' 选择的供应商批次不属于该料号');
+      if(it.Source_ID&&lot.Source_ID&&it.Source_ID!==lot.Source_ID)bad(it.Item_ID+' 所选来源与批次登记的来源不一致');
+      effectiveSource=effectiveSource||lot.Source_ID||'';
+    }else if(it.Vendor_Lot){
+      if(it.Vendor_Lot.length>160)bad(it.Item_ID+' 供方批号过长');
+      if(!it.Vendor_Date&&it.Vendor_Date_Type||it.Vendor_Date&&!['PRODUCTION','DELIVERY'].includes(it.Vendor_Date_Type))
+        bad(it.Item_ID+' 请选择供应商日期类型（生产日期或送货日期）');
+      if(it.Vendor_Date){const parsed=new Date(it.Vendor_Date+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(it.Vendor_Date)||isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==it.Vendor_Date)bad(it.Item_ID+' 供应商日期格式无效')}
+      const key=s=>clean(s).normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
+      if((data.Lot_Master||[]).some(r=>r.Item_ID===it.Item_ID&&r.Origin==='BUY'&&(r.Source_ID||'')===effectiveSource&&key(r.Vendor_Lot)===key(it.Vendor_Lot)))
+        bad(it.Item_ID+' 的该来源批号已经登记，请在批次下拉中选择');
+      lot={Lot_ID:'LOT-'+Utilities.getUuid(),Item_ID:it.Item_ID,Origin:'BUY',Source_ID:effectiveSource,Vendor_Lot:it.Vendor_Lot,
+        Vendor_Date:it.Vendor_Date||'',Vendor_Date_Type:it.Vendor_Date?it.Vendor_Date_Type:'',Operator_ID:ACTOR,Created_At:now,Updated_At:now,Record_Version:1};
+      upsertDbRow_(db,'Lot_Master',lot,false);
+      data.Lot_Master=data.Lot_Master||[];data.Lot_Master.push({...lot});
+    }
+    if(!variant&&!effectiveSource&&!lot&&!note)continue;
+    if(it.Vendor_Date&&!it.Vendor_Lot)bad(it.Item_ID+' 供应商日期必须随新登记的供应商批次填写');
+    const link={Link_ID:'LL-'+Utilities.getUuid(),Item_ID:it.Item_ID,Lot_ID:lot?.Lot_ID||'',Ledger_ID:ledger[i].Ledger_ID,
+      Variant_ID:variant?.Variant_ID||'',Source_ID:effectiveSource||'',Qty:it.Qty,Quality:'',Receipt_Date:ledger[i].Txn_Date,
+      Original_Tag:note,Enabled:true,Void_Reason:'',Operator_ID:ACTOR,Created_At:now,Updated_At:now,Record_Version:1};
+    upsertDbRow_(db,'Lot_Ledger_Link',link,false);links.push(link);
+  }
+  return links;
 }
 
 // Shared with GAS. Validate the whole parcel before creating a shipment.
@@ -2947,6 +3020,34 @@ function migrateAllocation53(){
   }finally{lock.releaseLock()}
 }
 
+// Editor-only additive migration from the five empty 5.3 catalog tables to the inbound-field model.
+function migrateAllocation54(){
+  const lock=LockService.getScriptLock();
+  lock.waitLock(30000);
+  try{
+    const props=PropertiesService.getScriptProperties();
+    const id=props.getProperty('SPREADSHEET_ID'),book=SpreadsheetApp.openById(id);
+    const owner=DriveApp.getFileById(id).getOwner()?.getEmail();
+    if(!owner)throw Error('无法确认工作簿所有者，未写入');
+    const requests=[],updated=[];
+    for(const [name,extra] of Object.entries({Item_Lot_Policy:LOT_TABLES.Item_Lot_Policy.slice(8),Lot_Master:LOT_TABLES.Lot_Master.slice(9),Lot_Ledger_Link:LOT_TABLES.Lot_Ledger_Link.slice(15)})){
+      const sheet=book.getSheetByName(name),old=LOT_HEADERS_5_3[name],headers=LOT_TABLES[name];
+      if(!sheet)throw Error(name+' 尚未由 migrateAllocation53 创建，未写入');
+      if(!sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET).some(p=>!p.isWarningOnly()&&p.canEdit()&&!p.getUnprotectedRanges().length))
+        throw Error(name+' 请先核对整表保护权限');
+      const actual=sheet.getRange(1,1,1,sheet.getLastColumn()).getValues()[0].map(v=>String(v));
+      if(actual.length===headers.length&&actual.join('|')===headers.join('|'))continue;
+      if(actual.length!==old.length||actual.join('|')!==old.join('|'))throw Error(name+' 表头与 GAS 5.3 不一致，未写入');
+      const gid=sheet.getSheetId();
+      requests.push({appendDimension:{sheetId:gid,dimension:'COLUMNS',length:extra.length}},
+        {updateCells:{start:{sheetId:gid,rowIndex:0,columnIndex:old.length},fields:'userEnteredValue',rows:[{values:extra.map(value=>({userEnteredValue:{stringValue:value}}))}]}});
+      updated.push(name);
+    }
+    if(requests.length)Sheets.Spreadsheets.batchUpdate({requests},id);
+    return {schemaVersion:'5.4',updated};
+  }finally{lock.releaseLock()}
+}
+
 // Shared between the demo and the GAS handler. Keep the embedded copy identical.
 function planLotCatalog(data,p,actor,newId){
   const requireOk=(ok,message)=>{if(!ok)throw Error(message)};
@@ -2981,7 +3082,12 @@ function planLotCatalog(data,p,actor,newId){
     version(policy);
     const owner=field('Designer_ID',true),delegate=field('Delegate_ID');
     requireOk(employee(owner)&&(!delegate||employee(delegate)&&delegate!==owner),'请选择有效且不同的设计者和代理');
-    emit('Item_Lot_Policy',{Designer_ID:owner,Delegate_ID:delegate,Enabled:enabled});
+    const flag=name=>{
+      if(p[name]!==undefined&&typeof p[name]!=='boolean')requireOk(false,name+' 必须为布尔值');
+      return p[name]===undefined?(policy&&policy[name]!==undefined?policy[name]!==false:true):p[name];
+    };
+    emit('Item_Lot_Policy',{Designer_ID:owner,Delegate_ID:delegate,Enabled:enabled,
+      Variant_Enabled:flag('Variant_Enabled'),Source_Enabled:flag('Source_Enabled'),Lot_Enabled:flag('Lot_Enabled'),Note_Enabled:flag('Note_Enabled')});
     return plans;
   }
   // Revoking a mistaken registration remains available while new maintenance is paused.
@@ -3051,7 +3157,7 @@ function planLotCatalog(data,p,actor,newId){
   const lotId=lot?.Lot_ID||newId('LOT');
   requireOk(!used.some(r=>r.Lot_ID===lotId&&r.Variant_ID===variant.Variant_ID),'同凭证、批次、配置已登记，请先撤销错误关联');
   if(!lot)emit('Lot_Master',{Lot_ID:lotId,Origin:production?'MAKE':'BUY',Source_ID:source,Vendor_Lot:batch});
-  emit('Lot_Ledger_Link',{Link_ID:newId('LL'),Lot_ID:lotId,Ledger_ID:src.Ledger_ID,Variant_ID:variant.Variant_ID,
+  emit('Lot_Ledger_Link',{Link_ID:newId('LL'),Lot_ID:lotId,Ledger_ID:src.Ledger_ID,Variant_ID:variant.Variant_ID,Source_ID:source,
     Qty:qty,Quality:quality,Receipt_Date:src.Txn_Date||'',Original_Tag:src.Lot_Spec_Tag||'',Enabled:true,Void_Reason:''});
   return plans;
 }

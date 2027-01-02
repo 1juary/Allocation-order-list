@@ -5,6 +5,7 @@ import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=prep1';
 import { inStockLots, resolveDeductLotTag } from '../search.js?v=prep1';
 import { fixedLocations, resolveFixedLocation, scrapEnabled } from '../warehouse.js?v=scrap52';
+import {renderInboundAttributes} from '../inboundAttributes.js?v=lot55';
 
 function todayStr() {
   return businessDate();
@@ -36,7 +37,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
     : cleanLotTag(row.Lot_Spec_Tag);
   const tagPh = isDeduct
     ? deductTagPlaceholder(data, row.Item_ID, loc)
-    : '变体 / 批次（选填）';
+    : '入库备注（自由文本，选填）';
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料 —</option>`;
   const itemOpts = placeholderOpt + (data.Item_Master || []).filter(i=>i.Item_Type!=='KIT').map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_ID)} · ${escapeHtml(i.Item_Name)}${i.Drawing_Number?' · '+escapeHtml(i.Drawing_Number):''}</option>`
@@ -50,10 +51,11 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
       ${materialLine({
         item: `<select aria-label="物料" data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}" required>${itemOpts}</select>`,
-        lot: `<input aria-label="变体或批次" data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">`,
+        lot: `<input aria-label="${isDeduct?'变体或批次':'入库备注'}" data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(!isDeduct?(row.Receipt_Note||row.Lot_Spec_Tag||''):resolvedTag)}">`,
         quantity: `<input aria-label="数量" class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty ?? 1)}" required title="数量">`,
         remove: `<button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>`
       })}
+      ${!isDeduct?`<div class="inbound-attrs" ${hasItem?'':'hidden'}>${renderInboundAttributes(data,row)}</div>`:''}
     </div>
   `;
 }

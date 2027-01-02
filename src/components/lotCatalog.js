@@ -3,7 +3,7 @@ import {lockFormOnce} from '../submitLock.js';
 
 const yes=v=>v?'启用':'停用';
 const quality={PENDING:'待检',PASS:'合格',HOLD:'隔离'};
-const tabs={policy:'责任与开关',variant:'规格白名单',source:'供应来源',lot:'实收批次'};
+const tabs={policy:'来料字段',variant:'配置选项',source:'来源选项'};
 const label=(name,control)=>`<label class="field"><span>${name}</span>${control}</label>`;
 const input=(name,value='',required=false)=>`<input name="${name}" maxlength="160" value="${h(value)}" ${required?'required':''}>`;
 const select=(name,options,value='',required=true)=>`<select name="${name}" ${required?'required':''}><option value="">${required?'请选择':'无'}</option>${options.map(([k,v])=>`<option value="${h(k)}" ${k===value?'selected':''}>${h(v)}</option>`).join('')}</select>`;
@@ -18,7 +18,7 @@ export function openLotCatalog(store,id,open,toast){
   if(live&&!(Number(store.state.schemaVersion)>=5.3)){
     toast('请先执行 migrateAllocation53 并部署 GAS 5.3 后刷新','error');return;
   }
-  open('料号管理 · '+id,'规格与批次','<div class="lot-panel"></div>',(body,dlg)=>{
+  open('料号管理 · '+id,'来料配置','<div class="lot-panel"></div>',(body,dlg)=>{
     const panel=body.querySelector('.lot-panel');
     let actor='',busy=false;
     const draw=(tab,index=-1)=>{
@@ -39,12 +39,12 @@ export function openLotCatalog(store,id,open,toast){
         .map(r=>({...r,left:Number(r.Qty_Delta)-links.filter(l=>l.Enabled&&l.Ledger_ID===r.Ledger_ID).reduce((n,l)=>n+Number(l.Qty),0)})).filter(r=>r.left>0).reverse();
       let list='',fields='',hint='',submit='保存',blocked=tab!=='policy'&&!policy?.Enabled;
       if(tab==='policy'){
-        hint='批次管理员指定设计者与代理。开启后可维护白名单和登记来源，当前订单及扣库规则保持不变。';
-        fields=label('料号设计者',select('Designer_ID',staff,current.Designer_ID))+label('授权代理（可选）',select('Delegate_ID',staff,current.Delegate_ID,false))+check('Enabled','开启本料号的批次管理',policy?.Enabled);
-        submit='保存责任与开关';
+        hint='管理员指定设计者与代理，并按料号启用配置、来源、批次或入库备注字段。所有字段默认启用，选项默认为空。';
+        fields=label('料号设计者',select('Designer_ID',staff,current.Designer_ID))+label('授权代理（可选）',select('Delegate_ID',staff,current.Delegate_ID,false))+check('Enabled','启用该料号的来料配置',policy?.Enabled!==false)+check('Variant_Enabled','配置（微变体）',policy?.Variant_Enabled!==false)+check('Source_Enabled','来源（供应商）',policy?.Source_Enabled!==false)+check('Lot_Enabled','供应商批次',policy?.Lot_Enabled!==false)+check('Note_Enabled','入库备注',policy?.Note_Enabled!==false);
+        submit='保存来料字段';
       }else if(tab==='variant'){
         list=variants.map((v,i)=>line(v.Name,[v.Parameter,yes(v.Enabled),v.Is_Default?'默认':''].filter(Boolean).join(' · '),edit(i))).join('');
-        hint='由设计者或代理维护。不同设计请升级料号及 BOM；同一料号最多一个默认配置。';
+        hint='由设计者或代理维护。默认值为空表示无变体；不同设计请升级料号及 BOM。';
         fields=label('规格名称',input('Name',current.Name,true))+label('参数（例如 EEPROM 地址）',input('Parameter',current.Parameter))+check('Enabled','启用',current.Enabled!==false)+check('Is_Default','默认规格',current.Is_Default);
         submit=index<0?'新增规格':'保存规格';
       }else if(tab==='source'){
@@ -106,7 +106,7 @@ export function openLotCatalog(store,id,open,toast){
         const values=Object.fromEntries(new FormData(form));
         actor=values.Employee_ID;
         const payload={op,Item_ID:id,...values,Record_Version:current.Record_Version||0};
-        for(const name of ['Enabled','Is_Default'])if(form.elements[name])payload[name]=form.elements[name].checked;
+        for(const name of ['Enabled','Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled','Is_Default'])if(form.elements[name])payload[name]=form.elements[name].checked;
         if(index>=0){
           for(const k of op==='source'?['Source_ID','Partner_ID','Manufacturer','Vendor_Part']:op==='variant'?['Variant_ID']:['Link_ID'])payload[k]=current[k];
         }

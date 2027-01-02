@@ -50,8 +50,7 @@ export function bindReceiptLinks(form,data,toast){
         const extra=[order.External_Order_No,line.Order_Line_ID,line.Spec_Variant,line.Planned_Date].filter(Boolean).join(' · ');
         const warning=linked&&qty>remaining?'超出待收 '+(qty-remaining):
           linked&&type.value==='103_RETURN_IN'?'退回入库不能关联采购单':
-          linked&&order.Partner_ID&&order.Partner_ID!==partner.value?'来料方不匹配':
-          tag&&cleanLotTag(line.Spec_Variant)&&tag!==cleanLotTag(line.Spec_Variant)?'批次与订单规格不同，请核对':'';
+          linked&&order.Partner_ID&&order.Partner_ID!==partner.value?'来料方不匹配':'';
         return `<div class="receipt-card">
           <div><strong>${h(order.Order_ID)} · ${h(supplier)}</strong>
           <small>${h(extra)}</small>
@@ -92,8 +91,6 @@ export function bindReceiptLinks(form,data,toast){
       row.dataset.refOrder=x.order.Order_ID;
       row.dataset.refLine=x.line.Order_Line_ID;
       if(x.order.Partner_ID)partner.value=x.order.Partner_ID;
-      const tag=row.querySelector('.pi-tag');
-      if(!tag.value.trim())tag.value=cleanLotTag(x.line.Spec_Variant);
       type.value=x.order.Order_Category==='PO_ADHOC'?'102_FREE_IN':'101_PO_IN';
     }
     draw();
@@ -128,8 +125,8 @@ export function bindReceiptLinks(form,data,toast){
       if(cleared)tag.value='';
       if(row.dataset.refLine&&byLine.get(row.dataset.refLine)?.line.Item_ID!==e.target.value){
         clear(row);
-        toast('物料已变更，已解除该行采购关联，请核对批次和来料方','info');
-      }else if(cleared)toast('已清空上一物料的批次，请核对新批次','info');
+        toast('物料已变更，已解除该行采购关联，请核对来料配置','info');
+      }else if(cleared)toast('已清空上一物料的入库备注','info');
     }
     if(e.target.matches('.pi-item,#in-order-select,#in-partner-id,[name=Movement_Type]'))draw();
   });
