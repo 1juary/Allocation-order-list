@@ -60,7 +60,7 @@
   white-space: nowrap;
 }
 .modern-register .orders-table {
-  --who:28%; --content:24%; --stock:11%; --progress:14%; --due:13%; --actions:10%;
+  --who:25%; --content:27%; --stock:11%; --progress:14%; --due:13%; --actions:10%;
 }
 @container order-grid (max-width:1400px) {
   .modern-register .orders-table { --who:27%; --content:22%; --actions:13%; }
@@ -470,12 +470,38 @@
   from { opacity:0; transform:translateY(-4px); }
   to { opacity:1; transform:translateY(0); }
 }
+.modern-register .orders-table tbody tr.modern-order-row.is-expanded > td {
+  background:#fff !important; border-bottom-color:#edf1f5;
+}
+.modern-register .orders-table tbody tr.modern-order-row.is-expanded:hover > td {
+  background:#fbfdff !important;
+}
+.modern-register .orders-table tbody tr.modern-order-row.is-expanded:not([data-drop]) > td:first-child {
+  box-shadow:none;
+}
+.modern-register .orders-table tbody tr.modern-order-row[data-alert="overdue"] > td:first-child,
+.modern-register .orders-table tbody tr.modern-order-row[data-alert="short"] > td:first-child {
+  box-shadow:inset 3px 0 #e05a52;
+}
+.modern-register .orders-table tbody tr.modern-order-row[data-alert="today"] > td:first-child {
+  box-shadow:inset 3px 0 #d98a1c;
+}
+.modern-register .orders-table tbody tr.modern-order-row.is-expanded[data-alert="overdue"] + tr.order-expand-row > td > .order-expand-panel,
+.modern-register .orders-table tbody tr.modern-order-row.is-expanded[data-alert="short"] + tr.order-expand-row > td > .order-expand-panel {
+  box-shadow:inset 3px 0 #e05a52;
+}
+.modern-register .orders-table tbody tr.modern-order-row.is-expanded[data-alert="today"] + tr.order-expand-row > td > .order-expand-panel {
+  box-shadow:inset 3px 0 #d98a1c;
+}
+.modern-register .orders-table tbody tr.modern-order-row.is-expanded > td {
+  border-bottom:0;
+}
 .modern-register .order-expand-row > td {
-  padding:0 !important; background:#f8fafc !important; border-bottom:1px solid #e5e9f0;
+  padding:0 !important; background:#fff !important; border-bottom:1px solid #e5e9f0;
 }
 .modern-register .order-expand-panel {
-  position:relative; padding:12px 16px 16px 32px; border:0;
-  border-top:1px solid #edf1f5; background:#f8fafc; box-shadow:none;
+  position:relative; padding:10px 16px 14px 32px; border:0;
+  border-top:1px solid #edf1f5; background:#f9fafb; box-shadow:none;
 }
 @media (prefers-reduced-motion:no-preference) {
   .modern-register .order-expand-panel { animation:orderExpandIn 160ms ease-out; }
