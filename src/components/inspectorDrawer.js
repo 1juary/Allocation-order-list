@@ -245,7 +245,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
               <span class="tag" data-tone="${tm.tone}">${escapeHtml(tm.label)}</span>
               <span class="mono tag">料号 ${escapeHtml(item.Item_ID)}</span>
               <span class="mono tag" style="white-space:pre-line;height:auto;overflow-wrap:anywhere;max-width:100%">${escapeHtml('图号 '+(item.Drawing_Number || '—'))}</span>
-              <span class="tag">项目 · ${escapeHtml(item.Project_Code || 'Common')}</span>
+              <span class="tag">项目 · ${escapeHtml(item.Project_Code || '通用')}</span>
             </div>
             ${place==='主仓库'||deficits.length?sevTagHtml:''}
           </div>
@@ -508,8 +508,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
                 <label class="field">
                   <span>开票/收票状态</span>
                   <select name="Invoice_Status">
-                    ${['Pending', 'Invoiced', 'Paid', 'Not_Required'].map(st =>
-                      `<option value="${st}" ${(order.Invoice_Status || 'Pending') === st ? 'selected' : ''}>${st}</option>`
+                    ${[['Pending', '待开票'], ['Invoiced', '已开票'], ['Paid', '已回款/已结清'], ['Not_Required', '无需开票']].map(([st, lbl]) =>
+                      `<option value="${st}" ${(order.Invoice_Status || 'Pending') === st ? 'selected' : ''}>${lbl}</option>`
                     ).join('')}
                   </select>
                 </label>
@@ -547,8 +547,8 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
         <div class="insp-section">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
             <div style="display:flex;gap:0.35rem;align-items:center;">
-              <span class="tag" data-tone="${shipment.Direction === 'INBOUND' ? 'sage' : 'cobalt'}">${escapeHtml(shipment.Direction)}</span>
-              <span class="tag" data-tone="${isDelivered ? 'sage' : 'amber'}">${escapeHtml(shipment.Logistics_Status || 'Pending')}</span>
+              <span class="tag" data-tone="${shipment.Direction === 'INBOUND' ? 'sage' : 'cobalt'}">${escapeHtml({ INBOUND: '收货', OUTBOUND: '发出' }[shipment.Direction] || shipment.Direction)}</span>
+              <span class="tag" data-tone="${isDelivered ? 'sage' : 'amber'}">${escapeHtml({ Pending: '待揽收', In_Transit: '运输中', Delivered: '已签收' }[shipment.Logistics_Status || 'Pending'] || shipment.Logistics_Status || '待揽收')}</span>
             </div>
             <div class="shipment-actions">
               ${shipment.Direction==='OUTBOUND' && packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT') ? `<button type="button" class="sm" data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打实际出库单</button>${packingRows.some(r=>r.Movement_Type==='201_DIRECT_OUT'&&r.Ref_Order_ID)?`<button type="button" class="sm" data-formal-reprint data-reprint-shipment="${escapeHtml(shipment.Shipment_ID)}">补打正式送货单</button>`:''}`:''}
@@ -646,7 +646,7 @@ export function renderInspectorContent(data, kind, id,place='主仓库',cfg=null
     html: `
       <div class="insp-section">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
-          <span class="tag">${escapeHtml(partner.Partner_Type)} · ${escapeHtml(partner.Category || '未分类')}</span>
+          <span class="tag">${escapeHtml({ Customer: '客户', Supplier: '供应商', Both: '客户 / 供应商', Internal_Loc: '内部仓位' }[partner.Partner_Type] || partner.Partner_Type)} · ${escapeHtml(partner.Category || '未分类')}</span>
           <div style="display:flex;gap:0.35rem;">
             <button type="button" class="sm" data-edit-partner="${escapeHtml(partner.Partner_ID)}">${icon('edit')} 编辑伙伴档案</button>
             <button type="button" class="sm" data-add-contact-for="${escapeHtml(partner.Partner_ID)}">${icon('plus')} 新增联系人</button>

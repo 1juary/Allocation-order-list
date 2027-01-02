@@ -63,7 +63,7 @@ export function openRevisionModal(store, itemId, toast, onDone) {
 
       <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px;">
         ${impact.ownBomCount ? `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="Copy_Bom" checked> 复制原 BOM（${impact.ownBomCount} 项子件）到新料号作为起点</label>` : ''}
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="Deprecate_Old"> 同时将原料号标记为停用（Deprecated，历史单据仍可查可退）</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="Deprecate_Old"> 同时将原料号标记为停用（历史单据仍可查可退）</label>
       </div>
 
       <div class="dialog-actions">

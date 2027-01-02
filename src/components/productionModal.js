@@ -3,7 +3,7 @@ import {helpDot} from './helpDot.js?v=drawer61';
 import {icon} from '../icons.js';
 import {availableLots} from '../search.js?v=reserve56';
 import {grip} from '../rowMove.js';
-import {cleanLotTag, ledgerStamp} from '../model.js?v=reserve56';
+import {cleanLotTag, ledgerStamp, MOVEMENT_META} from '../model.js?v=reserve56';
 import {thumb,photoButton,ledgerAlbum} from '../photos.js';
 import {watchImpact} from '../impact.js';
 import {suggestFinish,allocateFinish} from '../finish.js';
@@ -63,7 +63,7 @@ export async function openProduction(store,open,toast,id){
         <button type="button" data-print>打印草稿 / PDF</button><button class="primary" type="submit">确认登记</button></div>
     </form>`}
     <details><summary>生产流水与单据补打（${history.length} 条流水）</summary>
-    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(ledgerStamp(r))} · ${h(r.Source_Channel)} ${h(r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)}${stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)?' · '+h(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)):''} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
+    ${history.map((r,i)=>`<p>${photoButton(...ledgerAlbum(r))} ${h(ledgerStamp(r))} · ${h(MOVEMENT_META[r.Movement_Type]?.short || r.Source_Channel || r.Movement_Type.slice(0,3))} · ${name(r.Item_ID)}${stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)?' · '+h(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)):''} · ${h(r.Location_Holder)} ${Number(r.Qty_Delta)>0?'+':''}${Number(r.Qty_Delta)}　${h(r.Notes||'')}
       ${r.Location_Holder===loc&&!r.Related_Ledger_ID&&/^60[12]_/.test(r.Movement_Type)?`<button type="button" data-reprint="${i}">补打本批${r.Source_Channel==='生产补料'?'补料':r.Qty_Delta>0?'领料':'退料'}单</button>`:''}${reversed.has(r.Ledger_ID)?' · 已撤销':''}
       ${!readOnly&&upgraded&&groups.includes(r.Movement_Group_ID)&&returns.find(t=>t.Movement_Group_ID===r.Movement_Group_ID)===r?`<button type="button" data-undo="${h(r.Movement_Group_ID)}">撤销本批退料</button>`:''}</p>`).join('')}</details>
     </div>`,(body,dlg)=>{

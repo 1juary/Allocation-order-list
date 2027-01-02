@@ -105,8 +105,9 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
     ? (srcOrd?.Partner_ID || selectedPo.Company_ID)
     : '';
 
+  const partnerTypeLabel = t => ({ Customer: '客户', Supplier: '供应商', Both: '客户/供应商', Internal_Loc: '内部仓位' }[t] || t || '');
   const partnerOpts = '<option value="">请选择往来伙伴</option>' + externalPartners.map(p =>
-    `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === firstPartnerId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)} [${escapeHtml(p.Partner_Type)}]</option>`
+    `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === firstPartnerId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}${p.Partner_Type ? ` (${escapeHtml(partnerTypeLabel(p.Partner_Type))})` : ''}</option>`
   ).join('');
 
   const internalLocs = internalTargetLocations(data);
@@ -141,7 +142,7 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           data-edit-order-id="${escapeHtml(editOrder ? srcOrd.Order_ID : '')}"
           data-record-version="${escapeHtml(editOrder ? (srcOrd.Record_Version || 1) : '')}"
           data-convert-from="${escapeHtml(convertFrom ? srcOrd.Order_ID : '')}">
-      ${convertFrom ? `<p class="callout">正在将研发寄送（我司 → 客户/供应商）<strong class="mono">${escapeHtml(srcOrd.Order_ID)}</strong> 转化为正式客户订单（我司 → 客户）：提交后原需求将自动标记为 <code>Cancelled</code> 并建立双向关联留痕。</p>` : ''}
+      ${convertFrom ? `<p class="callout">正在将研发寄送 <strong class="mono">${escapeHtml(srcOrd.Order_ID)}</strong> 转为正式客户订单：提交后原单将自动标记为「已取消」并保留关联记录。</p>` : ''}
 
       <div class="order-required-guide"><strong>单据信息</strong>${helpDot('蓝色底框为待填必填项')}</div>
       <div class="form-grid">
@@ -902,7 +903,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     if(formal&&!po)for(const option of linesWrap.querySelectorAll('.ol-item option')){option.hidden=false;option.disabled=false;}
     if(!formal||!po){if(poHint)poHint.textContent='选定后只可发白名单物料，并自动按已发和其他出货单占用计算可用量。';return;}
     const avail=poAvailableForOrder(data,po.PO_ID,form.dataset.editOrderId||'');
-    if(poHint)poHint.textContent=`${po.PO_Type==='TEMP'?'TMP 独立配额':'正式 PO 白名单'} · ${[...avail.values()].map(x=>`${x.Item_ID} 还可排 ${Math.max(0,x.available)}`).join(' · ')}`;
+    if(poHint)poHint.textContent=`${po.PO_Type==='TEMP'?'TMP 独立配额':'正式 PO 白名单'} · ${[...avail.values()].map(x=>`${(data.Item_Master||[]).find(i=>i.Item_ID===x.Item_ID)?.Item_Name||x.Item_ID} 还可排 ${Math.max(0,x.available)}`).join(' · ')}`;
     for(const row of linesWrap.querySelectorAll('.order-line-row')){
       const sel=row.querySelector('.ol-item');if(!sel)continue;
       for(const opt of sel.options){
@@ -993,8 +994,9 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       const check=subcontractEligibility(data,id);
       const qty=Number(row.querySelector('.ol-qty').value);
       if(!check.ok){descriptions.push(check.message);continue;}
-      const total=check.companyMandatory.map(r=>r.Child_Item_ID+' × '+(r.Qty_Per_Unit*qty)).join('、');
-      descriptions.push(id+' 每套'+describeFrozenRecipe(check)+(Number.isSafeInteger(qty)&&qty>0?'；本批 '+qty+' 套我司必供：'+total:'；请核对数量'));
+      const itemName = itemId => (data.Item_Master || []).find(i => i.Item_ID === itemId)?.Item_Name || itemId;
+      const total=check.companyMandatory.map(r=>itemName(r.Child_Item_ID)+' × '+(r.Qty_Per_Unit*qty)).join('、');
+      descriptions.push(itemName(id)+' 每套'+describeFrozenRecipe(check, data)+(Number.isSafeInteger(qty)&&qty>0?'；本批 '+qty+' 套我司必供：'+total:'；请核对数量'));
     }
     hint.hidden=false;
     hint.textContent=descriptions.join(' ｜ ')||'仅可选择有效 BOM 且含我司供料必选件的成品。';

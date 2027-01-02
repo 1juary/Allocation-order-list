@@ -31,7 +31,7 @@ export const ORDER_POLICIES = {
     portal: false, group: 'receiving', roleLabel: '零采渠道', allowedPartnerRoles: ['Supplier','Both'],
     showDefaultSender: false, showStage: false, stageLabel: '', showVariantChips: false,
     purposeLabel: '零采说明', purposePlaceholder: '说明临时采购、打样或待补发票事项', detailsLabel: '查看详情',
-    summary: '尚未到货的临时零采预登记', effect: '计入预计入库；已到货建议直接在收料入库登记102', next: '到货后从收料入库登记102_FREE_IN'
+    summary: '尚未到货的临时零采预登记', effect: '计入预计入库；已到货建议直接在收料入库登记 102', next: '到货后在「收料入库」登记零采入库 (102)'
   },
   PRODUCTION: {
     portal: true, group: 'internal', roleLabel: '生产部门', allowedPartnerRoles: [],

@@ -61,7 +61,7 @@ export function bindLoanForm(form,data,prefill,readItems){
       label.className='field';label.textContent=(i+1)+' · '+(items.get(rows[i].Item_ID)||'请先选物料及保管人');
       sel.required=true;sel.name=i?'source_'+i:'Loan_Source_Ledger_ID';
       sel.add(new Option(options.length?'请选择要核销的借出记录':'暂无匹配的可还记录',''));
-      for(const r of options)sel.add(new Option([r.Ledger_ID,r.Txn_Date+' 借出',r.due?'应还 '+r.due:r.type==='LONG_TERM'?'长期保管':'历史未设置','可还 '+r.left].join(' · '),r.Ledger_ID));
+      for(const r of options)sel.add(new Option([r.Txn_Date+' 借出',r.due?'应还 '+r.due:r.type==='LONG_TERM'?'长期保管':'历史未设置','可还 '+r.left,r.Ledger_ID].join(' · '),r.Ledger_ID));
       const input=inputs[i];
       const preferred=i===0&&initial?initial:selections.get(input);
       if(options.some(r=>r.Ledger_ID===preferred))sel.value=preferred;

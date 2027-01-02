@@ -26,8 +26,9 @@ export function eligibleSubcontractItems(data){
   return (data?.Item_Master||[]).filter(item=>subcontractEligibility(data,item.Item_ID).ok);
 }
 
-export function describeFrozenRecipe(eligibility){
+export function describeFrozenRecipe(eligibility, data = null){
   if(!eligibility?.ok)return '';
-  const part=row=>`${row.Child_Item_ID} × ${row.Qty_Per_Unit}${isOptional(row)?'（选配不自动扣）':row.Supply_Mode==='SUPPLIER'?'（供应商自备）':''}`;
+  const nameOf = id => (data?.Item_Master || []).find(i => i.Item_ID === id)?.Item_Name || id;
+  const part=row=>`${nameOf(row.Child_Item_ID)} × ${row.Qty_Per_Unit}${isOptional(row)?'（选配不自动扣）':row.Supply_Mode==='SUPPLIER'?'（供应商自备）':''}`;
   return `将冻结：${eligibility.companyMandatory.map(part).join('、')}`+(eligibility.optional.length?`；选配：${eligibility.optional.map(part).join('、')}`:'')+(eligibility.supplier.length?`；供应商自备：${eligibility.supplier.map(part).join('、')}`:'');
 }

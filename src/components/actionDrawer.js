@@ -126,7 +126,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
       const openLines = (linesByOrder[o.Order_ID] || []).filter(pending);
       const ptn = partnersById[o.Partner_ID];
       const summary = openLines.map(l => `${itemsById[l.Item_ID]?.Item_Name || l.Item_ID}×${Math.max(1, parseNum(l.Requested_Qty) - parseNum(l.Fulfilled_Qty))}`).join(' + ');
-      return `<option value="${escapeHtml(o.Order_ID)}" ${prefill.Ref_Order_ID === o.Order_ID ? 'selected' : ''}>${escapeHtml(o.Order_ID)} · ${escapeHtml(ptn?.Partner_Name || o.Order_Category)} · ${escapeHtml(summary)}</option>`;
+      return `<option value="${escapeHtml(o.Order_ID)}" ${prefill.Ref_Order_ID === o.Order_ID ? 'selected' : ''}>${escapeHtml(o.Order_ID)} · ${escapeHtml(ptn?.Partner_Name || (o.Order_Category === 'PO_ADHOC' ? '零采待到货' : '供应商采购'))} · ${escapeHtml(summary)}</option>`;
     }).join('');
 
     const parcelRows = resolveInitialParcelRows(data, prefill);

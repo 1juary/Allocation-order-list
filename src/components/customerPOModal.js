@@ -31,10 +31,10 @@ export function renderCustomerPOFormHtml(data, options = {}) {
   return `<form id="customer-po-form" class="form-stack cpo-form" data-edit-po-id="${escapeHtml(edit?.PO_ID || '')}" data-record-version="${escapeHtml(edit?.Record_Version || '')}" data-po-type="${escapeHtml(type)}">
     <div class="cpo-type-banner ${type === 'TEMP' ? 'temp' : ''}" role="status">
       <span class="cpo-type-mark" aria-hidden="true">${icon(type === 'FORMAL' ? 'orders' : 'plus')}</span>
-      <div><strong>${type === 'FORMAL' ? '正式 PO' : '临时订单 TMP'}</strong><span>${type === 'FORMAL' ? '公司名下已签约的客户承诺，授权数量是履约硬上限。' : '归属同一公司并独立占用配额，不计入正式合同完成率；短号由系统生成。'}</span></div>
+      <div><strong>${type === 'FORMAL' ? '正式 PO' : '临时订单 TMP'}</strong><span>${type === 'FORMAL' ? '已签约客户承诺，授权数量为出货上限。' : '独立占用配额、不计入正式合同完成率，短号自动生成。'}</span></div>
     </div>
     <section class="cpo-card">
-      <header class="cpo-card-head"><div><h3>基础信息</h3><p>先确定契约归属，再维护允许出货的范围。</p></div><span class="cpo-kind-tag ${type === 'TEMP' ? 'temp' : ''}">${type === 'FORMAL' ? '已签约' : '待补签'}</span></header>
+      <header class="cpo-card-head"><div><h3>基础信息</h3><p>确认签约公司与项目归属</p></div><span class="cpo-kind-tag ${type === 'TEMP' ? 'temp' : ''}">${type === 'FORMAL' ? '已签约' : '待补签'}</span></header>
       <div class="form-grid cpo-basic-grid">
         <label class="field"><span>归属公司 *</span><select name="Company_ID" id="cpo-company" required ${edit ? 'disabled' : ''}><option value="">选择客户公司</option>${companies.map(p => `<option value="${escapeHtml(p.Partner_ID)}" ${p.Partner_ID === companyId ? 'selected' : ''}>${escapeHtml(p.Partner_Name)}</option>`).join('')}</select></label>
         <label class="field"><span>${type === 'TEMP' ? '关联项目（选填）' : '归属项目 *'}</span><input name="Project_ID" id="cpo-project" list="cpo-project-list" value="${escapeHtml(edit?.Project_ID || options.projectId || '')}" placeholder="选择或填写项目" ${type === 'FORMAL' ? 'required' : ''}><datalist id="cpo-project-list">${[...new Set((data.Order_Master || []).map(o => o.Project_ID).filter(Boolean))].map(v => `<option value="${escapeHtml(v)}"></option>`).join('')}</datalist></label>
@@ -46,7 +46,7 @@ export function renderCustomerPOFormHtml(data, options = {}) {
       </div>
     </section>
     <section class="cpo-card cpo-whitelist-card">
-      <header class="cpo-card-head"><div><h3>物料白名单与授权量 *</h3><p>同一物料只保留一行；已被 ORD 占用或发出的数量不能通过降额、移除来抹去。</p></div><button type="button" class="sm cpo-add-line" id="btn-add-cpo-line">${icon('plus')} 添加物料</button></header>
+      <header class="cpo-card-head"><div><h3>物料白名单与授权量 *</h3><p>同一物料仅保留一行；已占用或已发数量不可降额或移除。</p></div><button type="button" class="sm cpo-add-line" id="btn-add-cpo-line">${icon('plus')} 添加物料</button></header>
       <div class="cpo-lines-head" aria-hidden="true"><span>物料</span><span>授权量</span><span>计划交期</span><span>备注</span><span></span></div>
       <div id="cpo-lines" class="cpo-lines">${lines.map(l => renderCustomerPOLineRow(data, l)).join('')}</div>
     </section>
@@ -148,6 +148,7 @@ export function bindCustomerPOForm(form, data, { onSave }) {
 }
 
 function previewHtml(data, sourceIds, targetId) {
+  const itemsById = new Map((data.Item_Master || []).map(i => [i.Item_ID, i]));
   const map = new Map();
   if (targetId) for (const l of activePoLines(data, targetId)) map.set(l.Item_ID, { item: l.Item_ID, before: parseNum(l.Ordered_Qty), add: 0 });
   for (const id of sourceIds) for (const l of activePoLines(data, id)) {
@@ -155,7 +156,11 @@ function previewHtml(data, sourceIds, targetId) {
     row.add += parseNum(l.Ordered_Qty); map.set(l.Item_ID, row);
   }
   if (!map.size) return '<div class="po-empty-line">请选择至少一张临时订单预览差异</div>';
-  return `<table class="cpo-preview"><thead><tr><th>物料</th><th>目标原授权</th><th>转入</th><th>合并后</th></tr></thead><tbody>${[...map.values()].map(r => `<tr><td class="mono">${escapeHtml(r.item)}</td><td>${r.before}</td><td>+${r.add}</td><td><strong>${r.before + r.add}</strong></td></tr>`).join('')}</tbody></table>`;
+  return `<table class="cpo-preview"><thead><tr><th>物料</th><th>目标原授权</th><th>转入</th><th>合并后</th></tr></thead><tbody>${[...map.values()].map(r => {
+    const it = itemsById.get(r.item);
+    const label = it?.Item_Name ? `<strong>${escapeHtml(it.Item_Name)}</strong> <small class="mono muted">${escapeHtml(r.item)}</small>` : `<span class="mono">${escapeHtml(r.item)}</span>`;
+    return `<tr><td>${label}</td><td>${r.before}</td><td>+${r.add}</td><td><strong>${r.before + r.add}</strong></td></tr>`;
+  }).join('')}</tbody></table>`;
 }
 
 export function renderConversionFormHtml(data, sourcePoId) {

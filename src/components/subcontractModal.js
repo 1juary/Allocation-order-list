@@ -24,7 +24,7 @@ export function bindSubcontract(store, open, toast) {
     const partner = data.Partner_Master.find(o => o.Partner_ID === order.Partner_ID);
     const option = (k,v) => '<option value="' + h(k) + '">' + h(v) + '</option>';
     const date = businessDate();
-    open('SUBCONTRACT · ' + id, '委外管理 · ' + (partner?.Partner_Name || order.Partner_ID), `
+    open('委外加工 · ' + id, '委外管理 · ' + (partner?.Partner_Name || order.Partner_ID), `
       <form class="form-stack" id="sub-form">
         <label class="field">加工成品与交付进度<select data-lookup="line" name="line" required>${lines.map(l=>option(l.Order_Line_ID,name(l.Item_ID)+(cleanLotTag(l.Spec_Variant)?' · '+cleanLotTag(l.Spec_Variant):'')+' · '+(l.Fulfilled_Qty||0)+' / '+l.Requested_Qty)).join('')}</select></label>
         <div class="callout" id="sub-stock" style="white-space:pre-line"></div>
@@ -46,12 +46,13 @@ export function bindSubcontract(store, open, toast) {
       if (selected) { f.line.value = selected.Order_Line_ID; f.op.value = 'receive'; }
       const payload = () => Object.fromEntries(new FormData(form));
       const out = form.querySelector('output');
+      const locLabel = loc => String(loc || '').startsWith('委外仓·') ? '委外仓·' + (data.Partner_Master.find(p => p.Partner_ID === loc.slice(4))?.Partner_Name || loc.slice(4)) : loc;
       function preview() {
         out.textContent = '';
         if (!f.qty.value || (!f.location.disabled && !f.location.value)) return;
         try {
           out.textContent = planSubcontract(data,payload(),'preview').map(r =>
-            name(r.Item_ID)+' · '+r.Location_Holder+(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)?' · '+stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag):'')+' '+(r.Qty_Delta>0?'+':'')+r.Qty_Delta).join('\n');
+            name(r.Item_ID)+' · '+locLabel(r.Location_Holder)+(stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag)?' · '+stockLabel(data,r.Stock_Key??r.Lot_Spec_Tag):'')+' '+(r.Qty_Delta>0?'+':'')+r.Qty_Delta).join('\n');
         } catch(err) { out.textContent = err.message; }
       }
       function sync() {

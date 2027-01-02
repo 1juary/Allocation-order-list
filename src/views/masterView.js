@@ -274,7 +274,7 @@ export function renderMasterView(data, state) {
                     </div>
                   </td>
                   <td class="mono muted" style="font-size:12px;">${escapeHtml(tm.label)} · ${escapeHtml(it.Unit || 'pcs')}</td>
-                  <td class="mono muted">${escapeHtml(it.Project_Code || 'Common')}</td>
+                  <td class="mono muted">${escapeHtml(it.Project_Code || '通用')}</td>
                   <td class="num-col stock-status-cell">
                     ${isKit
                       ? `<span class="bom-kit-badge">虚拟包 · 不计库存</span>`

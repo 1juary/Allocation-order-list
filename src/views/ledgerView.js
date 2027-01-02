@@ -96,6 +96,10 @@ export function renderLedgerView(data, state) {
     }
   }
 
+  const locationName = loc => String(loc || '').startsWith('委外仓·')
+    ? '委外仓·' + ((data.Partner_Master || []).find(p => p.Partner_ID === String(loc).slice(4))?.Partner_Name || String(loc).slice(4))
+    : (loc || '主仓库');
+
   const renderSingleRow = (r, isChild = false) => {
     const it = itemsById[r.Item_ID];
     const shp = r.Shipment_ID ? shipmentsById[r.Shipment_ID] : null;
@@ -146,7 +150,7 @@ export function renderLedgerView(data, state) {
         <td class="muted">
           <div style="display:inline-flex;align-items:center;gap:0.35rem;color:var(--ink-primary);">
             <i class="${String(r.Location_Holder || '主仓库').includes('主仓库') ? 'loc-dot-main' : 'loc-dot-person'}" aria-hidden="true"></i>
-            <span>${escapeHtml(r.Location_Holder || '主仓库')}</span>
+            <span>${escapeHtml(locationName(r.Location_Holder))}</span>
           </div>
           ${(allocations.get(r.Ledger_ID)||[]).map(a=>`<div><small>${a.Allocated_Qty<0?'恢复':'核销'} ${escapeHtml(a.Source_Ledger_ID)} × ${Math.abs(a.Allocated_Qty)}</small></div>`).join('')}
           ${r.Operator_Person?`<div>经办人：${escapeHtml(r.Operator_Person)}</div>`:''}

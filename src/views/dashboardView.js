@@ -58,7 +58,7 @@ function renderAllocationStrip(entry) {
   return `<div class="supply-strip">${pills.join('')}</div>`;
 }
 
-function renderPendingQueuePanel(queue, byItemMap, cfg) {
+function renderPendingQueuePanel(data, queue, byItemMap, cfg) {
   if (!queue.length) return '';
   const ordered = sortedRows(queue, 'dashboard-queue', x => x.orderLineId || `${x.orderId}:${x.itemId}`, cfg);
   const topItems = ordered.slice(0, 6);
@@ -104,7 +104,7 @@ function renderPendingQueuePanel(queue, byItemMap, cfg) {
                   <strong title="${escapeHtml(item.itemName)}">${escapeHtml(item.itemName)}</strong>
                   <span class="pq-qty">${item.remainingQty} <small>${escapeHtml(item.unit)}</small></span>
                 </div>
-                <div class="pq-notes">${stockHint}<span class="pq-spec" title="${escapeHtml(item.specVariant||item.itemId)}">${escapeHtml(item.specVariant||item.itemId)}</span></div>
+                <div class="pq-notes">${stockHint}${item.specVariant ? `<span class="pq-spec" title="${escapeHtml(stockLabel(data, item.specVariant))}">${escapeHtml(stockLabel(data, item.specVariant))}</span>` : ''}</div>
               </div>
               <div class="pq-foot">
                 <button type="button" class="title-link mono" data-inspect-kind="order" data-inspect-id="${escapeHtml(item.orderId)}">${escapeHtml(item.orderId)}</button>
@@ -215,7 +215,7 @@ export function renderDashboardView(data, state) {
   return `
     ${loanBanner(data,state)}
 
-    ${renderPendingQueuePanel(pendingQueue, m.inventory.byItemMap, state.config)}
+    ${renderPendingQueuePanel(data, pendingQueue, m.inventory.byItemMap, state.config)}
 
     <section class="panel" id="live-stock-panel">
       <header class="panel-head">
@@ -356,7 +356,7 @@ export function renderDashboardView(data, state) {
                         </div>
                       </div>
                     </td>
-                    <td class="mono muted" style="font-size:11.8px;">${escapeHtml(typeMeta.label)}<br>${escapeHtml(entry.item.Project_Code || 'Common')}</td>
+                    <td class="mono muted" style="font-size:11.8px;">${escapeHtml(typeMeta.label)}<br>${escapeHtml(entry.item.Project_Code || '通用')}</td>
                     <td>
                       ${entry.lots.length ? `
                         <div class="loc-ledger-list">

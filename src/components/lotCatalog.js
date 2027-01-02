@@ -31,9 +31,9 @@ export function openLotCatalog(store,id,open,toast){
       const records={variant:variants,source:sources};
       const current=(tab==='policy'?policy:records[tab][index])||{};
       const guides={
-        policy:'先指定设计者和授权代理，再选择要启用的来料字段。填完下方经办员工后保存；如果启用了配置或来源，继续到「配置选项」「来源选项」预设可选项。',
-        variant:'确认「来料字段」已启用来料配置和“配置（微变体）”。先填写一个配置字段名称，再增加参数行录入可选值。收料入库时字段标题显示该名称，下拉只显示参数值，默认空白表示无配置。',
-        source:'确认「来料字段」已启用来料来源。先选择已建档供应商，再按需填写实际制造商和供方料号后新增；来源批准并启用后，才会出现在收料入库下拉中。',
+        policy:'指定设计者并勾选入库可见字段，保存后可在后两页预设具体选项。',
+        variant:'先填配置字段名称，再逐行添加可选参数值；入库下拉仅显示参数值。',
+        source:'选择供应商并按需填写制造商与供方料号；批准启用后即可在入库时选用。',
       };
       const steps=[['policy','责任与字段'],['variant','配置选项'],['source','来源选项']];
       const stepDone={policy:policy?.Enabled===true,variant:variants.length>0,source:sources.length>0};

@@ -47,7 +47,7 @@ export function renderPulseDeck(data, state) {
       const batchRows = (data.Inventory_Ledger || []).filter(x => x.Assembly_Batch_ID === r.Assembly_Batch_ID);
       const prod = batchRows.find(x => parseNum(x.Qty_Delta) > 0) || r;
       const it = itemsById[prod.Item_ID];
-      const lane = splitProjectTokens(it?.Project_Code)[0] || 'Common';
+      const lane = splitProjectTokens(it?.Project_Code)[0] || '通用';
       events.push({
         ms,
         date: r.Txn_Date,
@@ -61,7 +61,7 @@ export function renderPulseDeck(data, state) {
     }
     const it = itemsById[r.Item_ID];
     const meta = MOVEMENT_META[r.Movement_Type] || { short: r.Movement_Type, group: 'in' };
-    const lane = splitProjectTokens(it?.Project_Code)[0] || 'Common';
+    const lane = splitProjectTokens(it?.Project_Code)[0] || '通用';
     const delta = parseNum(r.Qty_Delta);
     const shp = r.Shipment_ID ? shipmentsById[r.Shipment_ID] : null;
     events.push({

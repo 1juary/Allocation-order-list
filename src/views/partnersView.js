@@ -30,10 +30,10 @@ export function savePartnerOrder(ids,cfg) {
 }
 
 const TYPE_META = {
-  Customer: { label: '客户 Customer', tone: 'cobalt' },
-  Supplier: { label: '供应商 Supplier', tone: 'amber' },
-  Both: { label: '双向伙伴 Both', tone: 'signal' },
-  Internal_Loc: { label: '内部库位 Loc', tone: 'carbon' }
+  Customer: { label: '客户', tone: 'cobalt' },
+  Supplier: { label: '供应商', tone: 'amber' },
+  Both: { label: '双向伙伴', tone: 'signal' },
+  Internal_Loc: { label: '内部库位', tone: 'carbon' }
 };
 
 export function renderPartnersView(data, state) {
