@@ -22,6 +22,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.equal(await b.count(),1,'configuration is available only inside item edit');
   await b.click();
   const panel=page.locator('.lot-panel');
+  const shot=async name=>{if(process.env.LOT_SCREENSHOT_DIR){await page.waitForTimeout(120);await page.screenshot({path:path.join(process.env.LOT_SCREENSHOT_DIR,`lot-settings-${name}-${width}.png`)})}};
   const field=name=>panel.locator('[name="'+name+'"]');
   const tab=key=>panel.locator('[data-lot-tab="'+key+'"]').click();
   const save=async text=>{
@@ -31,12 +32,22 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   };
   await field('Designer_ID').selectOption('EMP-001');
   for(const n of ['Enabled','Variant_Enabled','Source_Enabled','Lot_Enabled','Note_Enabled'])assert.equal(await field(n).isChecked(),true,n+' should default on');
+  assert.equal(await panel.locator('.lot-flow-step').count(),3);
+  assert.match(await panel.locator('.lot-status').innerText(),/未保存/);
+  assert.match(await panel.locator('.lot-guide').innerText(),/先指定设计者和授权代理/);
+  assert.equal(await panel.locator('.lot-check-grid .lot-check').count(),4);
+  await shot('policy');
   await save('已开启');
   await tab('variant');
+  assert.equal(await panel.locator('.lot-flow-step.is-ready').count(),1,'saved policy step is shown as completed');
+  assert.match(await panel.locator('.lot-guide').innerText(),/默认空白表示无变体/);
+  await shot('variant');
   await field('Name').fill('拨码 A');
   await field('Parameter').fill('0x6c');
   await save('拨码 A');
   await tab('source');
+  assert.match(await panel.locator('.lot-guide').innerText(),/才会出现在收料入库下拉中/);
+  await shot('source');
   await field('Partner_ID').selectOption('PRT-002');
   await field('Manufacturer').fill('示例工厂');
   await save('示例工厂');

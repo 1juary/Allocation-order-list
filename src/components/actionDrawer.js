@@ -5,7 +5,7 @@ import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=prep1';
 import { inStockLots, resolveDeductLotTag } from '../search.js?v=prep1';
 import { fixedLocations, resolveFixedLocation, scrapEnabled } from '../warehouse.js?v=scrap52';
-import {renderInboundAttributes} from '../inboundAttributes.js?v=lot56';
+import {renderInboundAttributes} from '../inboundAttributes.js?v=lot57';
 
 function todayStr() {
   return businessDate();

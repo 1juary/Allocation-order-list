@@ -6,7 +6,7 @@ const tabs={policy:'来料字段',variant:'配置选项',source:'来源选项'};
 const label=(name,control)=>`<label class="field"><span>${name}</span>${control}</label>`;
 const input=(name,value='',required=false)=>`<input name="${name}" maxlength="160" value="${h(value)}" ${required?'required':''}>`;
 const select=(name,options,value='',required=true)=>`<select name="${name}" ${required?'required':''}><option value="">${required?'请选择':'无'}</option>${options.map(([k,v])=>`<option value="${h(k)}" ${k===value?'selected':''}>${h(v)}</option>`).join('')}</select>`;
-const check=(key,title,v)=>`<label><input type="checkbox" name="${key}" ${v?'checked':''}> ${title}</label>`;
+const check=(key,title,v,detail='',cls='')=>`<label class="lot-check ${cls}"><input type="checkbox" name="${key}" ${v?'checked':''}><span><strong>${h(title)}</strong>${detail?`<small>${h(detail)}</small>`:''}</span></label>`;
 const line=(name,detail,action='')=>`<div class="lot-entry"><div><strong>${h(name)}</strong><small>${h(detail)}</small></div>${action}</div>`;
 const edit=(i,title='编辑')=>`<button type="button" class="sm" data-lot-edit="${i}">${title}</button>`;
 
@@ -30,30 +30,54 @@ export function openLotCatalog(store,id,open,toast){
       const sourceName=s=>s?[partner(s.Partner_ID),s.Manufacturer,s.Vendor_Part].filter(Boolean).join(' / '):'自产';
       const records={variant:variants,source:sources};
       const current=(tab==='policy'?policy:records[tab][index])||{};
+      const guides={
+        policy:'先指定设计者和授权代理，再选择要启用的来料字段。填完下方经办员工后保存；如果启用了配置或来源，继续到「配置选项」「来源选项」预设可选项。',
+        variant:'确认「来料字段」已启用来料配置和“配置（微变体）”。在这里填写配置名称及可识别的参数后新增；收料入库时只能从已启用选项中选择，默认空白表示无变体。',
+        source:'确认「来料字段」已启用来料来源。先选择已建档供应商，再按需填写实际制造商和供方料号后新增；来源批准并启用后，才会出现在收料入库下拉中。',
+      };
+      const steps=[['policy','责任与字段'],['variant','配置选项'],['source','来源选项']];
+      const stepDone={policy:policy?.Enabled===true,variant:variants.length>0,source:sources.length>0};
       let list='',fields='',hint='',submit='保存',blocked=tab!=='policy'&&!policy?.Enabled;
       if(tab==='policy'){
-        hint='管理员指定设计者与代理，并按料号启用配置、来源、批次或入库备注字段。所有字段默认启用，选项默认为空。';
-        fields=label('料号设计者',select('Designer_ID',staff,current.Designer_ID))+label('授权代理（可选）',select('Delegate_ID',staff,current.Delegate_ID,false))+check('Enabled','启用该料号的来料配置',policy?.Enabled!==false)+check('Variant_Enabled','配置（微变体）',policy?.Variant_Enabled!==false)+check('Source_Enabled','来源（供应商）',policy?.Source_Enabled!==false)+check('Lot_Enabled','供应商批次',policy?.Lot_Enabled!==false)+check('Note_Enabled','入库备注',policy?.Note_Enabled!==false);
+        hint='保存后生效；具体可选配置和来源在后续页签预设。';
+        fields=`<div class="lot-assign-grid">${label('料号设计者 *',select('Designer_ID',staff,current.Designer_ID))}${label('授权代理（可选）',select('Delegate_ID',staff,current.Delegate_ID,false))}</div>
+          <div class="lot-switch-panel">
+            <div class="lot-section-title"><strong>入库时可见的来料字段</strong><small>默认全部开启，可按料号按需关闭</small></div>
+            ${check('Enabled','启用该料号的来料配置',policy?.Enabled!==false,'总开关；关闭后收料入库不显示以下字段','lot-master-check')}
+            <div class="lot-check-grid">
+              ${check('Variant_Enabled','配置（微变体）',policy?.Variant_Enabled!==false,'收料时选择预设配置，默认无变体')}
+              ${check('Source_Enabled','来源（供应商）',policy?.Source_Enabled!==false,'收料时只选择已批准的来源')}
+              ${check('Lot_Enabled','供应商批次',policy?.Lot_Enabled!==false,'可选择已有批次或登记新供应商批次')}
+              ${check('Note_Enabled','入库备注',policy?.Note_Enabled!==false,'本次入库可填写自由文本备注')}
+            </div>
+          </div>`;
         submit='保存来料字段';
       }else if(tab==='variant'){
         list=variants.map((v,i)=>line(v.Name,[v.Parameter,yes(v.Enabled)].filter(Boolean).join(' · '),edit(i))).join('');
-        hint='由设计者或代理维护。默认值为空表示无变体；不同设计请升级料号及 BOM。';
-        fields=label('配置名称',input('Name',current.Name,true))+label('参数（例如 EEPROM 地址）',input('Parameter',current.Parameter))+check('Enabled','启用该配置选项',current.Enabled!==false);
+        hint='不同设计请升级料号及 BOM，不要用配置选项代替新料号。';
+        fields=label('配置名称 *',input('Name',current.Name,true))+label('参数（选填，例如 EEPROM 地址）',input('Parameter',current.Parameter))+check('Enabled','启用该配置选项',current.Enabled!==false,'停用后，新收料入库下拉不再显示此项');
         submit=index<0?'新增配置选项':'保存配置选项';
       }else if(tab==='source'){
         list=sources.map((s,i)=>line(sourceName(s),s.Approval==='PENDING'?'待设计者批准':yes(s.Enabled),edit(i,s.Approval==='PENDING'?'审核':'管理'))).join('');
-        hint='在此预设该料号可用的供应商来源。实际制造商和供应商可以不同；只有批准并启用的来源会出现在收料入库下拉中。';
+        hint='实际制造商与采购供应商可以不同；新增来源保存后即可在收料入库中选择。';
         fields=index<0?label('采购供应商',select('Partner_ID',suppliers))+label('实际制造商（可选）',input('Manufacturer'))+label('供方料号（可选）',input('Vendor_Part')):
-          line(sourceName(current),'已记录的来源身份不能改写')+check('Enabled','批准并启用',current.Approval==='PENDING'||current.Enabled);
+          line(sourceName(current),'已记录的来源身份不能改写')+check('Enabled','批准并启用',current.Approval==='PENDING'||current.Enabled,'只有批准且启用的来源可被收料入库选择');
         submit=index<0?'新增来源选项':current.Approval==='PENDING'?'批准来源':'保存来源状态';
       }
-      panel.innerHTML=`<div class="lot-heading"><strong>${h(item.Item_Name)}</strong><small>${policy?.Enabled?'已开启':'未开启'} · 设计者 ${h(staff.find(a=>a[0]===policy?.Designer_ID)?.[1]||'未指定')}</small></div>
-        <nav aria-label="来料字段与选项设置">${Object.entries(tabs).map(([k,t])=>`<button type="button" data-lot-tab="${k}" aria-pressed="${k===tab}">${t}</button>`).join('')}</nav>
+      const stepButtons=steps.map(([k,title],i)=>`<button type="button" data-lot-tab="${k}" aria-pressed="${k===tab}" class="${stepDone[k]&&k!==tab?'is-ready':''}"><span class="lot-tab-no">${i+1}</span><span>${tabs[k]}${k==='variant'&&variants.length?` · ${variants.length}`:k==='source'&&sources.length?` · ${sources.length}`:''}</span></button>`).join('');
+      const flow=steps.map(([k,title],i)=>`<span class="lot-flow-step ${k===tab?'is-current':''} ${stepDone[k]&&k!==tab?'is-ready':''}"><b>${i+1}</b><em>${title}</em></span>`).join('<i class="lot-flow-arrow" aria-hidden="true">›</i>');
+      panel.innerHTML=`<div class="lot-heading"><div><strong>${h(item.Item_Name)}</strong><small>${h(id)}</small></div><div class="lot-status ${policy?.Enabled?'is-on':''}"><strong>${policy?(policy.Enabled?'已开启':'已停用'):'未保存'}</strong><small>设计者：${h(staff.find(a=>a[0]===policy?.Designer_ID)?.[1]?.split(' · ')[0]||'未指定')}</small></div></div>
+        <nav aria-label="来料字段与选项设置">${stepButtons}</nav>
+        <div class="lot-onboarding">
+          <div class="lot-flow" aria-label="填写顺序">${flow}</div>
+          <div class="lot-guide"><span>当前步骤 ${steps.findIndex(s=>s[0]===tab)+1}</span><p>${guides[tab]}</p></div>
+        </div>
         ${list?`<section class="lot-list">${list}</section>`:''}
-        <p class="muted">${blocked&&!policy?.Enabled?'请先在「来料字段」启用该料号的来料配置。 ':''}${hint}</p>
+        ${blocked&&!policy?.Enabled?'<div class="lot-callout"><strong>还不能新增选项</strong><span>请先到「来料字段」指定设计者并开启该料号的来料配置。</span></div>':''}
+        <p class="lot-hint">${hint}</p>
         <form class="form-stack" autocomplete="off">
           <div class="lot-grid">${fields}</div>
-          <div class="lot-grid lot-auth">${label('经办员工',select('Employee_ID',staff,actor||(!live?staff[0]?.[0]:'')))}
+          <div class="lot-grid lot-auth"><div class="lot-auth-title"><strong>最后：经办确认</strong><small>完成上方内容后，选择本次经办员工并保存${live?'；授权码按当前权限模式填写':''}。</small></div>${label('经办员工 *',select('Employee_ID',staff,actor||(!live?staff[0]?.[0]:'')))}
           ${live?label('个人授权码（临时开放测试可留空）','<input type="password" autocomplete="off" data-lot-key maxlength="256" placeholder="正式权限模式须填写本人授权码">'):'<small>演示模式 · 模拟授权，不写入正式表</small>'}</div>
           <div class="dialog-actions">${index>=0?'<button type="button" data-lot-cancel>取消编辑</button>':''}<button class="primary" type="submit" ${blocked?'disabled':''}>${submit}</button></div>
         </form>`;
