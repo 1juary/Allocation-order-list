@@ -49,7 +49,9 @@ function renderPoRow(data, p, opts = {}) {
   const ref = p.po.Reference_PO_ID ? (data.Customer_PO || []).find(x => x.PO_ID === p.po.Reference_PO_ID) : null;
   const names = rowItems(data, p.po.PO_ID);
   const expandable = m.lines.length >= 2;
-  const expanded = expandable && Boolean(opts.expandedPoRows?.has?.(p.po.PO_ID));
+  const compactPreview = expandable && m.lines.length <= 3;
+  const autoExpandPo = Boolean(opts.autoExpandPoDefaults) && p.po.Status === 'Active' && !m.complete && compactPreview && m.overdueCount > 0;
+  const expanded = expandable && (opts.expandedPoRows?.has?.(p.po.PO_ID) || autoExpandPo);
   const itemText = names.length > 2 ? `${names.slice(0, 2).join('、')} 等 ${names.length} 项` : names.join('、');
   const earliest = m.lines.map(l => l.Planned_Date).filter(Boolean).sort()[0] || '';
   const dateText = earliest ? `${earliest}${m.overdueCount ? ` · 逾期 ${m.overdue.length} 项` : ''}` : '未定交期';
@@ -87,12 +89,21 @@ export function renderCustomerPOView(data, state) {
   const f = state.filters || {};
   const scope = state.scope || 'ALL';
   const q = String(f.orderQuery || '').trim().toLowerCase();
+  const autoExpandCompanies = !Array.isArray(f.expandedCompanies);
+  const autoExpandPoDefaults = !Array.isArray(f.expandedPoRows);
   const expanded = new Set(Array.isArray(f.expandedCompanies) ? f.expandedCompanies : []);
   const expandedPoRows = new Set(Array.isArray(f.expandedPoRows) ? f.expandedPoRows : []);
   const showHistory = f.showCompletedPOs === true;
   const groups = companyPoGroups(data).filter(g => g.company.Partner_Name.toLowerCase().includes(q) || g.company.Partner_ID.toLowerCase().includes(q) || g.orders.some(x => [x.po.PO_No, x.po.Project_ID, x.po.Purpose_Background].filter(Boolean).join(' ').toLowerCase().includes(q) || rowItems(data, x.po.PO_ID).join(' ').toLowerCase().includes(q)));
   const legacy = (data.Order_Master || []).filter(o => o.Order_Category === 'SO_FORMAL' && !o.PO_ID && o.Status !== 'Cancelled' && (scope === 'ALL' || o.Project_ID === scope));
   const dimension = `<div class="po-scope-switch switch-set" role="group" aria-label="客户订单视图"><button type="button" data-order-dimension="company" aria-pressed="true">按公司</button><button type="button" data-order-dimension="flat" aria-pressed="false">按订单平铺</button><button type="button" data-order-dimension="ord" aria-pressed="false">按出货单 ORD</button></div>`;
+  const companyHasOverdue = g => {
+    const activeFormal = g.formal.filter(x => scope === 'ALL' || x.po.Project_ID === scope);
+    const activeTemp = g.temp.filter(x => scope === 'ALL' || !x.po.Project_ID || x.po.Project_ID === scope);
+    return [...activeFormal, ...activeTemp].reduce((n, x) => n + x.metrics.overdueCount, 0) > 0;
+  };
+  const anyRiskCompany = groups.some(companyHasOverdue);
+  let fallbackAutoExpanded = false;
   let visibleCompanies=0;
   const companies = groups.map(g => {
     const scopedFormalAll = g.formal.filter(x => scope === 'ALL' || x.po.Project_ID === scope);
@@ -108,7 +119,9 @@ export function renderCustomerPOView(data, state) {
     const tempPending = byUnit(activeTemp.map(x => x.metrics), 'remainingToShip');
     const overdue = [...activeFormal, ...activeTemp].reduce((n, x) => n + x.metrics.overdueCount, 0);
     const projects = [...new Set([...activeFormal, ...activeTemp].map(x => x.po.Project_ID).filter(Boolean))];
-    const open = expanded.has(g.company.Partner_ID);
+    const shouldAutoOpen = autoExpandCompanies && (overdue > 0 || (!anyRiskCompany && !fallbackAutoExpanded && (formal.length || temp.length)));
+    if (shouldAutoOpen && !anyRiskCompany) fallbackAutoExpanded = true;
+    const open = expanded.has(g.company.Partner_ID) || shouldAutoOpen;
     return `<section class="po-company ${overdue ? 'has-risk' : ''}" data-company-id="${escapeHtml(g.company.Partner_ID)}">
       <header class="po-company-head">
         <button type="button" class="po-company-toggle" data-toggle-company="${escapeHtml(g.company.Partner_ID)}" aria-expanded="${open}">${icon(open ? 'chevronDown' : 'chevronRight')}<span class="po-company-name">${escapeHtml(g.company.Partner_Name)}</span><small>${escapeHtml(projects.join(' · ') || '项目待定')}</small></button>
@@ -117,10 +130,10 @@ export function renderCustomerPOView(data, state) {
       </header>
       ${open ? `<div class="po-company-body">
         ${formal.length || !temp.length ? `<div class="po-section-title"><strong>正式订单</strong></div>
-        ${formal.length ? renderPoColumns() + formal.map(x => renderPoRow(data, x, {expandedPoRows})).join('') : '<div class="po-empty-line">暂无进行中的正式订单</div>'}` : ''}
+        ${formal.length ? renderPoColumns() + formal.map(x => renderPoRow(data, x, {expandedPoRows, autoExpandPoDefaults})).join('') : '<div class="po-empty-line">暂无进行中的正式订单</div>'}` : ''}
         ${temp.length || !formal.length ? `<div class="po-section-title temp"><strong>临时订单（待补签）</strong></div>
-        ${temp.length ? renderPoColumns() + temp.map(x => renderPoRow(data, x, {expandedPoRows})).join('') : '<div class="po-empty-line">暂无待补签临时订单</div>'}` : ''}
-        ${merged.length || hiddenComplete ? `<button type="button" class="ghost-btn sm po-history-toggle" data-toggle-po-history="1">${showHistory ? '收起已履约 / 已合并历史' : `显示已履约 / 已合并 (${merged.length + hiddenComplete})`}</button>${showHistory && merged.length ? `<div class="po-merged-history">${merged.map(x => renderPoRow(data, x, {expandedPoRows})).join('')}</div>` : ''}` : ''}
+        ${temp.length ? renderPoColumns() + temp.map(x => renderPoRow(data, x, {expandedPoRows, autoExpandPoDefaults})).join('') : '<div class="po-empty-line">暂无待补签临时订单</div>'}` : ''}
+        ${merged.length || hiddenComplete ? `<button type="button" class="ghost-btn sm po-history-toggle" data-toggle-po-history="1">${showHistory ? '收起已履约 / 已合并历史' : `显示已履约 / 已合并 (${merged.length + hiddenComplete})`}</button>${showHistory && merged.length ? `<div class="po-merged-history">${merged.map(x => renderPoRow(data, x, {expandedPoRows, autoExpandPoDefaults})).join('')}</div>` : ''}` : ''}
       </div>` : ''}
     </section>`;
   }).join('');

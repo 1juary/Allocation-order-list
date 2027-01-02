@@ -289,7 +289,7 @@
 .modern-register .order-expand-panel .fulfill-item + .fulfill-item { border-top:1px solid #edf1f5; }
 .modern-register .order-expand-panel .line-main { grid-column:1; grid-row:1; min-width:0; padding:4px 10px 4px 34px; }
 .modern-register .orders-table .order-expand-panel .fulfill-info { display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:8px; }
-.modern-register .order-expand-panel .line-code { font-size:11.5px; font-weight:500; color:#64748b; }
+.modern-register .order-expand-panel .line-code { font-size:12px; font-weight:500; color:#64748b; }
 .modern-register .order-expand-panel .line-spec { grid-column:2; grid-row:1; padding:5px 10px; min-width:0; white-space:normal; overflow-wrap:anywhere; font-size:13px; }
 .line-spec strong { color:#18375e; margin-right:8px; font-weight:650; }
 .line-spec span { color:#526278; }
