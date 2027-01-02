@@ -62,8 +62,8 @@ test('行内展开权限：单项无箭头，所有 2 项及以上订单都可�
   const html = renderOrdersView(base, state);
   assert.equal(html.includes('data-toggle-order-expand="ORD-202612-001"'), false);
   assert.ok(html.includes('data-toggle-order-expand="ORD-202612-003"'));
-  assert.equal((html.match(/class="order-expand-spacer"/g) || []).length, 4, '每个无箭头订单保留同宽展开槽');
-  assert.equal((html.match(/class="order-expand-btn"/g) || []).length, 1, '只有多物料订单渲染可点击箭头');
+  assert.equal(html.includes('class="order-expand-spacer"'), false, '方案二已移除首列占位槽');
+  assert.equal((html.match(/class="order-items-toggle/g) || []).length, 1, '只有多物料订单在物料列渲染可点击展开按钮');
   const many = structuredClone(base);
   const source = many.Order_Line.find(line => line.Order_ID === 'ORD-202612-001');
   for (let i = 0; i < 7; i += 1) many.Order_Line.push({ ...source, Order_Line_ID: 'OL-EXTRA-' + i });
@@ -172,17 +172,17 @@ test('订单与契约号明文分层：订单、正式 PO、临时 TMP、外部�
   const formalHtml = renderOrdersView(formalData, state);
   assert.ok(formalHtml.includes('class="order-id-group"'));
   assert.ok(formalHtml.includes('<span class="order-id-label">订单</span>'));
-  assert.ok(formalHtml.includes('class="order-ref-kind is-po">正式 PO</span>'));
-  assert.ok(formalHtml.includes('aria-label="正式 PO · C0N2026120215442900003"'));
-  assert.ok(formalHtml.includes('class="order-ref-kind is-external">外部单号</span>'));
+  assert.ok(formalHtml.includes('class="order-ref-kind is-po">正式</span>'));
+  assert.ok(formalHtml.includes('aria-label="正式 · C0N2026120215442900003"'));
+  assert.ok(formalHtml.includes('class="order-ref-kind is-external">外部</span>'));
 
   const tempData = createMockData();
   tempData.Order_Master.find(order => order.Order_ID === 'ORD-202612-002').PO_ID = 'CPO-003';
   const tempHtml = renderOrdersView(tempData, state);
-  assert.ok(tempHtml.includes('class="order-ref-kind is-tmp">临时 TMP</span>'));
-  assert.ok(tempHtml.includes('aria-label="临时 TMP · TMP-2612-01"'));
+  assert.ok(tempHtml.includes('class="order-ref-kind is-tmp">临时</span>'));
+  assert.ok(tempHtml.includes('aria-label="临时 · TMP-2612-01"'));
   assert.equal(tempHtml.includes('aria-label="PO · TMP-2612-01"'), false);
-  assert.ok(tempHtml.includes('aria-label="复制完整临时 TMP TMP-2612-01"'));
+  assert.ok(tempHtml.includes('aria-label="复制完整临时 TMP-2612-01"'));
 
   const css = readFileSync('styles/order-register.css', 'utf8');
   assert.ok(css.includes('.order-primary-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }'));

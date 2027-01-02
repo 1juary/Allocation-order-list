@@ -388,3 +388,149 @@
   .modern-order-row .orders-col-due { grid-column: 1 / -1; grid-row: auto; }
   .modern-register .orders-table .order-grip { opacity: .8; }
 }
+
+/* Option 2 alignment: unify flat orders register with company PO ("按公司") design language */
+.modern-register .orders-table tbody tr.modern-order-row > td { padding:12px 12px; }
+.modern-register .orders-table tbody tr.is-closed > td { padding-block:8px; }
+.modern-register .orders-table thead th.orders-col-actions { text-align:right; }
+.modern-register .order-who-meta { margin-top:4px; color:#8c8c8c; }
+.modern-register .orders-table .order-ref-kind {
+  padding:1px 6px; border-radius:4px; background:#e8f0fe; color:#1d5fa8;
+  font-size:11.5px; font-weight:600; line-height:1.4;
+}
+.modern-register .orders-table .order-ref-kind.is-tmp { background:#fff5e3; color:#8a560d; }
+.modern-register .orders-table .order-ref-kind.is-external { background:#f1f5f9; color:#526278; }
+.modern-register .order-ref-inline::before { display:none; content:none; }
+.modern-register .order-ref-inline { gap:5px; }
+.modern-register .order-sku-summary { align-items:center; }
+.modern-register .order-items-toggle {
+  display:inline-flex; align-items:center; gap:6px; max-width:100%;
+  min-height:0; height:auto; padding:0; border:0; border-radius:6px;
+  background:transparent; box-shadow:none; color:var(--ink-primary,#111827);
+  font:inherit; text-align:left; cursor:pointer;
+}
+.modern-register .order-items-toggle:hover .order-sku-lead { color:#1558c0; }
+.modern-register .order-count-pill {
+  flex:none; display:inline-flex; align-items:center; gap:3px;
+  padding:2px 7px; border-radius:6px; font-style:normal;
+  background:#f1f5f9; border:1px solid #e2e8f0; color:#475569;
+  font-size:12px; font-weight:600; font-variant-numeric:tabular-nums;
+  line-height:1.35; transition:background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.modern-register .order-count-pill > i {
+  width:5px; height:5px; margin-top:-2px;
+  border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+.modern-register .order-items-toggle:hover .order-count-pill {
+  background:#e8f0fe; border-color:#bfd6f6; color:#1d5fa8;
+}
+.modern-register .order-items-toggle.is-expanded {
+  padding:4px 10px; border-radius:6px;
+  background:#edf4ff; border:1px solid #cfe0fb;
+  color:#1d5fa8; font-size:12.5px; font-weight:600;
+}
+.modern-register .order-items-toggle.is-expanded > span { flex:none; color:#1d5fa8; }
+.modern-register .order-items-toggle.is-expanded > i {
+  display:inline-block; width:6px; height:6px; margin-top:2px;
+  border:solid #1d5fa8; border-width:0 1.5px 1.5px 0; transform:rotate(225deg);
+}
+.modern-register .order-items-toggle.is-expanded:hover { background:#e0ecff; }
+.modern-register .order-due-tag.is-overdue {
+  border:1px solid #ffd6d4; background:#fff1f0; color:#c5221f; border-radius:6px;
+}
+.modern-register .order-due-tag.is-today {
+  border:1px solid #f5dfa8; background:#fffbeb; color:#a15c09; border-radius:6px;
+}
+.modern-register .orders-table .orders-actions-wrap > .row-action-btn {
+  min-height:30px; padding:5px 10px; border:1px solid #d5e4fa; border-radius:6px;
+  background:#edf4ff; color:#1558c0; font-size:12.5px; font-weight:600;
+  transition:background-color .14s ease, border-color .14s ease;
+}
+.modern-register .orders-table tbody tr.modern-order-row:hover .orders-actions-wrap > .row-action-btn,
+.modern-register .orders-table .orders-actions-wrap > .row-action-btn:hover,
+.modern-register .orders-table .orders-actions-wrap > .row-action-btn:focus-visible {
+  background:#dfeafe; border-color:#b6d0f7; color:#0f4699;
+}
+
+/* Nested Sub-table (Stripe / Ramp style) inside expanded flat order rows */
+@keyframes orderExpandIn {
+  from { opacity:0; transform:translateY(-4px); }
+  to { opacity:1; transform:translateY(0); }
+}
+.modern-register .order-expand-row > td {
+  padding:0 !important; background:#f8fafc !important; border-bottom:1px solid #e5e9f0;
+}
+.modern-register .order-expand-panel {
+  position:relative; padding:12px 16px 16px 32px; border:0;
+  border-top:1px solid #edf1f5; background:#f8fafc; box-shadow:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .modern-register .order-expand-panel { animation:orderExpandIn 160ms ease-out; }
+}
+.modern-register .order-expand-panel::before {
+  content:''; position:absolute; left:18px; top:12px; bottom:16px;
+  width:2px; border-radius:2px; background:#d9e2ec;
+}
+.modern-register .order-expand-head { display:flex; align-items:center; gap:6px; padding:0 2px 8px; }
+.modern-register .order-expand-head strong { color:#475569; font-size:12px; font-weight:600; }
+.modern-register .order-expand-head span { color:#94a3b8; font-size:12px; }
+.modern-register .order-subtable {
+  border:1px solid #e5e9f0; border-radius:8px; background:#fff; overflow:hidden;
+}
+.modern-register .order-subtable-head,
+.modern-register .order-expand-panel .fulfill-item[data-movable] {
+  display:grid; grid-template-columns:30% 14% 16% 14% 16% 10%;
+  align-items:center; gap:0; padding:0 14px !important;
+}
+.modern-register .order-subtable-head {
+  height:34px; background:#f9fafb; border-bottom:1px solid #edf1f5;
+  color:#64748b; font-size:12px; font-weight:600;
+}
+.modern-register .order-subtable-head > span.is-center { text-align:center; }
+.modern-register .order-subtable-head > span.is-num { text-align:right; }
+.modern-register .order-expand-panel .fulfill-item[data-movable] {
+  min-height:42px; padding-block:8px !important; border-top:1px solid #edf1f5;
+}
+.modern-register .order-expand-panel .fulfill-item[data-movable]:first-child { border-top:0; }
+.modern-register .order-expand-panel .fulfill-item[data-movable]:hover { background:#fbfdff; }
+.modern-register .order-expand-panel .line-spec {
+  grid-column:1; grid-row:1; display:flex; align-items:center; gap:8px;
+  min-width:0; padding:0 10px 0 18px;
+}
+.modern-register .order-expand-panel .line-name-copy {
+  min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px;
+}
+.modern-register .order-expand-panel .line-name-link {
+  color:#1e293b; font-size:13px; font-weight:600; text-align:left;
+  white-space:normal; overflow-wrap:anywhere;
+}
+.modern-register .order-expand-panel .line-main {
+  grid-column:2; grid-row:1; min-width:0; padding:0 8px 0 0;
+}
+.modern-register .order-expand-panel .line-code-chip {
+  display:inline-flex; width:fit-content; padding:2px 7px; border-radius:4px;
+  background:#f1f5f9; color:#475569; font-size:12px; font-weight:500;
+  font-variant-numeric:tabular-nums; text-decoration:none;
+}
+.modern-register .order-expand-panel .line-code-chip:hover { background:#e8f0fe; color:#1d5fa8; }
+.modern-register .order-expand-panel .line-stock { grid-column:3; grid-row:1; padding:0 8px 0 0; }
+.modern-register .order-expand-panel .fulfill-meter { grid-column:4; grid-row:1; padding:0 8px; }
+.modern-register .order-expand-panel .line-due-cell { grid-column:5; grid-row:1; padding:0 8px; min-width:0; }
+.modern-register .order-expand-panel .line-due-inherit { font-size:12px; color:#cbd5e1; }
+.modern-register .order-expand-panel .line-action { grid-column:6; grid-row:1; padding:0; }
+.modern-register .order-expand-panel .fulfill-item[data-movable] .move-grip { left:2px; }
+.modern-register .order-expand-panel .fulfill-item.is-line-closed .line-name-link { color:#7b8796; font-weight:500; }
+@media (max-width:960px) {
+  .modern-register .order-expand-panel { padding:10px 12px 12px 20px; }
+  .modern-register .order-expand-panel::before { left:10px; top:10px; bottom:12px; }
+  .modern-register .order-subtable-head { display:none; }
+  .modern-register .order-expand-panel .fulfill-item[data-movable] {
+    grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; padding:10px 12px !important;
+  }
+  .modern-register .order-expand-panel .line-spec { grid-column:1/-1; grid-row:1; padding:0 0 0 18px; }
+  .modern-register .order-expand-panel .line-main { grid-column:1; grid-row:2; padding:0 0 0 18px; }
+  .modern-register .order-expand-panel .line-stock { grid-column:1/-1; grid-row:3; padding:0 0 0 18px; }
+  .modern-register .order-expand-panel .fulfill-meter { grid-column:1; grid-row:4; justify-items:start; align-items:flex-start; padding:0 0 0 18px; }
+  .modern-register .order-expand-panel .line-due-cell { grid-column:1; grid-row:5; padding:0 0 0 18px; }
+  .modern-register .order-expand-panel .line-action { grid-column:2; grid-row:2/4; align-self:center; }
+}

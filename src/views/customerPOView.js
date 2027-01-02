@@ -60,7 +60,9 @@ function renderPoRow(data, p, opts = {}) {
   const firstItemName = m.lines.length ? (itemsMap.get(m.lines[0].Item_ID)?.Item_Name || m.lines[0].Item_Name || m.lines[0].Item_ID) : '';
   const extraCount = Math.max(0, m.lines.length - 1);
   const expandable = m.lines.length >= 2;
-  const expanded = expandable && Boolean(opts.expandedPoRows?.has?.(p.po.PO_ID));
+  const compactPreview = expandable && m.lines.length <= 3;
+  const autoExpandPo = Boolean(opts.autoExpandPoDefaults) && p.po.Status === 'Active' && !m.complete && compactPreview && m.overdueCount > 0;
+  const expanded = expandable && (opts.expandedPoRows?.has?.(p.po.PO_ID) || autoExpandPo);
   const isTemp = p.po.PO_Type === 'TEMP';
   const earliest = m.lines.map(l => l.Planned_Date).filter(Boolean).sort()[0] || '';
   const dateText = earliest ? `${earliest}${m.overdueCount ? ` · 逾期 ${m.overdue.length} 项` : ''}` : '未定交期';
@@ -119,8 +121,8 @@ export function renderCustomerPOView(data, state) {
   const scope = state.scope || 'ALL';
   const q = String(f.orderQuery || '').trim().toLowerCase();
   const autoExpandCompanies = !Array.isArray(f.expandedCompanies);
+  const autoExpandPoDefaults = !Array.isArray(f.expandedPoRows);
   const expanded = new Set(Array.isArray(f.expandedCompanies) ? f.expandedCompanies : []);
-  // Whitelist material details always default to collapsed — users click to expand.
   const expandedPoRows = new Set(Array.isArray(f.expandedPoRows) ? f.expandedPoRows : []);
   const showHistory = f.showCompletedPOs === true;
   const groups = companyPoGroups(data).filter(g => g.company.Partner_Name.toLowerCase().includes(q) || g.company.Partner_ID.toLowerCase().includes(q) || g.orders.some(x => [x.po.PO_No, x.po.Project_ID, x.po.Purpose_Background].filter(Boolean).join(' ').toLowerCase().includes(q) || rowItems(data, x.po.PO_ID).join(' ').toLowerCase().includes(q)));
@@ -169,8 +171,8 @@ export function renderCustomerPOView(data, state) {
         ${merged.length || hiddenComplete ? `<button type="button" class="ghost-btn sm po-history-link" data-toggle-po-history="1">${showHistory ? '收起历史' : `历史 (${merged.length + hiddenComplete})`}</button>` : ''}
       </header>
       ${open ? `<div class="po-company-body">
-        ${activeOrders.length ? activeOrders.map(x => renderPoRow(data, x, { expandedPoRows, showProject: showProjectInRow })).join('') : '<div class="po-empty-line">暂无进行中的订单</div>'}
-        ${showHistory && merged.length ? `<div class="po-merged-history">${merged.map(x => renderPoRow(data, x, { expandedPoRows, showProject: showProjectInRow })).join('')}</div>` : ''}
+        ${activeOrders.length ? activeOrders.map(x => renderPoRow(data, x, { expandedPoRows, autoExpandPoDefaults, showProject: showProjectInRow })).join('') : '<div class="po-empty-line">暂无进行中的订单</div>'}
+        ${showHistory && merged.length ? `<div class="po-merged-history">${merged.map(x => renderPoRow(data, x, { expandedPoRows, autoExpandPoDefaults, showProject: showProjectInRow })).join('')}</div>` : ''}
       </div>` : ''}
     </section>`;
   }).join('');

@@ -237,6 +237,18 @@ test('公司视图以统一树形表格平级展示正式与临时单，默认�
   assert.ok(history.includes('PO-X-20261201'));
 });
 
+test('公司视图对逾期风险且 2～3 项的活跃 PO 默认自动展开，无风险默认收起', () => {
+  const data = createMockData();
+  const cpo = data.Customer_PO.find(p => p.PO_ID === 'CPO-002');
+  for (const l of data.Customer_PO_Line.filter(x => x.PO_ID === cpo.PO_ID)) l.Planned_Date = '2020-01-01';
+  const autoHtml = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
+  assert.match(autoHtml, /data-toggle-po-items="CPO-002" aria-expanded="true"/);
+  assert.ok(autoHtml.includes('id="po-lines-CPO-002"'));
+  const manualCollapsed = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'], expandedPoRows: [] } });
+  assert.match(manualCollapsed, /data-toggle-po-items="CPO-002" aria-expanded="false"/);
+  assert.equal(manualCollapsed.includes('id="po-lines-CPO-002"'), false);
+});
+
 test('客户 PO 多物料白名单提供内联展开箭头，单项不显示，展开后列出全部物料与授权量', () => {
   const data = createMockData();
   const base = { expandedCompanies: ['PRT-001'], expandedPoRows: [] };

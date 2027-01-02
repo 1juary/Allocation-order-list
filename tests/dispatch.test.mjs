@@ -272,7 +272,7 @@ test('状态筛选按当前类别与搜索结果计数，展示 PO 和我司负�
   assert.match(html,/部分发货 \(1\)/);
   assert.match(html,/全部状态 \(1\)/);
   assert.match(html,/我司 DRI：/);
-  assert.match(html,/外部单号 · QA999/);
+  assert.match(html,/外部 · QA999/);
   assert.doesNotMatch(html,/PO · PO · QA999/);
   assert.match(html,/全部展开/);
 });
