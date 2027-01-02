@@ -1,7 +1,7 @@
 import {requirementLabel} from './reservations.js?v=reserve56';
 import {stockLabel} from './stockDimensions.js?v=reserve56';
-import {openLotCatalog} from './components/lotCatalog.js?v=lot62';
-import {openRevisionModal} from './components/revisionModal.js?v=rev57';
+import {openLotCatalog} from './components/lotCatalog.js?v=ux64';
+import {openRevisionModal} from './components/revisionModal.js?v=ux64';
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js?v=reserve56';
 import {bindLoanForm} from './components/loanForm.js?v=reserve56';
@@ -26,10 +26,10 @@ import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js?v=reserve56';
 import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=reserve56';
 import {openIssueNote,issueEligibility} from './components/issueNote.js?v=reserve56';
-import {openProduction} from './components/productionModal.js?v=reserve56';
+import {openProduction} from './components/productionModal.js?v=ux64';
 import {itemText, matches, resolveDeductLotTag, validateBatchDeductions, availableLots, inStockLots} from './search.js?v=reserve56';
 import { icon } from './icons.js';
-import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=drawer61';
+import { eligibleHandoverLine, openHandoverNote } from './components/handoverNote.js?v=ux64';
 import {pending,openReminder} from './components/reminder.js?v=prep1';
 import { recipeLines } from './bom.js';
 import { openRecipeEditor } from './components/bomEditor.js?v=scrap52';
@@ -37,20 +37,20 @@ import { businessDate, eligibleLine } from './dispatch.js?v=reserve56';
 import { openDelivery, reprintShipment } from './components/deliveryNoteModal.js?v=reserve56';
 import { initOrderSender, shipmentCorrections, missingSenderFields } from './senderInfo.js?v=drawer56';
 import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
-import { bindSubcontract } from './components/subcontractModal.js?v=reserve56';
+import { bindSubcontract } from './components/subcontractModal.js?v=ux64';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName, scrapRemaining } from './warehouse.js?v=scrap52';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=conv56';
-import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
-import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=reserve56';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=ux64';
+import { renderOrderPortalHtml } from './components/orderPortal.js?v=ux64';
+import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=ux64';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=ux64';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=reserve56';
+} from './components/orderModal.js?v=ux64';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -61,17 +61,17 @@ import {
 import { morphInnerHTML } from './morph.js';
 import { createStore, queueMatches } from './store.js?v=rev57';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
-import { renderDashboardView } from './views/dashboardView.js?v=reserve56';
-import { renderLedgerView } from './views/ledgerView.js?v=reserve56';
+import { renderDashboardView } from './views/dashboardView.js?v=ux64';
+import { renderLedgerView } from './views/ledgerView.js?v=ux64';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot62';
-import { renderOrdersView } from './views/ordersView.js?v=reserve56';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=ux64';
+import { renderOrdersView } from './views/ordersView.js?v=ux64';
 import { exportReport } from './shipmentReport.js?v=prep1';
-import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
+import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=ux64';
 import { syncBadge } from './syncState.js?sync46';
 import { createBackgroundSync, BACKGROUND_SYNC_INTERVAL_MS } from './backgroundSync.js?sync46';
 import { popoverPosition } from './components/filterPopover.js?v=drawer61';
-import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=prep1';
+import { renderCustomerPOFormHtml, bindCustomerPOForm, renderConversionFormHtml, bindConversionForm } from './components/customerPOModal.js?v=ux64';
 import { openShipmentOrdersForPo } from './customerPO.js?v=r7cpo1';
 
 const ROUTES = {
