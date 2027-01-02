@@ -76,8 +76,8 @@ function renderPoRow(data, p, opts = {}) {
     ref ? `参考 ${ref.PO_No}` : ''
   ].filter(Boolean).join(' · ');
   const typeTag = isTemp
-    ? `<span class="po-type-badge is-temp">TMP</span>`
-    : `<span class="po-type-badge is-formal">PO</span>`;
+    ? `<span class="po-type-badge is-temp">临时</span>`
+    : `<span class="po-type-badge is-formal">正式</span>`;
   const itemsSummary = expandable
     ? `<button type="button" class="po-items-toggle" data-toggle-po-items="${escapeHtml(p.po.PO_ID)}" aria-expanded="${expanded}" aria-controls="po-lines-${escapeHtml(p.po.PO_ID)}" aria-label="${expanded?'收起':'展开'} ${escapeHtml(p.po.PO_No)} 的 ${m.lines.length} 项白名单物料" title="${expanded?'收起':'展开'}全部白名单物料"><span>${escapeHtml(itemText || '无有效物料')}</span><i aria-hidden="true"></i></button>`
     : `<span>${escapeHtml(itemText || '无有效物料')}</span>`;

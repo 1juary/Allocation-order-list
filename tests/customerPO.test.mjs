@@ -231,7 +231,7 @@ test('公司视图以统一树形表格平级展示正式与临时单，默认�
   const data = createMockData();
   const html = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'] } });
   for (const text of ['按公司', '按订单平铺', '按出货单 ORD', 'PO-X-20261220', 'TMP-2612-01', '参考 PO-X-20261220', '新建出货单', '转正 / 合并']) assert.ok(html.includes(text), text);
-  assert.ok(html.includes('class="po-type-badge is-formal">PO</span>')); assert.ok(html.includes('class="po-type-badge is-temp">TMP</span>')); assert.equal((html.match(/class="po-row po-row-head"/g) || []).length, 1); assert.equal(html.includes('<span>项目</span>'), false); assert.equal(html.includes('class="po-company-actions"'), false); assert.equal(html.includes('class="po-expand-panel"'), false); assert.ok(html.includes('历史 (1)'));
+  assert.ok(html.includes('class="po-type-badge is-formal">正式</span>')); assert.ok(html.includes('class="po-type-badge is-temp">临时</span>')); assert.equal((html.match(/class="po-row po-row-head"/g) || []).length, 1); assert.equal(html.includes('<span>项目</span>'), false); assert.equal(html.includes('class="po-company-actions"'), false); assert.equal(html.includes('class="po-expand-panel"'), false); assert.ok(html.includes('历史 (1)'));
   assert.equal(html.includes('PO-X-20261201'), false);
   const history = renderCustomerPOView(data, { scope: 'ALL', filters: { expandedCompanies: ['PRT-001'], showCompletedPOs: true } });
   assert.ok(history.includes('PO-X-20261201'));
