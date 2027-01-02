@@ -170,7 +170,7 @@ export function renderLedgerView(data, state) {
             ${r.Business_Type==='SCRAP_DISPOSAL'?'已处置':scrap||r.Location_Holder==='报废仓'||scrapReversal?
               `${receipt===r&&left>0&&!isReversed?`<button type="button" class="sm" data-dispose-scrap="${escapeHtml(r.Ledger_ID)}">处置（余 ${left}）</button>`:''}
                ${!isReversed&&receipt&&left===Number(receipt.Qty_Delta)?`<button type="button" class="sm" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}">整组冲销</button>`:isReversed?'已冲销':left===0?'已处置':'已部分处置'}`:`
-            <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="修正备注、来源或批次标签">改备注</button>
+            <button type="button" class="row-action-btn" data-edit-ledger="${escapeHtml(r.Ledger_ID)}" title="只修正来源渠道或说明文字">改备注</button>
             ${!isReversed
               ? `<button type="button" class="row-action-btn" data-reverse-ledger="${escapeHtml(r.Ledger_ID)}" title="生成反向红字冲销凭证并回退单据进度">冲销</button>`
               : `<span class="mono muted" style="font-size:11px;align-self:center;">已冲销</span>`}`}`}

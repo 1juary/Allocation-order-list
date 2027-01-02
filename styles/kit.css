@@ -309,7 +309,7 @@ dialog :is(select, input:not([type=checkbox],[type=radio])) { text-overflow:elli
   #master-item-form .item-bom-row .ib-opt { grid-column:2/-1; }
   #master-item-form .item-bom-row :is(.ib-supply,.ib-notes) { grid-column:1/-1; }
 }
-.order-line-row {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 60px 134px 30px!important}
+.order-line-row {grid-template-columns:minmax(0,1.5fr) 60px 134px 30px!important}
 @media(min-width:761px) {
   body.rail-mini {--sidebar-width:68px}
   .rail-mini .sidebar {padding-inline:8px}
@@ -433,7 +433,7 @@ dialog.center-modal:has(#new-order-form) {
   max-width: 980px !important;
 }
 .order-line-row {
-  grid-template-columns: minmax(320px, 2.4fr) minmax(160px, 1.1fr) 72px 136px 28px !important;
+  grid-template-columns: minmax(320px, 2.4fr) 72px 136px 28px !important;
 }
 
 select.is-placeholder {

@@ -1,4 +1,4 @@
-import {openLotCatalog} from './components/lotCatalog.js?v=lot57';
+import {openLotCatalog} from './components/lotCatalog.js?v=lot58';
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=drawer61';
@@ -9,15 +9,16 @@ import './components/drawerHelp.js?v=drawer61';
 import {bindDestination,bindReturn} from './routing.js?v=drawer62';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {rememberOutboundRows, composeOutboundRows} from './outboundDraft.js';
-import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=lot57';
+import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=lot58';
 import {listDrafts, saveDraft, removeDraft} from './formDrafts.js?v=r3fix1';
-import {bindReceiptLinks} from './components/receiptLinks.js?v=lot57';
-import {bindInboundAttributes,readInboundAttributes} from './inboundAttributes.js?v=lot57';
+import {bindReceiptLinks} from './components/receiptLinks.js?v=lot58';
+import {bindInboundAttributes,readInboundAttributes} from './inboundAttributes.js?v=lot58';
+import {syncStockLotSelect} from './stockLots.js?v=lot58';
 import {holderStock} from './shipping.js';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=sort36';
 import {bindOrderSequence,reorder} from './orderSequence.js?v=sort36';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
-import {beginWrite,rememberForm,writeSource} from './writeFeedback.js?v=lot57';
+import {beginWrite,rememberForm,writeSource} from './writeFeedback.js?v=lot58';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js?v=prep4';
 import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=drawer62';
@@ -36,17 +37,17 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName, scrapRemaining } from './warehouse.js?v=scrap52';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=lot57';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=lot58';
 import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=lot57';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=lot58';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=lot57';
+} from './components/orderModal.js?v=lot58';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -55,12 +56,12 @@ import {
   parseNum
 } from './model.js?v=scrap52';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=lot57';
+import { createStore, queueMatches } from './store.js?v=lot58';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=scrap52';
 import { renderLedgerView } from './views/ledgerView.js?v=scrap52';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot57';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot58';
 import { renderOrdersView } from './views/ordersView.js?v=scrap52';
 import { exportReport } from './shipmentReport.js?v=prep1';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';
@@ -913,6 +914,10 @@ function bindActionDrawerForm(tab, container, dlg) {
   const syncRowDeductTag = (itemId, tagInput, preferred = '') => {
     if (!tagInput) return;
     const loc = currentDeductLoc();
+    if(tagInput.tagName==='SELECT'){
+      syncStockLotSelect(tagInput,stockData(),itemId,loc,preferred||tagInput.value||'');
+      return;
+    }
     tagInput.placeholder = deductTagPlaceholder(stockData(), itemId, loc);
     if (tab === 'outbound' && form.querySelector('[name="Auto_Zero_In"]')?.checked) return;
     if (tab === 'transfer' && form.querySelector('#tr-type')?.value === '401_ADJUST') {tagInput.placeholder='变体 / 批次（选填）';return;}
@@ -2017,21 +2022,14 @@ function openContactModal(defaultPartnerId = '', editContact = null) {
 }
 
 function openEditLedgerMetaModal(row) {
-  const personal=row.Location_Holder==='个人借用仓'||(row.Movement_Group_ID &&
-    store.state.data.Inventory_Ledger.some(r=>r.Movement_Group_ID===row.Movement_Group_ID && r.Location_Holder==='个人借用仓'));
   const it = (store.state.data.Item_Master || []).find(i => i.Item_ID === row.Item_ID);
   openCenterModal(
     'LEDGER AUDIT · META FIX',
-    `修正流水备注与批次标签 · ${row.Ledger_ID}`,
+    `修正流水来源与说明 · ${row.Ledger_ID}`,
     `
     <form class="form-stack">
-      <p class="callout">为确保库存勾稽可审计，本窗口仅修正<strong>批次标签、来源渠道与备注说明</strong>；若数量或物料录错，请使用「红字冲销」生成对冲流水。</p>
+      <p class="callout">本窗口只修正<strong>来源渠道与说明文字</strong>。历史规格备注、库存分类、保管人或领用人都在入库或对应业务发生时写入，不能在这里修改；数量或物料录错请使用「红字冲销」。</p>
       <div class="muted mono" style="font-size:12px;">${escapeHtml(row.Txn_Date)} · ${escapeHtml(it?.Item_Name || row.Item_ID)} · 数量变动: <strong>${parseNum(row.Qty_Delta) > 0 ? '+' + parseNum(row.Qty_Delta) : parseNum(row.Qty_Delta)}</strong></div>
-      <div class="form-grid">
-        <label class="field"><span>变体 / 批次标签（常规留空）</span><input data-suggest="tag" data-item-id="${escapeHtml(row.Item_ID)}" name="Lot_Spec_Tag" ${personal?'readonly':''} value="${escapeHtml(cleanLotTag(row.Lot_Spec_Tag))}" placeholder="常规留空"></label>
-        <label class="field"><span>领用人 / 保管责任人</span><input data-suggest="holder" name="Holder_Person" ${personal?'readonly':''} value="${escapeHtml(row.Holder_Person || '')}" placeholder="如 王琴 / 陆逸"></label>
-      </div>
-      ${personal?'<small>如需更正个人借用的批次或领用人，请冲销后重新调拨。</small>':''}
       <label class="field"><span>来源渠道 (Source_Channel)</span><input data-suggest="source" name="Source_Channel" value="${escapeHtml(row.Source_Channel || '')}"></label>
       <label class="field"><span>备注说明 (Notes)</span><textarea name="Notes">${escapeHtml(row.Notes || '')}</textarea></label>
       <div class="dialog-actions"><button type="submit" class="primary">保存凭证备注修正</button></div>
@@ -2044,13 +2042,11 @@ function openEditLedgerMetaModal(row) {
         try {
           await store.mutate('updateLedgerMeta', {
             Ledger_ID: row.Ledger_ID,
-            Lot_Spec_Tag: d.Lot_Spec_Tag,
-            Holder_Person: d.Holder_Person,
             Source_Channel: d.Source_Channel,
             Notes: d.Notes
           }, '修正流水备注', { requestId: reqId });
           dlg.close();
-          toast(`已更新凭证 ${row.Ledger_ID} 备注与批次信息`, 'success');
+          toast(`已更新凭证 ${row.Ledger_ID} 来源与说明`, 'success');
           return true;
         } catch (err) {
           toast(err.message, 'error');

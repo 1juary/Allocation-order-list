@@ -379,12 +379,6 @@ export function renderOrderModalHtml(data, initialCat = 'RD_SAMPLE', options = {
           ).join('')}
         </div>
         <small id="ord-item-policy-hint" class="callout" hidden></small>
-        <div class="quick-chips" id="spec-quick-chips" ${policy.showVariantChips?'':'hidden'}>
-          <span class="micro-label muted" style="align-self:center;">快捷填入微变体:</span>
-          <button type="button" data-spec-chip="已校准">已校准</button>
-          <button type="button" data-spec-chip="未校准">未校准</button>
-          <button type="button" data-spec-chip="组装成品">组装成品</button>
-        </div>
       </div>
 
       <label class="field purpose-field">
@@ -421,12 +415,13 @@ export function renderOrderLineInputRow(data, line = {}, invMap = null, fallback
   return `
     <div class="bom-edit-row order-line-row" data-movable=""
          data-line-id="${escapeHtml(line.Order_Line_ID || '')}"
-         data-fulfilled="${escapeHtml(line.Fulfilled_Qty ?? 0)}">
+         data-fulfilled="${escapeHtml(line.Fulfilled_Qty ?? 0)}"
+         data-legacy-spec="${escapeHtml(line.Spec_Variant || '')}">
       ${grip("移动订单物料")}<select data-lookup="item" data-initial-item="${escapeHtml(line.Item_ID||'')}" class="ol-item ${!hasItem ? 'is-placeholder' : ''}" required>${itemOpts}</select>
-      <input data-suggest="spec" class="ol-spec" placeholder="规格微变体 / 备注 (选填)" value="${escapeHtml(line.Spec_Variant || '')}">
       <input class="ol-qty" type="number" min="${Math.max(1,parseNum(line.Fulfilled_Qty)||0)}" step="1" value="${escapeHtml(line.Requested_Qty || 1)}" required title="需求数量${hasFulfilled?'（已履约 '+parseNum(line.Fulfilled_Qty)+'，不可低于该数量）':''}">
       <input class="ol-date" type="date" required autocomplete="off" value="${escapeHtml(lineDate)}" title="本行计划交货日期（分批交货可逐行修改）">
       <button type="button" class="ghost-btn sm btn-del-ol-row" ${removeLocked ? `disabled title="${persisted ? '已保存明细不可直接删除，请在订单详情使用“取消未交数量”' : '已有收发流水，不可移除'}"` : 'title="移除未保存的新增行"'}>${icon('close')}</button>
+      ${line.Spec_Variant?`<small class="ol-legacy-note muted" style="grid-column:1/-1">历史规格备注只读：${escapeHtml(line.Spec_Variant)}。新订单不再填写或匹配旧备注。</small>`:''}
       ${hasFulfilled?`<small style="grid-column:1/-1" class="muted">已履约 ${parseNum(line.Fulfilled_Qty)}，需求请填含已履约数量的总数，不能更换物料。</small>`:''}
     </div>
   `;
@@ -515,31 +510,6 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   const iiType = form.querySelector('#ii-type');
   const iiUnit = form.querySelector('#ii-unit');
   const iiErr = form.querySelector('#ii-err');
-
-  let lastFocusedSpec = null;
-  function updateSpecTarget() {
-    const row = lastFocusedSpec?.closest('.order-line-row');
-    const label = form.querySelector('#spec-quick-chips span');
-    if(label)label.textContent = row && linesWrap.contains(row)
-      ? '规格 · '+(row.querySelector('.ol-item').value||'未选物料') : '先选择规格栏';
-  }
-
-  linesWrap.addEventListener('focusin', e => {
-    if (e.target.classList.contains('ol-spec')) {lastFocusedSpec = e.target; updateSpecTarget();}
-  });
-
-  form.querySelector('#spec-quick-chips')?.addEventListener('click', e => {
-    const btn = e.target.closest('[data-spec-chip]');
-    if (!btn) return;
-    const target = lastFocusedSpec && linesWrap.contains(lastFocusedSpec)
-      ? lastFocusedSpec : linesWrap.querySelectorAll('.ol-spec').length===1 ? linesWrap.querySelector('.ol-spec') : null;
-    if(!target){alert('请先点击要填写的物料规格栏');return;}
-    if(target.value.trim() && target.value!==btn.dataset.specChip &&
-      !confirm('将 '+(target.closest('.order-line-row').querySelector('.ol-item').value||'本行')+' 的规格「'+target.value+'」替换为「'+btn.dataset.specChip+'」？'))return;
-    target.value = btn.dataset.specChip;
-    target.dispatchEvent(new Event('input',{bubbles:true}));
-    target.focus();
-  });
 
   // Do not carry a different contract's receipts into the next transaction.
   let previousCategory = catSel.value, previousPartner = ptnSel.value, previousPO = poSel.value;
@@ -657,7 +627,6 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     const stageStatusRow=form.querySelector('#ord-stage-status-row'),stageWrap=form.querySelector('#ord-stage-field'),stageSel=form.elements.Stage,stageLabel=form.querySelector('#ord-stage-label');
     if(stageStatusRow)stageStatusRow.hidden=!stageStatus.visible; if(stageWrap)stageWrap.hidden=!stageStatus.showStage; if(stageSel)stageSel.disabled=!stageStatus.showStage; if(stageLabel&&policy.stageLabel)stageLabel.textContent=policy.stageLabel;
     if(status){status.closest('label').hidden=!stageStatus.showStatus;status.disabled=!stageStatus.showStatus;}
-    const chips=form.querySelector('#spec-quick-chips'); if(chips)chips.hidden=!policy.showVariantChips;
     form.querySelector('#prod-fields').hidden=!prod;
     const productionLoc=form.elements.Production_Location;
     productionLoc.disabled=!prod;
@@ -766,7 +735,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
   // 静默写成没有取消日志的 Cancelled 占位记录。
   form.querySelector('#btn-clear-ord-lines')?.addEventListener('click', () => {
     const entered=[...linesWrap.querySelectorAll('.order-line-row')].filter(row=>!row.dataset.lineId &&
-      (row.querySelector('.ol-item').value||row.querySelector('.ol-spec').value||row.querySelector('.ol-qty').value!=='1'));
+      (row.querySelector('.ol-item').value||row.querySelector('.ol-qty').value!=='1'));
     if(entered.length&&!confirm('清空 '+entered.length+' 条新增物料及其数量、规格和日期？草稿也会同步更新。'))return;
     linesWrap.querySelectorAll('.order-line-row').forEach(row => {
       if (row.dataset.lineId || parseNum(row.dataset.fulfilled || 0) > 0) return;
@@ -783,13 +752,9 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     if (e.target.classList.contains('ol-item')) {
       const field=e.target, row=field.closest('.order-line-row');
       if(!form.dataset.restoringDraft && field.dataset.initialItem && field.dataset.initialItem!==field.value) {
-        const spec=row.querySelector('.ol-spec');
         if(Number(row.dataset.fulfilled)>0){field.value=field.dataset.initialItem;alert('已有履约记录，不能替换原物料。请新增明细行。');return;}
-        if(spec.value && !confirm('更换物料将清空上一物料的规格，继续吗？')) {field.value=field.dataset.initialItem;return;}
-        spec.value='';
       }
       field.dataset.initialItem=field.value;
-      updateSpecTarget();
       e.target.classList.toggle('is-placeholder', !e.target.value);
     }
   });
@@ -937,7 +902,6 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
       if(sel.value&&!avail.has(sel.value)){
         sel.value='';sel.dataset.initialItem='';sel.classList.add('is-placeholder');
         row.querySelector('.ol-qty').value='1';
-        row.querySelector('.ol-spec').value='';
         row.querySelector('.ol-date').value=plannedInput.value;
       }
     }
@@ -1074,7 +1038,6 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
     linesWrap.insertAdjacentHTML('beforeend', renderOrderLineInputRow(data, {}, null, plannedInput?.value || ''));
     if(catSel.value==='PRODUCTION'){linesWrap.lastElementChild.dataset.planEdited='1';productionPlanHint();}
     if(catSel.value==='SUBCONTRACT')syncLineItemPolicy();
-    lastFocusedSpec=null; updateSpecTarget();
     syncPoWhitelist();
   });
 
@@ -1128,7 +1091,7 @@ export function bindDynamicOrderModal(modalBody, data, onSave, extraHandlers = {
         return {
           ...(row.dataset.lineId ? { Order_Line_ID: row.dataset.lineId } : {}),
           Item_ID: row.querySelector('.ol-item').value,
-          Spec_Variant: row.querySelector('.ol-spec').value.trim(),
+          Spec_Variant: row.dataset.legacySpec || '',
           Requested_Qty: req,
           Fulfilled_Qty: ful,
           Planned_Date: row.querySelector('.ol-date').value,

@@ -5,7 +5,8 @@ import { businessDate } from '../dispatch.js';
 import { buildIndex, cleanLotTag, computeInventoryModel, escapeHtml, parseNum } from '../model.js?v=prep1';
 import { inStockLots, resolveDeductLotTag } from '../search.js?v=prep1';
 import { fixedLocations, resolveFixedLocation, scrapEnabled } from '../warehouse.js?v=scrap52';
-import {renderInboundAttributes} from '../inboundAttributes.js?v=lot57';
+import {renderInboundAttributes} from '../inboundAttributes.js?v=lot58';
+import {stockLotOptions} from '../stockLots.js?v=lot58';
 
 function todayStr() {
   return businessDate();
@@ -35,9 +36,7 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
   const resolvedTag = isDeduct && hasItem && loc
     ? resolveDeductLotTag(data, row.Item_ID, loc, row.Lot_Spec_Tag || '')
     : cleanLotTag(row.Lot_Spec_Tag);
-  const tagPh = isDeduct
-    ? deductTagPlaceholder(data, row.Item_ID, loc)
-    : '入库备注（自由文本，选填）';
+  const tagPh = '入库备注（自由文本，选填）';
   const placeholderOpt = `<option value="" ${!hasItem ? 'selected' : ''}>— 请选择物料 —</option>`;
   const itemOpts = placeholderOpt + (data.Item_Master || []).filter(i=>i.Item_Type!=='KIT').map(i =>
     `<option value="${escapeHtml(i.Item_ID)}" ${row.Item_ID === i.Item_ID ? 'selected' : ''}>${escapeHtml(i.Item_ID)} · ${escapeHtml(i.Item_Name)}${i.Drawing_Number?' · '+escapeHtml(i.Drawing_Number):''}</option>`
@@ -51,7 +50,9 @@ export function renderParcelItemRow(data, row = {}, invMap = null, opts = {}) {
          data-ref-line="${escapeHtml(row.Ref_Order_Line_ID || '')}">
       ${materialLine({
         item: `<select aria-label="物料" data-lookup="item" class="pi-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}" required>${itemOpts}</select>`,
-        lot: `<input aria-label="${isDeduct?'变体或批次':'入库备注'}" data-suggest="tag" ${isDeduct ? 'data-tag-deduct="1"' : ''} class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(!isDeduct?(row.Receipt_Note||row.Lot_Spec_Tag||''):resolvedTag)}">`,
+        lot: isDeduct
+          ? `<select aria-label="扣减库存记录" class="pi-tag">${stockLotOptions(data,row.Item_ID,loc,row.Lot_Spec_Tag||'')}</select>`
+          : `<input aria-label="入库备注" class="pi-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(row.Receipt_Note||row.Lot_Spec_Tag||'')}">`,
         quantity: `<input aria-label="数量" class="pi-qty" type="number" min="1" step="1" value="${escapeHtml(row.Qty ?? 1)}" required title="数量">`,
         remove: `<button type="button" class="ghost-btn sm btn-del-parcel-row" title="从本包裹移除此行">${icon('close')}</button>`
       })}
@@ -346,10 +347,6 @@ export function renderActionDrawer(tab, data, prefill = {}) {
               <span>完工日期 *</span>
               <input type="date" name="Txn_Date" value="${todayStr()}" required>
             </label>
-            <label class="field">
-              <span>产出变体 / 批次<small class="optional">（选填）</small></span>
-              <input data-suggest="tag" name="Lot_Spec_Tag" placeholder="变体 / 批次（选填）">
-            </label>
             <div class="field"><label for="assy-qty">本次完工数量 *</label>
 
               ${stepper(`<input type="number" name="Produce_Qty" id="assy-qty" min="1" step="1" value="1" required>`)}
@@ -459,8 +456,8 @@ export function renderActionDrawer(tab, data, prefill = {}) {
   const initToLoc = selectedOrderEntry ? selectedOrderEntry.toLoc : '';
   const initHolder = selectedOrderEntry ? selectedOrderEntry.holder : (prefill.Holder_Person || '');
   const needHolder = initToLoc === '个人借用仓' || initFromLoc === '个人借用仓';
-  const initTrTag = initFromLoc ? resolveDeductLotTag(data, initTrItemId, initFromLoc, firstLinked?.Lot_Spec_Tag ?? prefill.Lot_Spec_Tag ?? '') : cleanLotTag(prefill.Lot_Spec_Tag);
-  const initTrTagPh = deductTagPlaceholder(data, initTrItemId, initFromLoc);
+  const initTrTag = initFromLoc ? resolveDeductLotTag(data, initTrItemId, initFromLoc, firstLinked?.Lot_Spec_Tag ?? prefill.Lot_Spec_Tag ?? '') : '';
+  const initTrOptions = initFromLoc ? stockLotOptions(data,initTrItemId,initFromLoc,initTrTag) : '<option value="__CHOOSE_LOC__">请先选择调出仓位</option>';
   const firstCap = firstLinked?.Max_Qty || '';
   const firstCapHint = firstLinked
     ? `上限 ${firstLinked.Max_Qty}`
@@ -501,7 +498,7 @@ export function renderActionDrawer(tab, data, prefill = {}) {
             <div class="tr-extra-row tr-primary-row" data-material-line data-movable="">
       ${materialLine({
         item: `<select aria-label="目标物料" data-lookup="item" name="Item_ID" id="tr-item-id" class="tr-item ${!initTrItemId ? 'is-placeholder' : ''}" required title="${escapeHtml(itemsById[initTrItemId]?.Item_Name || '')}">${trItemOptions}</select>`,
-        lot: `<label class="tr-lot-field"><input aria-label="变体或批次" data-suggest="tag" data-tag-deduct="1" name="Lot_Spec_Tag" id="tr-tag" placeholder="${escapeHtml(initTrTagPh)}" value="${escapeHtml(initTrTag)}"></label>`,
+        lot: `<label class="tr-lot-field"><select aria-label="扣减库存记录" name="Lot_Spec_Tag" id="tr-tag">${initTrOptions}</select></label>`,
         quantity: `<input aria-label="数量" type="number" name="Qty" id="tr-qty" step="1" min="1" ${firstCap ? `max="${firstCap}" data-order-max="${firstCap}" value="${escapeHtml(firstLinked.Qty)}"` : ''} autocomplete="off" placeholder="数量" required>`,
         remove: `<button type="button" class="line-remove" id="tr-remove-primary" title="隐藏此目标物料栏">移除</button>`,
         limits: `<span class="sr-only" id="tr-qty-label">变动数量 <span class="req-star">*</span></span><small id="tr-qty-note" hidden>盘亏填负数</small><small id="tr-qty-cap" class="mono" style="color:var(--cobalt);font-weight:600;" ${firstCapHint ? '' : 'hidden'}>${escapeHtml(firstCapHint)}</small>`
@@ -570,7 +567,7 @@ export function renderAssyComponentRow(data, comp = {}, location = '主仓库') 
     <div class="bom-edit-row" data-material-line data-movable="">
       ${materialLine({
         item: `<select aria-label="物料" data-lookup="item" required class="comp-item ${!hasItem ? 'is-placeholder' : ''}" title="${escapeHtml(selectedLabel)}">${opts}</select>`,
-        lot: `<input aria-label="变体或批次" data-suggest="tag" data-tag-deduct="1" class="comp-tag" placeholder="${escapeHtml(tagPh)}" value="${escapeHtml(resolvedTag)}">`,
+        lot: `<select aria-label="扣减库存记录" class="comp-tag">${stockLotOptions(data,comp.Item_ID,location,comp.Lot_Spec_Tag||'')}</select>`,
         quantity: `<input aria-label="数量" class="comp-qty" type="number" min="1" step="1" required value="${escapeHtml(comp.Qty || 1)}">`,
         remove: `<button type="button" class="ghost-btn sm btn-del-assy-row" title="移除此行">${icon('close')}</button>`
       })}

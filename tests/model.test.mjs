@@ -552,8 +552,8 @@ test('O1-O6: order lifecycle edit/convert/settle, smart partner->contact & stock
       Payment_Amount: 15000
     },
     lines: [
-      { Order_Line_ID: 'OL-TM-1', Item_ID: 'ITM-001', Spec_Variant: '标准版', Requested_Qty: 5, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' },
-      { Order_Line_ID: 'OL-TM-2', Item_ID: 'ITM-003', Spec_Variant: '标准固件', Requested_Qty: 10, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' }
+      { Order_Line_ID: 'OL-TM-1', Item_ID: 'ITM-001', Requested_Qty: 5, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' },
+      { Order_Line_ID: 'OL-TM-2', Item_ID: 'ITM-003', Requested_Qty: 10, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' }
     ]
   });
 
@@ -758,7 +758,7 @@ test('Full 9-Table CRUD: sequential IDs, composite Item+BOM modal, shipment trac
   // 4) INTERNAL order + 202_INTERNAL_MOVE automatically fulfills Order_Line and closes Order_Master
   const intOrdRes = await store.mutate('saveOrder', {
     order: { Order_Category: 'INTERNAL', Project_ID: 'Project-Alpha', Partner_ID: 'PRT-005', Our_DRI: '孙工', Purpose_Background: '领用测试', Status: 'Open' },
-    lines: [{ Item_ID: 'ITM-005', Spec_Variant: '标准端子', Requested_Qty: 2, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' }]
+    lines: [{ Item_ID: 'ITM-005', Requested_Qty: 2, Fulfilled_Qty: 0, Planned_Date: '2026-12-20', Line_Status: 'Open' }]
   });
   const newIntOrderId = intOrdRes.result.order.Order_ID;
   const newIntLine = data.Order_Line.find(l => l.Order_ID === newIntOrderId);

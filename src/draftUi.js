@@ -67,7 +67,6 @@ export function captureDraftSnapshot(form, kind) {
       Item_ID: row.querySelector('.ol-item')?.value || '',
       generated: Boolean(row.dataset.planSignature),
       manualQty: row.dataset.planEdited==='1',
-      Spec_Variant: row.querySelector('.ol-spec')?.value ?? '',
       Requested_Qty: row.querySelector('.ol-qty')?.value ?? '',
       Planned_Date: row.querySelector('.ol-date')?.value || ''
     }));
@@ -173,10 +172,9 @@ function restoreAssembly(form, records) {
 function restoreOrderLines(form, records) {
   const rows = ensureRows(form, '#ord-lines-wrap', '.order-line-row', '#btn-add-order-line', Math.max(1, records.length));
   rows.forEach((row, i) => {
-    const rec = records[i] || { Item_ID: '', Spec_Variant: '', Requested_Qty: '', Planned_Date: form.querySelector('#ord-planned-date')?.value || '' };
+    const rec = records[i] || { Item_ID: '', Requested_Qty: '', Planned_Date: form.querySelector('#ord-planned-date')?.value || '' };
     const item = row.querySelector('.ol-item');
     if (item) { item.value = rec.Item_ID || ''; item.classList.toggle('is-placeholder', !item.value); fire(item); }
-    const spec = row.querySelector('.ol-spec'); if (spec) spec.value = rec.Spec_Variant ?? '';
     const qty = row.querySelector('.ol-qty'); if (qty) qty.value = rec.Requested_Qty ?? '';
     const date = row.querySelector('.ol-date'); if (date) { date.value = rec.Planned_Date || ''; if (date.value !== (form.querySelector('#ord-planned-date')?.value || '')) date.dataset.individual = '1'; }
   });

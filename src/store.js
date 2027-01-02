@@ -2,8 +2,8 @@ import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scra
 import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js?v=po52';
-import {createWriteLane} from './writeLane.js?v=lot57';
-import {planLotCatalog} from './lotRules.js?v=lot57';
+import {createWriteLane} from './writeLane.js?v=lot58';
+import {planLotCatalog} from './lotRules.js?v=lot58';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';
@@ -273,6 +273,7 @@ export function createStore(onChange, options = {}) {
     const today = businessDate();
 
     if(action==='recordProduction'){
+      if(['finish','finishReturn'].includes(payload.op)&&String(payload.tag||'').trim())throw Error('生产完工产出不再手工填写旧规格备注');
       const d=state.data, o=d.Order_Master.find(o=>o.Order_ID===payload.order);
       if(!o||Number(o.Record_Version||1)!==Number(payload.version))throw Error('请刷新生产单');
       const plan=planProduction(d,payload,createRequestId('PROD'));
@@ -527,6 +528,10 @@ export function createStore(onChange, options = {}) {
         for (const line of payload.lines) {
           const lid = line.Order_Line_ID || nextLocalSeqId(state.data.Order_Line, 'Order_Line_ID', 'OL');
           const lIdx = state.data.Order_Line.findIndex(l => l.Order_Line_ID === lid);
+          const originalLine=lIdx>=0?state.data.Order_Line[lIdx]:null;
+          const legacySpec=String(originalLine?.Spec_Variant||'').trim(),proposedSpec=String(line.Spec_Variant||'').trim();
+          if(originalLine?proposedSpec&&proposedSpec!==legacySpec:Boolean(proposedSpec))
+            throw Error('旧规格微变体已停用：新订单不能填写，历史明细只能保留原只读备注');
           const req = line.Line_Status==='Cancelled' && line.Requested_Qty===0 ? 0 : Math.max(1, parseNum(line.Requested_Qty || 1));
           const ful = parseNum(line.Fulfilled_Qty ?? (lIdx >= 0 ? state.data.Order_Line[lIdx].Fulfilled_Qty : 0));
           const computedStatus = line.Line_Status === 'Cancelled'
@@ -539,6 +544,7 @@ export function createStore(onChange, options = {}) {
             Order_ID: oid,
             Requested_Qty: req,
             Fulfilled_Qty: ful,
+            Spec_Variant: legacySpec,
             Line_Status: computedStatus
           };
           if (savedOrder.PO_ID) {
@@ -687,6 +693,7 @@ export function createStore(onChange, options = {}) {
     }
 
     if (action === 'recordAssembly') {
+      if(String(payload.Lot_Spec_Tag||'').trim())throw Error('组装完工不再手工填写旧规格备注');
       const batchId = 'ASSY-' + (payload.Txn_Date || today).replace(/-/g, '') + '-' + String(state.data.Inventory_Ledger.length+1).padStart(6,'0');
       for (const comp of (payload.Components || [])) {
         state.data.Inventory_Ledger.push({
@@ -771,17 +778,8 @@ export function createStore(onChange, options = {}) {
     if (action === 'updateLedgerMeta') {
       const target = (state.data.Inventory_Ledger || []).find(r => r.Ledger_ID === payload.Ledger_ID);
       if (!target) throw new Error(`未找到流水凭证: ${payload.Ledger_ID}`);
-      if (payload.Lot_Spec_Tag !== undefined) target.Lot_Spec_Tag = cleanLotTag(payload.Lot_Spec_Tag);
-      if (payload.Holder_Person !== undefined) {
-        target.Holder_Person = String(payload.Holder_Person || '').trim();
-        if (target.Movement_Type === '202_INTERNAL_MOVE' && target.Movement_Group_ID) {
-          (state.data.Inventory_Ledger || []).forEach(other => {
-            if (other !== target && other.Movement_Group_ID === target.Movement_Group_ID) {
-              other.Holder_Person = target.Holder_Person;
-            }
-          });
-        }
-      }
+      if(payload.Lot_Spec_Tag!==undefined&&cleanLotTag(payload.Lot_Spec_Tag)!==cleanLotTag(target.Lot_Spec_Tag))throw Error('历史规格备注只在入库时写入，不能通过改备注修改');
+      if(payload.Holder_Person!==undefined&&String(payload.Holder_Person||'').trim()!==String(target.Holder_Person||'').trim())throw Error('保管人或领用人不能通过改备注修改，请使用调拨或借还业务');
       if (payload.Source_Channel !== undefined) target.Source_Channel = String(payload.Source_Channel || '').trim();
       if (payload.Notes !== undefined) target.Notes = String(payload.Notes || '').trim();
       return { updated: true, Ledger_ID: payload.Ledger_ID };

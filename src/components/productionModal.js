@@ -49,7 +49,6 @@ export async function openProduction(store,open,toast,id){
       <label class="field">业务日期<input type="date" name="date" required value="${businessDate()}"></label></div>
       <div data-output hidden class="form-grid"><label class="field">完工入主仓<select name="output" data-lookup="item"><option value="">选择半成品或成品</option>${data.Item_Master.filter(i=>['SEMI','FG'].includes(i.Item_Type)&&i.Status!=='Deprecated').map(i=>`<option value="${h(i.Item_ID)}" ${i.Item_ID===order.Output_Item_ID?'selected':''}>${name(i.Item_ID)}</option>`).join('')}</select></label>
       <label class="field">本次完工入主仓数量<input name="qty" required type="number" min="1" step="1" value="1"></label>
-      <label class="field">产出批次<input name="tag" data-suggest="tag" value="" placeholder="常规留空"></label>
       <button type="button" data-bom>按配方重新计算</button></div>
       <div class="callout" data-help></div>
       <div data-manual-wrap hidden><label><input type="checkbox" data-manual> 不按组合材料包计算，手动填写耗用</label></div>

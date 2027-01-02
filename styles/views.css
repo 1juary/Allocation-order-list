@@ -1047,7 +1047,7 @@ dialog.center-modal:has(#new-order-form) {
   max-width: 780px;
 }
 .order-line-row {
-  grid-template-columns: minmax(175px, 1.55fr) minmax(120px, 1.05fr) 66px 132px 28px !important;
+  grid-template-columns: minmax(175px, 1.55fr) 66px 132px 28px !important;
 }
 .order-line-row .ol-date {
   min-width: 0;

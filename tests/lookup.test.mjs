@@ -57,7 +57,9 @@ test('all order categories and operational drawers support searchable references
   for(const tab of ['inbound','outbound','assembly','transfer']){
     const html=renderActionDrawer(tab,d);
     assert.match(html,/data-lookup="item"/);
-    assert.match(html,/data-suggest="tag"/);
+    assert.equal(html.includes('data-suggest="tag"'),false,'旧规格备注不再使用自由输入或历史联想');
+    if(tab==='inbound')assert.match(html,/aria-label="入库备注"/);
+    else if(tab!=='assembly')assert.match(html,/<select[^>]*class="pi-tag"|<select[^>]*id="tr-tag"/);
     if(tab!=='transfer')assert.match(html,/data-pick-many/);
   }
 });
@@ -97,7 +99,7 @@ test('deduction batch tags auto-fill single in-stock lot, filter out zero-stock 
   assert.equal(resolveDeductLotTag(d,'ITM-A','主仓库','标准版'),'标准接口批次');
   const trHtml=renderActionDrawer('transfer',d,{Item_ID:'ITM-A',From_Location:'主仓库'});
   // 浏览仓位不能代替业务选仓。选仓后再按上面的规则解析唯一批次。
-  assert.match(trHtml,/id="tr-tag"[^>]*value=""/);
+  assert.match(trHtml,/<select[^>]*id="tr-tag"[^>]*>.*?请先选择调出仓位/);
   assert.match(trHtml,/选定仓位后校验库存/);
 
   // 3) 多个在库批次时不盲猜 '标准版'，强制提示用户点选具体批次

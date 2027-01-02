@@ -37,7 +37,7 @@ test('R5-02/03 类型策略裁剪无关字段、伙伴角色与往来名称', ()
   const purchase=renderOrderModalHtml(data,'PO_SUPPLIER');
   assert.match(purchase,/id="ord-default-sender"[^>]*hidden/);
   assert.match(purchase,/name="Stage"[^>]*disabled/);
-  assert.match(purchase,/id="spec-quick-chips" hidden/);
+  assert.doesNotMatch(purchase,/spec-quick-chips|class="ol-spec"/,'旧规格快捷填入与手工输入已停用');
   assert.ok(purchase.includes('采购用途'));
   assert.equal(purchase.includes('value="PRT-001"'),false,'采购供货商过滤 Customer-only 客户');
   const production=renderOrderModalHtml(data,'PRODUCTION');

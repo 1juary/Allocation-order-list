@@ -5,6 +5,7 @@ import { resolveDeductLotTag } from '../search.js';
 import { fixedLocations } from '../warehouse.js';
 import {lockFormOnce} from '../submitLock.js';
 import {planSubcontract} from '../subcontract.js';
+import {syncStockLotSelect} from '../stockLots.js?v=lot58';
 
 export function bindSubcontract(store, open, toast) {
   document.addEventListener('click', e => {
@@ -28,7 +29,7 @@ export function bindSubcontract(store, open, toast) {
         <div class="callout" id="sub-stock" style="white-space:pre-line"></div>
         <label class="field">业务<select name="op"><option value="send">委外发料</option><option value="receive">合格收货并核销原料</option><option value="return">余料退回</option><option value="loss">登记损耗</option></select></label>
         <label class="field">我司原料<select data-lookup="item" name="item"></select></label>
-        <label class="field">发料规格<input data-suggest="tag" data-tag-deduct="1" name="tag" placeholder="选择本地在库规格" value=""></label>
+        <label class="field">发料扣减现有库存记录<select name="tag" data-tag-deduct="1"></select></label>
         <label class="field">本地库位<select name="location" required><option value="">请选择本地仓位</option>${fixedLocations(data).filter(loc=>loc!=='个人借用仓').map(loc=>option(loc,loc)).join('')}</select></label>
         <label class="field">本次数量<input name="qty" type="number" min="1" step="1" required></label>
         <label class="field">业务日期<input name="date" type="date" value="${date}" required></label>
@@ -79,12 +80,13 @@ export function bindSubcontract(store, open, toast) {
         f.notes.required = op==='loss';
         material.required = op!=='receive';
         f.qty.value = '';
-        if (op==='send') f.tag.value = resolveDeductLotTag(data, material.value, f.location.value || '主仓库', '');
+        if (op==='send') syncSendTag();
         preview();
       }
       const syncSendTag = () => {
         if (f.op.value === 'send') {
-          f.tag.value = resolveDeductLotTag(data, material.value, f.location.value || '主仓库', '');
+          const loc=f.location.value||'主仓库';
+          syncStockLotSelect(f.tag,data,material.value,loc,'');
         }
       };
       material.onchange = () => { syncSendTag(); preview(); };

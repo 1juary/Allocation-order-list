@@ -6,6 +6,7 @@ import {inStockLots,resolveDeductLotTag,validateBatchDeductions} from './search.
 import {holderStock} from './shipping.js';
 import {renderHandoverSheet} from './components/handoverNote.js?v=batch37';
 import {printSheet} from './components/deliveryNoteModal.js';
+import {syncStockLotSelect} from './stockLots.js?v=lot58';
 
 export function transferItems(form,p){
   const rows=[];
@@ -108,6 +109,12 @@ export function bindTransfer(form,store,toast,open){
   const itemsById=new Map((data.Item_Master||[]).map(i=>[i.Item_ID,i]));
 
   const extras=()=>list.querySelectorAll(".tr-extra-row:not(.tr-primary-row)");
+  function syncPrimaryLot(preferred=''){
+    if(!firstTag||primaryRow?.hidden)return;
+    if(!from.value){firstTag.innerHTML='<option value="__CHOOSE_LOC__">请先选择调出仓位</option>';return}
+    const src=from.value==='个人借用仓'?holderStock(data,holder.value):data;
+    syncStockLotSelect(firstTag,src,material.value,from.value,preferred||firstTag.value||'',{allowBlank:type.value==='401_ADJUST'});
+  }
   function setPrimaryVisible(visible){
     if(!primaryRow)return;
     primaryRow.hidden=!visible;
@@ -197,7 +204,7 @@ export function bindTransfer(form,store,toast,open){
     const pref=cleanLotTag((keep?lot.selectedOptions[0]?.dataset.tag:undefined)??choice?.dataset.tag??row.dataset.prefTag??'');
     lot.replaceChildren(new Option(!from.value?'请先选调出仓':!itemId?'请先选物料':stock.length?'请选择批次':'当前无可用库存',''));
     for(const [i,l] of stock.entries()){
-      const opt=new Option((l.tag||'常规无批次')+' · 可用 '+l.qty+' '+l.unit,String(i+1));
+      const opt=new Option((l.tag||'未填写备注')+' · 可用 '+l.qty+' '+l.unit,String(i+1));
       opt.dataset.tag=l.tag;lot.add(opt);
       if(l.tag===pref||(!pref&&l.tag==='')||stock.length===1)lot.selectedIndex=i+1;
     }
@@ -305,7 +312,7 @@ export function bindTransfer(form,store,toast,open){
         material.value='';
         material.classList.add('is-placeholder');
       }
-      if(firstTag)firstTag.value='';
+      if(firstTag)syncPrimaryLot('');
       if(firstQty)firstQty.value='';
       syncFirstRowCap(null);
       tools();
@@ -408,7 +415,7 @@ export function bindTransfer(form,store,toast,open){
         material.value='';
         material.classList.add('is-placeholder');
       }
-      if(firstTag)firstTag.value='';
+      if(firstTag)syncPrimaryLot('');
       firstQty.value='';
       syncFirstRowCap(null);
       tools();
@@ -424,7 +431,7 @@ export function bindTransfer(form,store,toast,open){
       material.value=first.Item_ID;
       material.classList.remove('is-placeholder');
     }
-    if(firstTag)firstTag.value=resolveDeductLotTag(store.state.data,first.Item_ID,from.value||'主仓库',first.Lot_Spec_Tag||'');
+    if(firstTag)syncPrimaryLot(first.Lot_Spec_Tag||'');
     firstQty.value=String(first.Qty);
     syncFirstRowCap(first);
     for(const r of rest)appendExtraRow(r);
@@ -435,13 +442,16 @@ export function bindTransfer(form,store,toast,open){
     if(extras().length){
       type.value='202_INTERNAL_MOVE';e.stopImmediatePropagation();toast('切换盘点前请先移除追加明细或解除领用单关联','info');
     }
+    syncPrimaryLot(firstTag?.value||'');
   },true);
   form.addEventListener('change',e=>{
     if([orderSel,type].includes(e.target))tools();
+    if([from,material,q('[data-return-holder] select')].includes(e.target))syncPrimaryLot(firstTag?.value||'');
     if([from,material,q('[data-return-holder] select')].includes(e.target)||
        (primaryRow?.hidden&&(e.target===form||e.target.matches('.tr-extra select.tr-item'))))
       for(const row of extras())lots(row,true);
   });
+  syncPrimaryLot(firstTag?.value||'');
 
   print.onclick=()=>{
     if(!form.reportValidity())return;

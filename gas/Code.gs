@@ -2046,6 +2046,9 @@ function saveOrder_(db, p) {
   const prepared = lines.map(line => {
     const originalLine = line.Order_Line_ID ? db.tables.Order_Line.byId.get(String(line.Order_Line_ID))?.data : null;
     if (originalLine && originalLine.Order_ID !== savedOrder.Order_ID) fail_('INVALID_INPUT', '明细不属于此单');
+    const legacySpec=String(originalLine?.Spec_Variant||'').trim(),proposedSpec=String(line.Spec_Variant||'').trim();
+    if(originalLine?proposedSpec&&proposedSpec!==legacySpec:Boolean(proposedSpec))
+      fail_('INVALID_INPUT','旧规格微变体已停用：新订单不能填写，历史明细只能保留原只读备注');
     const itemId = String(line.Item_ID || '').trim();
     const fulfilled = originalLine ? Math.max(0, Number(originalLine.Fulfilled_Qty || 0)) : 0;
     if (originalLine && fulfilled > 0 && itemId !== originalLine.Item_ID)
@@ -2117,6 +2120,7 @@ function saveOrder_(db, p) {
       ...line,
       Order_Line_ID: lid,
       Order_ID: savedOrder.Order_ID,
+      Spec_Variant: originalLine?.Spec_Variant || '',
       Requested_Qty: nextReq,
       Fulfilled_Qty: nextFul,
       Line_Status: nextStatus,
@@ -2500,6 +2504,7 @@ function recordOutbound_(db, p) {
 
 function recordAssembly_(db, p) {
   const produceQty=Number(p.Produce_Qty);
+  if(String(p.Lot_Spec_Tag||'').trim())fail_('INVALID_INPUT','组装完工不再手工填写旧规格备注');
   if(!p.Parent_Item_ID||!Number.isSafeInteger(produceQty)||produceQty<=0)fail_('INVALID_INPUT','完工数量必须为正整数');
   const components=Array.isArray(p.Components)?p.Components:[];
   const valid=id=>{
@@ -2764,25 +2769,14 @@ function updateLedgerMeta_(db, p) {
     fail_('INVALID_INPUT','报废凭证不可单独修改');
   if (/^60[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','生产凭证不可单独修改');
   if (/^50[1-5]_/.test(entry.data.Movement_Type)) fail_('INVALID_INPUT','委外流水不可单独修改');
+  if(p.Lot_Spec_Tag!==undefined&&cleanLotTag_(p.Lot_Spec_Tag)!==cleanLotTag_(entry.data.Lot_Spec_Tag))
+    fail_('INVALID_INPUT','历史规格备注只在入库时写入，不能通过改备注修改');
+  if(p.Holder_Person!==undefined&&String(p.Holder_Person||'').trim()!==String(entry.data.Holder_Person||'').trim())
+    fail_('INVALID_INPUT','保管人或领用人不能通过改备注修改，请使用调拨或借还业务');
   const patch = {};
-  if (p.Lot_Spec_Tag !== undefined) patch.Lot_Spec_Tag = cleanLotTag_(p.Lot_Spec_Tag);
-  if (p.Holder_Person !== undefined) patch.Holder_Person = String(p.Holder_Person || '').trim();
   if (p.Source_Channel !== undefined) patch.Source_Channel = String(p.Source_Channel || '').trim();
   if (p.Notes !== undefined) patch.Notes = String(p.Notes || '').trim();
-  const related = db.tables.Inventory_Ledger.rows.filter(({data:r})=>r===entry.data ||
-    (entry.data.Movement_Group_ID && r.Movement_Group_ID===entry.data.Movement_Group_ID));
-  if(related.some(({data:r})=>r.Location_Holder==='个人借用仓') &&
-    ((patch.Holder_Person!==undefined && patch.Holder_Person!==String(entry.data.Holder_Person||'').trim()) ||
-     (patch.Lot_Spec_Tag!==undefined && patch.Lot_Spec_Tag!==cleanLotTag_(entry.data.Lot_Spec_Tag))))
-    fail_('INVALID_INPUT','个人借用的领用人和批次请通过冲销后重新调拨更正');
   patchDbCells_(db, 'Inventory_Ledger', entry, patch);
-  if (p.Holder_Person !== undefined && entry.data.Movement_Type === '202_INTERNAL_MOVE' && entry.data.Movement_Group_ID) {
-    db.tables.Inventory_Ledger.rows.forEach(other => {
-      if (other !== entry && other.data.Movement_Group_ID === entry.data.Movement_Group_ID) {
-        patchDbCells_(db, 'Inventory_Ledger', other, { Holder_Person: patch.Holder_Person });
-      }
-    });
-  }
   return { updated: true, Ledger_ID: p.Ledger_ID };
 }
 
@@ -3498,6 +3492,7 @@ function validProductionLocation_(db,loc){
 }
 function recordProduction_(db,p){
   if(!db.useApi)fail_('INVALID_INPUT','生产操作需要 Sheets API');
+  if(['finish','finishReturn'].includes(p.op)&&String(p.tag||'').trim())fail_('INVALID_INPUT','生产完工产出不再手工填写旧规格备注');
   const entry=db.tables.Order_Master.byId.get(p.order);
   if(!entry||!validProductionLocation_(db,entry.data.Production_Location))fail_('INVALID_INPUT','请核对生产仓位');
   if(db.tables.Inventory_Ledger.rows.some(e=>e.data.Movement_Group_ID===p.group))return {deduplicated:true};
