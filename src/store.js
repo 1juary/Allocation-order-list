@@ -2,8 +2,8 @@ import {checkScrapRoute,scrapRemaining,scrapEnabled} from './warehouse.js?v=scra
 import {loanFields,loanChange,loanToday,loans,resolveLoan} from './loans.js';
 import {checkReceipt} from './receiving.js';
 import {checkShipment,personalAllocations} from './shipping.js?v=po52';
-import {createWriteLane} from './writeLane.js?v=lot61';
-import {planLotCatalog} from './lotRules.js?v=lot61';
+import {createWriteLane} from './writeLane.js?v=lot62';
+import {planLotCatalog} from './lotRules.js?v=lot62';
 import {planProduction} from './production.js?v=prod31';
 import {validateRecipe, recipeLines} from './bom.js';
 import { businessDate } from './dispatch.js';

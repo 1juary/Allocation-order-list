@@ -44,6 +44,9 @@ test('收料来源下拉优先显示供应商档案名称，可选制造商和�
  const plain=renderInboundAttributes(data,{Item_ID:'I'});
  assert.match(plain,/<option value="SRC-internal-only"[^>]*>备选供应商甲<\/option>/);
  assert.equal(plain.includes('>SRC-internal-only<'),false);
+ const missingPartner=renderInboundAttributes({...data,Partner_Master:[]},{Item_ID:'I'});
+ assert.match(missingPartner,/>未知供应商（P）<\/option>/);
+ assert.equal(missingPartner.includes('SRC-internal-only</option>'),false,'即使档案缺失也不能用内部 Source_ID 充当名称');
  const detailed=renderInboundAttributes({...data,Item_Approved_Source:[{...source,Manufacturer:'实际工厂乙',Vendor_Part:'VP-01'}]},{Item_ID:'I'});
  assert.match(detailed,/>备选供应商甲 · 实际工厂乙 · VP-01<\/option>/);
 });

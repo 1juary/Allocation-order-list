@@ -18,9 +18,9 @@ export function renderInboundAttributes(data,row={}){
   const lots=(data.Lot_Master||[]).filter(r=>r.Item_ID===id&&r.Vendor_Lot);
   const sourceLabel=s=>{
     const partner=(data.Partner_Master||[]).find(p=>p.Partner_ID===s.Partner_ID);
-    const supplier=String(partner?.Partner_Name||s.Partner_ID||'').trim();
+    const supplier=String(partner?.Partner_Name||'').trim()||(s.Partner_ID?`未知供应商（${s.Partner_ID}）`:'未命名供应商');
     const maker=String(s.Manufacturer||'').trim(),part=String(s.Vendor_Part||'').trim();
-    return [supplier,maker&&maker!==supplier?maker:'',part].filter(Boolean).join(' · ')||s.Source_ID;
+    return [supplier,maker&&maker!==supplier?maker:'',part].filter(Boolean).join(' · ');
   };
   const fields=[];
   if(policy.Variant){

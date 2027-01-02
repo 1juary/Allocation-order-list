@@ -1,4 +1,4 @@
-import {openLotCatalog} from './components/lotCatalog.js?v=lot61';
+import {openLotCatalog} from './components/lotCatalog.js?v=lot62';
 import {helpDot} from './components/helpDot.js?v=drawer61';
 import {installLoans} from './components/loanView.js';
 import {bindLoanForm} from './components/loanForm.js?v=drawer61';
@@ -9,16 +9,16 @@ import './components/drawerHelp.js?v=drawer61';
 import {bindDestination,bindReturn} from './routing.js?v=drawer62';
 import {possibleRepeat} from './receiving.js?v=qa45';
 import {rememberOutboundRows, composeOutboundRows} from './outboundDraft.js';
-import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=lot61';
+import {bindFormDraft, suspendFormDraft} from './draftUi.js?v=lot62';
 import {listDrafts, saveDraft, removeDraft} from './formDrafts.js?v=r3fix1';
-import {bindReceiptLinks} from './components/receiptLinks.js?v=lot61';
-import {bindInboundAttributes,readInboundAttributes} from './inboundAttributes.js?v=lot61';
-import {syncStockLotSelect} from './stockLots.js?v=lot61';
+import {bindReceiptLinks} from './components/receiptLinks.js?v=lot62';
+import {bindInboundAttributes,readInboundAttributes} from './inboundAttributes.js?v=lot62';
+import {syncStockLotSelect} from './stockLots.js?v=lot62';
 import {holderStock} from './shipping.js';
 import {bindMoves,grip,lineView,rememberRows,hasLineOrder,sortedRows} from './rowMove.js?v=sort36';
 import {bindOrderSequence,reorder} from './orderSequence.js?v=sort36';
 import {openCancellation,openOrderCancellation} from './cancellation.js';
-import {beginWrite,rememberForm,writeSource} from './writeFeedback.js?v=lot61';
+import {beginWrite,rememberForm,writeSource} from './writeFeedback.js?v=lot62';
 import {installPhotos,thumb,photoButton,managePhotos,album} from './photos.js';
 import {installAssist,copyDraft,remember,glossary} from './assist.js?v=prep4';
 import {watchImpact,drawerPayload,fillRemaining,deductionPreview} from './impact.js?v=drawer62';
@@ -37,17 +37,17 @@ import { installLookups, bindListKeys } from './components/lookup.js?v=prep1';
 import { bindSubcontract } from './components/subcontractModal.js';
 import { callGas } from './api.js';
 import { resolveFixedLocation, placeName, scrapRemaining } from './warehouse.js?v=scrap52';
-import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=lot61';
+import { deductTagPlaceholder, renderActionDrawer, renderAssyComponentRow, renderParcelItemRow } from './components/actionDrawer.js?v=lot62';
 import { renderOrderPortalHtml } from './components/orderPortal.js?v=r7cpo1';
 import { buildCommandEntries, renderCommandResults } from './components/commandPalette.js?v=cmd3';
-import { renderInspectorContent } from './components/inspectorDrawer.js?v=lot61';
+import { renderInspectorContent } from './components/inspectorDrawer.js?v=lot62';
 import {
   bindDynamicOrderModal,
   bindItemDupGuard,
   bindItemModalForm,
   renderNewItemFormHtml,
   renderOrderModalHtml
-} from './components/orderModal.js?v=lot61';
+} from './components/orderModal.js?v=lot62';
 import {
   cleanLotTag,
   computeDashboardMetrics,
@@ -56,12 +56,12 @@ import {
   parseNum
 } from './model.js?v=scrap52';
 import { morphInnerHTML } from './morph.js';
-import { createStore, queueMatches } from './store.js?v=lot61';
+import { createStore, queueMatches } from './store.js?v=lot62';
 import { lockFormOnce, withButtonLock } from './submitLock.js';
 import { renderDashboardView } from './views/dashboardView.js?v=scrap52';
 import { renderLedgerView } from './views/ledgerView.js?v=scrap52';
 import {openBomPrint} from './components/bomPrint.js?v=sort36';
-import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot61';
+import { loadBomCollapsed, loadBomTreeOrder, renderBomView, renderMasterView, saveBomCollapsed, saveBomTreeOrder } from './views/masterView.js?v=lot62';
 import { renderOrdersView } from './views/ordersView.js?v=scrap52';
 import { exportReport } from './shipmentReport.js?v=prep1';
 import { loadPartnerOrder, renderPartnersView, savePartnerOrder } from './views/partnersView.js?v=sort36';

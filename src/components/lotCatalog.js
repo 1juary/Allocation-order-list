@@ -26,7 +26,7 @@ export function openLotCatalog(store,id,open,toast){
       const policy=own('Item_Lot_Policy')[0],variants=own('Item_Variant'),sources=own('Item_Approved_Source');
       const staff=(d.Employee_Master||[]).filter(r=>r.Status==='Active'&&!r.Is_Archived).map(r=>[r.Employee_ID,r.Employee_Name+' · '+r.Employee_ID]);
       const suppliers=(d.Partner_Master||[]).filter(r=>['Supplier','Both'].includes(r.Partner_Type)&&!r.Is_Archived).map(r=>[r.Partner_ID,r.Partner_Name+' · '+r.Partner_ID]);
-      const partner=k=>suppliers.find(a=>a[0]===k)?.[1]||k;
+      const partner=k=>String((d.Partner_Master||[]).find(a=>a.Partner_ID===k)?.Partner_Name||'').trim()||(k?`未知供应商（${k}）`:'未命名供应商');
       const sourceName=s=>s?[partner(s.Partner_ID),s.Manufacturer,s.Vendor_Part].filter(Boolean).join(' / '):'自产';
       const records={variant:variants,source:sources};
       const current=(tab==='policy'?policy:records[tab][index])||{};
